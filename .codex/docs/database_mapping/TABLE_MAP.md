@@ -47,7 +47,8 @@
 
 | Bảng mới | Bảng legacy | Trạng thái | Ghi chú import |
 |---|---|---|---|
-| `report_definitions` | Chưa xác minh | Chưa xác minh | Metadata runtime của báo cáo; `menu_locations.management` là cấu hình menu mới, không dùng làm khóa import và không suy diễn bảng legacy tương ứng. |
+| `report_definitions` | Chưa xác minh | Chưa xác minh | Metadata runtime của báo cáo; `menu_locations.management` là cấu hình menu mới. Migration `2026_11_26_150000` chỉ đổi nhãn trạng thái `p_freeitem` cho ba báo cáo sản phẩm HK; không đổi schema hoặc khóa import. |
+| `report_data_sources` | Chưa xác minh | Chưa xác minh | Metadata procedure/field runtime; migration `2026_11_26_160000` chỉ đổi `ProductType` thành chuỗi và thêm output field `ProductTypeId` cho LA/BR theo sản phẩm. Không đổi bảng hoặc khóa import. |
 | `report_menu_nodes` | Chưa xác minh | Chưa xác minh | Cấu hình cây menu runtime theo module, dùng `parent_id`; không import trực tiếp và chưa có mapping legacy đã xác minh. |
 
 | Bảng mới | Bảng legacy | Trạng thái | Ghi chú import |
@@ -62,7 +63,7 @@
 | `branches_total` | Chưa xác minh | Chưa xác minh | Workbook ghi ChiNhanhKhachSan nhưng chưa có mã bảng legacy. |
 | `system_branches` | Chưa xác minh | Chưa xác minh | Cần phân biệt với `branches` và `branches_total`. |
 | `info_businesses` | Chưa xác minh | Chưa xác minh | Chưa tìm thấy mapping legacy đủ căn cứ. |
-| `templates` | Chưa xác minh | Chưa xác minh | Không map trực tiếp sang `SP8050`; chức năng khác nhau. |
+| `templates` | Chưa xác minh | Chưa xác minh | Không map trực tiếp sang `SP8050`; migration `2026_11_26_130000`/`150000`/`160000`/`170000` đồng bộ các mẫu báo cáo được chỉ định và marker dấu phẩy cho 13 mẫu, không đổi schema hoặc khóa import. |
 | `template_versions` | Chưa xác minh | Chưa xác minh | Dữ liệu phiên bản mới; thường không import. |
 | `activity_logs` | Chưa xác minh | Chưa xác minh | Chỉ import nếu cần lịch sử thao tác. |
 | `users` | `SP1800` | Một phần | Không import mật khẩu nguyên trạng; cần chiến lược tài khoản riêng. |
@@ -127,10 +128,10 @@
 |---|---|---|---|
 | `service_bills` | `SP3000` | Đã xác minh | Giữ `Ma`, ngày dịch vụ, mã bộ phận `DepartmentId`, thuế/phí snapshot, chủ sở hữu gốc/hiện tại, status và audit chuyển/hủy; `employee_code` là runtime nullable, không suy diễn khi import. |
 | `service_bill_details` | `SP3001` | Đã xác minh | Giữ khóa kép `BillServiceId + Ma` và chi tiết thuế/phí. |
-| `payments` | `SP3002` | Đã xác minh | `SP3002.Ma` lưu tại `legacy_id`; giữ DPR/AP, owner hiện tại, payment/reversal, VAT và snapshot AC cần cho `sp_212`. |
+| `payments` | `SP3002` | Đã xác minh | `SP3002.Ma` lưu tại `legacy_id`; giữ DPR/AP, owner hiện tại, payment/reversal, VAT và snapshot AC cần cho `sp_212`. `sp_294` dùng `legacy_pack5` chỉ làm cờ Đã trả, không tính số dư. |
 | `sales_invoices` | `SP3003` | Một phần | Lưu tập cột header đã xác minh cần cho `sp_212`; các owner/key legacy là scalar nullable, chưa tạo FK runtime. |
 | `room_night_bills` | `SP3004` | Đã xác minh | `BillId` → `bill_id`; `IsRoomNight` → `is_room_night`. |
-| `payment_debt_settlements` | `SP3007` | Một phần | `SP3007.Ma` lưu tại `legacy_id`, `PaymentTableID` giữ tại `legacy_payment_table_id`; liên kết runtime cần đối chiếu khi import. |
+| `payment_debt_settlements` | `SP3007` | Một phần | `SP3007.Ma` lưu tại `legacy_id`, `PaymentTableID` giữ tại `legacy_payment_table_id`; liên kết runtime cần đối chiếu khi import. `sp_294` giữ số dư âm khi thanh toán vượt nợ. |
 | `payment_methods` | `SP1326` | Đã xác minh | Giữ mã phương thức; nhóm tiền mặt/thẻ/công nợ/miễn phí. |
 | `currencies` | `SP1329` | Đã xác minh | Hiện runtime chủ yếu VND nhưng vẫn giữ mã. |
 | `units_of_measure` | `SP5401` | Đã xác minh | Dùng chung cho sản phẩm/dịch vụ. Export Menu HK chỉ xuất mã/tên làm sheet tra cứu; import runtime xác thực mã, không import/thay đổi danh mục này. |
@@ -140,7 +141,7 @@
 | Bảng mới | Bảng legacy | Trạng thái | Ghi chú import |
 |---|---|---|---|
 | `housekeeping_service_bills` | `SP6000` | Đã xác minh | Giữ mã bill HK và liên kết `SP3000` qua `BillServiceId`. |
-| `housekeeping_service_bill_details` | `SP6001` | Đã xác minh | Giữ khóa kép bill-detail và thông tin giảm/tăng giá. |
+| `housekeeping_service_bill_details` | `SP6001` | Đã xác minh | Giữ khóa kép bill-detail và thông tin giảm/tăng giá. Báo cáo `sp_206` dùng snapshot `Rate`, `Quantity`, `TotalAmount`; migration 170000 chỉ tính output báo cáo, không đổi import. |
 | `housekeeping_outlets` | `SP5409` | Một phần | Chỉ import outlet HK; cờ hiển thị và ba tỷ lệ mặc định là runtime mới, không suy luận từ `SP5409`/`SP5410`. |
 | `product_categories` | `SP6002` | Đã xác minh | Nhóm sản phẩm HK. Export Menu HK dùng `product_categories.id` runtime làm Mã Nhóm tham chiếu; import runtime chỉ xác thực ID, không tạo/sửa nhóm. |
 | `products` | `SP6005` | Đã xác minh | Sản phẩm HK; giữ `OpenKey`, giá, thuế và đơn vị. Import/export Excel runtime không xác lập khóa import production từ `SP6005`; cột `products.currency` đang lưu mã đơn vị tính cho Menu HK. |

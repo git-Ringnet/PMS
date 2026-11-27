@@ -2116,6 +2116,22 @@ everb và pusher với SafePusherBroadcaster trong AppServiceProvider.php. Cấu
 
 ## Current Status
 
+- 2026-11-26: TC_BC_LT_05/06 triển khai hai lỗi đủ bằng chứng: `CANCELLED_BOOKINGS` loại booking đã khôi phục và chỉ dùng log hủy mới nhất; `TRANSPORTATION` loại đúng dòng đưa đón mặc định chưa nhập. Kiểm thử DB test cô lập đạt; đã backup và áp dụng đúng hai migration `200000`/`210000` lên sáu DB PMS mới, 12/12 lượt gọi procedure đạt. Các mục 04/05/06/09/10 còn lại chưa được xác nhận tương đương legacy.
+
+- 2026-11-26: Tự thu thập bằng chứng TC_BC_LT_04/05/06/09/10 sau khi Gemini hết quota. Gói tại `.codex/docs/reports/evidence/tc_bc_lt_04_05_06_09_10_gemini/`: 56 SQL legacy, 21 case PMS mới ban đầu, thêm 20 ảnh gốc từ 17 sheet danh mục và 7 kết quả procedure DB test với tham số đúng. Legacy Navy có 60 dòng hủy phòng 22/08 và 33 booking hủy 06/04. Chưa có đối soát cùng dataset giữa legacy và PMS mới.
+
+- 2026-11-26: Người dùng cung cấp SQL Army `sp_078`/`sp_294`. Đối chiếu static xác nhận và sửa số dư âm, cờ `Pack5`, fallback Booking/công ty/ngày đi của `PAID_COMPANY_DEBTS` (migration 180000), và `NoOfNight` cắt theo kỳ lọc của `COMPANY_OCCUPANCY_DETAIL` (migration 190000). DB test: 5/5 điều kiện công nợ và 2/2 kỳ công suất đạt. Đã backup tại `backend/storage/app/private/report_rollout_backup_20261126_175015/`, áp dụng đủ 13 migration báo cáo cho sáu chi nhánh, 78/78 procedure smoke đạt. Vẫn thiếu Master DB để chạy trực tiếp hai SP legacy và xác nhận từng dòng.
+
+- 2026-11-26: Gemini phát hiện lỗi LA Free ở fixture ghép 3 bill DTX thật từ ba ngày khác nhau. Migration `2026_11_26_170000` sửa `Rate`/`StandardRate` của LA/BR theo `sp_206` và Free layout LA 8 cột khi không nhóm ngày, 7 cột khi nhóm ngày. DB test lên 275 migrations; fixture ghép trả `Quantity=3`, `Rate=66,666.67`, `StandardRate=100,000`, `Total=200,000`. Đọc trực tiếp `SP6001` xác nhận dòng giảm 100% và giảm một phần; DTX `vw_040.Total` dùng `TotalAmount` trực tiếp. Đã sao lưu và áp dụng đủ 11 migration báo cáo lên cả 6 chi nhánh, chạy lại 78/78 procedure thành công. Chưa thể tuyên bố 13/13 tương đương legacy vì `sp_078`/`sp_294` thiếu Master DB và các báo cáo khác chưa đối soát từng dòng trên cùng dữ liệu.
+
+- 2026-11-26: Đã sao lưu metadata/procedure và áp dụng đúng 10 migration TC_BC_LT_01/02/03 lên 6 chi nhánh `pms_hkt1..hkt4`, `pms_data`, `pms_db`; mỗi DB có 13/13 report/template mặc định, 13/13 procedure chạy với tham số mẫu. Build FE, filter 8/8, renderer 14/14, LA 3/3, BR 2/2 đạt. Gemini đang thu thập bộ dữ liệu legacy đối ứng; chưa nghiệm thu 100% từng dòng.
+
+- 2026-11-26: Đã xử lý các lỗi cấu trúc/tổng/định dạng xác định được từ legacy trong migration 160000, kiểm thử trước trên DB test (274 migrations), sau đó áp dụng 6 chi nhánh. LA/BR theo sản phẩm nhóm Loại→Ngày và có tổng từng cấp; 13 template mặc định dùng dấu phẩy qua CSS marker, các báo cáo khác không đổi. Chưa nghiệm thu cùng dữ liệu old↔new; sp_294/sp_078 vẫn thiếu môi trường legacy chạy được.
+
+- 2026-11-26: Re-audit legacy xác nhận LA theo sản phẩm bán 8 cột, miễn phí 7 cột; template LA/BR và nhãn toggle đã cập nhật. Người dùng chốt công nợ 1 phiếu thu ↔ 1 hóa đơn. Ba migration 130000/140000/150000 đã kiểm thử trên DB test trước khi áp dụng tenant; chưa đạt đối soát 13/13 với legacy.
+
+- 2026-11-26: Sửa UI `p_freeitem` cho ba báo cáo sản phẩm HK, khoảng trắng header `COMPANY_DEBT` V3, fallback ngày nghiệp vụ cho hai procedure công suất. Ba migration 130000/140000/150000 đã kiểm thử trên DB test cô lập `pms_reports_tc_bc_test_20261126` trước rollout chi nhánh.
+
 - 2026-11-23: TC_BC_LT_03 đã có migration cô lập cho 9 báo cáo hóa đơn LA/BR/MB và hai template BR; không đổi API, UI dùng chung, schema hay import. Migration chưa chạy tenant; cần nghiệm thu ba baseline normal và ba baseline Free.
 
 - 2026-11-21: TC_BC_LT_02 đã có migration metadata/template cô lập và command backfill snapshot bảo toàn ngày đã chốt; chưa chạy trên tenant. `COMPANY_OCCUPANCY` clone 11 cột mặc định, 14 cột khi có nhóm+bật chi tiết; không nhóm+bật chi tiết route sang `COMPANY_OCCUPANCY_DETAIL` 21 cột. Detail hiện có dòng `Chi nhánh` chỉ đọc cho user nhiều chi nhánh, vẫn chỉ chạy tenant hiện hành. Không sửa renderer/controller/route báo cáo dùng chung.
@@ -2226,6 +2242,22 @@ everb và pusher với SafePusherBroadcaster trong AppServiceProvider.php. Cấu
 
 
 ## Recent Changes
+
+- 2026-11-26: Thêm migration report-specific `2026_11_26_200000` và `210000`, script kiểm thử fixture và rollout chỉ định hai migration. Backup metadata/procedure tại `backend/storage/app/private/report_rollout_backup_20261126_190355/`; không đổi schema, import, form, renderer, template hoặc file mã dùng chung. Tài liệu báo cáo hủy đăng ký và đưa đón đã cập nhật.
+
+- 2026-11-26: Thêm `SELF_COLLECTION_REVIEW.md`, raw SELECT legacy chỉ đọc cho hủy phòng/đăng ký, bốn kết quả báo cáo người bán và ba case hủy phòng/VIP trên DB test. Xác minh hai HTTP 422 trước đó do script gửi `p_filter_mode` chuỗi thay vì số 1/2; hai case `CANCELLED_ROOMS` cũng gửi `p_view_type`/`p_division` ngoài lựa chọn UI. Không đổi mã ứng dụng, schema, import hoặc DB vận hành.
+
+- 2026-11-26: Lưu SQL `sp_078` người dùng gửi vào `.codex/docs/reports/evidence/user_supplied_20261126/`; lập `contract_review.md` cho hai báo cáo. Migration 180000 chỉ dựng lại procedure công nợ đã thanh toán; 190000 chỉ dựng lại procedure công suất chi tiết. Adapter công nợ chỉ bỏ chặn số dư âm. Không đổi bảng, import, luồng thanh toán, API hoặc UI dùng chung.
+
+- 2026-11-26: Backup mới của sáu DB tại `backend/storage/app/private/report_rollout_backup_20261126_171126/`; rollout riêng migration 170000 giữ nguyên migration khác. Mẫu LA Free chọn bảng 8/7 cột theo trạng thái nhóm ngày. Gemini ghi nhãn toggle không đổi nhưng ảnh bằng chứng cho thấy nút còn tắt; metadata DB test có `active_label=Miễn phí`, kiểm thử FE đã xác nhận bật/tắt đổi nhãn. File script audit của Gemini đã chuyển tài khoản thử nghiệm sang biến môi trường để không lưu credential.
+
+- 2026-11-26: Backup riêng từng chi nhánh tại `backend/storage/app/private/report_rollout_backup_20261126_164421/` gồm metadata và định nghĩa 64–65 procedure. Rollout chỉ chọn 10 migration báo cáo, tránh migration khác đang chờ; cả 6 DB xác nhận 10/10 migration và 13/13 template mặc định có marker dấu phẩy. Smoke test 78/78 lượt procedure đạt, không seed/import dữ liệu.
+
+- 2026-11-26: `TemplateRendererService` đọc marker `pms-number-format:legacy-comma` trong CSS từng template, format số bằng dấu phẩy; format mặc định của template khác giữ dấu chấm. Migration 160000 thêm marker cho đúng 13 template và cập nhật LA/BR ProductTypeId + tên nhóm, tổng Loại/Ngày; MB đổi thứ tự nhóm Loại→Ngày. Trên DB test xác nhận 13/13 template mặc định có marker, LA/BR procedure chạy, LA nhóm ngày tắt/bật có 2/3 dòng tổng. Unit renderer 14/14, LA 3/3, BR 2/2, MB 2 đạt/1 bỏ qua.
+
+- 2026-11-26: LA theo sản phẩm có bố cục 8/7 cột theo `p_freeitem`, footer Tổng Tiền; BR theo sản phẩm có tổng cuối; COMPANY_DEBT V3 format tổng nhóm; HK toggle đổi nhãn Hàng bán/Miễn phí. Migration 150000 đồng bộ đúng ba template và metadata của ba report. Unit LA/BR 4/4, filter FE 8/8, frontend build đạt; DB test xác nhận LA bán/miễn phí 8/7 cột. Không đổi schema/import/payment flow.
+
+- 2026-11-26: `HousekeepingInvoiceFilters.vue` nhận `pill-toggle` duy nhất cho `p_freeitem`; test 8/8 và frontend build đạt. Template công nợ V3 thêm khoảng trắng `Nhân viên`/`Ngày`. Trên DB test, công suất tương lai 05/09/2026 trả 1 đêm/1.400.000, khoảng 05–06/09 trả 2 đêm/2.800.000; snapshot 20/08 vẫn trả 3 dòng.
 
 - 2026-11-23: TC_BC_LT_03 tạo lại procedure LA/BR/MB theo `sp_125`/`sp_202`/`sp_206`; thêm trường Status/HTTT, giữ Master để trống Phòng, cho `All` bao gồm Free/Correct và chuẩn hóa lọc sản phẩm. BR theo sản phẩm có đủ Thành Tiền/Giảm Giá/Tổng Tiền. Hồi quy 37/37 test Housekeeping đạt; migration chưa chạy database.
 
@@ -2693,6 +2725,24 @@ everb và pusher với SafePusherBroadcaster trong AppServiceProvider.php. Cấu
 
 
 ## Known Risks
+
+- 2026-11-26: Chưa có dữ liệu legacy cùng tập với PMS mới cho 17 báo cáo TC_BC_LT_04/05/06/09/10; không khẳng định 100% parity. Bộ lọc đưa đón loại đúng tổ hợp giá trị mặc định của form; một chuyến cố ý giữ toàn bộ giá trị đó sẽ không xuất hiện. Các vấn đề checklist còn lại cần bằng chứng dữ liệu/UI hợp lệ trước khi sửa.
+
+- 2026-11-26: Gói TC_BC_LT_04/05/06/09/10 có dữ liệu legacy và fixture PMS mới khác nhau, ảnh browser legacy chỉ ở trạng thái ban đầu của 7 report; ảnh workbook là tài liệu tĩnh. `sp_261`/`sp_284` không EXEC được do thiếu `ProVistaGalliotMaster`; ba DB legacy khảo sát không có booking hủy đã khôi phục trong `SP8053`. Không khẳng định tương đương từng dòng hoặc đủ UX toggle.
+
+- 2026-11-26: SQL text `sp_078`/`sp_294` đã có, nhưng đây chưa phải output chạy. `SP1321` ở Master DB vẫn thiếu; full name và đối soát từng dòng/tổng từ legacy chưa được chứng minh. Công thức doanh thu `func_054`, bill nhóm/FB trong `sp_078` còn cần đối chiếu cùng dữ liệu; không tuyên bố 100% parity.
+
+- 2026-11-26: `vw_040.Total` tại DTX dùng `SP6001.TotalAmount` trực tiếp; bản SQL `ProVistaNavyHotel_vw_040.sql` lưu trong audit có biểu thức giảm thêm lần nữa. Migration 170000 được xác minh theo DTX; cần chốt nguồn legacy của từng chi nhánh khi import thực tế trước khi tuyên bố công thức áp dụng chung cho Navy/Army.
+
+- 2026-11-26: Gemini đã kiểm tra backup history, linked servers, thư mục backup `C:\Program Files\Microsoft SQL Server\MSSQL17.MSSQLSERVER01\MSSQL\Backup` và `C:\Backup`, các instance SQL cục bộ khác và URL web legacy; không tìm thấy `ProVistaGalliotMaster`/`ProVistaArmyHotelMaster` hoặc quyền SQL Server website. `sp_078`/`sp_294` vẫn lỗi `Msg 911`/không xuất được. Cần backup hai Master DB hoặc PDF/XLSX kèm SQL output từ máy legacy chạy được để nghiệm thu đủ 13 báo cáo; chưa kiểm chứng import cùng bộ dữ liệu.
+
+- 2026-11-26: Rollout kỹ thuật đã hoàn tất nhưng không phải nghiệm thu số liệu legacy. Gemini đang tìm môi trường chạy được `sp_078`/`sp_294` và bộ dữ liệu đối ứng. `PaymentController` hiện tạo một settlement code và một SalesInvoice trong mỗi giao dịch, nhiều payment method chia sẻ code/invoice; importer production của `SP3003` chưa có, nên chưa có gate import để xác minh quan hệ 1:1. Không sửa luồng Checkout dùng chung khi thiếu bằng chứng tương ứng.
+
+- 2026-11-26: Fixture Gemini gán `ProductGroupId=1` cho mọi sản phẩm HK, nên tên nhóm trên DB test không phản ánh legacy; test render nhiều nhóm dùng dữ liệu kiểm thử riêng. Công thức LA Free Quantity>1, thứ tự nhóm MB trên dữ liệu legacy, multi-page và đối soát 0/13 từng dòng trên cùng dữ liệu vẫn chưa xác minh. Không thay luồng thanh toán/import để cưỡng chế quan hệ 1:1.
+
+- 2026-11-26: Công thức nhánh LA Free với số lượng >1 chưa có output legacy web đối ứng. Chưa kiểm chứng live `sp_078`/`sp_294` vì thiếu Master DB/datasource; chưa thực thi ràng buộc 1:1 ở luồng tạo/import và chưa đối soát 13 báo cáo trên cùng dữ liệu. Không tuyên bố 13 báo cáo đạt 100%.
+
+- 2026-11-26: Người dùng chốt 1 settlement ↔ 1 invoice như legacy; fixture 1:N không hợp lệ. Legacy xác nhận LA theo sản phẩm bán 8 cột và miễn phí 7 cột; template đã cập nhật và migration đã áp dụng tenant, nhưng chưa nghiệm thu từng dòng với legacy sống.
 
 - 2026-11-23: TC_BC_LT_03 chưa kiểm thử procedure trên tenant sau migration. Cần đối chiếu Legacy/New theo các baseline LA 01/11/2025, BR 02/09/2026, MB 29/05/2026; kiểm tra Master, Correct dương/âm, CL, FOC, bill đã thanh toán và export/PDF trước nghiệm thu.
 
