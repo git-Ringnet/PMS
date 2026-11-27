@@ -70,7 +70,7 @@ final class PaidCompanyDebtsDataAdapter
         }
 
         $totalDebt = array_sum($uniqueDebts);
-        $totalRemaining = max(0.0, $totalDebt - $totalPaid);
+        $totalRemaining = $totalDebt - $totalPaid;
 
         return [
             'DebtAmount' => $totalDebt,

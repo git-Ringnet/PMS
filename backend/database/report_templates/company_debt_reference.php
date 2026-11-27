@@ -130,7 +130,7 @@ return new class
                 [
                     'id' => 'company_debt_hotel_header',
                     'type' => 'text',
-                    'content' => '<div class="hotel-header"><div class="hotel-logo">{{hotel.logo}}</div><div class="hotel-information"><div><b>Địa chỉ:</b> {{hotel.address}}</div><div><b>Nhân viên:</b> {{report.generated_by}} <span class="generated-date"><b>Ngày:</b> {{report.generated_date}}</span></div></div></div>',
+                    'content' => '<div class="hotel-header"><div class="hotel-logo">{{hotel.logo}}</div><div class="hotel-information"><div><b>Địa chỉ:</b> {{hotel.address}}</div><div><b>Nhân viên:</b> {{report.generated_by}} <span class="generated-date">&nbsp;<b>Ngày:</b> {{report.generated_date}}</span></div></div></div>',
                     'style' => ['fontSize' => '9px', 'marginBottom' => '4px'],
                 ],
                 ['id' => 'company_debt_divider', 'type' => 'divider', 'content' => '<hr class="header-divider">'],
@@ -178,9 +178,9 @@ return new class
                             'className' => 'company-total-row',
                             'cells' => [
                                 ['id' => 'company_debt_total_label', 'type' => 'text', 'content' => 'Tổng', 'colspan' => 3, 'align' => 'left', 'className' => 'total-label'],
-                                ['id' => 'company_debt_total_amount', 'type' => 'text', 'content' => '{{group.sum.TotalAmount}}', 'colspan' => 2, 'align' => 'right', 'className' => 'money company-group-total-value'],
+                                ['id' => 'company_debt_total_amount', 'type' => 'text', 'content' => '{{group.sum.TotalAmount|number}}', 'colspan' => 2, 'align' => 'right', 'className' => 'money company-group-total-value'],
                                 ['id' => 'company_debt_remaining_label', 'type' => 'text', 'content' => 'Số tiền còn nợ', 'colspan' => 2, 'align' => 'left', 'className' => 'remaining-label'],
-                                ['id' => 'company_debt_remaining_value', 'type' => 'text', 'content' => '{{group.sum.RemainingAmount}}', 'colspan' => 3, 'align' => 'right', 'className' => 'money company-group-total-value'],
+                                ['id' => 'company_debt_remaining_value', 'type' => 'text', 'content' => '{{group.sum.RemainingAmount|number}}', 'colspan' => 3, 'align' => 'right', 'className' => 'money company-group-total-value'],
                             ],
                         ],
                         [
@@ -265,7 +265,7 @@ return new class
     {
         return <<<'HTML'
 <div class="report-header-band">
-  <div class="hotel-header"><div class="hotel-logo">{{hotel.logo}}</div><div class="hotel-information"><div><b>Địa chỉ:</b> {{hotel.address}}</div><div><b>Nhân viên:</b> {{report.generated_by}} <span class="generated-date"><b>Ngày:</b> {{report.generated_date}}</span></div></div></div>
+  <div class="hotel-header"><div class="hotel-logo">{{hotel.logo}}</div><div class="hotel-information"><div><b>Địa chỉ:</b> {{hotel.address}}</div><div><b>Nhân viên:</b> {{report.generated_by}} <span class="generated-date">&nbsp;<b>Ngày:</b> {{report.generated_date}}</span></div></div></div>
   <hr class="header-divider">
   <h1>BÁO CÁO CÔNG NỢ CÔNG TY</h1>
   <p class="report-period"><b>Ngày:</b> <span>{{parameters.p_from_date}}</span><b>~</b><span>{{parameters.p_to_date}}</span></p>
@@ -281,7 +281,7 @@ return new class
       <tr class="pms-detail-list-row settlement-header-row" data-list-field="SettlementDetails" data-list-mode="header"><td colspan="2">Ngày</td><td colspan="3">Hình thức thanh toán</td><td colspan="2">Ghi chú</td><td colspan="2">Tổng tiền</td><td>NV thanh toán</td></tr>
       <tr class="pms-detail-list-row settlement-item-row" data-list-field="SettlementDetails"><td colspan="2">{{item.Date}}</td><td colspan="3">{{item.PaymentMethod}}</td><td colspan="2">{{item.Reference}}</td><td colspan="2" class="money">{{item.Amount|number}}</td><td>{{item.Username}}</td></tr>
       <tr class="pms-detail-list-row settlement-balance-row" data-list-field="SettlementDetails" data-list-mode="footer"><td colspan="7">Số tiền còn nợ</td><td colspan="3" class="money">{{row.RemainingAmount|number}}</td></tr>
-      <tr class="pms-group-custom-row company-total-row" data-group-level="1"><td colspan="3" class="total-label">Tổng</td><td colspan="2" class="money company-group-total-value">{{group.sum.TotalAmount}}</td><td colspan="2" class="remaining-label">Số tiền còn nợ</td><td colspan="3" class="money company-group-total-value">{{group.sum.RemainingAmount}}</td></tr>
+      <tr class="pms-group-custom-row company-total-row" data-group-level="1"><td colspan="3" class="total-label">Tổng</td><td colspan="2" class="money company-group-total-value">{{group.sum.TotalAmount|number}}</td><td colspan="2" class="remaining-label">Số tiền còn nợ</td><td colspan="3" class="money company-group-total-value">{{group.sum.RemainingAmount|number}}</td></tr>
     </tbody>
   </table>
 </div>
@@ -306,7 +306,7 @@ body { color: #0f172a; font-family: Roboto, Arial, Helvetica, sans-serif; font-s
 .hotel-logo { display: flex; align-items: center; min-height: 58px; }
 .hotel-logo img, .hotel-logo-image { display: block; max-width: 120px; max-height: 60px; object-fit: contain; }
 .hotel-information { line-height: 1.8; }
-.hotel-information .generated-date { float: right; }
+.hotel-information .generated-date { float: right; margin-left: 12px; }
 .header-divider { margin: 0 0 22px; border: 0; border-top: 1px solid #cbd5e1; }
 h1 { margin: 0; text-align: center; font-size: 20px; line-height: 1.25; }
 .report-period { display: flex; justify-content: center; gap: 18px; margin: 20px 0 42px; font-weight: 700; }

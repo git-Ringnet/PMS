@@ -31,6 +31,8 @@ class CompanyDebtTemplateTest extends TestCase
         $this->assertSame($this->provider->html(), $definition['content_html']);
         $this->assertSame($this->provider->blocks(), $definition['content_json']);
         $this->assertSame($this->provider->css(), $definition['css']);
+        $this->assertStringContainsString('<span class="generated-date">&nbsp;<b>Ngày:</b>', $definition['content_html']);
+        $this->assertStringContainsString('<span class="generated-date">&nbsp;<b>Ngày:</b>', $definition['content_json']['header'][0]['content']);
         $this->assertSame([
             'Mã ĐK', 'Phòng', 'Công Ty', 'Ngày Đến', 'Ngày Đi', 'Ghi Chú',
             'Tổng tiền', 'Ngày', 'Thu Ngân', 'Đã trả',
