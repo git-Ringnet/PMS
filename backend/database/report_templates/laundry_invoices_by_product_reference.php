@@ -19,45 +19,121 @@ return new class
 
     public function html(): string
     {
-        return <<<'HTML'
-<div class="report-header"><div class="hotel-header"><div class="hotel-logo">{{hotel.logo}}</div><div class="hotel-information"><div><b>Địa chỉ:</b> {{hotel.address}}</div><div><b>Người dùng:</b> {{report.generated_by}} <b>Ngày:</b> {{report.generated_at}}</div></div></div><hr><h1>BÁO CÁO HÓA ĐƠN GIẶT ỦI (THEO SẢN PHẨM)</h1><p class="period"><b>Ngày:</b> {{parameters.p_from_date}} &nbsp; ~ &nbsp; {{parameters.p_to_date}}</p></div>
-<table class="product-report"><colgroup><col style="width:7%"><col style="width:34%"><col style="width:12%"><col style="width:12%"><col style="width:11%"><col style="width:12%"><col style="width:12%"></colgroup><thead><tr><th>ID</th><th>Sản phẩm</th><th>Đơn vị</th><th>Đơn giá</th><th>Số lượng</th><th>Thành tiền</th><th>Giảm giá</th></tr></thead><tbody class="pms-grouped-rows" data-source="rows" data-group-configured="1" data-group-by="DateGroup"><tr class="pms-group-header" data-group-level="0" data-group-field="DateGroup" data-group-enabled-by="parameters.p_group_by_date"><td colspan="7" class="date-group">Ngày: {{row.DateGroup}}</td></tr><tr class="pms-detail-row"><td>{{row.MaProduct}}</td><td>{{row.Product}}</td><td>{{row.Currency}}</td><td>{{row.Rate|number}}</td><td>{{row.Quantity|number}}</td><td>{{row.Total|number}}</td><td>{{row.DiscountAmount|number}}</td></tr></tbody><tfoot><tr><td colspan="5">Tổng tiền</td><td>{{totals.Total|number}}</td><td>{{totals.DiscountAmount|number}}</td></tr></tfoot></table>
+        $html = <<<'HTML'
+<div class="report-header"><div class="hotel-header"><div class="hotel-logo">{{hotel.logo}}</div><div class="hotel-information"><div><b>Địa chỉ:</b> {{hotel.address}}</div><div><b>Người dùng:</b> {{report.generated_by}} <b>Ngày:</b> {{report.generated_at}}</div></div></div><hr>
+<section class="pms-conditional-block" data-condition-id="laundry-sale-title" data-visible-by="parameters.p_freeitem" data-visible-when="falsy"><h1>BÁO CÁO HÓA ĐƠN GIẶT ỦI (THEO SẢN PHẨM)</h1></section><!--pms-condition-end:laundry-sale-title-->
+<section class="pms-conditional-block" data-condition-id="laundry-free-title" data-visible-by="parameters.p_freeitem"><h1>BÁO CÁO HÓA ĐƠN GIẶT ỦI (THEO SẢN PHẨM) - FREE</h1></section><!--pms-condition-end:laundry-free-title-->
+<p class="period"><b>Ngày:</b> {{parameters.p_from_date}} &nbsp; ~ &nbsp; {{parameters.p_to_date}}</p></div>
+<section class="pms-conditional-block" data-condition-id="laundry-sale-table" data-visible-by="parameters.p_freeitem" data-visible-when="falsy">
+<table class="product-report"><colgroup><col style="width:6%"><col style="width:30%"><col style="width:9%"><col style="width:11%"><col style="width:9%"><col style="width:11%"><col style="width:11%"><col style="width:13%"></colgroup><thead><tr><th>ID</th><th>Sản Phẩm</th><th>Đơn Vị</th><th>Đơn Giá</th><th>Số Lượng</th><th>Thành Tiền</th><th>Giảm Giá</th><th>Tổng Tiền</th></tr></thead><tbody class="pms-grouped-rows" data-source="rows" data-group-configured="1" data-group-by="ProductTypeId"><tr class="pms-group-header" data-group-level="0" data-group-field="ProductTypeId"><td colspan="8" class="type-group">Loại &nbsp; {{row.ProductType}}</td></tr><tr class="pms-group-header" data-group-level="1" data-group-field="DateGroup" data-group-enabled-by="parameters.p_group_by_date"><td colspan="8" class="date-group">Ngày &nbsp; {{row.DateGroup}}</td></tr><tr class="pms-detail-row"><td>{{row.MaProduct}}</td><td>{{row.Product}}</td><td>{{row.Currency}}</td><td>{{row.Rate|number}}</td><td>{{row.Quantity|number}}</td><td>{{row.Amount|number}}</td><td>{{row.DiscountAmount|number}}</td><td>{{row.Total|number}}</td></tr><tr class="pms-group-custom-row" data-group-level="1"><td colspan="7">Tổng Tiền</td><td>{{group.sum.Total|number}}</td></tr><tr class="pms-group-footer"><td colspan="7">Tổng Tiền</td><td>{{group.sum.Total|number}}</td></tr></tbody><tfoot><tr><td colspan="7">Tổng Tiền</td><td>{{aggregate.rows.sum.Total|number}}</td></tr></tfoot></table>
+</section><!--pms-condition-end:laundry-sale-table-->
+<section class="pms-conditional-block" data-condition-id="laundry-free-table" data-visible-by="parameters.p_freeitem">
+<table class="product-report"><colgroup><col style="width:6%"><col style="width:27%"><col style="width:10%"><col style="width:10%"><col style="width:15%"><col style="width:16%"><col style="width:16%"></colgroup><thead><tr><th>ID</th><th>Sản Phẩm</th><th>Đơn Vị</th><th>Số Lượng</th><th>Tổng</th><th>Tỉ Lệ Tiêu Chuẩn</th><th>Tổng Tiền</th></tr></thead><tbody class="pms-grouped-rows" data-source="rows" data-group-configured="1" data-group-by="ProductTypeId"><tr class="pms-group-header" data-group-level="0" data-group-field="ProductTypeId"><td colspan="7" class="type-group">Loại &nbsp; {{row.ProductType}}</td></tr><tr class="pms-group-header" data-group-level="1" data-group-field="DateGroup" data-group-enabled-by="parameters.p_group_by_date"><td colspan="7" class="date-group">Ngày &nbsp; {{row.DateGroup}}</td></tr><tr class="pms-detail-row"><td>{{row.MaProduct}}</td><td>{{row.Product}}</td><td>{{row.Currency}}</td><td>{{row.Quantity|number}}</td><td>{{row.Rate|number}}</td><td>{{row.StandardRate|number}}</td><td>{{row.Total|number}}</td></tr><tr class="pms-group-custom-row" data-group-level="1"><td colspan="6">Tổng Tiền</td><td>{{group.sum.Total|number}}</td></tr><tr class="pms-group-footer"><td colspan="6">Tổng Tiền</td><td>{{group.sum.Total|number}}</td></tr></tbody><tfoot><tr><td colspan="6">Tổng Tiền</td><td>{{aggregate.rows.sum.Total|number}}</td></tr></tfoot></table>
+</section><!--pms-condition-end:laundry-free-table-->
 HTML;
+        if (! preg_match('/<section class="pms-conditional-block" data-condition-id="laundry-sale-table"[^>]*>(.*?)<\/section><!--pms-condition-end:laundry-sale-table-->/s', $html, $sale)) {
+            throw new RuntimeException('Không tìm thấy bảng hàng bán giặt ủi.');
+        }
+
+        $freeOpen = '<section class="pms-conditional-block" data-condition-id="laundry-free-table" data-visible-by="parameters.p_freeitem">';
+        $freeClose = '</section><!--pms-condition-end:laundry-free-table-->';
+        $freeNoDate = '<section class="pms-conditional-block" data-condition-id="laundry-free-no-date" data-visible-by="parameters.p_group_by_date" data-visible-when="falsy">'
+            .$sale[1].'</section><!--pms-condition-end:laundry-free-no-date-->';
+        $freeByDateOpen = '<section class="pms-conditional-block" data-condition-id="laundry-free-by-date" data-visible-by="parameters.p_group_by_date">';
+        $freeByDateClose = '</section><!--pms-condition-end:laundry-free-by-date-->';
+        if (substr_count($html, $freeOpen) !== 1 || substr_count($html, $freeClose) !== 1) {
+            throw new RuntimeException('Không tìm thấy bảng hàng miễn phí giặt ủi.');
+        }
+
+        $html = str_replace($freeOpen, $freeOpen.$freeNoDate.$freeByDateOpen, $html);
+        $html = str_replace($freeClose, $freeByDateClose.$freeClose, $html);
+
+        return $html;
     }
 
     public function blocks(): array
     {
-        return [
+        $blocks = [
             'header' => [
                 ['id' => 'laundry_product_hotel_header', 'type' => 'text', 'content' => '<div class="hotel-header"><div class="hotel-logo">{{hotel.logo}}</div><div class="hotel-information"><div><b>Địa chỉ:</b> {{hotel.address}}</div><div><b>Người dùng:</b> {{report.generated_by}} <b>Ngày:</b> {{report.generated_at}}</div></div></div>'],
                 ['id' => 'laundry_product_divider', 'type' => 'divider', 'content' => '<hr>'],
-                ['id' => 'laundry_product_title', 'type' => 'text', 'content' => '<h1>BÁO CÁO HÓA ĐƠN GIẶT ỦI (THEO SẢN PHẨM)</h1>', 'style' => ['textAlign' => 'center']],
+                ['id' => 'laundry_product_title', 'type' => 'text', 'content' => '<h1>BÁO CÁO HÓA ĐƠN GIẶT ỦI (THEO SẢN PHẨM)</h1>', 'visibleWhen' => 'parameters.p_freeitem', 'visibleWhenMode' => 'falsy', 'style' => ['textAlign' => 'center']],
+                ['id' => 'laundry_product_free_title', 'type' => 'text', 'content' => '<h1>BÁO CÁO HÓA ĐƠN GIẶT ỦI (THEO SẢN PHẨM) - FREE</h1>', 'visibleWhen' => 'parameters.p_freeitem', 'style' => ['textAlign' => 'center']],
                 ['id' => 'laundry_product_period', 'type' => 'text', 'content' => '<p class="period"><b>Ngày:</b> {{parameters.p_from_date}} &nbsp; ~ &nbsp; {{parameters.p_to_date}}</p>', 'style' => ['textAlign' => 'center']],
             ],
             'detail' => [[
                 'id' => 'laundry_product_table', 'type' => 'table', 'dataSource' => 'rows', 'tableType' => 'dynamic', 'tableStyle' => 'grid',
+                'visibleWhen' => 'parameters.p_freeitem', 'visibleWhenMode' => 'falsy',
                 'grouping' => [
-                    ['id' => 'laundry_product_date_group', 'field' => 'DateGroup', 'label' => 'Ngày: {{row.DateGroup}}', 'className' => 'date-group', 'sort' => 'ASC', 'enabledBy' => 'parameters.p_group_by_date'],
+                    ['id' => 'laundry_product_type_group', 'field' => 'ProductTypeId', 'label' => 'Loại &nbsp; {{row.ProductType}}', 'className' => 'type-group', 'sort' => 'ASC'],
+                    ['id' => 'laundry_product_date_group', 'field' => 'DateGroup', 'label' => 'Ngày &nbsp; {{row.DateGroup}}', 'className' => 'date-group', 'sort' => 'ASC', 'enabledBy' => 'parameters.p_group_by_date'],
                 ],
                 'columns' => [
-                    ['header' => 'ID', 'value' => 'row.MaProduct', 'width' => '7%', 'align' => 'center'],
-                    ['header' => 'Sản phẩm', 'value' => 'row.Product', 'width' => '34%', 'align' => 'left'],
-                    ['header' => 'Đơn vị', 'value' => 'row.Currency', 'width' => '12%', 'align' => 'center'],
-                    ['header' => 'Đơn giá', 'value' => 'row.Rate', 'width' => '12%', 'align' => 'right', 'format' => 'number'],
-                    ['header' => 'Số lượng', 'value' => 'row.Quantity', 'width' => '11%', 'align' => 'right', 'format' => 'number'],
-                    ['header' => 'Thành tiền', 'value' => 'row.Total', 'width' => '12%', 'align' => 'right', 'format' => 'number'],
-                    ['header' => 'Giảm giá', 'value' => 'row.DiscountAmount', 'width' => '12%', 'align' => 'right', 'format' => 'number'],
+                    ['header' => 'ID', 'value' => 'row.MaProduct', 'width' => '6%', 'align' => 'center'],
+                    ['header' => 'Sản Phẩm', 'value' => 'row.Product', 'width' => '30%', 'align' => 'left'],
+                    ['header' => 'Đơn Vị', 'value' => 'row.Currency', 'width' => '9%', 'align' => 'center'],
+                    ['header' => 'Đơn Giá', 'value' => 'row.Rate', 'width' => '11%', 'align' => 'right', 'format' => 'number'],
+                    ['header' => 'Số Lượng', 'value' => 'row.Quantity', 'width' => '9%', 'align' => 'right', 'format' => 'number'],
+                    ['header' => 'Thành Tiền', 'value' => 'row.Amount', 'width' => '11%', 'align' => 'right', 'format' => 'number'],
+                    ['header' => 'Giảm Giá', 'value' => 'row.DiscountAmount', 'width' => '11%', 'align' => 'right', 'format' => 'number'],
+                    ['header' => 'Tổng Tiền', 'value' => 'row.Total', 'width' => '13%', 'align' => 'right', 'format' => 'number'],
                 ],
                 'customRows' => [[
+                    'id' => 'laundry_product_date_subtotal', 'scope' => 'group', 'level' => 1,
+                    'cells' => [['type' => 'text', 'content' => 'Tổng Tiền', 'colspan' => 7, 'align' => 'right'], ['type' => 'binding', 'binding' => 'group.sum.Total', 'format' => 'number']],
+                ], [
+                    'id' => 'laundry_product_type_subtotal', 'scope' => 'group', 'level' => 0,
+                    'cells' => [['type' => 'text', 'content' => 'Tổng Tiền', 'colspan' => 7, 'align' => 'right'], ['type' => 'binding', 'binding' => 'group.sum.Total', 'format' => 'number']],
+                ], [
                     'id' => 'laundry_product_totals', 'scope' => 'table', 'className' => 'product-total-row',
                     'cells' => [
-                        ['type' => 'text', 'content' => 'Tổng tiền', 'colspan' => 5, 'align' => 'center'],
-                        ['type' => 'binding', 'binding' => 'totals.Total', 'colspan' => 1, 'align' => 'right', 'format' => 'number'],
-                        ['type' => 'binding', 'binding' => 'totals.DiscountAmount', 'colspan' => 1, 'align' => 'right', 'format' => 'number'],
+                        ['type' => 'text', 'content' => 'Tổng Tiền', 'colspan' => 7, 'align' => 'right'],
+                        ['type' => 'binding', 'binding' => 'aggregate.rows.sum.Total', 'colspan' => 1, 'align' => 'right', 'format' => 'number'],
+                    ],
+                ]],
+            ], [
+                'id' => 'laundry_product_free_table', 'type' => 'table', 'dataSource' => 'rows', 'tableType' => 'dynamic', 'tableStyle' => 'grid',
+                'visibleWhen' => 'parameters.p_freeitem',
+                'grouping' => [
+                    ['id' => 'laundry_free_product_type_group', 'field' => 'ProductTypeId', 'label' => 'Loại &nbsp; {{row.ProductType}}', 'className' => 'type-group', 'sort' => 'ASC'],
+                    ['id' => 'laundry_free_product_date_group', 'field' => 'DateGroup', 'label' => 'Ngày &nbsp; {{row.DateGroup}}', 'className' => 'date-group', 'sort' => 'ASC', 'enabledBy' => 'parameters.p_group_by_date'],
+                ],
+                'columns' => [
+                    ['header' => 'ID', 'value' => 'row.MaProduct', 'width' => '6%', 'align' => 'center'],
+                    ['header' => 'Sản Phẩm', 'value' => 'row.Product', 'width' => '27%', 'align' => 'left'],
+                    ['header' => 'Đơn Vị', 'value' => 'row.Currency', 'width' => '10%', 'align' => 'center'],
+                    ['header' => 'Số Lượng', 'value' => 'row.Quantity', 'width' => '10%', 'align' => 'right', 'format' => 'number'],
+                    ['header' => 'Tổng', 'value' => 'row.Amount', 'width' => '15%', 'align' => 'right', 'format' => 'number'],
+                    ['header' => 'Tỉ Lệ Tiêu Chuẩn', 'value' => 'row.StandardRate', 'width' => '16%', 'align' => 'right', 'format' => 'number'],
+                    ['header' => 'Tổng Tiền', 'value' => 'row.Total', 'width' => '16%', 'align' => 'right', 'format' => 'number'],
+                ],
+                'customRows' => [[
+                    'id' => 'laundry_free_product_date_subtotal', 'scope' => 'group', 'level' => 1,
+                    'cells' => [['type' => 'text', 'content' => 'Tổng Tiền', 'colspan' => 6, 'align' => 'right'], ['type' => 'binding', 'binding' => 'group.sum.Total', 'format' => 'number']],
+                ], [
+                    'id' => 'laundry_free_product_type_subtotal', 'scope' => 'group', 'level' => 0,
+                    'cells' => [['type' => 'text', 'content' => 'Tổng Tiền', 'colspan' => 6, 'align' => 'right'], ['type' => 'binding', 'binding' => 'group.sum.Total', 'format' => 'number']],
+                ], [
+                    'id' => 'laundry_free_product_totals', 'scope' => 'table', 'className' => 'product-total-row',
+                    'cells' => [
+                        ['type' => 'text', 'content' => 'Tổng Tiền', 'colspan' => 6, 'align' => 'right'],
+                        ['type' => 'binding', 'binding' => 'aggregate.rows.sum.Total', 'colspan' => 1, 'align' => 'right', 'format' => 'number'],
                     ],
                 ]],
             ]], 'footer' => [],
         ];
+
+        if (! preg_match('/<section class="pms-conditional-block" data-condition-id="laundry-free-table"[^>]*>(.*?)<\/section><!--pms-condition-end:laundry-free-table-->/s', $this->html(), $free)) {
+            throw new RuntimeException('Không tìm thấy layout hàng miễn phí giặt ủi.');
+        }
+        $blocks['detail'][1] = [
+            'id' => 'laundry_product_free_layouts',
+            'type' => 'text',
+            'visibleWhen' => 'parameters.p_freeitem',
+            'content' => $free[1],
+        ];
+
+        return $blocks;
     }
 
     public function css(): string

@@ -359,3 +359,30 @@ test('matches legacy control sets for product and free laundry reports', () => {
   product.app.unmount()
   free.app.unmount()
 })
+
+test('renders migrated product sale toggle and keeps other control sets unchanged', async () => {
+  const product = mountFilters({ p_freeitem: 0 }, { parameterSchema: [
+    { name: 'p_freeitem', label: 'Hàng bán', inactive_label: 'Hàng bán', active_label: 'Miễn phí', control: 'pill-toggle' },
+    { name: 'p_group_by_date', label: 'Nhóm theo ngày', control: 'checkbox' },
+  ] })
+  const productToggles = walk(product.container).filter((node) => node.type === 'input' && node.props.type === 'checkbox')
+  assert.equal(productToggles.length, 2)
+  assert.match(textContent(product.container), /Hàng bán/)
+  assert.equal(productToggles[0].props.checked, false)
+  productToggles[0].props.onChange({ target: { checked: true } })
+  assert.equal(product.updates.at(-1).p_freeitem, 1)
+  await nextTick()
+  assert.match(textContent(product.container), /Miễn phí/)
+  const activeToggle = findElement(product.container, (node) => node.type === 'input' && node.props.type === 'checkbox')
+  activeToggle.props.onChange({ target: { checked: false } })
+  assert.equal(product.updates.at(-1).p_freeitem, 0)
+
+  const invoice = mountFilters({}, { parameterSchema: [
+    { name: 'p_show_details', label: 'Xem chi tiết', control: 'checkbox' },
+  ] })
+  assert.equal(walk(invoice.container).filter((node) => node.type === 'input' && node.props.type === 'checkbox').length, 1)
+  assert.doesNotMatch(textContent(invoice.container), /Hàng bán/)
+
+  product.app.unmount()
+  invoice.app.unmount()
+})

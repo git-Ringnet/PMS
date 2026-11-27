@@ -39,7 +39,7 @@ return new class
 
     public function blocks(): array
     {
-        return [
+        $blocks = [
             'header' => $this->headerBlocks(
                 'minibar_product',
                 '<h1>BÁO CÁO HÓA ĐƠN MINIBAR(THEO SẢN PHẨM)</h1>',
@@ -135,6 +135,18 @@ return new class
             ]],
             'footer' => [],
         ];
+
+        // Legacy sp_206 renders Loại first, then optional Ngày inside each type.
+        $blocks['detail'][0]['grouping'] = array_reverse($blocks['detail'][0]['grouping']);
+        $blocks['detail'][0]['customRows'][] = [
+            'id' => 'minibar_product_date_subtotal', 'scope' => 'group', 'level' => 1,
+            'cells' => [
+                ['type' => 'text', 'content' => 'Tổng tiền', 'colspan' => 7, 'align' => 'right'],
+                ['type' => 'binding', 'binding' => 'group.sum.Total', 'format' => 'number', 'align' => 'right'],
+            ],
+        ];
+
+        return $blocks;
     }
 
     /**

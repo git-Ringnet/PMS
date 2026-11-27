@@ -47,7 +47,9 @@ const parameterNames = computed(() => new Set(configuredParameters.value.map((it
 const hasParameter = (name) => parameterNames.value.has(name)
 const parameterLabel = (name, fallback) => configuredParameters.value.find((item) => item?.name === name)?.label || fallback
 const parameterPlaceholder = (name, fallback) => configuredParameters.value.find((item) => item?.name === name)?.placeholder || fallback
-const checkboxParameters = computed(() => configuredParameters.value.filter((item) => item?.control === 'checkbox' && item.name !== 'p_show_details'))
+const checkboxParameters = computed(() => configuredParameters.value.filter((item) =>
+  (item?.control === 'checkbox' || (item?.name === 'p_freeitem' && item?.control === 'pill-toggle'))
+  && item.name !== 'p_show_details'))
 const sortInline = computed(() => configuredParameters.value.find((item) => item?.name === 'p_order_by')?.layout === 'inline'
   && configuredParameters.value.find((item) => item?.name === 'p_order_type')?.layout === 'inline')
 
@@ -223,17 +225,19 @@ const availableSortOptions = computed(() => props.sortOptions.length
         <input
           type="checkbox"
           class="sr-only"
-          :checked="parameter.name === 'p_freeitem' ? !isTrue(draft[parameter.name]) : isTrue(draft[parameter.name])"
-          @change="updateField(parameter.name, parameter.name === 'p_freeitem' ? ($event.target.checked ? 0 : 1) : $event.target.checked)"
+          :checked="isTrue(draft[parameter.name])"
+          @change="updateField(parameter.name, parameter.name === 'p_freeitem' ? ($event.target.checked ? 1 : 0) : $event.target.checked)"
         />
         <span
           class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
-          :class="(parameter.name === 'p_freeitem' ? !isTrue(draft[parameter.name]) : isTrue(draft[parameter.name])) ? 'bg-sky-500' : 'bg-slate-300'"
+          :class="isTrue(draft[parameter.name]) ? 'bg-sky-500' : 'bg-slate-300'"
           aria-hidden="true"
         >
-          <span class="inline-block h-3.5 w-3.5 rounded-full bg-white shadow-sm transition-transform" :class="(parameter.name === 'p_freeitem' ? !isTrue(draft[parameter.name]) : isTrue(draft[parameter.name])) ? 'translate-x-[18px]' : 'translate-x-1'"></span>
+          <span class="inline-block h-3.5 w-3.5 rounded-full bg-white shadow-sm transition-transform" :class="isTrue(draft[parameter.name]) ? 'translate-x-[18px]' : 'translate-x-1'"></span>
         </span>
-        <span>{{ parameter.label || parameter.name }}</span>
+        <span>{{ parameter.name === 'p_freeitem'
+          ? (isTrue(draft.p_freeitem) ? (parameter.active_label || parameter.label || parameter.name) : (parameter.inactive_label || parameter.label || parameter.name))
+          : (parameter.label || parameter.name) }}</span>
       </label>
 
       <div v-if="hasParameter('p_order_by') && hasParameter('p_order_type')" class="mb-3 block text-[11px] font-bold text-slate-600">

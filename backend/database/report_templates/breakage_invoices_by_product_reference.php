@@ -21,7 +21,7 @@ return new class
     {
         return <<<'HTML'
 <div class="report-header"><div class="hotel-header"><div class="hotel-logo">{{hotel.logo}}</div><div class="hotel-information"><div><b>Địa chỉ:</b> {{hotel.address}}</div><div><b>Người dùng:</b> {{report.generated_by}} <b>Ngày:</b> {{report.generated_at}}</div></div></div><hr><h1>BÁO CÁO HÓA ĐƠN HÀNG BỂ VỠ (THEO SẢN PHẨM)</h1><p class="period"><b>Ngày:</b> {{parameters.p_from_date}} &nbsp; ~ &nbsp; {{parameters.p_to_date}}</p></div>
-<table class="product-report"><colgroup><col style="width:6%"><col style="width:27%"><col style="width:10%"><col style="width:11%"><col style="width:10%"><col style="width:12%"><col style="width:12%"><col style="width:12%"></colgroup><thead><tr><th>ID</th><th>Sản Phẩm</th><th>Đơn Vị</th><th>Đơn Giá</th><th>Số Lượng</th><th>Thành Tiền</th><th>Giảm Giá</th><th>Tổng Tiền</th></tr></thead><tbody class="pms-grouped-rows" data-source="rows" data-group-configured="1" data-group-by="DateGroup"><tr class="pms-group-header" data-group-level="0" data-group-field="DateGroup" data-group-enabled-by="parameters.p_group_by_date"><td colspan="8" class="date-group">Ngày: {{row.DateGroup}}</td></tr><tr class="pms-detail-row"><td>{{row.MaProduct}}</td><td>{{row.Product}}</td><td>{{row.Currency}}</td><td>{{row.Rate|number}}</td><td>{{row.Quantity|number}}</td><td>{{row.Amount|number}}</td><td>{{row.DiscountAmount|number}}</td><td>{{row.Total|number}}</td></tr></tbody><tfoot><tr><td colspan="5">Tổng tiền</td><td>{{totals.Amount|number}}</td><td>{{totals.DiscountAmount|number}}</td><td>{{totals.Total|number}}</td></tr></tfoot></table>
+<table class="product-report"><colgroup><col style="width:6%"><col style="width:27%"><col style="width:10%"><col style="width:11%"><col style="width:10%"><col style="width:12%"><col style="width:12%"><col style="width:12%"></colgroup><thead><tr><th>ID</th><th>Sản Phẩm</th><th>Đơn Vị</th><th>Đơn Giá</th><th>Số Lượng</th><th>Thành Tiền</th><th>Giảm Giá</th><th>Tổng Tiền</th></tr></thead><tbody class="pms-grouped-rows" data-source="rows" data-group-configured="1" data-group-by="ProductTypeId"><tr class="pms-group-header" data-group-level="0" data-group-field="ProductTypeId"><td colspan="8" class="type-group">Loại &nbsp; {{row.ProductType}}</td></tr><tr class="pms-group-header" data-group-level="1" data-group-field="DateGroup" data-group-enabled-by="parameters.p_group_by_date"><td colspan="8" class="date-group">Ngày &nbsp; {{row.DateGroup}}</td></tr><tr class="pms-detail-row"><td>{{row.MaProduct}}</td><td>{{row.Product}}</td><td>{{row.Currency}}</td><td>{{row.Rate|number}}</td><td>{{row.Quantity|number}}</td><td>{{row.Amount|number}}</td><td>{{row.DiscountAmount|number}}</td><td>{{row.Total|number}}</td></tr><tr class="pms-group-custom-row" data-group-level="1"><td colspan="7">Tổng Tiền</td><td>{{group.sum.Total|number}}</td></tr><tr class="pms-group-footer"><td colspan="7">Tổng Tiền</td><td>{{group.sum.Total|number}}</td></tr></tbody><tfoot><tr><td colspan="7">Tổng Tiền</td><td>{{aggregate.rows.sum.Total|number}}</td></tr></tfoot></table>
 HTML;
     }
 
@@ -37,7 +37,8 @@ HTML;
             'detail' => [[
                 'id' => 'laundry_product_table', 'type' => 'table', 'dataSource' => 'rows', 'tableType' => 'dynamic', 'tableStyle' => 'grid',
                 'grouping' => [
-                    ['id' => 'laundry_product_date_group', 'field' => 'DateGroup', 'label' => 'Ngày: {{row.DateGroup}}', 'className' => 'date-group', 'sort' => 'ASC', 'enabledBy' => 'parameters.p_group_by_date'],
+                    ['id' => 'breakage_product_type_group', 'field' => 'ProductTypeId', 'label' => 'Loại &nbsp; {{row.ProductType}}', 'className' => 'type-group', 'sort' => 'ASC'],
+                    ['id' => 'breakage_product_date_group', 'field' => 'DateGroup', 'label' => 'Ngày &nbsp; {{row.DateGroup}}', 'className' => 'date-group', 'sort' => 'ASC', 'enabledBy' => 'parameters.p_group_by_date'],
                 ],
                 'columns' => [
                     ['header' => 'ID', 'value' => 'row.MaProduct', 'width' => '6%', 'align' => 'center'],
@@ -50,12 +51,16 @@ HTML;
                     ['header' => 'Tổng Tiền', 'value' => 'row.Total', 'width' => '12%', 'align' => 'right', 'format' => 'number'],
                 ],
                 'customRows' => [[
+                    'id' => 'breakage_product_date_subtotal', 'scope' => 'group', 'level' => 1,
+                    'cells' => [['type' => 'text', 'content' => 'Tổng Tiền', 'colspan' => 7, 'align' => 'right'], ['type' => 'binding', 'binding' => 'group.sum.Total', 'format' => 'number']],
+                ], [
+                    'id' => 'breakage_product_type_subtotal', 'scope' => 'group', 'level' => 0,
+                    'cells' => [['type' => 'text', 'content' => 'Tổng Tiền', 'colspan' => 7, 'align' => 'right'], ['type' => 'binding', 'binding' => 'group.sum.Total', 'format' => 'number']],
+                ], [
                     'id' => 'laundry_product_totals', 'scope' => 'table', 'className' => 'product-total-row',
                     'cells' => [
-                        ['type' => 'text', 'content' => 'Tổng tiền', 'colspan' => 5, 'align' => 'center'],
-                        ['type' => 'binding', 'binding' => 'totals.Amount', 'colspan' => 1, 'align' => 'right', 'format' => 'number'],
-                        ['type' => 'binding', 'binding' => 'totals.DiscountAmount', 'colspan' => 1, 'align' => 'right', 'format' => 'number'],
-                        ['type' => 'binding', 'binding' => 'totals.Total', 'colspan' => 1, 'align' => 'right', 'format' => 'number'],
+                        ['type' => 'text', 'content' => 'Tổng Tiền', 'colspan' => 7, 'align' => 'right'],
+                        ['type' => 'binding', 'binding' => 'aggregate.rows.sum.Total', 'colspan' => 1, 'align' => 'right', 'format' => 'number'],
                     ],
                 ]],
             ]], 'footer' => [],
