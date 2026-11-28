@@ -229,6 +229,8 @@ export const previewCheckoutRooms = (bookingId, roomIds) => http.post(`/bookings
 export const checkoutBooking = (bookingId) => http.post(`/bookings/${bookingId}/checkout`)
 export const checkoutChild = (roomId, childId) => http.post(`/booking-rooms/${roomId}/children/${childId}/checkout`)
 export const restoreRoomCheckout = (roomId) => http.post(`/booking-rooms/${roomId}/restore-checkout`)
+// Note 27/11: khôi phục khách đã check out lẻ (phòng vẫn còn khách ở).
+export const restoreGuestCheckout = (roomId, guestId) => http.post(`/booking-rooms/${roomId}/guests/${guestId}/restore-checkout`)
 export const restoreBookingCheckout = (bookingId) => http.post(`/bookings/${bookingId}/restore-checkout`)
 
 // ==================== SALES INVOICES (HÓA ĐƠN BÁN HÀNG) ====================

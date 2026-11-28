@@ -25,7 +25,7 @@ import {
   ArrowRightLeft,
   X
 } from '@lucide/vue'
-import { fetchBookings, transferBookingRoomServicesFolio, splitBookingRoomServicesFolio, fetchQuickTransferCandidates, quickTransferBookingRoomServices, cancelBookingRoomServices, transferPaymentFolio, splitPayment, transferPayments, fetchSystemDate, deleteBookingPayment, updatePayment, updateBookingNoPost, updateBookingRoomNoPost, checkoutRoom, checkoutChild, previewCheckoutRooms, checkoutBooking, restoreRoomCheckout, restoreBookingCheckout, postRoomCharge, fetchServiceBillDetails } from '@/services/booking-service'
+import { fetchBookings, transferBookingRoomServicesFolio, splitBookingRoomServicesFolio, fetchQuickTransferCandidates, quickTransferBookingRoomServices, cancelBookingRoomServices, transferPaymentFolio, splitPayment, transferPayments, fetchSystemDate, deleteBookingPayment, updatePayment, updateBookingNoPost, updateBookingRoomNoPost, checkoutRoom, checkoutChild, previewCheckoutRooms, checkoutBooking, restoreRoomCheckout, restoreGuestCheckout, restoreBookingCheckout, postRoomCharge, fetchServiceBillDetails } from '@/services/booking-service'
 import http from '@/services/http'
 import { isCheckedOutRecord } from '@/utils/checkout-status'
 import { billBelongsToCurrentRoom, isMasterBillRecord, isMasterOwnedBill, serviceBillCurrentGuestId } from '@/utils/service-bill-ownership'
@@ -363,7 +363,10 @@ const registrationRoomLabel = computed(() => {
 })
 
 const checkoutGuests = computed(() => selectedRoomItem.value?.allGuests?.filter(g => g?.id) || [])
+// Note 27/11: dòng khách đã check out lẻ (Đăng ký cũ, phòng còn khách ở) -> khôi phục từng khách.
+const isGuestRestoreCheckout = computed(() => Boolean(selectedRoomItem.value?.isPartialCheckoutView))
 const isRestoreCheckout = computed(() => {
+  if (isGuestRestoreCheckout.value) return true
   if (selectedRoomItem.value) return Number(selectedRoomItem.value.rawRoom?.status ?? selectedRoomItem.value.status) === 2
   return Number(selectedBooking.value?.rawBooking?.status ?? selectedBooking.value?.status) === 2
 })
@@ -379,10 +382,10 @@ const openCheckoutModal = async () => {
     selectedBooking.value = checkedRooms[0].booking
     selectedRoomItem.value = checkedRooms.length === 1 ? checkedRooms[0].room : null
   } else {
-    // Đăng ký cũ: phòng đã checkout được tick chọn là phòng cần khôi phục, không lấy phòng đang đứng xem.
+    // Đăng ký cũ: phòng đã checkout (hoặc dòng khách checkout lẻ) được tick chọn là dòng cần khôi phục, không lấy phòng đang đứng xem.
     const checkedOutRooms = allBookingsList.value.flatMap(booking => (
       (booking.roomItems || [])
-        .filter(room => room.checked && !room.isVirtual && !room.isPartialCheckoutView && Number(room.rawRoom?.status ?? room.status) === 2)
+        .filter(room => room.checked && !room.isVirtual && (room.isPartialCheckoutView || Number(room.rawRoom?.status ?? room.status) === 2))
         .map(room => ({ booking, room }))
     ))
     if (checkedOutRooms.length > 1) {
@@ -395,16 +398,14 @@ const openCheckoutModal = async () => {
     uiStore.showToast('Folio phòng ảo chỉ dùng cho dịch vụ, không thể checkout.', 'warning')
     return
   }
-  if (selectedRoomItem.value?.isPartialCheckoutView) {
-    uiStore.showToast('Đây là khách đã checkout của phòng vẫn còn khách ở. Trả phòng cho khách còn lại tại Đăng ký hiện tại.', 'warning')
-    return
-  }
   checkoutError.value = ''
   checkoutUnpaidRooms.value = []
   earlyCheckoutData.value = null
   checkoutPreview.value = null
 
   if (isRestoreCheckout.value) {
+    // Khôi phục khách checkout lẻ: mặc định chọn sẵn các khách đã checkout của dòng đang xem.
+    checkoutGuestIds.value = isGuestRestoreCheckout.value ? activeCheckoutGuests(selectedRoomItem.value).map(guest => guest.id) : []
     showCheckoutModal.value = true
     return
   }
@@ -496,9 +497,18 @@ const submitCheckout = async () => {
     checkoutError.value = 'Folio phòng ảo chỉ dùng cho dịch vụ, không thể checkout.'
     return
   }
-  if (!isRestoreCheckout.value && selectedRoomItem.value && checkoutGuestIds.value.length === 0) { checkoutError.value = 'Phải chọn tối thiểu một khách.'; return }
+  if ((!isRestoreCheckout.value || isGuestRestoreCheckout.value) && selectedRoomItem.value && checkoutGuestIds.value.length === 0) { checkoutError.value = 'Phải chọn tối thiểu một khách.'; return }
   isServiceOperationLoading.value = true
   try {
+    if (isGuestRestoreCheckout.value) {
+      const roomId = selectedRoomItem.value.roomId || selectedRoomItem.value.id
+      for (const guestId of checkoutGuestIds.value) await restoreGuestCheckout(roomId, guestId)
+      showCheckoutModal.value = false
+      resetCheckoutSelection()
+      await refreshCheckoutData()
+      uiStore.showToast('Khôi phục checkout khách thành công.', 'success')
+      return
+    }
     if (isRestoreCheckout.value) {
       if (selectedRoomItem.value) await restoreRoomCheckout(selectedRoomItem.value.roomId || selectedRoomItem.value.id)
       else await restoreBookingCheckout(selectedBooking.value.bookingId)
@@ -4687,7 +4697,11 @@ onUnmounted(() => {
 
           <!-- Khi không có phòng chưa thanh toán: hiển thị form xác nhận bình thường -->
           <template v-else>
-            <template v-if="isRestoreCheckout">
+            <template v-if="isGuestRestoreCheckout">
+              <p class="py-2 text-center text-xs text-slate-700">Chọn khách cần khôi phục checkout - phòng {{ selectedRoomItem.roomNumber || '' }}:</p>
+              <label v-for="guest in activeCheckoutGuests(selectedRoomItem)" :key="guest.id" class="flex items-center justify-between rounded-lg border px-3 py-2 text-xs"><span>{{ guest.name }}</span><input v-model="checkoutGuestIds" :value="guest.id" type="checkbox" class="h-4 w-4 accent-sky-500" /></label>
+            </template>
+            <template v-else-if="isRestoreCheckout">
               <p class="py-3 text-center text-xs text-slate-700">Bạn có chắc chắn khôi phục checkout {{ selectedRoomItem ? `phòng ${selectedRoomItem.roomNumber || ''}` : 'Master' }} không?</p>
             </template>
             <template v-else-if="selectedCheckoutRooms.length > 1">

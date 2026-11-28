@@ -678,6 +678,49 @@ class GuestController extends Controller
         });
     }
 
+    /**
+     * Note 27/11 (dòng 474): khôi phục một khách đã check out lẻ khi phòng của khách vẫn đang inhouse,
+     * cập nhật lại tình trạng khách và số lượng khách trên booking_rooms.
+     * Phòng đã trả hết khách thì khôi phục theo phòng (restoreRoomCheckout).
+     */
+    public function restoreGuestCheckout($roomId, $guestId)
+    {
+        return DB::transaction(function () use ($roomId, $guestId) {
+            $room = BookingRoom::lockForUpdate()->findOrFail($roomId);
+            if ($room->isVirtual()) {
+                return response()->json(['success' => false, 'code' => 'virtual_room', 'message' => 'Phòng ảo không có khách lưu trú để khôi phục.'], 422);
+            }
+            if ((int) $room->status !== BookingRoom::STATUS_CHECKED_IN) {
+                return response()->json(['success' => false, 'message' => 'Phòng không còn khách ở, vui lòng khôi phục checkout theo phòng.'], 422);
+            }
+
+            $pivot = BookingRoomGuest::where('booking_room_id', $room->id)->where('guest_id', $guestId)->lockForUpdate()->firstOrFail();
+            if ((int) $pivot->status !== BookingRoomGuest::STATUS_CHECKED_OUT) {
+                return response()->json(['success' => false, 'message' => 'Khách chưa check out, không cần khôi phục.'], 422);
+            }
+
+            // Khách đang ở mang ngày/giờ đi dự kiến của phòng (giống khách chưa check out, xem BookingRoom::updated).
+            $pivot->update([
+                'status' => BookingRoomGuest::STATUS_CHECKED_IN,
+                'actual_checkout_date' => $room->departure_date?->toDateString(),
+                'actual_checkout_time' => \App\Support\StandardStayTimes::checkOut(),
+                'checkout_by' => null,
+            ]);
+            app(\App\Services\GuestStatusSyncService::class)->syncForGuestIds([$pivot->guest_id]);
+
+            // Check out lẻ đã trừ 1 người lớn trên booking_rooms -> cộng lại, không thấp hơn số khách đang ở thực tế.
+            $activeAdults = $room->guests()->whereNotIn('status', [BookingRoomGuest::STATUS_CHECKED_OUT, BookingRoomGuest::STATUS_CANCELLED, 100])->count();
+            $room->update(['adults' => max((int) $room->adults + 1, $activeAdults)]);
+            app(BookingStatusSyncService::class)->sync($room->booking_id);
+
+            return response()->json([
+                'success' => true,
+                'data' => ['room_id' => $room->id, 'restored_guest_ids' => [$pivot->guest_id]],
+                'message' => 'Khôi phục checkout khách thành công.',
+            ]);
+        });
+    }
+
     /** Khôi phục checkout Master: chỉ mở lại trạng thái booking, không khôi phục phòng con. */
     public function restoreBookingCheckout($bookingId)
     {
