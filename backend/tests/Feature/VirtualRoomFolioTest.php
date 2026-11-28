@@ -580,4 +580,34 @@ class VirtualRoomFolioTest extends TestCase
             'rate' => 0,
         ]);
     }
+
+    /** Note 27/11: phòng ảo vẫn cho phép tạo bill buồng phòng. */
+    public function test_note_2711_housekeeping_bill_can_be_posted_to_a_virtual_folio(): void
+    {
+        SystemDateRoll::create(['system_date' => now()->toDateString(), 'actual_date' => now(), 'shift' => '1', 'username' => $this->user->username]);
+        $form = RoomForm::create(['name' => 'Virtual HK form', 'max_adults' => 2]);
+        Room::create(['room_number' => '0VF-HK', 'room_form_id' => $form->id, 'room_class_id' => $this->roomClass->id, 'floor' => '0', 'is_internal' => true]);
+        $folioId = $this->postJson('/api/rooms/0VF-HK/service-folio')->assertSuccessful()->json('data.booking_room_id');
+        \App\Models\HousekeepingOutlet::firstOrCreate(['code' => 'MB'], [
+            'name' => 'Minibar', 'service_code' => 'MB', 'is_active' => true, 'show_in_add_service' => true,
+        ]);
+        $category = \App\Models\ProductCategory::create(['name' => 'Minibar', 'outlet' => 'MB']);
+        $product = \App\Models\Product::create(['product_category_id' => $category->id, 'name' => 'Pepsi', 'price' => 20000]);
+
+        $this->postJson('/api/booking-room-services/post-housekeeping-bill', [
+            'booking_room_id' => $folioId, 'posting_source' => 'FO', 'service_date' => now()->toDateString(), 'folio' => 1,
+            'bills' => [['group' => 'MB', 'items' => [[
+                'id' => $product->id, 'name' => $product->name, 'qty' => 2,
+                'price' => 20000, 'original_rate' => 20000, 'net_price' => 20000, 'total_amount' => 40000,
+                'service_charge' => 0, 'special_tax' => 0, 'tax' => 0,
+            ]]]],
+        ])->assertSuccessful();
+
+        $bill = ServiceBill::where('RentalRoomId2', $folioId)->where('ServiceId', 'MB')->sole();
+        $this->assertSame(40000.0, (float) $bill->Amount);
+        $this->assertNull($bill->RegisterID2);
+        $this->assertDatabaseHas('housekeeping_service_bill_details', ['MaProduct' => $product->id]);
+        // Không tạo booking cho phòng ảo.
+        $this->assertSame(0, Booking::withTrashed()->count());
+    }
 }

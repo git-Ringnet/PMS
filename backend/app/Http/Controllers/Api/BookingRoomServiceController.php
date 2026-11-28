@@ -2010,9 +2010,7 @@ class BookingRoomServiceController extends Controller
             return response()->json(['success' => false, 'message' => 'Không tìm thấy phòng tương ứng.'], 404);
         }
 
-        if ($room->isVirtual()) {
-            return response()->json(['success' => false, 'code' => 'virtual_room', 'message' => 'Folio phòng ảo không nhận bill nghiệp vụ buồng phòng.'], 422);
-        }
+        // Note 27/11: phòng ảo vẫn cho phép tạo bill buồng phòng.
 
         if ($request->filled('service_bill_id')
             && !app(\App\Services\CheckoutRoleConfigService::class)->canModifyRateBillService(

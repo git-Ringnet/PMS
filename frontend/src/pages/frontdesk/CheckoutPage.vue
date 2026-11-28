@@ -638,10 +638,7 @@ const openAddHousekeepingService = () => {
   if (denySaleInvoiceMutation()) return
   // Dòng master chỉ đại diện booking; dịch vụ BP luôn hạch toán cho một phòng cụ thể.
   if (!selectedRoomItem.value) return
-  if (selectedRoomItem.value.isVirtual) {
-    uiStore.showToast('Folio phòng ảo không nhận dịch vụ nghiệp vụ buồng phòng.', 'warning')
-    return
-  }
+  // Note 27/11: phòng ảo vẫn cho phép tạo bill buồng phòng.
   if (isSelectedPostBlocked.value) {
     uiStore.showToast(noPostBlockMessage.value, 'warning')
     return
@@ -923,10 +920,14 @@ const isPendingMasterCheckout = booking => {
   return stayRooms.length > 0 && stayRooms.every(room => isCheckedOutRecord(room))
 }
 
-const loadCheckoutBookings = async () => {
-  isLoading.value = true
+// register: nạp theo nhóm khác bộ lọc đang xem (vd danh sách nơi nhận khi chuyển bill);
+// assign = false chỉ trả về danh sách, không thay đổi màn hình đang xem.
+const loadCheckoutBookings = async ({ register = null, assign = true } = {}) => {
+  if (assign) isLoading.value = true
   try {
-    const activeFilter = appliedCheckoutFilter.value
+    const activeFilter = register
+      ? { ...appliedCheckoutFilter.value, register, departureEnabled: false }
+      : appliedCheckoutFilter.value
     const params = {}
     if (activeFilter.register === 'old') {
       // Đăng ký cũ gồm Master checkout, Booking còn hiệu lực có phòng checkout, Noshow và Hủy (status in 0, 1, 2, 3, 4).
@@ -1288,6 +1289,7 @@ const loadCheckoutBookings = async () => {
       })
     }
 
+    if (!assign) return formatted
     // Lưu toàn bộ danh sách cho ô Tìm kiếm Popup
     allBookingsList.value = formatted
     // Tab Phòng ảo là danh sách chuyên biệt; hiển thị các folio phù hợp ngay,
@@ -1295,8 +1297,9 @@ const loadCheckoutBookings = async () => {
     displayedBookingsList.value = activeFilter.register === 'virtual' ? formatted : []
   } catch (err) {
     console.error('Lỗi khi nạp danh sách booking cho Checkout:', err)
+    if (!assign) return []
   } finally {
-    isLoading.value = false
+    if (assign) isLoading.value = false
   }
 }
 
@@ -2403,7 +2406,7 @@ const resolveQuickTransferTargetId = (destination) => {
   return Number.isInteger(bookingId) && bookingId > 0 ? `master-${bookingId}` : null
 }
 
-const transferDestinations = computed(() => allBookingsList.value.filter(isTransferEligibleBooking).flatMap(booking => {
+const buildTransferDestinations = bookings => bookings.filter(isTransferEligibleBooking).flatMap(booking => {
   const roomDestinations = booking.roomItems.filter(isTransferEligibleRoom).flatMap(room => {
     const guests = room.allGuests && room.allGuests.length > 0
       ? room.allGuests
@@ -2420,6 +2423,7 @@ const transferDestinations = computed(() => allBookingsList.value.filter(isTrans
       return {
         key: `room-${room.roomId}-guest-${gId || 'primary'}`,
         bookingId: booking.bookingId,
+        groupKey: booking.id,
         roomId: room.roomId,
         guestId: gId,
         isPrimary,
@@ -2436,8 +2440,9 @@ const transferDestinations = computed(() => allBookingsList.value.filter(isTrans
   })
   return [
     {
-      key: `booking-${booking.bookingId}`,
+      key: `booking-${booking.bookingId ?? booking.id}`,
       bookingId: booking.bookingId,
+      groupKey: booking.id,
       roomId: null,
       guestId: null,
       kind: 'booking',
@@ -2449,7 +2454,21 @@ const transferDestinations = computed(() => allBookingsList.value.filter(isTrans
     },
     ...roomDestinations
   ]
-}))
+})
+const transferDestinations = computed(() => buildTransferDestinations(allBookingsList.value))
+
+// Note 27/11 (phòng ảo): chuyển bill qua lại giữa phòng ảo và phòng khách ở -> nơi nhận gồm cả nhóm còn lại
+// (đang xem Phòng ảo thì thêm phòng khách ở; đang xem Đăng ký hiện tại/cũ thì thêm phòng ảo).
+const extraServiceTransferBookings = ref([])
+const loadExtraServiceTransferBookings = async () => {
+  const otherRegister = appliedCheckoutFilter.value.register === 'virtual' ? 'current' : 'virtual'
+  extraServiceTransferBookings.value = await loadCheckoutBookings({ register: otherRegister, assign: false }) || []
+}
+const serviceTransferDestinations = computed(() => {
+  const shownKeys = new Set(allBookingsList.value.map(booking => booking.id))
+  const extra = extraServiceTransferBookings.value.filter(booking => !shownKeys.has(booking.id))
+  return buildTransferDestinations([...allBookingsList.value, ...extra])
+})
 
 const openSplitServiceModal = () => {
   if (denySaleInvoiceMutation()) return
@@ -2597,11 +2616,13 @@ const cancelSelectedServices = async (reason) => {
   }
 }
 
-const openTransferServiceModal = () => {
+const openTransferServiceModal = async () => {
   if (denySaleInvoiceMutation()) return
   if (canTransferSelectedServices.value) {
     transferServiceError.value = ''
+    extraServiceTransferBookings.value = []
     showTransferServiceModal.value = true
+    await loadExtraServiceTransferBookings()
   }
 }
 
@@ -4859,7 +4880,7 @@ onUnmounted(() => {
     <TransferServiceModal
       :show="showTransferServiceModal"
       :fromGuest="selectedGuest"
-      :destinations="transferDestinations"
+      :destinations="serviceTransferDestinations"
       :error="transferServiceError"
       :loading="isServiceOperationLoading"
       @close="showTransferServiceModal = false; transferServiceError = ''"

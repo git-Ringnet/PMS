@@ -52,8 +52,8 @@
             <div class="overflow-y-auto flex-1 max-h-[360px]">
               <template v-if="filteredBookingGroups.length > 0">
                 <div 
-                  v-for="grp in filteredBookingGroups" 
-                  :key="grp.bookingId" 
+                  v-for="grp in filteredBookingGroups"
+                  :key="grp.bookingId ?? `vf-${grp.code}`"
                   class="border-b border-slate-100 last:border-none"
                 >
                   <!-- Master Group Header (Non-selectable) -->
@@ -651,7 +651,16 @@ const loadBookingRooms = async () => {
     const includeCheckedOutTarget = Boolean(props.includeInitialCheckedOutRoom && props.initialRoomId)
     const statusFilter = includeCheckedOutTarget ? '0,1,2' : (fromRoomMap ? '0,1' : '1')
     const res = await fetchBookings({ status: statusFilter, stay_only: true })
-    const list = res.data?.data || res.data || []
+    const list = [...(res.data?.data || res.data || [])]
+    // Note 27/11: phòng ảo (folio không có booking) vẫn cho phép tạo bill buồng phòng khi mở từ màn Hóa đơn/Sơ đồ phòng.
+    if (fromRoomMap) {
+      try {
+        const virtualRes = await http.get('/virtual-room-folios')
+        list.push(...(virtualRes.data?.data || []))
+      } catch (err) {
+        console.error('Không tải được folio phòng ảo:', err)
+      }
+    }
     const allOptions = []
     const groups = []
 
