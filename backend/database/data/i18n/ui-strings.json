@@ -1,6 +1,6 @@
 {
  "generated_at": "2026-11-27T03:05:14.805Z",
- "count": 6288,
+ "count": 6291,
  "items": [
   {
    "source": "- Bảo mật nâng cao",
@@ -72834,6 +72834,36 @@
    "locations": [
     {
      "area": "Đặt phòng › GuestInfoModal",
+     "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Đang post {0}/{1}...",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Lễ tân › DayClosePage",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Không thể xuất file mẫu in.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Đặt phòng › BookingPrintPreviewModal",
+     "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Xuất file {0}",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Đặt phòng › BookingPrintPreviewModal",
      "route": "/reservation"
     }
    ]

@@ -5,6 +5,7 @@ import { exportActivityLogsExcel, fetchActivityLogs, fetchActivityLogStats } fro
 import { useUiStore } from '@/stores/ui-store'
 import { useAuthStore } from '@/stores/auth-store'
 import LoadingOverlay from '@/components/LoadingOverlay.vue'
+import { useKeepAliveScroll } from '@/composables/useKeepAliveScroll'
 import SingleDatePicker from '@/components/SingleDatePicker.vue'
 import { ACTIVITY_LOG_SETTINGS_KEY, buildActivityLogColumns, buildActivityLogTable, moveActivityLogColumn, visibleActivityLogColumns } from '@/utils/activity-log-columns'
 import { serializeRoomColumns } from '@/utils/booking-room-columns'
@@ -256,6 +257,8 @@ onMounted(async () => {
   }
 })
 
+useKeepAliveScroll()
+
 onUnmounted(() => {
   activityLogInstanceActive = false
   stopActivityLogListeners()
@@ -267,7 +270,8 @@ onActivated(() => {
   if (activityLogWasDeactivated && activityLogReady) {
     activityLogWasDeactivated = false
     loadStats()
-    handleSearch()
+    // Dòng 404: giữ bộ lọc, trang đang xem và vị trí cuộn; chỉ làm mới dữ liệu ngầm
+    loadLogs({ silent: true })
   }
 })
 
@@ -316,8 +320,9 @@ const loadStats = async () => {
 }
 
 // Fetch logs from API
-const loadLogs = async () => {
-  loading.value = true
+const loadLogs = async ({ silent = false } = {}) => {
+  // Dòng 404: quay lại màn thì làm mới ngầm, không hiện vòng quay che bảng
+  if (!silent) loading.value = true
   try {
     const res = await fetchActivityLogs(queryParams.value)
     if (res.data && res.data.success) {
@@ -329,9 +334,9 @@ const loadLogs = async () => {
     }
   } catch (err) {
     console.error(err)
-    uiStore.showToast('Không thể tải lịch sử thao tác', 'error')
+    if (!silent) uiStore.showToast('Không thể tải lịch sử thao tác', 'error')
   } finally {
-    loading.value = false
+    if (!silent) loading.value = false
   }
 }
 

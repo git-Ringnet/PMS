@@ -54,6 +54,9 @@ const getQueryParam = (name) => {
 const ownerModulePath = resolveModulePath(route.path)
 const routeTab = () => route.query.tab || getQueryParam('tab') || 'room-map'
 const currentTab = ref(routeTab())
+// Dòng 404: các tab giữ lại khi chuyển tab (KeepAlive), quay lại không tải lại
+const KEPT_TABS = { history: ActivityLogTab, search: GeneralSearchPage, 'lock-room': LockRoomPage }
+const keptTabComponent = computed(() => KEPT_TABS[currentTab.value] || null)
 watch(() => [route.path, routeTab()], ([path, tab]) => {
   if (isRoomMapRouteOwned(ownerModulePath, path, tab)) currentTab.value = tab
 })
@@ -3326,18 +3329,16 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
             <!-- Left/Center content container -->
             <div class="flex-1 min-w-0 overflow-hidden bg-white flex flex-col gap-4">
 
-              <!-- Tab Lịch sử thao tác -->
-              <div v-if="currentTab === 'history'" class="h-full overflow-hidden">
-                <ActivityLogTab />
+              <!-- Dòng 404: Lịch sử thao tác, Tìm kiếm chung, Khóa phòng được giữ lại khi chuyển tab: quay lại không tải lại, giữ bộ lọc và vị trí cuộn -->
+              <div v-show="keptTabComponent" class="h-full overflow-hidden">
+                <KeepAlive :include="['ActivityLogTab', 'GeneralSearchPage', 'LockRoomPage']">
+                  <component :is="keptTabComponent" v-if="keptTabComponent" :key="currentTab" />
+                </KeepAlive>
               </div>
 
+              <template v-if="!keptTabComponent">
               <!-- Tab 1: Phòng Trống AvailableRoomsPage -->
-              <div v-else-if="currentTab === 'search'" class="h-full overflow-hidden">
-                <GeneralSearchPage />
-              </div>
-
-              <!-- Tab 1: Phòng Trống AvailableRoomsPage -->
-              <div v-else-if="currentTab === 'available'" class="h-full overflow-hidden">
+              <div v-if="currentTab === 'available'" class="h-full overflow-hidden">
                 <AvailableRoomsPage />
               </div>
 
@@ -3354,11 +3355,6 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
               <!-- Tab 4: Công Ty CompanySettingsPage -->
               <div v-else-if="currentTab === 'company'" class="h-full overflow-hidden">
                 <CompanySettingsPage />
-              </div>
-
-              <!-- Tab 5: Khóa Phòng LockRoomPage -->
-              <div v-else-if="currentTab === 'lock-room'" class="h-full overflow-hidden">
-                <LockRoomPage />
               </div>
 
               <!-- Tab 6: Quản Lý Đồ Thất Lạc LostAndFound -->
@@ -4451,6 +4447,7 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
                 </div>
 
               </div>
+              </template>
             </div>
 
             <!-- RIGHT FILTER PANEL (BỘ LỌC) (Only displayed for Room Map tab) -->

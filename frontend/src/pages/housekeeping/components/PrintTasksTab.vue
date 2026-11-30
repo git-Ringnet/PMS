@@ -12,6 +12,7 @@ import {
 
 import { useUiStore } from '@/stores/ui-store'
 import LoadingOverlay from '@/components/LoadingOverlay.vue'
+import { useKeepAliveScroll } from '@/composables/useKeepAliveScroll'
 import SingleDatePicker from '@/components/SingleDatePicker.vue'
 import RoomIcon from '@/components/RoomIcon.vue'
 import { fetchSystemDate } from '@/services/booking-service'
@@ -288,7 +289,8 @@ function handleGlobalKeydown(e) {
 async function refreshPrintTasksFromRealtime() {
   await roomStore.fetchRooms({ silent: true })
   if (selectedShiftId.value) {
-    await hkStore.loadAssignment(workDate.value, selectedShiftId.value)
+    // Dòng 404: làm mới ngầm (quay lại màn / realtime), không hiện vòng quay che màn
+    await hkStore.loadAssignment(workDate.value, selectedShiftId.value, { silent: true })
   }
 }
 
@@ -361,6 +363,8 @@ onMounted(async () => {
   }
 
 })
+
+useKeepAliveScroll()
 
 onActivated(() => {
   startPrintTasksListeners()

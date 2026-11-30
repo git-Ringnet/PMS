@@ -1,5 +1,8 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import http from '@/services/http'
+import { useUiStore } from '@/stores/ui-store'
+import { BOOKING_PRINT_TEMPLATES, printExportFileName, buildPrintExportHtml } from '@/utils/booking-print-export'
 
 const props = defineProps({
   isOpen: {
@@ -137,6 +140,39 @@ function handlePrint() {
   window.print()
 }
 
+// Dòng 444: xuất tờ in đang xem ra PDF / Excel / Word như màn báo cáo; tên file = tên mẫu + BK + số BK
+const uiStore = useUiStore()
+const paperRef = ref(null)
+const exportingFormat = ref('')
+async function handleExport(format) {
+  if (!paperRef.value || exportingFormat.value) return
+  exportingFormat.value = format
+  try {
+    const html = await buildPrintExportHtml(paperRef.value)
+    const fileName = printExportFileName(currentType.value, booking.value.booking_code)
+    const template = BOOKING_PRINT_TEMPLATES.find(t => t.value === currentType.value)
+    const response = await http.post('/booking-print-exports', {
+      html,
+      format,
+      file_name: fileName,
+      template_name: template?.label || ''
+    }, { responseType: 'blob' })
+    const url = URL.createObjectURL(response.data)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = `${fileName}.${format}`
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  } catch (error) {
+    console.error(error)
+    uiStore.showToast('Không thể xuất file mẫu in.', 'error')
+  } finally {
+    exportingFormat.value = ''
+  }
+}
+
 // Dòng 102, 103: khi modal mở đánh dấu <body> để CSS in ẩn giao diện phía sau và cho tờ in tự ngắt trang
 // (modal là lớp fixed + overflow nên nếu không thì chỉ in được đúng trang đầu).
 function syncPrintBodyClass(open) {
@@ -193,11 +229,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyDown))
               v-model="currentType"
               class="h-8 px-2.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#006bdb] shadow-2xs"
             >
-              <option value="confirmation_vn">In xác nhận đặt phòng VN (Galliot)</option>
-              <option value="confirmation_eng">In xác nhận đặt phòng ENG (Sales Tulip)</option>
-              <option value="registration_card">Phiếu đăng ký khách (Registration Card)</option>
-              <option value="proforma_invoice">Bảng kê dịch vụ / Hóa đơn tạm (Temporary Invoice)</option>
-              <option value="receipt">Phiếu thu / Biên nhận (Receipt)</option>
+              <!-- Dòng 444: không hiển thị tên đơn vị trong tên mẫu -->
+              <option v-for="tpl in BOOKING_PRINT_TEMPLATES" :key="tpl.value" :value="tpl.value">{{ tpl.label }}</option>
             </select>
           </div>
 
@@ -226,8 +259,23 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyDown))
           </button>
         </div>
 
-        <!-- Right Actions: Print & Close -->
+        <!-- Right Actions: Export, Print & Close -->
         <div class="flex items-center gap-2">
+          <!-- Dòng 444: xuất file như màn báo cáo -->
+          <button
+            v-for="fmt in [{ key: 'pdf', label: 'PDF' }, { key: 'xlsx', label: 'Excel' }, { key: 'docx', label: 'Word' }]"
+            :key="fmt.key"
+            type="button"
+            :data-testid="`print-export-${fmt.key}`"
+            :disabled="!!exportingFormat"
+            @click="handleExport(fmt.key)"
+            class="btn-pms-secondary h-8 px-3 text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-wait"
+            :title="`Xuất file ${fmt.label}`"
+          >
+            <svg v-if="exportingFormat === fmt.key" class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" class="opacity-25" /><path d="M22 12a10 10 0 0 1-10 10" stroke="currentColor" stroke-width="3" /></svg>
+            <svg v-else class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" /></svg>
+            <span>{{ fmt.label }}</span>
+          </button>
           <button
             type="button"
             @click="handlePrint"
@@ -254,6 +302,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyDown))
       <!-- Main Preview Container (Centered A4 Paper Simulation) -->
       <main class="flex-1 py-8 px-4 flex justify-center items-start print:p-0 print:m-0 print:bg-white print:overflow-visible">
         <div
+          ref="paperRef"
           class="print-paper bg-white text-black shadow-2xl rounded-sm p-10 w-full max-w-[210mm] min-h-[297mm] transition-all print:shadow-none print:rounded-none print:p-0 print:w-full print:max-w-none print:m-0"
           style="font-family: Arial, 'Times New Roman', Roboto, sans-serif; font-size: 11px; line-height: 1.4;"
         >

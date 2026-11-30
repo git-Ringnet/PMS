@@ -213,6 +213,8 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\EnforceAccessRestriction
     Route::post('print-template-slots/payment-receipt', [\App\Http\Controllers\Api\PrintTemplateSlotController::class, 'paymentReceipt']);
     Route::post('print-template-slots/{printTemplateSlot}/render', [\App\Http\Controllers\Api\PrintTemplateSlotController::class, 'render']);
     Route::get('print-template-slots', [\App\Http\Controllers\Api\PrintTemplateSlotController::class, 'index']);
+    // Dòng 444: xuất mẫu in của đăng ký ra PDF / Excel / Word, tên file = tên mẫu + BK + số BK
+    Route::post('booking-print-exports', [\App\Http\Controllers\Api\BookingPrintExportController::class, 'export']);
     Route::put('print-template-slots/{printTemplateSlot}', [\App\Http\Controllers\Api\PrintTemplateSlotController::class, 'update'])->middleware($canWrite('config.template.*'));
 
     // Dynamic MySQL Stored Procedure report data sources
