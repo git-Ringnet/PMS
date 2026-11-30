@@ -9,6 +9,7 @@ import { filterMenuByPermission } from '@/utils/screen-permissions'
 import { languages } from '@/utils/i18n-dictionary'
 import { isEditMode as isTranslationMode, toggleEditMode as toggleTranslationMode, setTranslationEditAllowed, registerMenu } from '@/utils/translator'
 import { fetchOutlets } from '@/services/outlet-service'
+import { menuNewTabLocation } from '@/utils/menu-new-tab'
 import ActivityLogTab from '@/pages/system/components/ActivityLogTab.vue'
 import SystemSearchModal from '@/pages/reservation/components/SystemSearchModal.vue'
 import HeaderAlertList from '@/components/HeaderAlertList.vue'
@@ -947,6 +948,41 @@ async function navigateTo(menuRoute) {
   router.push(menuRoute)
 }
 
+// Dòng 499: chuột phải vào mục trên thanh menu -> nút "Mở tab mới" ngay tại vị trí chuột
+const menuNewTab = ref(null)
+function openMenuNewTab(event, kind, item) {
+  const location = menuNewTabLocation(kind, item, route.path)
+  if (!location) return
+  event.preventDefault()
+  const x = Math.min(event.clientX, window.innerWidth - 140)
+  const y = Math.min(event.clientY, window.innerHeight - 44)
+  menuNewTab.value = { x, y, href: router.resolve(location).href }
+}
+function closeMenuNewTab() {
+  menuNewTab.value = null
+}
+function confirmMenuNewTab() {
+  if (!menuNewTab.value) return
+  window.open(menuNewTab.value.href, '_blank', 'noopener')
+  closeMenuNewTab()
+}
+function handleMenuNewTabKeydown(event) {
+  if (event.key === 'Escape' && menuNewTab.value) closeMenuNewTab()
+}
+watch(menuNewTab, (open) => {
+  if (open) {
+    window.addEventListener('keydown', handleMenuNewTabKeydown)
+    window.addEventListener('scroll', closeMenuNewTab, true)
+    window.addEventListener('resize', closeMenuNewTab)
+  } else {
+    window.removeEventListener('keydown', handleMenuNewTabKeydown)
+    window.removeEventListener('scroll', closeMenuNewTab, true)
+    window.removeEventListener('resize', closeMenuNewTab)
+  }
+})
+watch(() => route.fullPath, closeMenuNewTab)
+onUnmounted(closeMenuNewTab)
+
 async function handleSubMenuClick(item) {
   if (item.action === 'dayClose') {
     await triggerDayClose()
@@ -1079,6 +1115,7 @@ function handleHeaderBookingSelected(booking) {
         >
           <button
             @click="navigateTo(item.route)"
+            @contextmenu="openMenuNewTab($event, 'main', item)"
             class="px-1.5 xl:px-2 py-0.5 text-xs font-normal transition-colors cursor-pointer border-none whitespace-nowrap bg-transparent tracking-normal"
             :class="isActive(item.route)
               ? (isHeaderBgDark ? 'text-white font-medium border-b-2 border-white' : 'text-gray-900 font-medium border-b-2 border-gray-900/80 dark:text-white dark:border-white')
@@ -1103,6 +1140,7 @@ function handleHeaderBookingSelected(booking) {
               v-if="item.reportSlot"
               :items="item.dropdown"
               @select="handleDropdownClick"
+              @context="(event, report) => openMenuNewTab(event, 'dropdown', report)"
             />
             <template v-else>
             <div
@@ -1112,6 +1150,7 @@ function handleHeaderBookingSelected(booking) {
             >
               <button
                 @click="!sub.children && handleDropdownClick(sub)"
+                @contextmenu="openMenuNewTab($event, 'dropdown', sub)"
                 class="w-full text-left px-3 py-1.5 text-xs font-normal text-slate-700 hover:bg-sky-50 hover:text-sky-700 transition-colors border-none bg-transparent cursor-pointer flex items-center justify-between relative z-10"
               >
                 <span>{{ sub.name }}</span>
@@ -1129,6 +1168,7 @@ function handleHeaderBookingSelected(booking) {
                   v-for="child in sub.children"
                   :key="child.name"
                   @click="handleDropdownClick(child)"
+                  @contextmenu="openMenuNewTab($event, 'dropdown', child)"
                   class="w-full text-left px-3 py-1.5 text-xs font-normal text-slate-700 hover:bg-sky-50 hover:text-sky-700 transition-colors border-none bg-transparent cursor-pointer flex items-center justify-between relative z-10"
                 >
                   <span>{{ child.name }}</span>
@@ -1545,6 +1585,7 @@ function handleHeaderBookingSelected(booking) {
         v-for="item in subMenuItems"
         :key="item.name"
         @click="handleSubMenuClick(item)"
+        @contextmenu="openMenuNewTab($event, 'sub', item)"
         class="flex items-center gap-1.5 px-2.5 py-0.5 text-xs rounded-full transition-all duration-200 cursor-pointer border whitespace-nowrap relative font-sans"
         :class="item.active
           ? 'bg-[#006bdb] text-white font-medium border-transparent shadow-xs'
@@ -1689,5 +1730,20 @@ function handleHeaderBookingSelected(booking) {
         </form>
       </div>
     </div>
+    <!-- Dòng 499: chuột phải vào mục menu -> Mở tab mới -->
+    <Teleport to="body">
+      <div v-if="menuNewTab" class="fixed inset-0 z-[9998]" @click="closeMenuNewTab" @contextmenu.prevent="closeMenuNewTab"></div>
+      <button
+        v-if="menuNewTab"
+        type="button"
+        data-testid="menu-open-new-tab"
+        class="fixed z-[9999] flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-[#000000D9] shadow-lg hover:bg-sky-50 hover:text-sky-700 cursor-pointer"
+        :style="{ left: `${menuNewTab.x}px`, top: `${menuNewTab.y}px` }"
+        @click="confirmMenuNewTab"
+      >
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14 3h7v7M10 14L21 3M21 14v5a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h5" /></svg>
+        <span>Mở tab mới</span>
+      </button>
+    </Teleport>
   </div>
 </template>

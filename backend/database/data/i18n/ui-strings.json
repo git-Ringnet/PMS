@@ -1,6 +1,6 @@
 {
  "generated_at": "2026-11-27T03:05:14.805Z",
- "count": 6291,
+ "count": 6292,
  "items": [
   {
    "source": "- Bảo mật nâng cao",
@@ -72865,6 +72865,16 @@
     {
      "area": "Đặt phòng › BookingPrintPreviewModal",
      "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Mở tab mới",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Dùng chung › MainLayout",
+     "route": "/frontdesk"
     }
    ]
   }

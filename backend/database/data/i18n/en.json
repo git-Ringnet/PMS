@@ -6670,5 +6670,6 @@
  "📋 Dán từ Excel: copy vùng dữ liệu trong Excel, bấm vào ô bắt đầu trên bảng rồi nhấn Ctrl+V (ô dạng danh sách chọn: bấm Esc đóng danh sách rồi mới dán)": "📋 Paste from Excel: copy a range in Excel, click the starting cell in the table, then press Ctrl+V (for drop-down cells, press Esc to close the list before pasting)",
  "Đang post {0}/{1}...": "Posting {0}/{1}...",
  "Không thể xuất file mẫu in.": "Could not export the print template file.",
- "Xuất file {0}": "Export {0} file"
+ "Xuất file {0}": "Export {0} file",
+ "Mở tab mới": "Open in new tab"
 }
