@@ -28,3 +28,19 @@ export function summarizeRoomTotals(rooms, fn) {
 
   return summary
 }
+
+/**
+ * Dòng 305 (note 19/11): số trẻ em / em bé của một dòng phòng trên màn đăng ký.
+ * Đếm theo danh sách trẻ của phòng. Riêng phòng đã chuyển (100): trẻ đã sang phòng mới nên danh sách rỗng,
+ * khi đó lấy số lượng lưu ở booking_rooms (children_qty, babies) để phòng cũ vẫn hiển thị đúng số trẻ đã ở.
+ */
+export function roomChildCounts(br) {
+  const list = Array.isArray(br?.children) ? br.children : []
+  if (Number(br?.status) === 100 && list.length === 0) {
+    return { children: Number(br?.children_qty) || 0, babies: Number(br?.babies) || 0 }
+  }
+  return {
+    children: list.filter(c => c?.age_group === 'child').length,
+    babies: list.filter(c => c?.age_group === 'baby').length,
+  }
+}

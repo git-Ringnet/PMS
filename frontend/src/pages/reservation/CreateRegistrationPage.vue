@@ -22,7 +22,7 @@ import {
   calculateChargeableServiceTotals,
   isMoveHistoryBillReference,
   mergeMoveHistoryBillReferences, findMovedRoomChildBreakfastBills } from '@/utils/booking-room-move-history'
-import { summarizeRoomTotals } from '@/utils/booking-room-totals'
+import { summarizeRoomTotals, roomChildCounts } from '@/utils/booking-room-totals'
 import { collectRoomOwnedBills, distributeServicesByBillOrigin, excludeBillsBeforeMoveIn, mergeRoomServices, transferredBillIds } from '@/utils/booking-bill-origin'
 import { extraBedBillRow, findExtraBedBillsOutsideStay, findMoveHistoryExtraBedBill } from '@/utils/booking-room-extra-bed-bills'
 import { displayNightCount } from '@/utils/day-use-nights'
@@ -3432,8 +3432,8 @@ function bookingToTab(b) {
 
       const primaryGuestPivot = br.guests ? br.guests.find(g => g.is_primary) || br.guests[0] : null
       const guestName = primaryGuestPivot && primaryGuestPivot.guest ? primaryGuestPivot.guest.full_name : ''
-      const childrenCount = br.children ? br.children.filter(c => c.age_group === 'child').length : 0
-      const babiesCount = br.children ? br.children.filter(c => c.age_group === 'baby').length : 0
+      // Dòng 305: phòng đã chuyển vẫn hiển thị số trẻ em / em bé đã ở (trẻ đã sang phòng mới)
+      const { children: childrenCount, babies: babiesCount } = roomChildCounts(br)
 
       const dailyRoomPrices = {}
       servicesList.filter(s => s.service_code === 'RM' || s.service_code === 'ROOM_CHARGE').forEach(s => {
