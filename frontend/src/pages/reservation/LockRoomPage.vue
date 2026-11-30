@@ -7,6 +7,7 @@ import { fetchSystemDate } from '@/services/booking-service'
 import RoomIcon from '@/components/RoomIcon.vue'
 import SingleDatePicker from '@/components/SingleDatePicker.vue'
 import LoadingOverlay from '@/components/LoadingOverlay.vue'
+import { useKeepAliveScroll } from '@/composables/useKeepAliveScroll'
 import { getLockRoomState, setLockRoomState } from './lock-room-view-state.js'
 
 const uiStore = useUiStore()
@@ -230,6 +231,8 @@ onMounted(async () => {
     console.error('Lỗi khi tải ngày hệ thống:', e)
   }
 })
+
+useKeepAliveScroll()
 
 onActivated(() => {
   startLockRoomListeners()

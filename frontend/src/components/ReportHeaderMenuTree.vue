@@ -5,7 +5,7 @@ import { ChevronRight } from '@lucide/vue'
 defineOptions({ name: 'ReportHeaderMenuTree' })
 
 const props = defineProps({ items: { type: Array, default: () => [] }, depth: { type: Number, default: 0 } })
-const emit = defineEmits(['select'])
+const emit = defineEmits(['select', 'context'])
 
 // Chỉ cuộn danh sách lá để không cắt menu con đang mở sang ngang.
 const isLeafList = computed(() => props.items.every(item => item.type === 'report'))
@@ -20,7 +20,7 @@ const isLeafList = computed(() => props.items.every(item => item.type === 'repor
     ]"
   >
     <div v-for="item in items" :key="item.type === 'group' ? `${depth}-${item.name}` : item.code" class="relative group/report-item">
-      <button type="button" class="pms-report-menu-item" @click="item.type === 'report' && emit('select', item)">
+      <button type="button" class="pms-report-menu-item" @click="item.type === 'report' && emit('select', item)" @contextmenu="item.type === 'report' && emit('context', $event, item)">
         <span>{{ item.name }}</span>
         <ChevronRight v-if="item.type === 'group'" class="h-3.5 w-3.5 shrink-0 text-slate-400" />
       </button>
@@ -30,6 +30,7 @@ const isLeafList = computed(() => props.items.every(item => item.type === 'repor
         :depth="depth + 1"
         class="invisible absolute top-0 left-full z-[110] opacity-0 transition-all duration-150 group-hover/report-item:visible group-hover/report-item:opacity-100"
         @select="emit('select', $event)"
+        @context="(event, report) => emit('context', event, report)"
       />
     </div>
   </div>

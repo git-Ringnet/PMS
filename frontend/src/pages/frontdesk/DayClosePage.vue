@@ -1,7 +1,7 @@
 <script setup>
 import { revenueReportRoute } from '@/utils/day-close-options'
 import { zeroNightArrivalItems, zeroNightArrivalMessage } from '@/utils/noshow-one-day'
-import { loadStatusOptions, saveStatusOptions, isInHouseForDayClose, alreadyRolledMessage } from '@/utils/day-close-options'
+import { loadStatusOptions, saveStatusOptions, isInHouseForDayClose, alreadyRolledMessage, keepGroupExpanded, roomChargeProgressText } from '@/utils/day-close-options'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import {
@@ -10,6 +10,7 @@ import {
   SlidersHorizontal,
   FileText,
   DollarSign,
+  Loader2,
   MinusSquare,
   PlusSquare,
   RefreshCw,
@@ -177,6 +178,8 @@ const groupData = ref([])
 
 const systemDate = ref('')
 const isLoading = ref(false)
+// Dòng 401: tiến độ post tiền phòng { done, total }; null khi không chạy
+const roomChargeProgress = ref(null)
 const rawBookings = ref([])
 
 // Helper function to extract YYYY-MM-DD reliably in local Vietnam timezone
@@ -259,9 +262,10 @@ function calculateNights(arrivalStr, departureStr) {
 const alreadyRolledToday = ref(false)
 const lastRolledAt = ref('')
 
-const fetchRealData = async () => {
+const fetchRealData = async ({ silent = false } = {}) => {
   try {
-    isLoading.value = true
+    // Dòng 401: tải lại sau khi post tiền phòng chạy ngầm, bảng vẫn hiển thị
+    if (!silent) isLoading.value = true
     // 1. Lấy ngày hệ thống thực tế
     const dateRes = await http.get('/system-date')
     if (dateRes.data && dateRes.data.success && dateRes.data.data) {
@@ -295,7 +299,7 @@ const fetchRealData = async () => {
   } catch (err) {
     console.error('Lỗi khi tải dữ liệu thực tế cho trang sang ngày:', err)
   } finally {
-    isLoading.value = false
+    if (!silent) isLoading.value = false
   }
 }
 
@@ -492,7 +496,7 @@ function processRealBookings(bookings) {
     }
   })
 
-  groupData.value = Object.values(groupsMap)
+  groupData.value = keepGroupExpanded(groupData.value, Object.values(groupsMap))
 }
 
 watch(activeFilterTab, () => {
@@ -632,9 +636,10 @@ async function handlePostRoomCharge() {
   if (!confirmed) return
 
   try {
-    isLoading.value = true
+    // Dòng 401: không bật màn xoay toàn trang (ẩn cả bảng), chỉ hiện tiến độ trên nút
+    roomChargeProgress.value = { done: 0, total: selected.length }
     const sysDateStr = getNormalizedDate(systemDate.value)
-    
+
     const postedList = []
     const skippedList = []
     const failedList = []
@@ -669,11 +674,12 @@ async function handlePostRoomCharge() {
       } catch (roomError) {
         failedList.push(`${item.roomNumber}: ${roomError.response?.data?.message || 'không post được'}`)
       }
+      roomChargeProgress.value = { done: roomChargeProgress.value.done + 1, total: selected.length }
     }
 
     if (postedList.length > 0) {
       uiStore.showToast(`Đã post tiền phòng thành công cho ${postedList.length} phòng: ${postedList.join(', ')}`, 'success')
-      await fetchRealData()
+      await fetchRealData({ silent: true })
     }
     if (skippedList.length > 0) {
       uiStore.showToast(`Bỏ qua ${skippedList.length} phòng đã có tiền phòng ngày này: ${skippedList.join(', ')}`, 'info')
@@ -687,7 +693,7 @@ async function handlePostRoomCharge() {
     console.error(err)
     uiStore.showToast(err.response?.data?.message || 'Có lỗi xảy ra khi post tiền phòng.', 'error')
   } finally {
-    isLoading.value = false
+    roomChargeProgress.value = null
   }
 }
 
@@ -1037,10 +1043,13 @@ async function confirmNoshow() {
 
           <button
             @click="handlePostRoomCharge"
-            class="bg-[#4a85df] hover:bg-[#3972c7] active:bg-[#2b5fa8] text-white px-4 py-1.5 rounded font-semibold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer text-xs"
+            :disabled="!!roomChargeProgress"
+            data-testid="day-close-post-room-charge"
+            class="bg-[#4a85df] hover:bg-[#3972c7] active:bg-[#2b5fa8] text-white px-4 py-1.5 rounded font-semibold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer text-xs disabled:opacity-70 disabled:cursor-wait"
           >
-            <DollarSign class="w-4 h-4" />
-            <span>Tiền phòng</span>
+            <Loader2 v-if="roomChargeProgress" class="w-4 h-4 animate-spin" />
+            <DollarSign v-else class="w-4 h-4" />
+            <span>{{ roomChargeProgressText(roomChargeProgress) }}</span>
           </button>
         </template>
       </div>
