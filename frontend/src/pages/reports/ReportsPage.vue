@@ -377,8 +377,29 @@ const applyWeeklyDateRange = (tab) => {
   tab.parameters.p_to_date = formatIsoDate(addDays(start, 6))
 }
 
-const handleReportParameterChange = (tab, parameter) => {
+const handleReportParameterChange = async (tab, parameter) => {
   if (isWeeklyRoomReport(tab) && parameter.name === 'p_week_preset') applyWeeklyDateRange(tab)
+  if (parameter?.cascade_shift_times) {
+    const { from, to, default_from: defaultFrom, default_to: defaultTo } = parameter.cascade_shift_times
+    const selectedShift = String(tab.parameters[parameter.name] ?? '')
+    if (!selectedShift) {
+      tab.parameters[from] = defaultFrom
+      tab.parameters[to] = defaultTo
+    } else {
+      try {
+        const { data } = await http.get('/shifts')
+        const shifts = data?.data || []
+        const shift = shifts.find(item => String(item.name) === selectedShift)
+          || shifts.find(item => String(item.id) === selectedShift)
+        if (shift && String(tab.parameters[parameter.name] ?? '') === selectedShift) {
+          tab.parameters[from] = String(shift.start_time || '').slice(0, 5)
+          tab.parameters[to] = String(shift.end_time || '').slice(0, 5)
+        }
+      } catch {
+        uiStore.showToast('Không thể tải giờ ca làm việc', 'error')
+      }
+    }
+  }
   if (parameter?.view_mode || parameter?.maps_to?.parameter) {
     applyUiParameterMappings(tab)
     const report = effectiveReportForTab(tab)
@@ -415,6 +436,11 @@ const toggleCheckboxParameter = (tab, parameter) => {
     parameter.maps_to.exclusive_with.forEach((name) => {
       tab.parameters[name] = false
     })
+  }
+  if (nextValue && parameter?.cascade_default_times) {
+    const { from, to, default_from: defaultFrom, default_to: defaultTo, always } = parameter.cascade_default_times
+    if (always || !tab.parameters[from]) tab.parameters[from] = defaultFrom
+    if (always || !tab.parameters[to]) tab.parameters[to] = defaultTo
   }
   handleReportParameterChange(tab, parameter)
 }
@@ -639,7 +665,7 @@ const multiSelectOptions = (tab, parameter) => tab.parameterOptions[parameter.na
 
 const multiSelectLabel = (tab, parameter) => {
   const selected = Array.isArray(tab.parameters[parameter.name]) ? tab.parameters[parameter.name] : []
-  if (!selected.length) return '-- Chọn dịch vụ --'
+  if (!selected.length) return parameter.empty_label || '-- Chọn dịch vụ --'
   const options = multiSelectOptions(tab, parameter)
   const labels = selected.map(value => options.find(option => (option?.value ?? option) === value)?.label ?? value)
   return labels.length > 2 ? `${labels.slice(0, 2).join(', ')} (+${labels.length - 2})` : labels.join(', ')
@@ -715,7 +741,8 @@ const printReportForTab = (tab) => {
 
 // Nhấp đúp mã BK trong báo cáo: mở màn hình đăng ký của booking ở tab mới để giữ nguyên kết quả báo cáo.
 const openBookingFromReport = (bookingCode) => {
-  const target = router.resolve({ path: '/reservation', query: { tab: 'create-res', bookingCode } })
+  const path = route.path.startsWith('/frontdesk') ? '/frontdesk' : '/reservation'
+  const target = router.resolve({ path, query: { tab: 'create-res', bookingCode } })
   window.open(target.href, '_blank', 'noopener')
 }
 
@@ -953,7 +980,7 @@ onBeforeUnmount(() => {
 
         <div class="flex min-h-0 flex-1">
           <!-- Report parameters sidebar -->
-          <aside class="w-[360px] shrink-0 overflow-y-auto border-r border-slate-200 bg-white p-4">
+          <aside class="w-[300px] shrink-0 overflow-y-auto border-r border-slate-200 bg-white p-4">
             <h3 class="mb-4 text-xs font-semibold uppercase tracking-wider text-[#000000D9]">Điều kiện báo cáo</h3>
             <HousekeepingInvoiceFilters
               v-if="isHousekeepingInvoiceReport(activeTab)"
@@ -1003,7 +1030,8 @@ onBeforeUnmount(() => {
               <div v-if="parameter.control === 'radio'" class="mt-1 flex flex-wrap items-center gap-4 text-xs font-normal text-[#000000D9]">
                 <label v-for="option in activeTab.parameterOptions[parameter.name] || parameter.options || []" :key="option.value ?? option" class="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap">
                   <input v-model="activeTab.parameters[parameter.name]" type="radio" :name="`${activeTab.id}-${parameter.name}`" :value="option.value ?? option" class="h-4 w-4 border-sky-500 text-sky-600 focus:ring-sky-500" />
-                  {{ option.label ?? option }}
+                  <span>{{ option.label ?? option }}</span>
+                  <span v-if="option.tooltip" :title="option.tooltip" class="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 text-xs font-semibold text-slate-500" aria-label="Thông tin">i</span>
                 </label>
               </div>
 

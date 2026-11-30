@@ -38,7 +38,7 @@ return new class
 
     private function footer(): array
     {
-        return [['id' => 'cancelled_rooms_total', 'type' => 'text', 'content' => '<div class="total"><b>Tổng:</b> {{summary.row_count}}</div>', 'style' => ['textAlign' => 'right', 'fontWeight' => 'bold']]];
+        return [['id' => 'cancelled_rooms_total', 'type' => 'text', 'content' => '<div class="total"><b>Total Report:</b> {{summary.row_count}}</div>', 'style' => ['textAlign' => 'right', 'fontWeight' => 'bold']]];
     }
 
     private function columns(): array
@@ -67,13 +67,14 @@ return new class
 <div class="report-header"><div class="hotel-header"><div class="hotel-logo">{{hotel.logo}}</div><div class="hotel-information"><div><b>Địa chỉ:</b> {{hotel.address}}</div><div><b>Nhân viên:</b> {{report.generated_by}} <b>Ngày:</b> {{report.generated_at}}</div></div></div><hr><h1>BÁO CÁO PHÒNG HỦY</h1><p class="period"><b>Ngày:</b> {{parameters.p_from_date}} ~ {{parameters.p_to_date}}</p></div>
 <table class="cancelled-rooms-table"><thead><tr><th>STT</th><th>Mã ĐK</th><th>Tên ĐK</th><th>Tên Công Ty</th><th>Ngày Tạo</th><th>Tình Trạng ĐK</th><th>Phòng</th><th>Ngày Đến</th><th>Ngày Đi</th><th>Ngày Hủy</th><th>Giờ</th><th>Người Hủy</th><th>Lý Do</th><th>Hủy Trước</th></tr></thead>
 <tbody class="pms-grouped-rows" data-source="rows" data-group-configured="1" data-group-by="CancelReasonGroup"><tr class="pms-group-header" data-group-level="0" data-group-field="CancelReasonGroup" data-group-sort="ASC" data-group-enabled-by="parameters.p_group_by_reason"><td colspan="14" class="reason-group">Lý do hủy: {{row.CancelReasonGroup}}</td></tr><tr class="pms-detail-row"><td>{{row.STT}}</td><td>{{row.BookingCode}}</td><td>{{row.BookingName}}</td><td>{{row.Company}}</td><td>{{row.DateDangKy}}</td><td>{{row.BookingStatus}}</td><td>{{row.Room}}</td><td>{{row.ArrivalDate}}</td><td>{{row.DepartureDate}}</td><td>{{row.CancelDate}}</td><td>{{row.CancelTime}}</td><td>{{row.UserName}}</td><td>{{row.CancelReason}}</td><td>{{row.SoCancelDate}}</td></tr></tbody></table>
-<div class="total"><b>Tổng:</b> {{summary.row_count}}</div>
+<div class="total"><b>Total Report:</b> {{summary.row_count}}</div>
 HTML;
     }
 
     private function css(): string
     {
         return <<<'CSS'
+/* pms-number-format:legacy-comma */
 body { color: #111; font-family: Arial, Helvetica, sans-serif; font-size: 9px; }
 .hotel-header { display: grid; grid-template-columns: 175px 1fr; align-items: center; min-height: 65px; }
 .hotel-logo { display: flex; align-items: center; min-height: 55px; }

@@ -580,6 +580,12 @@ class ReportDefinitionController extends Controller
             'parameter_ui_schema.*.options' => 'nullable|array',
             'parameter_ui_schema.*.options_source' => 'nullable|string|in:areas,outlets,companies,bookings,rooms,room-classes,registration-statuses,users,hotel-services,report-shifts,service-departments,branches',
             'parameter_ui_schema.*.range_end_parameter' => 'nullable|string|max:128',
+            'parameter_ui_schema.*.empty_label' => 'nullable|string|max:100',
+            'parameter_ui_schema.*.cascade_shift_times' => 'nullable|array',
+            'parameter_ui_schema.*.cascade_shift_times.from' => 'required_with:parameter_ui_schema.*.cascade_shift_times|string|max:128',
+            'parameter_ui_schema.*.cascade_shift_times.to' => 'required_with:parameter_ui_schema.*.cascade_shift_times|string|max:128',
+            'parameter_ui_schema.*.cascade_shift_times.default_from' => 'nullable|date_format:H:i',
+            'parameter_ui_schema.*.cascade_shift_times.default_to' => 'nullable|date_format:H:i',
             'parameter_ui_schema.*.selection_group' => 'nullable|array',
             'parameter_ui_schema.*.selection_group.key' => 'nullable|string|max:100',
             'parameter_ui_schema.*.selection_group.label' => 'nullable|string|max:255',
@@ -730,7 +736,7 @@ class ReportDefinitionController extends Controller
             $parameter = $sourceSchema->get($name, []);
             $ui = $configured->get($name, []);
 
-            return [
+            $serialized = [
                 ...$parameter,
                 'name' => $name,
                 'mode' => $parameter['mode'] ?? 'UI',
@@ -753,6 +759,13 @@ class ReportDefinitionController extends Controller
                 'view_mode_when' => $ui['view_mode_when'] ?? null,
                 'configured' => $configured->has($name),
             ];
+            foreach (['empty_label', 'cascade_shift_times'] as $optionalKey) {
+                if (array_key_exists($optionalKey, $ui)) {
+                    $serialized[$optionalKey] = $ui[$optionalKey];
+                }
+            }
+
+            return $serialized;
         })->values()->all();
 
         return [

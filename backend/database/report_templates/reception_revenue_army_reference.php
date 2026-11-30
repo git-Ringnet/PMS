@@ -459,7 +459,8 @@ CSS;
                 $value .= '|number';
             }
             $cellStyle = htmlspecialchars($this->inlineStyle($column['cellStyle'] ?? []), ENT_QUOTES, 'UTF-8');
-            $html .= '<td style="'.$cellStyle.'">{{'.$value.'}}</td>' . "\n";
+            $numeric = ($column['format'] ?? '') === 'number';
+            $html .= '<td style="'.$cellStyle.'"'.($numeric ? ' data-pms-value-type="number"' : '').'>{{'.$value.'}}</td>' . "\n";
         }
         $html .= "</tr>\n";
 
@@ -477,7 +478,8 @@ CSS;
                 $content = ! empty($cell['binding'])
                     ? '{{'.$cell['binding'].(! empty($cell['format']) ? '|'.$cell['format'] : '').'}}'
                     : ($cell['content'] ?? '');
-                $html .= '<td colspan="'.$span.'" style="text-align: '.$align.';'.$style.'">'.$content.'</td>' . "\n";
+                $numeric = ($cell['format'] ?? '') === 'number';
+                $html .= '<td colspan="'.$span.'" style="text-align: '.$align.';'.$style.'"'.($numeric ? ' data-pms-value-type="number"' : '').'>'.$content.'</td>' . "\n";
             }
             $html .= "</tr>\n";
         }
@@ -496,7 +498,8 @@ CSS;
                     $content = ! empty($cell['binding'])
                         ? '{{'.$cell['binding'].(! empty($cell['format']) ? '|'.$cell['format'] : '').'}}'
                         : ($cell['content'] ?? '');
-                    $html .= '<td colspan="'.$span.'" style="text-align: '.$align.';'.$style.'">'.$content.'</td>' . "\n";
+                    $numeric = ($cell['format'] ?? '') === 'number';
+                    $html .= '<td colspan="'.$span.'" style="text-align: '.$align.';'.$style.'"'.($numeric ? ' data-pms-value-type="number"' : '').'>'.$content.'</td>' . "\n";
                 }
                 $html .= "</tr>\n";
             }

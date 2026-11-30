@@ -9,6 +9,24 @@
 - **Ngày ghi**: `YYYY-MM-DD`
 - **Module / Nghiệp vụ**: Tên module (Housekeeping, Booking, Thu ngân, Cài đặt,...)
 
+## [2026-11-27] - Báo cáo: Triển khai hoàn thiện `TC_BC_LT_04, 05, 06, 08, 09, 10, 12` & `DEPOSITS_SALE` theo chuẩn hệ thống mới
+
+- **File dùng chung (opt-in, cô lập)**:
+  - [ReportExportService.php](file:///c:/Users/Nguyen%20Tho%20Thang/OneDrive/Desktop/PMS/PMS/backend/app/Services/Reports/ReportExportService.php): Tách bảng >400 `<tr>` trong `pdf()` để xử lý DomPDF OOM (`UNPAID_SERVICE_BILLS` 764r, `CANCELLED_ROOMS` 2162r, `RETURNING_GUESTS` 1905r).
+  - [ReportsPage.vue](file:///c:/Users/Nguyen%20Tho%20Thang/OneDrive/Desktop/PMS/PMS/frontend/src/pages/reports/ReportsPage.vue): Hỗ trợ opt-in `option.tooltip` `(i)` và `cascade_default_times` (`14:00~13:59`).
+- **Migrations (`2026_11_27_101000..106000`, đã kiểm thử trên `pms_parity_navy_v2` & `pms_parity_army_v2`; `pms_hkt1` & DB live chưa chạy)**:
+  - `101000`: `rpt_unpaid_service_bills` (`764=764`), `rpt_summary_service_invoices` (`p_show_dep_date`, `p_order_direction`), `rpt_daily_summary` (`22=22` Navy).
+  - `102000`: `rpt_revenue_army` & `rpt_revenue_by_departure_date` (`Transportation=1,270,000`).
+  - `103000`: `rpt_deposits_summary` (`Opt1: 15=15`, `78,489,050`, 5 tooltip `(i)`), `rpt_salesperson_revenue_*` (`p_view_by_time`, `always=true` `14:00~13:59`).
+  - `104000`: `rpt_inhouse_guests`, `rpt_returning_guests`, `rpt_expected_room_revenue_night_audit`.
+  - `105000`: Đồng bộ `*_reference.php` + DB `templates` (`A4/portrait`, `legacy-comma`, `data-pms-value-type="number"`, bỏ `Thẻ`/thêm `Công ty` & `Phòng` `6.5%`, `Total Report`, bỏ hàng `1..11`, `Loại khách`).
+  - `106000`: Sửa `RentalRoomId` varchar join (`NULLIF(TRIM(...), '')`), DayUse `br.status=0`, walk-in `booking_id IS NULL`, `brg.status=2` checkout sớm -> `INHOUSE_GUESTS` `84=84`, `UNPAID` `SC=16,457,462` `Orig=329,149,233`, `REVENUE_ARMY` `8=8` (`18,964,130`), `ERRNA` `48=48` dòng, `SALESPERSON` `11 vs 12`/`568 vs 573`, `REV_DEP` `114 vs 112`/`154 vs 173`.
+- **UAT HTTP & Edge Browser**:
+  - HTTP Controller (`testuser`): `26/26` `200`, `PDF`/`XLSX` `200`, `thaovy=403`.
+  - Edge (`uat_browser.py`, ảnh tại `screenshots/new/uat_v2/`): xác nhận UI `DEPOSITS_SUMMARY` (`5` radio + `5` tooltip), `RECEPTION_CASHIER_SHIFT` (không có `Thẻ`, có `Công ty` & switch `Hiển thị công ty`), `SALESPERSON_REVENUE_SUMMARY` (không có hàng `1..11`), `DAILY_SUMMARY` (`22` dòng), `INHOUSE_GUESTS` (`84` dòng · `38` cột).
+  - Dữ liệu test tạm đã thêm chỉ trong `pms_parity_navy_v2`: `TRANSPORTATION` (`NV1682/2907/2927/690`), `VIP_GUESTS` (`1462` + `VIP1`), và dọn `5,530` passport SHA1 rỗng.
+- **Xác minh**: `npm run build` pass; `php -l` 5 migrations pass; `pms_hkt1` và DB vận hành chưa chạy migration.
+
 ## [2026-11-25] - Báo cáo: QA Automation & Database Verification TC_BC_LT_02 và TC_BC_LT_03
 
 - **Mục tiêu**: Xây dựng và thực thi bộ đối soát toàn diện cho TC_BC_LT_02 (Công suất công ty) và TC_BC_LT_03 (9 Báo cáo Housekeeping LA/BR/MB) ở chế độ READ-ONLY.

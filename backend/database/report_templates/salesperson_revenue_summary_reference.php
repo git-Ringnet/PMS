@@ -48,7 +48,6 @@ return new class
             'detail' => [[
                 'id' => 'salesperson_summary_table', 'type' => 'table', 'dataSource' => 'rows', 'tableType' => 'dynamic',
                 'tableStyle' => 'grid', 'tableClassName' => 'salesperson-summary-table',
-                'topHeader' => array_map(static fn (int $index): array => ['content' => (string) ($index + 1), 'align' => 'center'], array_keys($this->columns())),
                 'columns' => $this->columns(),
                 'customRows' => [['scope' => 'table', 'position' => 'footer', 'cells' => $this->totalCells()]],
             ]],

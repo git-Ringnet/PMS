@@ -85,7 +85,8 @@ return new class
         foreach ($columns as $column) {
             $value = (string) ($column['value'] ?? '');
             if (($column['format'] ?? '') === 'number') $value .= '|number';
-            $html .= '<td class="'.htmlspecialchars((string) ($column['align'] ?? 'left'), ENT_QUOTES, 'UTF-8').'">{{'.$value.'}}</td>';
+            $numeric = ($column['format'] ?? '') === 'number';
+            $html .= '<td class="'.htmlspecialchars((string) ($column['align'] ?? 'left'), ENT_QUOTES, 'UTF-8').'"'.($numeric ? ' data-pms-value-type="number"' : '').'>{{'.$value.'}}</td>';
         }
         $html .= '</tr>';
         foreach ($block['customRows'] ?? [] as $row) if (($row['scope'] ?? 'table') !== 'table') $html .= $this->compileRow($row, 'pms-group-custom-row', true);
@@ -103,7 +104,8 @@ return new class
         $html = '<tr class="'.$class.'"'.$level.'>';
         foreach ($row['cells'] ?? [] as $cell) {
             $content = ($cell['type'] ?? '') === 'binding' ? '{{'.($cell['binding'] ?? '').(! empty($cell['format']) ? '|'.$cell['format'] : '').'}}' : (string) ($cell['content'] ?? '');
-            $html .= '<td colspan="'.max(1, (int) ($cell['colspan'] ?? 1)).'">'.$content.'</td>';
+            $numeric = ($cell['format'] ?? '') === 'number';
+            $html .= '<td colspan="'.max(1, (int) ($cell['colspan'] ?? 1)).'"'.($numeric ? ' data-pms-value-type="number"' : '').'>'.$content.'</td>';
         }
         return $html.'</tr>';
     }
