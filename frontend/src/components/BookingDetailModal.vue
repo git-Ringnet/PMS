@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useUiStore } from '@/stores/ui-store'
 import { useAuthStore } from '@/stores/auth-store'
@@ -33,6 +33,7 @@ import TimePicker24h from '@/components/TimePicker24h.vue'
 import { resolveRateCodePrice } from '@/utils/rate-code-pricing.js'
 import { isCheckedOutPerson } from '@/utils/guest-info'
 import { standardCheckInTime, standardCheckOutTime, loadStandardStayTimes } from '@/utils/standard-stay-times'
+import { nationalityLabel, guestTitleOptions, defaultGuestTitle, idTypeOptions, moveHighlight } from '@/utils/guest-catalog'
 
 const props = defineProps({
   room: { type: Object, required: true },
@@ -96,11 +97,18 @@ function onHourlyToggle() {
 
 
 // ── Dropdowns Catalog ──────────────────────────────
-const titlesList = ['Mr.', 'Ms.', 'Mrs.', 'Miss.', 'Kid.', 'Baby.', 'Dr.', 'Prof.']
+// Dòng 301 (note 27/10), 302: danh xưng theo bảng guest_titles (người lớn is_adult=1, trẻ em is_adult=0),
+// loại giấy tờ theo bảng id_types, đồng bộ với màn Thông tin khách.
+const guestTitlesCatalog = ref([])
+const idTypesCatalog = ref([])
+const titleOptions = computed(() => guestTitleOptions(guestTitlesCatalog.value, !selectedChild.value, formGuest.value.title))
+const idTypeSelectOptions = computed(() => idTypeOptions(idTypesCatalog.value, formGuest.value.id_type))
 
 const nationalitiesList = ref([])
 const nationalitySearch = ref('')
 const showNationalitySuggestions = ref(false)
+const nationalityHighlight = ref(-1)
+const nationalityDropdownRef = ref(null)
 
 const filteredNationalities = computed(() => {
   const q = (nationalitySearch.value || '').trim().toLowerCase()
@@ -129,6 +137,7 @@ function syncNationalityDisplay() {
 function onNationalityInput(e) {
   nationalitySearch.value = e.target.value
   showNationalitySuggestions.value = true
+  nationalityHighlight.value = 0
   const q = e.target.value.trim().toUpperCase()
   const match = nationalitiesList.value.find(n =>
     n.code.toUpperCase() === q ||
@@ -156,6 +165,41 @@ function selectNationality(n) {
   formGuest.value.nationality = n.code
   nationalitySearch.value = n.label
   showNationalitySuggestions.value = false
+  nationalityHighlight.value = -1
+}
+
+// Dòng 302: gõ mã (vd VNM) → mũi tên lên/xuống để chọn → Enter chọn quốc tịch → Tab sang ô tiếp theo.
+function onNationalityKeydown(e) {
+  const list = filteredNationalities.value
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault()
+    showNationalitySuggestions.value = true
+    nationalityHighlight.value = moveHighlight(nationalityHighlight.value, e.key === 'ArrowDown' ? 1 : -1, list.length)
+    nextTick(() => {
+      nationalityDropdownRef.value?.querySelector('.suggestion-item.highlighted')?.scrollIntoView({ block: 'nearest' })
+    })
+    return
+  }
+  if (e.key === 'Enter') {
+    if (showNationalitySuggestions.value && list.length > 0) {
+      e.preventDefault()
+      selectNationality(list[Math.max(nationalityHighlight.value, 0)])
+    }
+    return
+  }
+  if (e.key === 'Tab') {
+    // Tab giữ hành vi mặc định (sang ô tiếp theo); nếu đang chọn dở một dòng thì chọn luôn dòng đó.
+    if (showNationalitySuggestions.value && nationalityHighlight.value >= 0 && list[nationalityHighlight.value]) {
+      selectNationality(list[nationalityHighlight.value])
+    } else {
+      showNationalitySuggestions.value = false
+    }
+    return
+  }
+  if (e.key === 'Escape' && showNationalitySuggestions.value) {
+    e.stopPropagation()
+    showNationalitySuggestions.value = false
+  }
 }
 
 async function loadNationalities() {
@@ -171,7 +215,7 @@ async function loadNationalities() {
         code: item.nationality_id || item.asm_code || '',
         asm_code: item.asm_code || '',
         nationality_id: item.nationality_id || '',
-        label: `${item.nationality_id || item.asm_code || '—'} - ${item.asm_name || item.nationality_name || ''}`
+        label: nationalityLabel(item)
       })).filter(item => item.code !== '')
       syncNationalityDisplay()
     }
@@ -192,6 +236,10 @@ async function loadResidenceTypes() {
     const res = await fetchGuestDefinitions()
     if (res.data?.success && res.data.data?.residence_types?.length > 0) {
       residenceTypesList.value = res.data.data.residence_types
+    }
+    if (res.data?.success) {
+      guestTitlesCatalog.value = res.data.data?.titles || []
+      idTypesCatalog.value = res.data.data?.id_types || []
     }
   } catch (err) {
     console.error('loadResidenceTypes error:', err)
@@ -848,7 +896,7 @@ async function loadGuests(autoSelectId = null) {
       .map(c => ({
         id: c.id,
         name: c.full_name || 'Child',
-        title: c.title || 'Mr.',
+        title: c.title || '',
         dob: formatDateForInput(c.dob) || '',
         nationality: c.nationality_code || 'VN',
         age_group: 'child',
@@ -868,7 +916,7 @@ async function loadGuests(autoSelectId = null) {
       .map(c => ({
         id: c.id,
         name: c.full_name || 'Baby',
-        title: c.title || 'Mr.',
+        title: c.title || '',
         dob: formatDateForInput(c.dob) || '',
         nationality: c.nationality_code || 'VN',
         age_group: 'baby',
@@ -1069,6 +1117,17 @@ async function makePrimaryGuest(g) {
   }
 }
 
+// Dòng 302: đang Sửa (hoặc đang thêm khách mới) thì không cho bấm sang khách khác để tránh mất dữ liệu đang nhập.
+function onGuestItemClick(person, kind) {
+  const current = selectedGuest.value || selectedChild.value
+  if (isEditingMode.value && person?.id !== current?.id) {
+    uiStore.showToast('Đang sửa thông tin khách. Vui lòng bấm Lưu hoặc Quay lại trước khi chọn khách khác.', 'warning')
+    return
+  }
+  if (kind === 'adult') selectGuest(person)
+  else selectChild(person)
+}
+
 function selectGuest(g) {
   if (draftGuest.value && g.id !== draftGuest.value.id) {
     adults.value = adults.value.filter(a => !a.isDraft)
@@ -1084,7 +1143,7 @@ function selectGuest(g) {
   showIdNumberSuggestions.value = false
   if (g) {
     formGuest.value = {
-      title: g.title || 'Mr.',
+      title: g.title || defaultGuestTitle(guestTitlesCatalog.value, 'adult'),
       name: g.name || '',
       nationality: g.nationality || 'VN',
       dob: formatDateForInput(g.dob) || '',
@@ -1117,7 +1176,7 @@ function selectChild(c) {
   showNameSuggestions.value = false
   showIdNumberSuggestions.value = false
   formGuest.value = {
-    title: c.title || 'Mr.',
+    title: c.title || defaultGuestTitle(guestTitlesCatalog.value, c.age_group === 'baby' || c.type === 'baby' ? 'baby' : 'child'),
     name: c.name || '',
     nationality: c.nationality || 'VN',
     dob: formatDateForInput(c.dob) || '',
@@ -1199,7 +1258,7 @@ function doAddAdult() {
     isDraft: true,
     type: 'adult',
     name: nameToAdd,
-    title: 'Mr.',
+    title: defaultGuestTitle(guestTitlesCatalog.value, 'adult'),
     nationality: 'VN',
     dob: '',
     phone: '',
@@ -1246,7 +1305,7 @@ function doAddChild(ageGroup) {
     type: ageGroup,
     age_group: ageGroup,
     name: nameToAdd,
-    title: 'Mr.',
+    title: defaultGuestTitle(guestTitlesCatalog.value, ageGroup),
     nationality: 'VN',
     dob: '',
     email: '',
@@ -1711,7 +1770,7 @@ function parseNumber(val) {
 
           <div class="header-actions">
             <!-- Xóa khách -->
-            <button @click="handleDeleteGuest" class="btn-hd delete" :disabled="selectedCheckedOut" :class="{ 'disabled-btn': selectedCheckedOut }" :title="selectedCheckedOut ? 'Khách đã check out, không được xóa' : ''">
+            <button @click="handleDeleteGuest" class="btn-hd delete" :disabled="selectedCheckedOut || isEditingMode" :class="{ 'disabled-btn': selectedCheckedOut || isEditingMode }" :title="selectedCheckedOut ? 'Khách đã check out, không được xóa' : (isEditingMode ? 'Đang sửa thông tin, bấm Lưu hoặc Quay lại trước' : '')">
               <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6m4-6v6"/><path d="M9 6V4h6v2"/>
               </svg>Xoá khách
@@ -1730,7 +1789,7 @@ function parseNumber(val) {
             </button>
 
             <!-- Scan -->
-            <button @click="handleScan" class="btn-hd scan">
+            <button @click="handleScan" class="btn-hd scan" :disabled="isEditingMode" :class="{ 'disabled-btn': isEditingMode }" :title="isEditingMode ? 'Đang sửa thông tin, bấm Lưu hoặc Quay lại trước' : ''">
               <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>
               </svg>Scan
@@ -1772,9 +1831,9 @@ function parseNumber(val) {
                 <div
                   v-for="g in sortedAdults"
                   :key="g.id"
-                  @click="selectGuest(g)"
+                  @click="onGuestItemClick(g, 'adult')"
                   class="g-item"
-                  :class="{ active: selectedGuest?.id === g.id, 'g-out': isCheckedOutPerson(g) }"
+                  :class="{ active: selectedGuest?.id === g.id, 'g-out': isCheckedOutPerson(g), 'g-locked': isEditingMode && selectedGuest?.id !== g.id }"
                 >
                   <span
                     :class="[g.is_primary ? 'icon-rep' : 'icon-sub', { 'icon-clickable': !g.is_primary && !g.isDraft && !isCheckedOutPerson(g) }]"
@@ -1792,7 +1851,7 @@ function parseNumber(val) {
                   </span>
                 </div>
 
-                <button v-if="!addingAdult" @click="doAddAdult" class="btn-add">+ Thêm người lớn</button>
+                <button v-if="!addingAdult" @click="doAddAdult" :disabled="isEditingMode" class="btn-add">+ Thêm người lớn</button>
               </div>
 
               <!-- TRẺ EM -->
@@ -1801,9 +1860,9 @@ function parseNumber(val) {
                 <div
                   v-for="c in sortedChildren"
                   :key="c.id"
-                  @click="selectChild(c)"
+                  @click="onGuestItemClick(c, 'child')"
                   class="g-item"
-                  :class="{ active: selectedChild?.id === c.id, 'g-out': isCheckedOutPerson(c) }"
+                  :class="{ active: selectedChild?.id === c.id, 'g-out': isCheckedOutPerson(c), 'g-locked': isEditingMode && selectedChild?.id !== c.id }"
                 >
                   <span class="icon-sub">
                     <svg width="13" height="13" fill="currentColor" viewBox="0 0 24 24">
@@ -1817,7 +1876,7 @@ function parseNumber(val) {
                   </span>
                 </div>
 
-                <button v-if="!addingChild" @click="doAddChild('child')" class="btn-add">+ Thêm trẻ em</button>
+                <button v-if="!addingChild" @click="doAddChild('child')" :disabled="isEditingMode" class="btn-add">+ Thêm trẻ em</button>
               </div>
 
               <!-- EM BÉ -->
@@ -1826,9 +1885,9 @@ function parseNumber(val) {
                 <div
                   v-for="b in sortedBabies"
                   :key="b.id"
-                  @click="selectChild(b)"
+                  @click="onGuestItemClick(b, 'baby')"
                   class="g-item"
-                  :class="{ active: selectedChild?.id === b.id, 'g-out': isCheckedOutPerson(b) }"
+                  :class="{ active: selectedChild?.id === b.id, 'g-out': isCheckedOutPerson(b), 'g-locked': isEditingMode && selectedChild?.id !== b.id }"
                 >
                   <span class="icon-sub">
                     <svg width="13" height="13" fill="currentColor" viewBox="0 0 24 24">
@@ -1842,7 +1901,7 @@ function parseNumber(val) {
                   </span>
                 </div>
 
-                <button v-if="!addingBaby" @click="doAddChild('baby')" class="btn-add">+ Thêm em bé</button>
+                <button v-if="!addingBaby" @click="doAddChild('baby')" :disabled="isEditingMode" class="btn-add">+ Thêm em bé</button>
               </div>
             </div>
 
@@ -1881,9 +1940,9 @@ function parseNumber(val) {
                       <div class="clearable-control select-control title-control">
                         <select v-model="formGuest.title" :disabled="!isEditingMode" :class="{ 'is-empty': !formGuest.title }">
                           <option value="" disabled hidden>Danh xưng</option>
-                          <option v-for="t in titlesList" :key="t" :value="t">{{ t }}</option>
+                          <option v-for="t in titleOptions" :key="t" :value="t">{{ t }}</option>
                         </select>
-                        <button v-if="isEditingMode && formGuest.title" type="button" class="field-clear-btn" title="Xóa danh xưng" aria-label="Xóa danh xưng" @click="clearGuestField('title')">&times;</button>
+                        <button v-if="isEditingMode && formGuest.title" type="button" tabindex="-1" class="field-clear-btn" title="Xóa danh xưng" aria-label="Xóa danh xưng" @click="clearGuestField('title')">&times;</button>
                       </div>
                     </div>
                     <div class="f relative suggestion-container">
@@ -1901,6 +1960,7 @@ function parseNumber(val) {
                         <button
                           v-if="isEditingMode && formGuest.name"
                           type="button"
+                          tabindex="-1"
                           class="field-clear-btn"
                           title="Xóa họ tên"
                           aria-label="Xóa họ tên"
@@ -1929,6 +1989,8 @@ function parseNumber(val) {
                           :value="nationalitySearch"
                           @input="onNationalityInput"
                           @focus="onNationalityFocus"
+                          @blur="onNationalityBlur"
+                          @keydown="onNationalityKeydown"
                           :disabled="!isEditingMode"
                           placeholder="Nhập mã hoặc tên nước..."
                           autocomplete="off"
@@ -1936,6 +1998,7 @@ function parseNumber(val) {
                         <button
                           v-if="isEditingMode && nationalitySearch"
                           type="button"
+                          tabindex="-1"
                           class="field-clear-btn"
                           title="Xóa quốc tịch"
                           aria-label="Xóa quốc tịch"
@@ -1946,13 +2009,16 @@ function parseNumber(val) {
                       <div 
                         v-if="showNationalitySuggestions && filteredNationalities.length > 0" 
                         class="suggestion-dropdown" 
+                        ref="nationalityDropdownRef"
                         style="width: 320px;"
                       >
-                        <div 
-                          v-for="n in filteredNationalities" 
-                          :key="n.code" 
-                          @mousedown.prevent="selectNationality(n)" 
+                        <div
+                          v-for="(n, idx) in filteredNationalities"
+                          :key="n.code"
+                          @mousedown.prevent="selectNationality(n)"
+                          @mouseenter="nationalityHighlight = idx"
                           class="suggestion-item"
+                          :class="{ highlighted: idx === nationalityHighlight }"
                         >
                           {{ n.label }}
                         </div>
@@ -1974,14 +2040,14 @@ function parseNumber(val) {
                       <label>Email</label>
                       <div class="clearable-control">
                         <input type="email" v-model="formGuest.email" :disabled="!isEditingMode" placeholder="name@example.com">
-                        <button v-if="isEditingMode && formGuest.email" type="button" class="field-clear-btn" title="Xóa email" aria-label="Xóa email" @click="clearGuestField('email')">&times;</button>
+                        <button v-if="isEditingMode && formGuest.email" type="button" tabindex="-1" class="field-clear-btn" title="Xóa email" aria-label="Xóa email" @click="clearGuestField('email')">&times;</button>
                       </div>
                     </div>
                     <div class="f">
                       <label>Điện thoại</label>
                       <div class="clearable-control">
                         <input type="text" v-model="formGuest.phone" :disabled="!isEditingMode" placeholder="+84...">
-                        <button v-if="isEditingMode && formGuest.phone" type="button" class="field-clear-btn" title="Xóa điện thoại" aria-label="Xóa điện thoại" @click="clearGuestField('phone')">&times;</button>
+                        <button v-if="isEditingMode && formGuest.phone" type="button" tabindex="-1" class="field-clear-btn" title="Xóa điện thoại" aria-label="Xóa điện thoại" @click="clearGuestField('phone')">&times;</button>
                       </div>
                     </div>
                     <!-- SỐ LƯỢT LƯU TRÚ: ALWAYS DISABLED / XÁM -->
@@ -2008,13 +2074,9 @@ function parseNumber(val) {
                   <div class="clearable-control select-control">
                     <select v-model="formGuest.id_type" :disabled="!isEditingMode" :class="{ 'is-empty': !formGuest.id_type }">
                       <option value="" disabled hidden>Loại giấy tờ</option>
-                      <option value="CCCD">CCCD</option>
-                      <option value="Passport - Hộ chiếu">Passport - Hộ chiếu</option>
-                      <option value="CMND">CMND</option>
-                      <option value="Giấy khai sinh">Giấy khai sinh</option>
-                      <option value="Khác">Khác</option>
+                      <option v-for="it in idTypeSelectOptions" :key="it.value" :value="it.value">{{ it.label }}</option>
                     </select>
-                    <button v-if="isEditingMode && formGuest.id_type" type="button" class="field-clear-btn" title="Xóa loại giấy tờ" aria-label="Xóa loại giấy tờ" @click="clearGuestField('id_type')">&times;</button>
+                    <button v-if="isEditingMode && formGuest.id_type" type="button" tabindex="-1" class="field-clear-btn" title="Xóa loại giấy tờ" aria-label="Xóa loại giấy tờ" @click="clearGuestField('id_type')">&times;</button>
                   </div>
                 </div>
                 <div class="f relative suggestion-container">
@@ -2028,7 +2090,7 @@ function parseNumber(val) {
                       :disabled="!isEditingMode"
                       autocomplete="off"
                     >
-                    <button v-if="isEditingMode && formGuest.id_number" type="button" class="field-clear-btn" title="Xóa số giấy tờ" aria-label="Xóa số giấy tờ" @click="clearGuestField('id_number')">&times;</button>
+                    <button v-if="isEditingMode && formGuest.id_number" type="button" tabindex="-1" class="field-clear-btn" title="Xóa số giấy tờ" aria-label="Xóa số giấy tờ" @click="clearGuestField('id_number')">&times;</button>
                   </div>
                   <!-- Dropdown gợi ý Số giấy tờ -->
                   <div 
@@ -2065,14 +2127,14 @@ function parseNumber(val) {
                         {{ rt.name_new_form || rt.name }}
                       </option>
                     </select>
-                    <button v-if="isEditingMode && formGuest.residence_type" type="button" class="field-clear-btn" title="Xóa thường trú / tạm trú" aria-label="Xóa thường trú / tạm trú" @click="clearGuestField('residence_type')">&times;</button>
+                    <button v-if="isEditingMode && formGuest.residence_type" type="button" tabindex="-1" class="field-clear-btn" title="Xóa thường trú / tạm trú" aria-label="Xóa thường trú / tạm trú" @click="clearGuestField('residence_type')">&times;</button>
                   </div>
                 </div>
                 <div class="f span-4">
                   <label>Địa chỉ</label>
                   <div class="clearable-control">
                     <input type="text" v-model="formGuest.address" :disabled="!isEditingMode" placeholder="Số nhà, đường, phường/xã...">
-                    <button v-if="isEditingMode && formGuest.address" type="button" class="field-clear-btn" title="Xóa địa chỉ" aria-label="Xóa địa chỉ" @click="clearGuestField('address')">&times;</button>
+                    <button v-if="isEditingMode && formGuest.address" type="button" tabindex="-1" class="field-clear-btn" title="Xóa địa chỉ" aria-label="Xóa địa chỉ" @click="clearGuestField('address')">&times;</button>
                   </div>
                 </div>
               </div>
@@ -2149,7 +2211,7 @@ function parseNumber(val) {
                 <label>Ghi chú</label>
                 <div class="clearable-control">
                   <input type="text" v-model="stayInfo.notes" :disabled="!isEditingMode" placeholder="">
-                  <button v-if="isEditingMode && stayInfo.notes" type="button" class="field-clear-btn" title="Xóa ghi chú" aria-label="Xóa ghi chú" @click="clearStayField('notes')">&times;</button>
+                  <button v-if="isEditingMode && stayInfo.notes" type="button" tabindex="-1" class="field-clear-btn" title="Xóa ghi chú" aria-label="Xóa ghi chú" @click="clearStayField('notes')">&times;</button>
                 </div>
               </div>
             </div>
@@ -2175,7 +2237,7 @@ function parseNumber(val) {
                       @focus="onRateFocus"
                       @blur="onRateBlur"
                     >
-                    <button v-if="isEditingMode && String(pricingInfo.rate || '').trim()" type="button" class="field-clear-btn" title="Xóa giá phòng" aria-label="Xóa giá phòng" @click="clearPricingField('rate')">&times;</button>
+                    <button v-if="isEditingMode && String(pricingInfo.rate || '').trim()" type="button" tabindex="-1" class="field-clear-btn" title="Xóa giá phòng" aria-label="Xóa giá phòng" @click="clearPricingField('rate')">&times;</button>
                   </div>
                 </div>
                 <div class="f">
@@ -2191,6 +2253,7 @@ function parseNumber(val) {
                       v-if="isEditingMode && pricingInfo.rate_code"
                       type="button"
                       @click="clearRateCode"
+                      tabindex="-1"
                       class="field-clear-btn"
                       title="Xóa / Bỏ chọn Rate Code"
                       aria-label="Xóa / Bỏ chọn Rate Code"
@@ -2206,7 +2269,7 @@ function parseNumber(val) {
                       <option value="" disabled hidden>Khuyến mãi / Tăng giảm</option>
                       <option>Tăng/Giảm giá</option><option>Giảm 10%</option><option>Early Bird</option>
                     </select>
-                    <button v-if="isEditingMode && pricingInfo.discount_type" type="button" class="field-clear-btn" title="Xóa khuyến mãi / tăng giảm" aria-label="Xóa khuyến mãi / tăng giảm" @click="clearPricingField('discount_type')">&times;</button>
+                    <button v-if="isEditingMode && pricingInfo.discount_type" type="button" tabindex="-1" class="field-clear-btn" title="Xóa khuyến mãi / tăng giảm" aria-label="Xóa khuyến mãi / tăng giảm" @click="clearPricingField('discount_type')">&times;</button>
                   </div>
                 </div>
                 <div class="btn-wrapper">
@@ -2803,6 +2866,14 @@ input.always-gray:disabled {
   border-color: #38bdf8;
   color: #0369a1;
 }
+.btn-add:disabled,
+.btn-add:disabled:hover {
+  opacity: 0.5;
+  cursor: not-allowed;
+  background: #f8fafc;
+  border-color: #93c5fd;
+  color: #0284c7;
+}
 
 /* AVATAR */
 .avatar-block { display: flex; gap: 10px; align-items: flex-start; }
@@ -2887,6 +2958,9 @@ input.always-gray:disabled {
 
 /* SECTION 1 & 2 EXTENSIONS */
 .g-item.g-out { opacity: 0.7; background: #fff1f2; }
+/* Dòng 302: đang sửa thì không chọn được khách khác */
+.g-item.g-locked { cursor: not-allowed; opacity: 0.55; }
+.g-item.g-locked:hover { background: transparent; }
 .out-badge { margin-left: 4px; font-size: 11px; font-weight: 700; color: #be123c; }
 .draft-badge {
   margin-left: 6px;
@@ -2937,6 +3011,10 @@ input.always-gray:disabled {
 }
 
 .suggestion-item:hover {
+  background-color: #38bdf8;
+  color: #ffffff;
+}
+.suggestion-item.highlighted {
   background-color: #38bdf8;
   color: #ffffff;
 }

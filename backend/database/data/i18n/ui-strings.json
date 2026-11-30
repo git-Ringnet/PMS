@@ -1,6 +1,6 @@
 {
  "generated_at": "2026-11-27T03:05:14.805Z",
- "count": 6281,
+ "count": 6288,
  "items": [
   {
    "source": "- Bảo mật nâng cao",
@@ -72765,6 +72765,76 @@
     {
      "area": "Buồng phòng › InventoryTab",
      "route": "/housekeeping"
+    }
+   ]
+  },
+  {
+   "source": "Đang sửa thông tin khách. Vui lòng bấm Lưu hoặc Quay lại trước khi chọn khách khác.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Sơ đồ phòng › BookingDetailModal",
+     "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Đang sửa thông tin, bấm Lưu hoặc Quay lại trước",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Sơ đồ phòng › BookingDetailModal",
+     "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Đã dán {0} ô vào bảng{1}. Bấm \"Lưu bảng\" để lưu.",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Đặt phòng › GuestInfoModal",
+     "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "{0} ô không đúng định dạng hoặc không có trong danh mục",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Đặt phòng › GuestInfoModal",
+     "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "{0} dòng vượt quá số khách",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Đặt phòng › GuestInfoModal",
+     "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "{0} cột vượt quá số cột",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Đặt phòng › GuestInfoModal",
+     "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "📋 Dán từ Excel: copy vùng dữ liệu trong Excel, bấm vào ô bắt đầu trên bảng rồi nhấn Ctrl+V (ô dạng danh sách chọn: bấm Esc đóng danh sách rồi mới dán)",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Đặt phòng › GuestInfoModal",
+     "route": "/reservation"
     }
    ]
   }
