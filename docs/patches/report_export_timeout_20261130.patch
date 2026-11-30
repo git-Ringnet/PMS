@@ -1,0 +1,11 @@
+--- a/frontend/src/pages/reports/ReportsPage.vue
++++ b/frontend/src/pages/reports/ReportsPage.vue
+@@ -782,7 +782,7 @@
+       parameters: reportParametersPayload(tab, report),
+       template_id: templateId,
+       format
+-    }, { responseType: 'arraybuffer' })
++    }, { responseType: 'arraybuffer', timeout: 120000 })
+     const extension = format === 'xlsx' ? 'xlsx' : format
+     const mimeTypes = {
+       pdf: 'application/pdf',

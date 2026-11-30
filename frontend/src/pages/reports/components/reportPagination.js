@@ -4,6 +4,7 @@ export const PAGE_GAP = 16
 export const ZOOM_LEVELS = [50, 75, 100, 125, 150, 200]
 
 const PAPER_SIZES = {
+  A3: [297, 420],
   A4: [210, 297],
   A5: [148, 210],
   Letter: [215.9, 279.4],

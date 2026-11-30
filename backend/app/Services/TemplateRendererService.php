@@ -1056,7 +1056,7 @@ class TemplateRendererService
      */
     private function buildFullHtmlDocument(string $bodyHtml, string $css, array $options = []): string
     {
-        $pageSize = in_array($options['page_size'] ?? null, ['A4', 'A5', 'Letter', 'Legal'], true)
+        $pageSize = in_array($options['page_size'] ?? null, ['A3', 'A4', 'A5', 'Letter', 'Legal'], true)
             ? $options['page_size']
             : 'A4';
         $pageOrientation = ($options['page_orientation'] ?? null) === 'landscape' ? 'landscape' : 'portrait';

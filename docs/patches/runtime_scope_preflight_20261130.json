@@ -1,0 +1,27 @@
+{
+    "source": "HKT1",
+    "report_references": [
+        {
+            "object_name": "rpt_breakage_invoices",
+            "code": "BREAKAGE_INVOICES"
+        },
+        {
+            "object_name": "rpt_laundry_invoices",
+            "code": "LAUNDRY_INVOICES"
+        },
+        {
+            "object_name": "rpt_minibar_invoices",
+            "code": "MINIBAR_INVOICES"
+        },
+        {
+            "object_name": "rpt_returning_guests",
+            "code": "RETURNING_GUESTS"
+        },
+        {
+            "object_name": "rpt_unpaid_service_bills",
+            "code": "UNPAID_SERVICE_BILLS"
+        }
+    ],
+    "nov27_scoped_files": 14,
+    "nov27_scoped_applied": 0
+}

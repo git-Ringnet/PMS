@@ -755,7 +755,7 @@ const exportReportForTab = async (tab, format) => {
       parameters: reportParametersPayload(tab, report),
       template_id: templateId,
       format
-    }, { responseType: 'arraybuffer' })
+    }, { responseType: 'arraybuffer', timeout: 120000 })
     const extension = format === 'xlsx' ? 'xlsx' : format
     const mimeTypes = {
       pdf: 'application/pdf',

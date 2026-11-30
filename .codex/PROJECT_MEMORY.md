@@ -2116,6 +2116,8 @@ everb và pusher với SafePusherBroadcaster trong AppServiceProvider.php. Cấu
 
 ## Current Status
 
+- 2026-11-30: Report parity sửa cô lập: tối ưu XLSX bằng cache DOM/selector/style theo workbook và áp style theo lô; Designer bổ sung A3. PDF chuyển chia bảng từ regex sang DOM để tránh PCRE backtrack limit, giữ rowspan/header/tổng; timeout request export và PDF lớn 120 giây, không đổi timeout HTTP chung. Bốn migration mới `2026_11_30_160000..163000` bổ sung menu HK, Revenue khách quay lại, sort sp_125 và JOIN sp_046. MySQL sandbox giả lập `pms_codex_reports_20261130_175608_c83482`: 37 kiểm tra đạt; backend 25 test/161 assertions đạt. Chưa chạy các migration mới lên DB chi nhánh vận hành; chưa nghiệm thu 32/32 legacy. Chi tiết `.codex/docs/reports/report_parity_fixes_2026_11_30.md`.
+
 - 2026-11-26: TC_BC_LT_05/06 triển khai hai lỗi đủ bằng chứng: `CANCELLED_BOOKINGS` loại booking đã khôi phục và chỉ dùng log hủy mới nhất; `TRANSPORTATION` loại đúng dòng đưa đón mặc định chưa nhập. Kiểm thử DB test cô lập đạt; đã backup và áp dụng đúng hai migration `200000`/`210000` lên sáu DB PMS mới, 12/12 lượt gọi procedure đạt. Các mục 04/05/06/09/10 còn lại chưa được xác nhận tương đương legacy.
 
 - 2026-11-26: Tự thu thập bằng chứng TC_BC_LT_04/05/06/09/10 sau khi Gemini hết quota. Gói tại `.codex/docs/reports/evidence/tc_bc_lt_04_05_06_09_10_gemini/`: 56 SQL legacy, 21 case PMS mới ban đầu, thêm 20 ảnh gốc từ 17 sheet danh mục và 7 kết quả procedure DB test với tham số đúng. Legacy Navy có 60 dòng hủy phòng 22/08 và 33 booking hủy 06/04. Chưa có đối soát cùng dataset giữa legacy và PMS mới.
@@ -2242,6 +2244,10 @@ everb và pusher với SafePusherBroadcaster trong AppServiceProvider.php. Cấu
 
 
 ## Recent Changes
+
+- 2026-11-30: User duyệt bổ sung `ReportExportService.php` và chỉ timeout export trong `ReportsPage.vue` sau khi đã xem phạm vi ảnh hưởng. Regex cũ bỏ chunk khi HTML 2.56 MB vượt PCRE backtrack limit 1,000,000. Helper DOM mới bảo toàn hash nội dung 1,747 hàng tbody/tfoot, chia 2 thành 13 bảng; prototype xuất PDF hợp lệ 633,531 bytes, ~46 giây/600 MB. Năm ca XLSX lớn ghi file hợp lệ; đối chiếu đầy đủ 709 ô OOO giữ giá trị/kiểu/style/page settings, build 16.29 giây → 0.17 giây. HKT1 kiểm tra read-only: năm procedure chỉ được report tương ứng tham chiếu; 0/14 migration Nov27 đã áp dụng. Không migrate HKT1.
+
+- 2026-11-30: User duyệt sửa `ReportSpreadsheetExportService.php`, bổ sung A3 trong `TemplateEditorModal.vue` và tài liệu memory/mapping. Giữ logic SQL ngoài report được giao, không sửa schema/model/import/Booking/Checkout. Menu chỉ thêm location, không đổi quyền/trạng thái; Revenue đọc owner RM gốc/non-RM hiện tại; sp_125 giữ chiều ASC/DESC đảo legacy; sp_046 chỉ sửa JOIN và giữ công thức tiền header theo detail. Có test hồi quy style/merge/numeric/cache reset, metadata ngoài phạm vi, truy vấn SQL và thực thi MySQL. Diff chuẩn bị review ở `docs/patches/`; không ghi đè các sửa đổi đã có của đồng đội.
 
 - 2026-11-26: Thêm migration report-specific `2026_11_26_200000` và `210000`, script kiểm thử fixture và rollout chỉ định hai migration. Backup metadata/procedure tại `backend/storage/app/private/report_rollout_backup_20261126_190355/`; không đổi schema, import, form, renderer, template hoặc file mã dùng chung. Tài liệu báo cáo hủy đăng ký và đưa đón đã cập nhật.
 
@@ -2725,6 +2731,8 @@ everb và pusher với SafePusherBroadcaster trong AppServiceProvider.php. Cấu
 
 
 ## Known Risks
+
+- 2026-11-30: Các sửa mới chưa rollout DB vận hành và không chứng minh parity 32/32. DB parity thiếu HK/snapshot/dữ liệu Navy đầy đủ; Master DB/func_031 và layout legacy còn hạn chế. Actual service đã xuất PDF Navy 633,531 bytes trong 43.13 giây/600 MB; cần UAT trình duyệt/proxy và tài nguyên thực tế, không coi như export dưới 25 giây. Designer round-trip và i18n chưa sửa; bộ Designer 13/15 pass với hai lỗi regex đã có từ baseline. SQL sp_046 tự lặp/SUM tiền header theo detail, vì vậy không phân bổ lại tiền theo nhận định GAP của Gemini. Lỗi MySQL 2002 trong sandbox là quyền mạng; thử nghiệm ngoài sandbox trên DB mới riêng đã thành công. Không migrate HKT1, nơi 14 migration Nov27 vẫn chưa áp dụng; cần review phiên bản routine trước rollout.
 
 - 2026-11-26: Chưa có dữ liệu legacy cùng tập với PMS mới cho 17 báo cáo TC_BC_LT_04/05/06/09/10; không khẳng định 100% parity. Bộ lọc đưa đón loại đúng tổ hợp giá trị mặc định của form; một chuyến cố ý giữ toàn bộ giá trị đó sẽ không xuất hiện. Các vấn đề checklist còn lại cần bằng chứng dữ liệu/UI hợp lệ trước khi sửa.
 

@@ -1,5 +1,13 @@
 # Legacy To New Table Map
 
+## Verified report read repairs — 2026-11-30
+
+- Migration `2026_11_30_160000` chỉ bổ sung location `housekeeping` cho chín definition TC03; giữ quyền, trạng thái và menu khác. Mapping legacy của `report_definitions` vẫn `Chưa xác minh`.
+- Migration `2026_11_30_161000` bổ sung output `Revenue` cho `rpt_returning_guests`/field metadata; đọc `SP3000` → `service_bills` theo `sp_291`: RM dùng owner gốc `RentalRoomId1`, dịch vụ khác dùng owner hiện tại `RentalRoomId2`, chỉ `Edit=0`, cộng cả số âm.
+- Migration `2026_11_30_162000` chỉ đảo chiều sort của ba procedure hóa đơn HK thường theo `sp_125`; không sửa mapping SP6000/SP6001.
+- Migration `2026_11_30_163000` sửa JOIN đọc `UNPAID_SERVICE_BILLS` theo `sp_046`: phải có detail/danh mục dịch vụ, chỉ nối phòng hiện tại. Giữ công thức tiền header lặp theo detail của legacy.
+- Không thay schema, FK, model, dữ liệu hoặc khóa import. Các migration mới chỉ kiểm thử trên DB giả lập riêng; chưa áp dụng chi nhánh vận hành. Chi tiết tại `.codex/docs/reports/report_parity_fixes_2026_11_30.md`.
+
 ## Housekeeping invoice report rules (verified 2026-11-23)
 
 - `SP3000` / `service_bills`, `SP6000` / `housekeeping_service_bills`, `SP6001` / `housekeeping_service_bill_details` và `SP3002` / `payments` là nguồn đọc cho TC_BC_LT_03 (`sp_125`, `sp_202`, `sp_206`). Đây là quy tắc báo cáo, không thay đổi khóa import.
