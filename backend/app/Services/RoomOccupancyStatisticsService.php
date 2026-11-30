@@ -19,7 +19,11 @@ class RoomOccupancyStatisticsService
         $dateString = $date->toDateString();
         $operationDate = app(RoomAvailabilityService::class)->getSystemDate()->copy()->startOfDay();
         $isFutureView = $date->gt($operationDate);
-        $physicalRooms = Room::physical()->get(['room_number', 'room_status_code']);
+        // Checklist Công suất: loại phòng ngưng sử dụng (legacy SP1100.IsDayUse = 0 ~ is_active = 0)
+        // không thuộc tổng phòng / phòng có thể bán, giống các ô phòng trên Room map.
+        $physicalRooms = Room::physical()
+            ->whereHas('roomClass', fn ($query) => $query->where('is_active', true))
+            ->get(['room_number', 'room_status_code']);
         $physicalRoomNumbers = $physicalRooms->pluck('room_number')->values();
 
         // room_status_code chỉ phản ánh hiện tại; khi xem ngày khác phải dựa vào lịch sử khóa phòng.
@@ -55,9 +59,10 @@ class RoomOccupancyStatisticsService
         $ooo = $oooRoomNumbers->count();
         $oos = $oosRoomNumbers->count();
 
-        // Phòng có thể bán loại cả OOO/OOS; riêng mẫu số công suất theo yêu cầu chỉ loại OOO.
-        $saleableRooms = max(0, $totalRooms - $ooo - $oos);
-        $occupancyBaseRooms = max(0, $totalRooms - $ooo);
+        // Phòng có thể bán = tổng phòng - OOO (không trừ OOS), như legacy sp_136 "Room available for sale"
+        // và popup Thống kê hệ thống cũ (131 - OOO 2 = 129). Cũng là mẫu số công suất.
+        $saleableRooms = max(0, $totalRooms - $ooo);
+        $occupancyBaseRooms = $saleableRooms;
 
         $availabilityQuery = fn () => BookingRoom::query()
             ->stayOnly()
@@ -79,8 +84,7 @@ class RoomOccupancyStatisticsService
                     });
             });
 
-        $projected = $this->summarize(
-            $forecastQuery()
+        $projectedQuery = fn () => $forecastQuery()
                 ->whereDate('arrival_date', '<=', $dateString)
                 ->where(function ($query) use ($dateString) {
                     $query->where(function ($active) use ($dateString) {
@@ -97,38 +101,60 @@ class RoomOccupancyStatisticsService
                         $historical->whereIn('status', [BookingRoom::STATUS_CHECKED_OUT, BookingRoom::STATUS_MOVED])
                             ->whereDate('CheckoutDate', '>', $dateString);
                     });
-                }),
-            true
+                });
+        $projected = $this->summarize($projectedQuery(), true);
+        // Tiền từ rpt_room_forecast (nếu có) ghi đè số tạm tính từ giá phòng.
+        $forecastBreakdown = array_merge(
+            $this->forecastBreakdown($projectedQuery(), $occupancyBaseRooms),
+            $this->guestTypeBreakdown($forecastQuery(), $dateString),
+            $this->forecastMoney($date, $saleableRooms)
         );
 
-        $occupiedCurrent = $this->summarize(
-            $assignedPhysicalQuery()->where('status', BookingRoom::STATUS_CHECKED_IN)
-        );
+        // Xem tương lai (note 30/10): chưa có check-in thực tế ở ngày đó, nên "đang ở" là phòng đã ở từ trước
+        // và còn ở qua ngày xem (đặt trước hoặc đang ở hiện tại); phòng đến trong ngày xem thuộc "Đến",
+        // khớp ô phòng (occupied) và danh sách Đang ở. Phòng đến trong ngày vẫn nằm trong dự kiến cuối ngày.
+        $occupiedCurrent = $isFutureView
+            ? $this->summarize(
+                $assignedPhysicalQuery()
+                    ->whereIn('status', [BookingRoom::STATUS_BOOKED, BookingRoom::STATUS_CHECKED_IN])
+                    ->whereDate('arrival_date', '<', $dateString)
+                    ->whereDate('departure_date', '>', $dateString)
+            )
+            : $this->summarize(
+                $assignedPhysicalQuery()->where('status', BookingRoom::STATUS_CHECKED_IN)
+            );
 
         // Phòng đến gồm cả reservation chưa gán; phòng đến đã gán chỉ gồm số phòng vật lý.
         $expectedArrivals = $this->summarize(
             $forecastQuery()
                 ->where('status', BookingRoom::STATUS_BOOKED)
                 ->whereDate('arrival_date', $dateString),
+            true,
             true
         );
         $assignedArrivals = $this->summarize(
             $assignedPhysicalQuery()
                 ->where('status', BookingRoom::STATUS_BOOKED)
-                ->whereDate('arrival_date', $dateString)
+                ->whereDate('arrival_date', $dateString),
+            false,
+            true
         );
         $arrivalsCheckedIn = $this->summarize(
             $assignedPhysicalQuery()
                 ->whereIn('status', [BookingRoom::STATUS_CHECKED_IN, BookingRoom::STATUS_CHECKED_OUT])
-                ->whereDate('actual_arrival_date', $dateString)
+                ->whereDate('actual_arrival_date', $dateString),
+            false,
+            true
         );
 
         $pendingDepartures = $this->summarize(
             $assignedPhysicalQuery()
                 ->where(function ($query) use ($dateString, $isFutureView) {
-                    $query->where(function ($checkedIn) use ($dateString) {
+                    $query->where(function ($checkedIn) use ($dateString, $isFutureView) {
+                        // Ngày hệ thống: phòng đang ở đến/quá hạn ngày đi là phòng chưa trả.
+                        // Xem tương lai: chỉ phòng đang ở có ngày đi đúng ngày xem (phòng đi ngày trước đã tính ở ngày đó).
                         $checkedIn->where('status', BookingRoom::STATUS_CHECKED_IN)
-                            ->whereDate('departure_date', '<=', $dateString);
+                            ->whereDate('departure_date', $isFutureView ? '=' : '<=', $dateString);
                     })->orWhere(function ($sameDayReservation) use ($dateString) {
                         // Dòng 392: phòng chưa check-in có ngày đến = ngày đi là phòng đi trong ngày
                         // (không phải phòng đang ở), dù có tick Day Use hay không.
@@ -143,12 +169,16 @@ class RoomOccupancyStatisticsService
                                 ->whereDate('departure_date', $dateString);
                         });
                     }
-                })
+                }),
+            false,
+            true
         );
         $departuresCheckedOut = $this->summarize(
             $assignedPhysicalQuery()
                 ->where('status', BookingRoom::STATUS_CHECKED_OUT)
-                ->whereDate('CheckoutDate', $dateString)
+                ->whereDate('CheckoutDate', $dateString),
+            false,
+            true
         );
 
         // Link Hotel nhận diện checkout sớm bằng số đêm thực tế nhỏ hơn số đêm đặt ban đầu.
@@ -232,26 +262,31 @@ class RoomOccupancyStatisticsService
             'early_departures' => $earlyDepartures['rooms'],
             'extended_stays' => $extendedStays['rooms'],
             'day_rooms' => $dayRooms['rooms'],
+            'day_rooms_pax' => $dayRooms['pax'],
             'same_day_reservations' => $sameDayReservations['rooms'],
             'same_day_reservations_pax' => $sameDayReservations['pax'],
             'walk_in_rooms' => $walkIns['rooms'],
             'walk_in_pax' => $walkIns['pax'],
-        ];
+        ] + $forecastBreakdown;
     }
 
     /**
      * Đếm một số phòng đúng một lần. Với reservation chưa gán phòng, mỗi booking_room là một phòng dự kiến.
+     * $perStay: đếm theo từng lượt ở (booking_room) như legacy sp_178 (count(*) SP2100) — dùng cho Đến/Đi,
+     * vì một phòng có thể trả khách rồi bán tiếp lượt trong ngày (ngày đến = ngày đi) trong cùng một ngày.
      */
-    private function summarize($query, bool $includeUnassigned = false): array
+    private function summarize($query, bool $includeUnassigned = false, bool $perStay = false): array
     {
         $rows = $query
             ->get(['id', 'room_number', 'adults', 'children_qty', 'babies'])
             ->when(
-                $includeUnassigned,
-                fn ($rows) => $rows->unique(fn ($room) => $room->room_number
-                    ? 'room:'.$room->room_number
-                    : 'booking-room:'.$room->id),
-                fn ($rows) => $rows->unique('room_number')
+                $perStay,
+                fn ($rows) => $rows->unique('id'),
+                fn ($rows) => $includeUnassigned
+                    ? $rows->unique(fn ($room) => $room->room_number
+                        ? 'room:'.$room->room_number
+                        : 'booking-room:'.$room->id)
+                    : $rows->unique('room_number')
             );
 
         return [
@@ -260,6 +295,113 @@ class RoomOccupancyStatisticsService
                 (int) $room->adults + (int) $room->children_qty + (int) $room->babies
             ),
         ];
+    }
+
+    /**
+     * Dự báo cuối ngày tách theo mã giá, tính trên cùng tập phòng dự kiến cuối ngày với "Phòng ở"
+     * (trước đây giao diện tự tính từ ô phòng nên lệch với tổng).
+     * - COMP: giá 0đ và gán mã giá FOC.  - HU: mã giá HU / House Use.  - Nội bộ: mã giá nội bộ / internal.
+     */
+    private function forecastBreakdown($query, int $occupancyBaseRooms): array
+    {
+        $rows = $query
+            ->get(['id', 'room_number', 'adults', 'children_qty', 'babies', 'rate', 'rate_code'])
+            ->unique(fn ($room) => $room->room_number ? 'room:'.$room->room_number : 'booking-room:'.$room->id)
+            ->values();
+        $code = fn ($room) => strtoupper(trim((string) $room->rate_code));
+        $isComp = fn ($room) => (float) $room->rate == 0.0 && str_contains($code($room), 'FOC');
+        $isHu = fn ($room) => (bool) preg_match('/(^|[^A-Z])HU([^A-Z]|$)|HOUSE\s*USE/', $code($room));
+        $isInternal = fn ($room) => (bool) preg_match('/NOI\s*BO|INTERNAL/', $code($room));
+        $pax = fn ($list) => (int) $list->sum(fn ($room) => (int) $room->adults + (int) $room->children_qty + (int) $room->babies);
+        $rate = fn (int $rooms) => $occupancyBaseRooms > 0 ? round($rooms / $occupancyBaseRooms * 100, 2) : 0;
+
+        $comp = $rows->filter($isComp);
+        $hu = $rows->filter(fn ($room) => !$isComp($room) && $isHu($room));
+        $internal = $rows->filter(fn ($room) => !$isComp($room) && !$isHu($room) && $isInternal($room));
+        $chargeable = $rows->reject(fn ($room) => $isComp($room) || $isHu($room) || $isInternal($room));
+        $revenue = (float) $chargeable->sum(fn ($room) => (float) $room->rate);
+
+        return [
+            'forecast_chargeable_rooms' => $chargeable->count(),
+            'forecast_chargeable_pax' => $pax($chargeable),
+            'forecast_chargeable_rate' => $rate($chargeable->count()),
+            'forecast_comp_rooms' => $comp->count(),
+            'forecast_comp_pax' => $pax($comp),
+            'forecast_without_hu_rooms' => $chargeable->count() + $comp->count(),
+            'forecast_without_hu_pax' => $pax($chargeable) + $pax($comp),
+            'forecast_without_hu_rate' => $rate($chargeable->count() + $comp->count()),
+            'forecast_hu_rooms' => $hu->count(),
+            'forecast_hu_pax' => $pax($hu),
+            'forecast_internal_rooms' => $internal->count(),
+            'forecast_internal_pax' => $pax($internal),
+            'forecast_revenue' => round($revenue),
+            'forecast_average_rate' => $chargeable->count() > 0 ? round($revenue / $chargeable->count()) : 0,
+        ];
+    }
+
+    /**
+     * Khách lẻ / Khách đoàn (popup Thống kê) như hệ thống web cũ: tính trên các phòng có khách trong ngày
+     * (đang ở, kể cả phòng chưa trả, + phòng đến) — tổng = Đang ở + Phòng đến, không phải "Phòng ở" cuối ngày.
+     * Khách đoàn = booking bật công tắc GIT ("Tiền phòng gửi Master" = bookings.is_master_room_rate);
+     * dòng 19: GIT chính là tiền phòng gửi Master. Không dùng bookings.is_git (luôn = 1).
+     */
+    private function guestTypeBreakdown($query, string $dateString): array
+    {
+        $rows = $query
+            ->whereIn('status', [BookingRoom::STATUS_BOOKED, BookingRoom::STATUS_CHECKED_IN])
+            ->whereDate('arrival_date', '<=', $dateString)
+            ->whereDate('departure_date', '>=', $dateString)
+            ->get(['id', 'booking_id', 'room_number', 'adults', 'children_qty', 'babies'])
+            // Đếm theo từng lượt ở như hệ thống cũ (lẻ + đoàn = Đang ở + Phòng đến): một phòng vừa đi vừa đến
+            // trong ngày là 2 lượt.
+            ->unique('id')
+            ->values();
+        $gitBookings = \App\Models\Booking::whereIn('id', $rows->pluck('booking_id')->unique()->all())
+            ->pluck('is_master_room_rate', 'id');
+        $isGroup = fn ($room) => (bool) ($gitBookings[$room->booking_id] ?? false);
+        $pax = fn ($list) => (int) $list->sum(fn ($room) => (int) $room->adults + (int) $room->children_qty + (int) $room->babies);
+        $group = $rows->filter($isGroup);
+        $retail = $rows->reject($isGroup);
+
+        return [
+            'forecast_group_rooms' => $group->count(),
+            'forecast_group_pax' => $pax($group),
+            'forecast_retail_rooms' => $retail->count(),
+            'forecast_retail_pax' => $pax($retail),
+        ];
+    }
+
+    /**
+     * Tiền dự báo của ngày (popup Thống kê): dùng chung thủ tục rpt_room_forecast (port legacy sp_023/sp_136,
+     * cùng nguồn Báo cáo dự đoán bán phòng và Dashboard) để lấy tiền phòng thực tế từng đêm (bill đã post,
+     * giá theo đêm, RMDay, ER) thay vì cộng giá gốc booking_rooms.rate. Không chạy được (SQLite test) thì giữ
+     * số tính từ giá phòng trong forecastBreakdown.
+     */
+    private function forecastMoney(Carbon $date, int $saleableRooms): array
+    {
+        try {
+            if (\Illuminate\Support\Facades\DB::connection()->getDriverName() !== 'mysql') {
+                return [];
+            }
+            $day = $date->toDateString();
+            $row = collect(\Illuminate\Support\Facades\DB::select('CALL rpt_room_forecast(?, ?, ?, ?, ?, ?, ?, ?)', [$day, $day, '', '', '', 0, 1, '']))->first();
+            if (!$row) {
+                return [];
+            }
+            $row = (array) $row;
+            $revenue = (float) ($row['Revenue'] ?? 0);
+
+            return [
+                'forecast_revenue' => round($revenue),
+                'forecast_average_rate' => round((float) ($row['AvgRate'] ?? 0)),
+                'forecast_revpar' => $saleableRooms > 0 ? round($revenue / $saleableRooms) : 0,
+                'forecast_money_source' => 'rpt_room_forecast',
+            ];
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Room map forecast money: '.$e->getMessage());
+
+            return [];
+        }
     }
 
     private function lockedRoomNumbers($physicalRoomNumbers, Carbon $date, string $lockType)

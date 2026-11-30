@@ -6635,7 +6635,8 @@
  "Giờ Trả Phòng": "Check-out Time",
  "Giờ nhận phòng tiêu chuẩn không đúng định dạng HH:mm.": "The standard check-in time must be in HH:mm format.",
  "Giờ trả phòng tiêu chuẩn không đúng định dạng HH:mm.": "The standard check-out time must be in HH:mm format.",
-
+ "Khách Đoàn (GIT)": "Group (GIT)",
+ "Phòng dùng mã giá này được tính là Khách đoàn ở thống kê Room map": "Rooms using this rate code are counted as group guests in Room map statistics",
  "Mã giá ${rateCodeMa} không cho phép sửa giá từng đêm, giá lấy theo bảng giá của mã giá.": "Rate code ${rateCodeMa} does not allow changing nightly rates; rates follow the rate code price table.",
  "Không thể xóa vì {label} đã phát sinh dữ liệu": "Cannot delete because {label} already has transaction data",
  "Vị trí đã được gán tất cả ứng dụng, bấm Sửa trên từng ứng dụng để điều chỉnh.": "This position already has every application; use Edit on each application to adjust it.",
@@ -6660,5 +6661,4 @@
  "Đăng ký có tình trạng {0} không giữ phòng, không được xếp số phòng.": "Registration status {0} does not hold rooms, so a room number cannot be assigned.",
  "{0} (theo từng phòng)": "{0} (per room)",
  "Kho chưa chọn điểm bán hàng. Vui lòng cập nhật thông tin kho và chọn điểm bán hàng để hiển thị sản phẩm kiểm kê.": "This warehouse has no selling outlet yet. Update the warehouse information and choose a selling outlet to show products for the stock count."
-
 }
