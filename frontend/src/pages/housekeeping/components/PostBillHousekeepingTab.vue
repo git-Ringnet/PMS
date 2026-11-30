@@ -219,7 +219,8 @@
                   class="flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-xs text-[#000000D9] hover:bg-blue-50"
                 >
                   <span class="truncate">{{ product.name }}</span>
-                  <span v-if="product.product_code" class="shrink-0 text-slate-400">{{ product.product_code }}</span>
+                  <!-- Dòng 454 (note 28/11): khung tìm kiếm hiện tên và giá sản phẩm, không hiện mã sản phẩm -->
+                  <span class="shrink-0 font-semibold text-[#006bdb]">{{ formatCurrency(product.price) }} đ</span>
                 </button>
               </div>
             </div>

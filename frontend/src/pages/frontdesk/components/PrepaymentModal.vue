@@ -3,6 +3,7 @@ import { ref, watch, computed, onBeforeUnmount } from 'vue'
 import { ChevronDown, X, Plus, Save } from '@lucide/vue'
 import SingleDatePicker from '@/components/SingleDatePicker.vue'
 import http from '@/services/http'
+import { normalizeServiceDate } from '@/utils/service-filter'
 import { fetchBankAccounts as fetchConfiguredBankAccounts } from '@/services/company-service'
 import { useUiStore } from '@/stores/ui-store'
 
@@ -204,9 +205,11 @@ const depositRows = computed(() => props.deposits.filter(deposit => (
   && !deposit.deleted_at
 )))
 
+// Dòng 523: ngày cast dạng UTC ("2026-09-09T17:00:00.000000Z" = 10/09 giờ VN) phải đổi theo giờ máy,
+// cắt chuỗi sẽ lệch 1 ngày so với bảng thanh toán ngoài Hóa đơn.
 const formatDepositDate = (value) => {
   if (!value) return '--'
-  const match = String(value).match(/^(\d{4})-(\d{2})-(\d{2})/)
+  const match = normalizeServiceDate(value).match(/^(\d{4})-(\d{2})-(\d{2})/)
   return match ? `${match[3]}/${match[2]}/${match[1]}` : String(value)
 }
 

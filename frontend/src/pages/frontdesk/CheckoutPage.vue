@@ -1,5 +1,6 @@
 <script setup>
 import { cancelMirrorIds } from '@/utils/service-cancel-selection'
+import { checkoutStayStatusLabel } from '@/utils/checkout-stay-status'
 import { ref, computed, onMounted, onUnmounted, onActivated, onDeactivated, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -355,6 +356,34 @@ const registrationStayLabel = computed(() => {
   const arrival = rawRoom ? rawRoom.arrival_date : selectedBooking.value.arrivalDate
   const departure = rawRoom ? rawRoom.departure_date : selectedBooking.value.departureDate
   return `${formatDate(arrival)} - ${formatDate(departure)}`
+})
+// Note 1/11: Trạng thái ở Thông tin đăng ký. Master xét bookings.status + ngày đến/đi của booking;
+// đứng tại phòng xét booking_rooms.status + ngày đến/đi của phòng, so với ngày hệ thống.
+// 0: ngày đến = ngày hệ thống -> Due In, khác -> Reservation; 1: ngày đi = ngày hệ thống -> Due Out, khác -> Inhouse;
+// 2: Check out; 4: Noshow.
+const REGISTRATION_STATUS_CLASS = {
+  'Reservation': 'text-sky-600',
+  'Due In': 'text-amber-600',
+  'Inhouse': 'text-emerald-600',
+  'Due Out': 'text-orange-600',
+  'Check out': 'text-rose-600',
+  'Noshow': 'text-slate-500',
+}
+const registrationStatus = computed(() => {
+  if (!selectedBooking.value) return { label: '--', className: 'text-slate-500' }
+  const rawRoom = selectedRoomItem.value?.rawRoom
+  const source = rawRoom || selectedBooking.value.rawBooking || {}
+  const status = Number(source.status)
+  const arrival = rawRoom ? rawRoom.arrival_date : selectedBooking.value.arrivalDate
+  const departure = rawRoom ? rawRoom.departure_date : selectedBooking.value.departureDate
+  // So ngày qua formatDate để cùng cách đổi múi giờ (ngày dạng UTC từ API).
+  const label = checkoutStayStatusLabel({
+    status,
+    arrival: arrival ? formatDate(arrival) : '',
+    departure: departure ? formatDate(departure) : '',
+    systemDate: formatDate(systemDate.value || authStore.systemDate),
+  })
+  return { label, className: REGISTRATION_STATUS_CLASS[label] || 'text-slate-500' }
 })
 const registrationRoomLabel = computed(() => {
   if (!selectedRoomItem.value) return ''
@@ -1304,15 +1333,18 @@ const loadCheckoutBookings = async ({ register = null, assign = true } = {}) => 
 }
 
 const refreshCheckoutData = async () => {
+  const previousDisplayedKeys = displayedBookingsList.value.map(booking => booking.id)
+
+  await loadCheckoutBookings()
+
+  // Dòng 509: lấy dòng đang chọn SAU khi tải xong. Người dùng có thể đã bấm sang dòng khác (vd Master)
+  // trong lúc chờ tải; không được kéo lựa chọn về phòng cũ (thao tác tiếp theo sẽ lưu nhầm phòng).
   // So khớp theo khóa dòng (B<id> hoặc VF-<phòng> của folio phòng ảo không có booking).
   const currentEntryKey = selectedBooking.value ? selectedBooking.value.id : null
   const currentBookingId = selectedBooking.value ? selectedBooking.value.bookingId : null
   const currentRoomId = selectedRoomItem.value ? selectedRoomItem.value.roomId : null
   const currentGuestId = selectedGuestId.value
   const currentGuestName = selectedGuest.value
-  const previousDisplayedKeys = displayedBookingsList.value.map(booking => booking.id)
-
-  await loadCheckoutBookings()
 
   // Giữ đúng các dòng đang hiển thị trước khi làm mới (vd. chỉ phòng ảo 001), không bung ra toàn bộ danh sách.
   if (previousDisplayedKeys.length > 0) {
@@ -1333,10 +1365,11 @@ const refreshCheckoutData = async () => {
       }
       selectedBooking.value = freshB
       if (currentBookingId) {
-        window.dispatchEvent(new CustomEvent('booking-updated', { detail: { bookingId: currentBookingId } }))
+        // source: 'checkout' để chính màn Hóa đơn bỏ qua tin của mình (tránh tự làm mới lặp lại).
+        window.dispatchEvent(new CustomEvent('booking-updated', { detail: { bookingId: currentBookingId, source: 'checkout' } }))
         if (typeof BroadcastChannel !== 'undefined') {
           const bc = new BroadcastChannel('pms-room-updates')
-          bc.postMessage({ type: 'booking-updated', bookingId: currentBookingId })
+          bc.postMessage({ type: 'booking-updated', bookingId: currentBookingId, source: 'checkout' })
           bc.close()
         }
       }
@@ -1893,12 +1926,12 @@ const serviceGroups = computed(() => {
   return Array.from(groups.values())
 })
 
+// Dòng 456/536: chi tiết hóa đơn gồm STT, Sản phẩm, SL, Giá (đơn giá sản phẩm, không phải giá trước thuế),
+// Thành tiền (= giá x SL), Giảm giá/Phụ thu (= Số tiền - Thành tiền, âm là giảm giá), Số tiền (số tiền thanh toán).
 const invoiceItems = computed(() => {
   if (serviceInvoiceDetails.value.length) {
-    return serviceInvoiceDetails.value.map((detail, index) => ({
-      id: `${detail.BillServiceId}-${detail.Ma || index}`,
-      serviceName: stripTrailingQuantitySuffix(detail.DescriptionServive || detail.ServiceId || 'Dịch vụ'),
-      quantity: (() => {
+    return serviceInvoiceDetails.value.map((detail, index) => {
+      const quantity = (() => {
         const linked = selectedServiceGroup.value?.items?.find(item => Number(item.serviceBillDetailNo) === Number(detail.Ma))
         if (linked?.quantity !== undefined && linked?.quantity !== null) return Number(linked.quantity)
         if (detail.Quantity !== undefined && detail.Quantity !== null && detail.Quantity !== '') return Number(detail.Quantity)
@@ -1906,13 +1939,35 @@ const invoiceItems = computed(() => {
         const rate = Number(detail.OriginalRate ?? detail.Amount)
         const net = Number(detail.OriginalAmount ?? detail.DetailBillOriginalAmount ?? detail.Amount) || 0
         return rate ? Math.round((net / rate) * 100) / 100 : 1
-      })(),
-      amount: detail.OriginalRate ?? detail.Amount,
-      totalAmount: detail.Amount
-    }))
+      })()
+      const totalAmount = Number(detail.Amount) || 0
+      const hasValue = value => value !== undefined && value !== null && value !== ''
+      // Sản phẩm buồng phòng (MB, LA...): đơn giá trên bill (giá lúc post), thiếu thì giá sản phẩm;
+      // dịch vụ khác: số tiền / số lượng.
+      const productPrice = hasValue(detail.product_unit_price) ? detail.product_unit_price : detail.product_original_price
+      const unitPrice = hasValue(productPrice)
+        ? Number(productPrice)
+        : (quantity ? totalAmount / quantity : totalAmount)
+      const lineAmount = Math.round(unitPrice * (quantity || 0) * 100) / 100
+      // Giảm giá/Phụ thu đã ghi trên bill: phụ thu dương, giảm giá âm (không lấy chênh lệch vì Số tiền có thể gồm thuế phí).
+      const adjustmentAmount = (Number(detail.IncreaseAmount) || 0) - (Number(detail.DiscountAmount) || 0)
+      return {
+        id: `${detail.BillServiceId}-${detail.Ma || index}`,
+        serviceName: stripTrailingQuantitySuffix(detail.DescriptionServive || detail.ServiceId || 'Dịch vụ'),
+        quantity,
+        amount: unitPrice,
+        lineAmount,
+        adjustmentAmount: Math.round(adjustmentAmount * 100) / 100,
+        totalAmount
+      }
+    })
   }
 
-  return selectedServiceGroup.value?.items || []
+  return (selectedServiceGroup.value?.items || []).map(item => ({
+    ...item,
+    lineAmount: item.lineAmount ?? item.totalAmount,
+    adjustmentAmount: item.adjustmentAmount ?? 0,
+  }))
 })
 const invoiceNote = computed(() => {
   const notes = (selectedServiceGroup.value?.items || [])
@@ -1952,7 +2007,7 @@ const isServiceGroupSelected = (group) => group.items.every(item => (
 ))
 
 const toggleServiceGroupSelection = (group, checked) => {
-  if (checked && !canTransferServiceGroup(group)) return
+  if (checked && !canMoveServiceGroupFolio(group)) return
   const ids = group.items.map(item => item.id).filter(id => serviceSelectionKey(id) !== '')
   selectedServiceIds.value = checked
     ? [...new Set([...selectedServiceIds.value, ...ids])]
@@ -1961,7 +2016,7 @@ const toggleServiceGroupSelection = (group, checked) => {
 }
 
 const serviceSelectionIds = computed(() => serviceGroups.value
-  .filter(canTransferServiceGroup)
+  .filter(canMoveServiceGroupFolio)
   .flatMap(group => group.items)
   .map(item => item.id)
   .filter(id => serviceSelectionKey(id) !== ''))
@@ -1977,6 +2032,12 @@ const toggleAllServiceSelection = (checked) => {
 const canTransferServiceGroup = (group) => {
   if (!group || !group.items || group.items.length === 0) return false
   return group.items.every(item => !item.isPaid && !item.isDeleted && Number(item.status) !== 2)
+}
+// Dòng 476 (note 28/11): tick/kéo đổi folio (chia folio để in bill) cho cả dòng đã thanh toán; chỉ chặn dòng đã xóa.
+// Chuyển sang phòng/booking khác, tách, xóa vẫn theo canTransferServiceGroup (chưa thanh toán).
+const canMoveServiceGroupFolio = (group) => {
+  if (!group || !group.items || group.items.length === 0) return false
+  return group.items.every(item => !item.isDeleted && Number(item.status) !== 3)
 }
 
 const selectedServiceItems = computed(() => visibleServices.value.filter(service => (
@@ -2031,6 +2092,33 @@ const printPaymentReceipt = async (showPrice = true) => {
 
 const isMasterRowSelected = computed(() => Number(selectedBooking.value?.bookingId) > 0 && !selectedRoomItem.value)
 
+// Thanh bên: gộp các nút in thành một mục "In hóa đơn", rê chuột hiện danh sách lựa chọn.
+// Thanh bên có overflow nên menu con nổi bằng position fixed, mở sang trái nút.
+const printMenu = ref({ open: false, top: 0, right: 0 })
+let printMenuCloseTimer = null
+const printMenuOptions = computed(() => [
+  { key: 'folio', label: 'In Hóa Đơn Folio', run: () => openCheckoutInvoice({ showPrice: true }) },
+  { key: 'folio-no-price', label: 'In Không Hiện Giá', run: () => openCheckoutInvoice({ showPrice: false }) },
+  ...(isMasterRowSelected.value ? [{ key: 'total', label: 'In Tổng', run: () => openCheckoutInvoice({ showPrice: true, total: true }) }] : []),
+  { key: 'receipt', label: 'In Bill', testId: 'receipt-show-price-btn', run: () => printPaymentReceipt() },
+  { key: 'receipt-no-price', label: 'In Bill Không Hiện Giá', testId: 'receipt-hide-price-btn', run: () => printPaymentReceipt(false) },
+])
+const openPrintMenu = (event) => {
+  clearTimeout(printMenuCloseTimer)
+  const rect = event.currentTarget.getBoundingClientRect()
+  printMenu.value = { open: true, top: rect.top, right: window.innerWidth - rect.left + 4 }
+}
+const keepPrintMenuOpen = () => clearTimeout(printMenuCloseTimer)
+const closePrintMenuSoon = () => {
+  clearTimeout(printMenuCloseTimer)
+  printMenuCloseTimer = setTimeout(() => { printMenu.value.open = false }, 150)
+}
+const runPrintMenuOption = (option) => {
+  clearTimeout(printMenuCloseTimer)
+  printMenu.value.open = false
+  option.run()
+}
+
 // Hóa đơn folio: đúng các bill/thanh toán đang hiển thị ở folio đang xem.
 // In tổng (chỉ ở dòng Master): toàn bộ bill và thanh toán của mọi phòng và Master trong đăng ký.
 const openCheckoutInvoice = async ({ showPrice = true, total = false } = {}) => {
@@ -2070,7 +2158,7 @@ const openCheckoutInvoice = async ({ showPrice = true, total = false } = {}) => 
   }
 }
 
-// DisablePrintBillAfterPayment: 1 = tự động in phiếu thu sau khi thanh toán thành công, 0 = không in.
+// DisablePrintBillAfterPayment: 1 = tự động in hóa đơn folio sau khi thanh toán thành công, 0 = không in.
 const shouldAutoPrintAfterPayment = async () => {
   try {
     const response = await http.get('/hotel-configs', { params: { name: 'DisablePrintBillAfterPayment' } })
@@ -2818,7 +2906,7 @@ const transferSelectedPayment = async (destination) => {
 
 
 const handleServiceDragStart = (group, event) => {
-  if (!canTransferServiceGroup(group)) {
+  if (!canMoveServiceGroupFolio(group)) {
     event.preventDefault()
     return
   }
@@ -2848,6 +2936,11 @@ const canTransferPayment = (payment) => (
   && payment.status === 1
   && payment.editFlag === 0
 )
+// Dòng 476 (note 28/11): đổi folio (chia folio để in bill) cho cả dòng đã thanh toán; chỉ chặn dòng đã xóa/đã chuyển.
+// Chuyển sang phòng/booking khác vẫn theo canTransferPayment (cọc chưa dùng).
+const canMovePaymentFolio = (payment) => Boolean(payment)
+  && Number(payment.editFlag ?? 0) === 0
+  && ![3, 4].includes(Number(payment.status))
 
 const roomDropKey = (booking, room, guest = null) => [
   booking?.bookingId,
@@ -2918,7 +3011,7 @@ const saveDescriptionEdit = async ({ fromBlur = false } = {}) => {
 }
 
 const handlePaymentDragStart = (payment, event) => {
-  if (!canTransferPayment(payment)) {
+  if (!canMovePaymentFolio(payment)) {
     event.preventDefault()
     return
   }
@@ -2937,11 +3030,11 @@ const handleFolioDrop = async (folio) => {
   const targetFolio = Number(folio)
   draggedOverFolio.value = null
   if (payment) {
-    if (!canTransferPayment(payment)) {
+    if (!canMovePaymentFolio(payment)) {
       handleServiceDragEnd()
       return
     }
-    const selectedTransferablePayments = selectedPaymentItems.value.filter(canTransferPayment)
+    const selectedTransferablePayments = selectedPaymentItems.value.filter(canMovePaymentFolio)
     const paymentIdsToTransfer = [...new Set([
       ...selectedTransferablePayments.map(item => Number(item.id)),
       Number(payment.id),
@@ -2973,7 +3066,7 @@ const handleFolioDrop = async (folio) => {
     return
   }
 
-  if (!group || !canTransferServiceGroup(group) || Number(group.folio) === targetFolio) {
+  if (!group || !canMoveServiceGroupFolio(group) || Number(group.folio) === targetFolio) {
     handleServiceDragEnd()
     return
   }
@@ -2987,16 +3080,19 @@ const handleFolioDrop = async (folio) => {
   const positiveInt = value => (Number.isInteger(Number(value)) && Number(value) > 0 ? Number(value) : null)
   const collectIds = (items) => {
     items.forEach(item => {
-      if (item.isPaid || Number(item.status) === 2) return
+      // Dòng 476: đổi folio cho cả dòng đã thanh toán; chỉ bỏ dòng đã xóa.
+      if (item.isDeleted || Number(item.status) === 3) return
       const serviceId = positiveInt(item.bookingRoomServiceId)
       const billId = positiveInt(item.serviceBillId)
       if (isMaster) {
         const masterBillId = billId ?? (serviceId ? null : positiveInt(item.id))
         if (masterBillId) billIdSet.add(masterBillId)
+      } else if (billId) {
+        // Ưu tiên mã bill (luôn thuộc phòng đang xem): dòng mirror của bill đã chuyển qua lại có thể còn gắn phòng khác
+        // -> lỗi "Có dịch vụ không thuộc phòng đang chọn". Backend tự đồng bộ folio dòng mirror cùng bill.
+        billIdSet.add(billId)
       } else if (serviceId) {
         serviceIdSet.add(serviceId)
-      } else if (billId) {
-        billIdSet.add(billId)
       }
     })
   }
@@ -3351,13 +3447,26 @@ const openPrepaymentModal = () => {
 }
 
 const handlePaymentSuccess = async (data) => {
+  // Folio vừa thanh toán (popup thanh toán dùng folio đang xem) để in đúng hóa đơn của folio đó.
+  const paidFolio = activeFolioTab.value
+  const paidSelectionKey = `${selectedBooking.value?.id || ''}|${selectedRoomItem.value?.roomId || ''}`
   showPaymentModal.value = false
+  // Dòng 509: báo thành công ngay, không đợi tải lại dữ liệu.
+  uiStore.showToast('Đã thực hiện thanh toán thành công!', 'success')
   await refreshCheckoutData()
   selectedServiceIds.value = []
   selectedPaymentIds.value = []
-  uiStore.showToast('Đã thực hiện thanh toán thành công!', 'success')
   const paymentIds = (data?.payment_ids || []).map(Number).filter(Number.isInteger)
-  if (paymentIds.length && await shouldAutoPrintAfterPayment()) await printReceiptForPayments(paymentIds)
+  // Note 28/11: DisablePrintBillAfterPayment = 1 -> in mẫu hóa đơn folio (như "In Hóa Đơn Folio"), không in mẫu bill phiếu thu.
+  if (paymentIds.length && await shouldAutoPrintAfterPayment()) {
+    // Người dùng đã chuyển sang dòng khác trong lúc chờ (dòng 509): không tự in để tránh in nhầm hóa đơn.
+    if (`${selectedBooking.value?.id || ''}|${selectedRoomItem.value?.roomId || ''}` !== paidSelectionKey) {
+      uiStore.showToast('Đã chuyển sang dòng khác nên không tự in hóa đơn. Vui lòng chọn lại phòng vừa thanh toán để in.', 'info')
+      return
+    }
+    activeFolioTab.value = paidFolio
+    await openCheckoutInvoice({ showPrice: true })
+  }
 }
 
 const openDeletePaymentModal = async () => {
@@ -3793,13 +3902,49 @@ const applyCheckoutRoute = async () => {
   await loadCheckoutBookings()
   await selectCheckoutBookingFromRoute()
 }
+// Sửa đăng ký/phòng ở màn khác (vd đổi ngày đi phòng ở màn Đăng ký) thì Hóa đơn tải lại để Thông tin đăng ký
+// (ngày đến ~ ngày đi, trạng thái) không giữ dữ liệu cũ. Màn đang ẩn thì đánh dấu và tải lại khi hiện lại.
+let checkoutDataStale = false
+let externalRefreshTimer = null
+const handleExternalBookingUpdate = (payload) => {
+  if (!payload || typeof payload !== 'object' || payload.source === 'checkout') return
+  if (!['booking-updated', 'rooms-updated', undefined].includes(payload.type)) return
+  if (!checkoutPageActive) {
+    checkoutDataStale = true
+    return
+  }
+  clearTimeout(externalRefreshTimer)
+  externalRefreshTimer = setTimeout(() => { refreshCheckoutData() }, 300)
+}
+const onWindowBookingUpdated = event => handleExternalBookingUpdate(event?.detail || {})
+const onRoomUpdatesBroadcast = event => handleExternalBookingUpdate(
+  event?.data === 'rooms-updated' ? { type: 'rooms-updated' } : event?.data
+)
+let checkoutUpdatesChannel = null
+onMounted(() => {
+  window.addEventListener('booking-updated', onWindowBookingUpdated)
+  if (typeof BroadcastChannel !== 'undefined') {
+    checkoutUpdatesChannel = new BroadcastChannel('pms-room-updates')
+    checkoutUpdatesChannel.addEventListener('message', onRoomUpdatesBroadcast)
+  }
+})
+onUnmounted(() => {
+  clearTimeout(externalRefreshTimer)
+  window.removeEventListener('booking-updated', onWindowBookingUpdated)
+  checkoutUpdatesChannel?.close()
+})
+
 onDeactivated(() => { checkoutPageActive = false })
 onActivated(() => {
   if (checkoutPageActive) return
   checkoutPageActive = true
   if (checkoutRouteChangedWhileHidden) {
     checkoutRouteChangedWhileHidden = false
+    checkoutDataStale = false
     applyCheckoutRoute()
+  } else if (checkoutDataStale) {
+    checkoutDataStale = false
+    refreshCheckoutData()
   }
 })
 
@@ -3834,6 +3979,7 @@ const clearSearch = () => {
 }
 
 onUnmounted(() => {
+  clearTimeout(printMenuCloseTimer)
   document.removeEventListener('click', handleClickOutside)
   window.removeEventListener('hotel-config-updated', onCheckoutRoleConfigUpdated)
   window.removeEventListener('keydown', handleCheckoutModalEsc)
@@ -3993,52 +4139,44 @@ onUnmounted(() => {
         <div class="pb-2 mb-1 border-b border-[#334155]">
           <div v-if="!isSidebarCollapsed" class="px-2 py-1 text-xs font-semibold uppercase tracking-wide text-white/80 whitespace-nowrap">In & Hóa Đơn VAT</div>
 
-          <!-- In hóa đơn: các nút hiện sẵn (không giấu trong menu con).
-               In Hóa Đơn Folio = in có hiện giá; In tổng chỉ hiện khi đứng ở dòng Master. -->
+          <!-- In hóa đơn: gộp thành một mục, rê chuột (hoặc bấm) hiện các lựa chọn in.
+               In Hóa Đơn Folio = in có hiện giá; In tổng chỉ có khi đứng ở dòng Master;
+               In Bill = biên nhận thu tiền (dòng 350). -->
           <button
-            @click="openCheckoutInvoice({ showPrice: true })"
-            class="w-full flex items-center gap-1.5 px-2 py-[5px] rounded text-[#cbd5e1] hover:bg-[#334155] hover:text-white transition-colors text-xs"
-            :title="isSidebarCollapsed ? 'In Hóa Đơn Folio' : ''"
+            type="button"
+            data-testid="print-invoice-menu-btn"
+            @mouseenter="openPrintMenu"
+            @mouseleave="closePrintMenuSoon"
+            @click="openPrintMenu"
+            :class="['w-full flex items-center gap-1.5 px-2 py-[5px] rounded transition-colors text-xs', printMenu.open ? 'bg-[#334155] text-white' : 'text-[#cbd5e1] hover:bg-[#334155] hover:text-white']"
+            :title="isSidebarCollapsed ? 'In hóa đơn' : ''"
           >
             <Printer class="w-3.5 h-3.5 text-white shrink-0" />
-            <span v-if="!isSidebarCollapsed" class="truncate">In Hóa Đơn Folio</span>
+            <span v-if="!isSidebarCollapsed" class="truncate flex-1 text-left">In hóa đơn</span>
+            <ChevronLeft v-if="!isSidebarCollapsed" class="w-3.5 h-3.5 shrink-0" />
           </button>
-          <button
-            @click="openCheckoutInvoice({ showPrice: false })"
-            class="w-full flex items-center gap-1.5 px-2 py-[5px] rounded text-[#cbd5e1] hover:bg-[#334155] hover:text-white transition-colors text-xs"
-            :title="isSidebarCollapsed ? 'In Không Hiện Giá' : ''"
-          >
-            <Printer class="w-3.5 h-3.5 text-white shrink-0" />
-            <span v-if="!isSidebarCollapsed" class="truncate">In Không Hiện Giá</span>
-          </button>
-          <button
-            v-if="isMasterRowSelected"
-            @click="openCheckoutInvoice({ showPrice: true, total: true })"
-            class="w-full flex items-center gap-1.5 px-2 py-[5px] rounded text-[#cbd5e1] hover:bg-[#334155] hover:text-white transition-colors text-xs"
-            :title="isSidebarCollapsed ? 'In Tổng' : ''"
-          >
-            <Printer class="w-3.5 h-3.5 text-white shrink-0" />
-            <span v-if="!isSidebarCollapsed" class="truncate">In Tổng</span>
-          </button>
-          <!-- Biên nhận thu tiền (dòng 350): In Bill hiện số tiền; In Bill Không Hiện Giá ẩn số tiền -->
-          <button
-            @click="printPaymentReceipt"
-            data-testid="receipt-show-price-btn"
-            class="w-full flex items-center gap-1.5 px-2 py-[5px] rounded text-[#cbd5e1] hover:bg-[#334155] hover:text-white transition-colors text-xs"
-            :title="isSidebarCollapsed ? 'In Bill' : 'In biên nhận thu tiền, hiện số tiền'"
-          >
-            <Printer class="w-3.5 h-3.5 text-white shrink-0" />
-            <span v-if="!isSidebarCollapsed" class="truncate">In Bill</span>
-          </button>
-          <button
-            @click="printPaymentReceipt(false)"
-            data-testid="receipt-hide-price-btn"
-            class="w-full flex items-center gap-1.5 px-2 py-[5px] rounded text-[#cbd5e1] hover:bg-[#334155] hover:text-white transition-colors text-xs"
-            :title="isSidebarCollapsed ? 'In Bill Không Hiện Giá' : 'In biên nhận thu tiền, ẩn số tiền'"
-          >
-            <Printer class="w-3.5 h-3.5 text-white shrink-0" />
-            <span v-if="!isSidebarCollapsed" class="truncate">In Bill Không Hiện Giá</span>
-          </button>
+          <Teleport to="body">
+            <div
+              v-if="printMenu.open"
+              data-testid="print-invoice-menu"
+              class="fixed z-[60] min-w-[190px] rounded-md border border-gray-200 bg-white py-1 shadow-xl"
+              :style="{ top: `${printMenu.top}px`, right: `${printMenu.right}px` }"
+              @mouseenter="keepPrintMenuOpen"
+              @mouseleave="closePrintMenuSoon"
+            >
+              <button
+                v-for="option in printMenuOptions"
+                :key="option.key"
+                type="button"
+                :data-testid="option.testId"
+                @click="runPrintMenuOption(option)"
+                class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-[#000000D9] transition-colors hover:bg-sky-50 hover:text-sky-700"
+              >
+                <Printer class="w-3.5 h-3.5 shrink-0 text-slate-500" />
+                <span>{{ option.label }}</span>
+              </button>
+            </div>
+          </Teleport>
 
           <!-- In VAT -->
           <button 
@@ -4382,7 +4520,7 @@ onUnmounted(() => {
             <div><label class="block text-slate-500 font-semibold text-xs">Tên khách</label><span class="font-semibold text-[#000000D9] truncate block" :title="selectedGuest">{{ selectedGuest || '--' }}</span></div>
             <div><label class="block text-slate-500 font-semibold text-xs">Ngày đến ~ Ngày đi</label><span class="font-semibold text-[#000000D9]">{{ registrationStayLabel }}</span></div>
             <div><label class="block text-slate-500 font-semibold text-xs">Phòng / Hạng</label><span class="font-semibold text-[#000000D9]">{{ registrationRoomLabel || '--' }}</span></div>
-            <div><label class="block text-slate-500 font-semibold text-xs">Trạng thái</label><span class="font-semibold text-emerald-600">In-House</span></div>
+            <div><label class="block text-slate-500 font-semibold text-xs">Trạng thái</label><span data-testid="registration-status" :class="['font-semibold', registrationStatus.className]">{{ registrationStatus.label }}</span></div>
             <div class="col-span-2"><label class="block text-slate-500 font-semibold text-xs"><i class="fa-regular fa-note-sticky"></i> Ghi chú:</label><textarea :value="noteText" :title="noteText" readonly class="w-full min-h-[32px] max-h-[50px] px-2 py-1 bg-white border border-slate-300 rounded text-xs resize-none text-[#000000D9] focus:outline-none"></textarea></div>
           </div>
           <div class="checkout-folio-section border-t border-slate-300 px-2 py-1">
@@ -4446,22 +4584,22 @@ onUnmounted(() => {
                 <tr
                   v-for="group in serviceGroups"
                   :key="group.id"
-                  :draggable="canTransferServiceGroup(group)"
+                  :draggable="canMoveServiceGroupFolio(group)"
                   @click="openServiceInvoice(group)"
                   @dragstart="handleServiceDragStart(group, $event)"
                   @dragend="handleServiceDragEnd"
                   :class="[
                     'border-b border-gray-200 transition-colors',
                     group.paymentCode ? 'bg-[#fee2e2] text-[#000000D9] font-normal hover:bg-rose-100' : 'hover:bg-slate-100/70 text-[#000000D9] cursor-pointer',
-                    canTransferServiceGroup(group) ? 'cursor-grab active:cursor-grabbing' : ''
+                    canMoveServiceGroupFolio(group) ? 'cursor-grab active:cursor-grabbing' : ''
                   ]"
-                  :title="canTransferServiceGroup(group) ? 'Kéo sang Folio khác' : 'Xem chi tiết hóa đơn'"
+                  :title="canMoveServiceGroupFolio(group) ? 'Kéo sang Folio khác' : 'Xem chi tiết hóa đơn'"
                 >
                   <td class="px-2 py-1.5 text-center border-slate-200">
                     <input
                       type="checkbox"
                       :checked="isServiceGroupSelected(group)"
-                      :disabled="!canTransferServiceGroup(group)"
+                      :disabled="!canMoveServiceGroupFolio(group)"
                       @click.stop
                       @change="toggleServiceGroupSelection(group, $event.target.checked)"
                       class="rounded border-gray-300 disabled:cursor-not-allowed disabled:opacity-50"
@@ -4551,15 +4689,15 @@ onUnmounted(() => {
                 <tr
                   v-for="p in visiblePaymentsList"
                   :key="p.id"
-                  :draggable="canTransferPayment(p)"
+                  :draggable="canMovePaymentFolio(p)"
                   @dragstart="handlePaymentDragStart(p, $event)"
                   @dragend="handleServiceDragEnd"
                   :class="[
                     'border-b border-gray-200 transition-colors',
                     p.paymentCode ? 'bg-[#fee2e2] text-[#000000D9] font-normal hover:bg-rose-100' : 'hover:bg-slate-100/70 text-[#000000D9]',
-                    canTransferPayment(p) ? 'cursor-grab active:cursor-grabbing' : ''
+                    canMovePaymentFolio(p) ? 'cursor-grab active:cursor-grabbing' : ''
                   ]"
-                  :title="canTransferPayment(p) ? 'Kéo sang Folio khác' : 'Cọc đã dùng để thanh toán không thể chuyển Folio'"
+                  :title="canMovePaymentFolio(p) ? 'Kéo sang Folio khác' : 'Thanh toán đã xóa/đã chuyển không thể chuyển Folio'"
                 >
                   <td class="px-2 py-1.5 text-center border-slate-200">
                     <input
@@ -4666,24 +4804,28 @@ onUnmounted(() => {
                     <th class="border border-gray-200 px-3 py-2 text-center align-middle">Sản Phẩm</th>
                     <th class="border border-gray-200 px-3 py-2 text-center w-16 align-middle">SL</th>
                     <th class="border border-gray-200 px-3 py-2 text-center w-24 align-middle">Giá</th>
+                    <th class="border border-gray-200 px-3 py-2 text-center w-28 align-middle">Thành Tiền</th>
+                    <th class="border border-gray-200 px-3 py-2 text-center w-28 align-middle">Giảm Giá/ Phụ Thu</th>
                     <th class="border border-gray-200 px-3 py-2 text-center w-28 align-middle">Số Tiền</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr v-if="isServiceInvoiceDetailsLoading">
-                    <td colspan="5" class="border border-gray-200 px-3 py-5 text-center text-gray-500">Äang táº£i chi tiáº¿t hÃ³a Ä‘Æ¡n...</td>
+                    <td colspan="7" class="border border-gray-200 px-3 py-5 text-center text-gray-500">Đang tải chi tiết hóa đơn...</td>
                   </tr>
                   <tr v-else v-for="(item, index) in invoiceItems" :key="item.id" class="text-gray-800">
                     <td class="border border-gray-200 px-3 py-2 text-center">{{ index + 1 }}</td>
                     <td class="border border-gray-200 px-3 py-2">{{ formatInvoiceProductName(item.serviceName) }}</td>
                     <td class="border border-gray-200 px-3 py-2 text-center">{{ formatInvoiceQuantity(item.quantity) }}</td>
                     <td class="border border-gray-200 px-3 py-2 text-right tabular-nums">{{ formatInvoiceMoney(item.amount) }}</td>
+                    <td class="border border-gray-200 px-3 py-2 text-right tabular-nums">{{ formatInvoiceMoney(item.lineAmount) }}</td>
+                    <td class="border border-gray-200 px-3 py-2 text-right tabular-nums">{{ formatInvoiceMoney(item.adjustmentAmount) }}</td>
                     <td class="border border-gray-200 px-3 py-2 text-right tabular-nums font-semibold">{{ formatInvoiceMoney(item.totalAmount) }}</td>
                   </tr>
                 </tbody>
                 <tfoot>
                   <tr class="font-semibold text-gray-900">
-                    <td colspan="4" class="border border-gray-200 px-3 py-3 text-right">Tổng tiền</td>
+                    <td colspan="6" class="border border-gray-200 px-3 py-3 text-right">Tổng tiền</td>
                     <td class="border border-gray-200 px-3 py-3 text-right tabular-nums">{{ formatInvoiceMoney(invoiceTotalAmount) }}</td>
                   </tr>
                 </tfoot>

@@ -818,9 +818,14 @@ class PaymentController extends Controller
             if ($payments->count() !== count($paymentIds)) {
                 abort(404, 'Không tìm thấy cọc.');
             }
-            $payments->each(fn (Payment $payment) => $this->authorizeDepositAction($request, $payment->pack4 === Payment::PACK4_ADVANCE, 'fo.deposit.edit'));
-            if ($payments->contains(fn (Payment $payment) => !$this->isTransferableDepositOrAdvance($payment) || $payment->edit_flag !== 0 || $payment->status !== Payment::STATUS_PENDING || !empty($payment->payment_id))) {
-                abort(422, 'Chỉ được chuyển Folio cho đặt cọc/thanh toán trước chưa sử dụng.');
+            // Cọc/thanh toán trước chưa dùng vẫn theo quyền cọc; dòng thanh toán đã chốt dùng quyền route (fo.payment.create...).
+            $payments->filter(fn (Payment $payment) => $this->isTransferableDepositOrAdvance($payment) && empty($payment->payment_id))
+                ->each(fn (Payment $payment) => $this->authorizeDepositAction($request, $payment->pack4 === Payment::PACK4_ADVANCE, 'fo.deposit.edit'));
+            // Dòng 476 (note 28/11): cả dòng đã thanh toán/đã chốt vẫn đổi folio được (chia folio để in bill);
+            // chỉ chặn dòng đã xóa / đã chuyển đi.
+            if ($payments->contains(fn (Payment $payment) => (int) $payment->edit_flag !== 0
+                || in_array((int) $payment->status, [Payment::STATUS_DELETED, Payment::STATUS_TRANSFERRED], true))) {
+                abort(422, 'Không thể chuyển Folio cho thanh toán đã xóa hoặc đã chuyển đi.');
             }
 
             $payments->each(function (Payment $payment) use ($validated) {
@@ -833,7 +838,7 @@ class PaymentController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => count($paymentIds) > 1 ? 'Đã chuyển các cọc sang Folio mới.' : 'Đã chuyển cọc sang Folio mới.',
+            'message' => count($paymentIds) > 1 ? 'Đã chuyển các dòng thanh toán sang Folio mới.' : 'Đã chuyển thanh toán sang Folio mới.',
         ]);
     }
 
@@ -1698,7 +1703,7 @@ class PaymentController extends Controller
         $departmentId = $this->getDepartmentId($request);
         $salesInvoice = null;
 
-        // Id các dòng thanh toán vừa tạo để Hóa đơn tự in phiếu thu khi bật DisablePrintBillAfterPayment.
+        // Id các dòng thanh toán vừa tạo; Hóa đơn tự in hóa đơn folio khi bật DisablePrintBillAfterPayment (note 28/11).
         $createdPaymentIds = [];
         DB::transaction(function () use ($request, $booking, $bookingId, $virtualRoom, $folioId, $systemDate, $departmentId, $paymentDate, $paymentTime, $paymentShift, &$salesInvoice, &$createdPaymentIds) {
             // One sequential code is shared by all payment rows in this

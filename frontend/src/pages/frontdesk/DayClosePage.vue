@@ -901,7 +901,9 @@ async function confirmNoshow() {
               </td>
             </tr>
 
-            <template v-else-if="!isLoading" v-for="group in groupData" :key="group.id">
+            <!-- Dòng 401 (note 27/11): khi đang chạy tiền phòng/tải lại vẫn giữ bảng (lớp phủ loading che lên),
+                 không xóa các dòng để màn hình không bị co giật, mất vị trí cuộn. -->
+            <template v-else v-for="group in groupData" :key="group.id">
               <!-- Group Header Row -->
               <tr class="bg-white border-b border-gray-300 text-gray-900 font-bold hover:bg-gray-50 transition-colors">
                 <td class="py-2 px-3 text-center border-gray-300 whitespace-nowrap">

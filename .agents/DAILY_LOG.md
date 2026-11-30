@@ -9,6 +9,68 @@
 - **Ngày ghi**: `YYYY-MM-DD`
 - **Module / Nghiệp vụ**: Tên module (Housekeeping, Booking, Thu ngân, Cài đặt,...)
 
+## [2026-11-30] - Phản hồi khách 27-28/11: các dòng 401, 454, 456, 476(a), 494, 506, 509, 520, 523, 536 (+ 478 đã làm)
+
+- Nguồn: file "DANH SÁCH BẢNG TRONG HỆ THỐNG (2).xlsx", sheet THEO DÕI VẤN ĐỀ CẦN ĐIỀU CHỈNH; số task = số dòng Excel (cột STT để trống).
+- 401 (Sang ngày - Tiền phòng): lỗi 405 trong ảnh là bản cũ (code gọi `/booking-room-services/post-room-charge`). Note 27/11 "xoay, giật": bảng bị xóa hết dòng khi `isLoading` -> giữ bảng, lớp phủ loading che lên (`DayClosePage.vue`).
+- 454: ô tìm kiếm sản phẩm bill buồng phòng hiện tên + giá thay cho mã sản phẩm (`PostBillHousekeepingTab.vue`).
+- 456/536: chi tiết hóa đơn (Hóa đơn - click bill) đủ cột STT, Sản phẩm, SL, Giá (đơn giá trên bill buồng phòng `Rate` = giá lúc post), Thành tiền, Giảm giá/Phụ thu (IncreaseAmount - DiscountAmount), Số tiền. Backend `billDetails` trả thêm `product_unit_price`. Sửa chữ lỗi mã hóa "Đang tải chi tiết hóa đơn...".
+- 476 (a): bill/thanh toán đã thanh toán vẫn kéo đổi folio (trong phòng/Master); chỉ chặn đã xóa/đã chuyển. Đổi folio ở phòng gửi theo mã bill và đồng bộ folio dòng mirror (lỗi "Có dịch vụ không thuộc phòng đang chọn"). Chuyển sang phòng khác vẫn chỉ dòng chưa thanh toán. Sửa 4 test cũ mã hóa quy tắc "không đổi folio bill đã thanh toán".
+- 509: `refreshCheckoutData` lấy dòng đang chọn SAU khi tải xong (không kéo về phòng vừa thanh toán khi người dùng đã bấm Master); báo thanh toán thành công ngay; tự in hóa đơn bỏ qua nếu đã chuyển dòng.
+- 523: danh sách thanh toán trước đổi ngày UTC đúng giờ máy (`PrepaymentModal.vue`, dùng `normalizeServiceDate`).
+- 494: lọc dịch vụ hoạt động (thử UI: MB + Đã thanh toán ra đúng); ảnh khách là giao diện cũ. 506: đã sửa 03-04/11 (c835f749, 567de650). 520: đã sửa 25/11 (4a618f54).
+- Còn lại chưa làm: 476 (b) + 479 lọc nhanh/tìm kiếm/ẩn hiện, sắp xếp cột 2 bảng; 465 post lại tiền phòng tự động kèm dịch vụ bổ sung; 459 đồng bộ RegisterID/CompanyId khi post + mô tả chuyển bill RM; 507 cần làm rõ "danh sách đã check out" ở màn nào.
+- Kiểm thử: backend +7 ca (Folio), cả bộ 48 lỗi đúng các lớp lỗi sẵn; node 472/477 (5 lỗi sẵn); build đạt; UI localhost đạt 454, 494, 476, 536/456, 523.
+
+## [2026-11-30] - Hóa đơn: Thông tin đăng ký - Trạng thái và ngày đến~đi của phòng (note 1/11)
+
+- Trạng thái: trước đây ghi cứng "In-House". Sửa theo note 1/11 (`src/utils/checkout-stay-status.js`): Master xét `bookings.status` + ngày đến/đi booking, phòng xét `booking_rooms.status` + ngày đến/đi phòng so với ngày hệ thống: 0 -> Due In (ngày đến = ngày HT) / Reservation; 1 -> Due Out (ngày đi = ngày HT) / Inhouse; 2 -> Check out; 4 -> Noshow; trạng thái khác (3 hủy...) không có trong mô tả -> "--".
+- Ngày đến~đi: code đã lấy theo phòng (rawRoom); sai do màn Hóa đơn giữ dữ liệu cũ khi sửa ngày phòng ở màn Đăng ký (màn/tab khác). Hóa đơn nghe tin `booking-updated` (window + BroadcastChannel `pms-room-updates`) để tải lại; đang ẩn thì tải lại khi hiện lại. Tin do chính Hóa đơn phát kèm `source: 'checkout'` để không tự lặp.
+- Lưu ý: lần làm có ghi đè nhầm `src/utils/registration-status.js` (file có sẵn) -> đã khôi phục từ git, hàm mới đặt ở file riêng.
+- Kiểm thử: `tests/checkout-stay-status-note-0111.test.js` (5 ca). Node test 472/477 (5 lỗi sẵn). `vite build` đạt. UI localhost: GAL10 Master/phòng 106 Due In; GAL16 phòng 405 Due Out; GAL8, phòng 205, 306 Inhouse; GAL9 Master/phòng 106 Check out; đổi ngày đi phòng 306 ở DB + phát tin -> Hóa đơn hiện 05/09, trả lại 06/09 tự cập nhật.
+
+## [2026-11-30] - Hóa đơn: DisablePrintBillAfterPayment in đúng mẫu hóa đơn folio (note 27-28/11) + gộp nút in
+
+- Lỗi: thông số = 1 thì sau thanh toán tự in mẫu bill phiếu thu (`printReceiptForPayments`). Sửa `handlePaymentSuccess` (`CheckoutPage.vue`): in mẫu hóa đơn folio có hiện giá (`openCheckoutInvoice({ showPrice: true })`, giống "In Hóa Đơn Folio") của folio vừa thanh toán. Cập nhật chú thích backend + mô tả seeder.
+- Giao diện (theo yêu cầu): thanh bên "In & Hóa đơn VAT" gộp các nút in thành một mục "In hóa đơn"; rê chuột/bấm hiện menu nổi mở sang trái (Teleport, position fixed vì thanh bên có overflow): In Hóa Đơn Folio, In Không Hiện Giá, In Tổng (chỉ dòng Master), In Bill, In Bill Không Hiện Giá.
+- Kiểm thử: cập nhật `tests/checkout-invoice-print.test.js`, `tests/print-receipt-row-350.test.js` theo bố cục mới + ca note 28/11 (7/7). Toàn bộ node test 467/472 (5 lỗi sẵn 275/295/211). `vite build` đạt. UI localhost: menu đúng ở phòng 205 và Master GAL8; thông số = 1, thanh toán 0đ bill EB phòng 205 -> tự mở "Hóa đơn thanh toán"; đã trả thông số về 0.
+
+## [2026-11-30] - Hóa đơn: Thông số RoleUserPostBillCheckedOutRoom - user không có quyền vẫn post được (note 27/11, 30/10)
+
+- Nguyên nhân: `ensureCheckedOutPostingAllowed` chỉ coi Master là đã check out khi `bookings.status = 2`; Master ở Đăng ký cũ còn chờ check out (status 1, mọi phòng đã check out - vd GAL9) lọt kiểm tra -> user không có role vẫn post được. Ngoài ra còn công tắc tự thêm `AllowPostBillCheckedOutRoom` (mặc định 0) chặn luôn cả user đã phân quyền (422).
+- Sửa: chỉ theo thông số role `RoleUserPostBillCheckedOutRoom` (bỏ phụ thuộc công tắc); Master có mọi phòng lưu trú đã check out (bỏ phòng hủy/đã chuyển/phòng ảo) cũng tính là đã check out. Câu thông báo theo note 30/10: "Tài khoản không có quyền post bill cho Booking/ Phòng đã check out" (bỏ tên thông số). Áp dụng post dịch vụ FO, bill buồng phòng, tiền phòng.
+- Kiểm thử: `BookingRoomServiceFolioTest` +3 ca (cả 3 đỏ trước khi sửa: Master chờ check out post được 200; 2 ca bị 422 do công tắc). Cả bộ backend: 48 lỗi đều thuộc các lớp đã lỗi sẵn từ trước. UI localhost Master GAL9 (Đăng ký cũ): không role -> 403 đúng câu mới; role super_admin (công tắc vẫn 0) -> post được; đã trả thông số về rỗng (bill 264 1,000đ còn lại ở GAL9).
+
+## [2026-11-30] - Hóa đơn: Thông số RoleUserAllowTransBillPastDateToAnotherBK chưa hoạt động (note 27/11)
+
+- Nguyên nhân: `CheckoutRoleConfigService::canTransferPastDateToAnotherBooking` đòi thêm công tắc `Bill_TransBillPastDateToAnotherBK = 1` (bên mình tự thêm, mặc định 0, khách không biết) ngoài thông số role -> phân quyền role vẫn bị chặn 403.
+- Sửa: chỉ theo thông số role `RoleUserAllowTransBillPastDateToAnotherBK` đúng mô tả khách. Giữ nguyên: bill/cọc ngày < ngày hệ thống sang booking khác mới cần role; cùng ngày hệ thống hoặc trong nội bộ phòng/master của booking thì chuyển bình thường. Áp dụng cho chuyển dịch vụ phòng, bill Master sang booking khác và chuyển cọc/thanh toán trước.
+- Kiểm thử: `BookingRoomServiceFolioTest` +5 ca (2 ca đỏ 403 trước khi sửa); nhóm Folio/VirtualRoom/PaymentDeposit/CheckoutRestore/RoleConfig 113/113. UI localhost: bill EB 02/09 (ngày HT 03/09) GAL8-205 -> GAL11-306: không role -> 403 "Không có quyền chuyển bill ngày cũ sang Booking khác"; role super_admin (công tắc Bill_ = 0) -> chuyển được; đã chuyển về và trả thông số về rỗng.
+
+## [2026-11-29] - Hóa đơn - Phòng ảo: bill buồng phòng và chuyển bill qua lại phòng khách ở (note 27/11)
+
+- Ý 1 "Không tạo được bill buồng phòng cho phòng ảo": bỏ chặn `isVirtual` ở `BookingRoomServiceController::postHousekeepingBill` và ở `openAddHousekeepingService` (`CheckoutPage.vue`); form `PostBillHousekeepingTab.vue` khi mở cho một phòng cụ thể (Hóa đơn/Sơ đồ phòng) nạp thêm `/virtual-room-folios` để tự chọn đúng phòng ảo (trước đó báo "Vui lòng chọn phòng / khách").
+- Ý 2 "Chuyển bill chỉ qua lại giữa phòng ảo": backend `transferFolio` đã hỗ trợ 2 chiều (test có sẵn), lỗi ở giao diện — danh sách nơi nhận chỉ lấy theo bộ lọc đang xem. Popup Chuyển dịch vụ nạp thêm nhóm còn lại (`loadCheckoutBookings({ register, assign: false })`): đang xem Phòng ảo thì có phòng khách ở, đang xem Đăng ký thì có phòng ảo. Popup gom phòng theo `groupKey` (phòng ảo bookingId null trước đây bị gộp chung 001/002 dưới mỗi dòng BKK). Popup chuyển thanh toán không đổi.
+- Kiểm thử: `VirtualRoomFolioTest` +1 ca (đỏ 422 trước khi sửa); nhóm VirtualRoomFolio/BookingRoomServiceFolio/HousekeepingCancelFoBill/BookingRoleConfigCapabilities/BookingThreeInvoiceReadOnlyApi 90/90. UI (Playwright localhost): phòng ảo 001 tạo bill Minibar 20,000; chuyển 001 → 205 (GAL8) và 205 → 001 đều 200.
+- Popup Chuyển dịch vụ: ẩn dòng tiêu đề "BKK" của phòng ảo theo note 31/10 (trước đó chọn được và báo lỗi tiếng Anh "target booking id field is required"); chỉ còn dòng phòng để chọn, đăng ký thường giữ nguyên.
+
+## [2026-11-29] - Hóa đơn: Khôi phục khách đã check out lẻ (dòng 474, note 27/11)
+
+- Lỗi: phòng 2+ khách, check out lẻ 1 khách -> qua Đăng ký cũ tìm lại khách này vẫn hiện nút "Trả phòng" (bấm chỉ báo cảnh báo), không khôi phục được.
+- Hiện trạng đã đúng (không sửa): check out lẻ giảm `booking_rooms.adults`; Sơ đồ phòng chỉ đếm khách còn ở; Đăng ký cũ (sau khi tìm theo phòng/tên) hiện dòng khách đã check out.
+- Sửa:
+  - Backend: API mới `POST /booking-rooms/{roomId}/guests/{guestId}/restore-checkout` (`GuestController::restoreGuestCheckout`). Đúng theo mô tả khách: khách đã check out và phòng của khách còn inhouse thì cho khôi phục (phòng đã trả hết khách thì khôi phục theo phòng). Không thêm điều kiện ngày hệ thống hay quyền RoleUserReCheckout. Khôi phục: khách về status 1, ngày/giờ đi = ngày đi dự kiến của phòng + giờ trả phòng tiêu chuẩn, cộng lại 1 người lớn trên `booking_rooms.adults`.
+  - Frontend (`CheckoutPage.vue`, `booking-service.js`): dòng khách check out lẻ ở Đăng ký cũ -> nút "Khôi phục checkout", popup chọn khách cần khôi phục; khôi phục xong khách có thể check out lại bình thường ở Đăng ký hiện tại.
+- Kiểm thử: `Row474CheckedOutGuestTest` +6 ca (17/17; gồm ca khôi phục khách check out ngày trước và user không thuộc RoleUserReCheckout). Cả bộ: 19 test fail sẵn từ trước (giống hệt khi stash thay đổi), không liên quan. UI (Playwright, localhost, phòng 306 GAL11): check out lẻ -> adults 3→2, Sơ đồ phòng 2 khách; Đăng ký cũ hiện "Khôi phục checkout" -> khôi phục -> adults 3, Sơ đồ phòng 3 khách; check out lại + khôi phục lần 2 đạt, dữ liệu trả về như ban đầu.
+
+## [2026-11-26] - Trả phòng: Chặn check out sớm tại dòng đăng ký & sửa câu thông báo check out sớm
+
+- Lỗi: Check out tại dòng đăng ký (Master) khi còn phòng chưa đến ngày out (`departure_date > system_date`) không chặn check out sớm; câu thông báo check out sớm ở dòng phòng chưa nêu rõ số ngày và câu hỏi tính tiền đêm còn lại.
+- Sửa ([GuestController.php](file:///c:/xampp/htdocs/PMS/backend/app/Http/Controllers/Api/GuestController.php)):
+  - `validateMasterCheckout`: chặn khi có phòng đang ở (`STATUS_CHECKED_IN`, không phải phòng ảo) có `departure_date > system_date` với mã `early_checkout_not_allowed` và thông báo `"Không thể check out sớm cho một số phòng"`.
+  - `validateFullCheckout`: đổi thông báo check out sớm thành `"Phòng {room} check out sớm {N} ngày, bạn có muốn tính tiền cho những đêm còn lại?"` (kèm `early_days` trong `data`).
+- Kiểm thử: cập nhật [CheckoutBusinessRulesTest.php](file:///c:/xampp/htdocs/PMS/backend/tests/Feature/CheckoutBusinessRulesTest.php); chạy `CheckoutBusinessRulesTest` + `CheckoutRestoreTest` đạt 35/35 tests (141 assertions).
+
 ## [2026-11-22] - Đăng ký: Sửa đơn giá 1 đêm báo thành công nhưng hiện lại giá cũ (booking GAL39)
 
 - Lỗi: phòng có Rate Code (CORP), sửa đơn giá "Dịch vụ phòng nghỉ" đêm 03/09 từ 850,000 → 100,000, lưu báo thành công nhưng hiện lại 850,000. Do `applyConfiguredRateCodePricing` (`BookingController.php`) dựng lại `dailyRoomPrices` toàn bộ đêm theo Rate Code, chỉ chừa trường hợp sửa giá ở dòng phòng (`manualRateOverride`).
@@ -7902,4 +7964,100 @@
 - Frontend: `pages/reports/components/DashboardOverview.vue` (biểu đồ SVG, popup chi tiết có Esc/tìm kiếm/lọc); `ReportsPage.vue` hiện dashboard khi `/reports` ở tab Tổng Quan và chưa có `report` trên URL, không tự mở báo cáo.
 - Khác legacy có chủ đích: tuần/hôm qua không bị cắt theo tháng hiện tại (sp_117 trả 0 cho hôm qua vào mùng 1); tuần bắt đầu thứ Hai.
 - Test: `DashboardOverviewApiTest` 2/2 (quyền + validate); chạy service trên MySQL thật ~0.9s; vite build đạt; i18n đã quét + 46 bản dịch EN. Chưa UAT trình duyệt.
-- [2026-11-26] Sửa doanh thu âm: hóa đơn chưa thanh toán cũng phải bỏ `Edit = 1` (cặp hóa đơn gốc/âm khi hủy, chuyển dịch vụ); nối `payment_methods` theo `pm.code` (trước nối `pm.id` nên đã thanh toán luôn ra 0). DB hkt1 ngày 03/09: hôm qua 12.080.000 (đã TT 4.620.000), tuần 25.420.000, tháng 20.620.000, khớp cộng tay từ DB. Không có file sp_117/sp_131 gốc trên máy để đối chiếu.
+- [2026-11-26] Sửa doanh thu âm: hóa đơn chưa thanh toán cũng phải bỏ `Edit = 1` (cặp hóa đơn gốc/âm khi hủy, chuyển dịch vụ); nối `payment_methods` theo `pm.code` (trước nối `pm.id` nên đã thanh toán luôn ra 0). DB hkt1 ngày 03/09: hôm qua 12.080.000 (đã TT 4.620.000), tuần 25.420.000, tháng 20.620.000, khớp cộng tay từ DB. Đã đối chiếu sp_117/sp_131 trên SQL Server `.\SQLEXPRESS` (ProVistaDTXHotel, ProVistaNavyHotel; bản Navy chỉ tối ưu tốc độ, kết quả như DTX): store gốc nối SP3002.PaymentMethod theo mã như bản sửa; điều kiện gốc không lọc `Edit` cho hóa đơn chưa thanh toán nhưng legacy không có hóa đơn `Edit = 1` (Navy 0 dòng, DTX 2 dòng tổng 0) vì không sinh cặp gốc/âm như hệ thống mới, nên bỏ `Edit = 1` cho kết quả đúng nghiệp vụ legacy.
+
+## [2026-11-26] - Task 430 (Kiểm tra phòng trống): công suất làm tròn 2 chữ số thập phân
+
+- `AvailabilityController@index`: `occupied_pct` làm tròn 2 chữ số (trước làm tròn số nguyên, vd 17/175 hiện 10%); `AvailableRoomsPage.vue` hiển thị `xx.xx%` như Kế hoạch phòng.
+- Phần AV/OCC day use đã check out trong note: đã sửa ở dòng 470 (06/11), note của khách đánh giá ngày 30/10 nên không sửa thêm.
+- Test: `Row470|Availability` 26/26; vite build đạt; chạy trên DB hkt1 30/08–03/09 ra 0.56%, 1.67%, 8.33%. Chưa UAT trình duyệt.
+
+## [2026-11-26] - Dòng 303: Room map › Thông tin phòng, bấm sao đổi khách chính
+
+- Backend: `PUT /api/booking-rooms/{roomId}/guests/{guestId}/primary` (`GuestController@setPrimaryGuest`, quyền như sửa khách): khách đang chọn `is_primary = 1`, các khách khác trong phòng `is_primary = 0`; chặn khách đã check out/hủy/noshow/đã chuyển (422), khách không thuộc phòng (404); ghi lịch sử thao tác `Modify` "Đổi khách chính". Trẻ em/em bé ở bảng riêng nên không đặt được.
+- Frontend `BookingDetailModal.vue`: sao trước người lớn bấm được (khách phụ, chưa check out), hỏi xác nhận rồi gọi API, tải lại danh sách và báo các màn khác; đang sửa/thêm khách thì yêu cầu lưu hoặc hủy trước. Sao trẻ em/em bé không đổi.
+- Test: 2 ca mới trong `GuestControllerFixesTest` (đỏ trước khi sửa) → 14/14; vite build đạt; i18n đã quét + 7 bản dịch EN. Chưa UAT trình duyệt.
+
+## [2026-11-26] - Dòng 474/241 (note 26/11): kiểm tra lại check out sớm khách trong phòng
+
+- Rà lại bản sửa 05/11 (`ce8ea419`): khóa sửa/xóa khách & trẻ em đã check out còn đủ ở BookingDetailModal, GuestInfoModal, GuestDetailModal và backend (`updateGuest`, `updateChild`, `bulkUpdate`, `removeGuest`); số người lớn/trẻ em ở Room map và `bookingGuests` đúng (DB hkt1 phòng 206: 1 khách check out sớm → adults 1).
+- Còn sót: tooltip danh sách tên khách ở Room map (`RoomController` `guest_details`) và Kế hoạch phòng (`RoomPlanPage` `guestDetails`) vẫn liệt kê khách đã check out → nhìn như sai số khách. Sửa: phòng chưa trả chỉ liệt kê khách còn ở; phòng đã trả toàn bộ giữ danh sách đầy đủ.
+- Test: `Row474CheckedOutGuestTest` thêm assert `guest_details` (đỏ trước khi sửa) → 10/10; `guest-info-row-474` 3/3; vite build đạt. Chưa UAT trình duyệt.
+
+## [2026-11-26] - Cấu hình giờ nhận phòng / trả phòng tiêu chuẩn (Định nghĩa khách sạn › Thông tin khách sạn)
+
+- Khách báo không có chức năng: trước đây 14:00/12:00 viết cứng. Legacy có bảng `SP1339` (CheckinTime/CheckoutTime) nhưng DTX và Navy đều trống, không store nào dùng.
+- Lưu ở `hotel_configs` (`StandardCheckInTime`, `StandardCheckOutTime`, dạng HH:MM:SS) như các màu Kế hoạch phòng, không cần migration. `GET /hotel-settings` trả kèm HH:MM; `PUT` kiểm tra định dạng (422), để trống = về mặc định.
+- Backend `App\Support\StandardStayTimes`: giờ mặc định của phòng mới qua đêm (`BookingRoom` creating), và mọi giờ trả phòng dự kiến trước đây `'12:00:00'` (`CheckoutTime`, `actual_checkout_time` của phòng/khách/trẻ em khi đặt, đổi ngày đi, chuyển phòng, khôi phục check out); Excel xuất danh sách phòng.
+- Frontend `utils/standard-stay-times.js` (chỉ ghi đè khi dữ liệu có khóa): BookingDetailModal, CreateRegistrationPage (lấy từ init-dropdowns), RoomPlanPage, booking-room-allocations; HotelInfoTab thêm 2 ô Giờ Nhận Phòng / Giờ Trả Phòng (TimePicker24h).
+- Không đổi: giờ của phòng đã tạo, phòng day use (người dùng tự nhập), giờ khóa phòng `FrmOOO_DefineLockByTime`, giờ đón/tiễn, danh sách giờ để chọn, dữ liệu mẫu, migration cũ. Tiền phòng tính theo đêm, không đọc giờ.
+- Test: `StandardStayTimesTest` 4/4; `standard-stay-times.test.js` 3/3; full backend so với code gốc không có ca lỗi mới (1237 đạt; 48 lỗi có sẵn, trong đó 22 ca chỉ lỗi khi chạy cả bộ, cũng lỗi y hệt trên code gốc); frontend 449/454 (5 ca rớt sẵn); vite build đạt; i18n +5 bản dịch EN. Chưa UAT trình duyệt.
+
+## [2026-11-26] - Checklist Định nghĩa phòng: "vẫn xóa được phòng khi có dữ liệu phát sinh"
+
+- `ConfigurationReferenceGuard` (dùng cho xóa/đổi mã phòng, loại phòng) chưa xét: `room_status_change_logs.room` (lịch sử tình trạng phòng), `hk_assignment_group_rooms.room_id` (phân công buồng phòng, FK `onDelete cascade` nên xóa phòng làm mất luôn lịch sử phân công), `night_audit_inhouse_snapshots.room`; loại phòng chưa xét `night_audit_room_type_snapshots.room_type_id`. Đã bổ sung + nhãn thông báo.
+- Bỏ qua `sales_invoices.room` (lưu số bàn nhà hàng "C:1", không phải số phòng), `activity_logs.room_code` (nhật ký).
+- Test: `ConfigurationReferenceGuardTest` +3 ca (đỏ trước khi sửa, HTTP 200) → 9/9. Chưa UAT trình duyệt.
+
+## [2026-11-26] - Mã giá phòng: cho cập nhật giá mã giá đã dùng, booking cũ giữ giá cũ; mã giá mới mặc định có ăn sáng
+
+- Lỗi: Thiết lập giá → sửa giá mã STANDARD báo "cấu hình đã được sử dụng trong: chi tiết phòng của booking, tiền phòng đã ghi nhận" vì `RoomRateCodeController` gọi `assertUnused` ở update, saveRatePlan, saveDailyMappings. Đã bỏ ở 3 chỗ này; vẫn chặn đổi mã (Ma), xóa mã giá, xóa loại giá (plan) đang dùng.
+- Rủi ro đã chặn: lưu lại đăng ký (BookingController update → `applyConfiguredRateCodePricing`) trước đây luôn tính lại giá từ bảng giá hiện tại → booking cũ nhảy giá mới. Nay phòng đã có và giữ nguyên mã giá thì giữ `booking_rooms.rate` và giá các đêm RM đã lưu; chỉ đêm mới thêm hoặc đổi sang mã giá khác mới lấy theo bảng giá hiện tại. Sang ngày / chuyển phòng chỉ tra mã giá khi phòng chưa có giá (giữ nguyên).
+- RateSetup.vue: tạo mã giá mới ô Ăn sáng mặc định tick (IncludeBF = true); sửa mã giá cũ giữ giá trị đã lưu.
+- Test: `test_rate_code_price_change_does_not_reprice_existing_booking_on_save` (đỏ trước khi sửa: 400000 thay vì 321000), `test_used_rate_code_can_still_be_updated_but_not_deleted` (đỏ 422 trước khi sửa); full backend so với code gốc không có ca lỗi mới (1242 đạt); vite build đạt. Chưa UAT trình duyệt.
+
+## [2026-11-26] - Dời giờ nhận/trả phòng tiêu chuẩn sang Định nghĩa khách sạn › Cấu Hình
+
+- Khách yêu cầu không để 2 ô giờ ở Thông tin khách sạn. Gỡ khỏi HotelInfoTab và khỏi `PUT /hotel-settings` (không gửi kèm/không lưu nữa để tránh ghi đè giá trị sửa ở tab Cấu Hình); `GET /hotel-settings` vẫn trả 2 giờ cho các màn hình dùng.
+- Migration `2026_11_26_150000_add_standard_stay_time_hotel_configs`: tạo sẵn `StandardCheckInTime` 14:00:00, `StandardCheckOutTime` 12:00:00 kèm mô tả (không ghi đè nếu đã có). `HotelConfigController` kiểm tra định dạng giờ (422). Lưu ở tab Cấu Hình cập nhật ngay giờ chuẩn cho các màn đang mở (cùng tab và tab khác qua BroadcastChannel).
+- Test: `StandardStayTimesTest` 4/4 (cấu hình qua API thông số); `standard-stay-times.test.js` 3/3; vite build đạt. Cần chạy `php artisan migrate` trên các DB chi nhánh.
+
+## [2026-11-26] - Room map xem tương lai (note 30/10): thống kê Đến/Đi/Ở/Công suất và danh sách chi tiết
+
+- Ô phòng trên Room map tương lai đã đúng (kiểm trên DB hkt1 có rollback: phòng 06→08 hiện Đến ngày 06, Đang ở 07, Đi 08; phòng 107 đến hôm nay đi mai chưa check-in hiện Đi ngày 04).
+- Sai ở `RoomOccupancyStatisticsService` khi xem tương lai: "Đi" đếm phòng đang check-in có ngày đi <= ngày xem (ngày 06 ra 15 thay vì 1); "Đang ở hiện tại" luôn lấy phòng check-in hôm nay. Sửa: tương lai chỉ đếm phòng đang ở có ngày đi = ngày xem; đang ở = phòng đặt trước/đang ở có arrival <= ngày xem < departure.
+- `CheckInPage` (danh sách khi bấm thẻ) tương lai chỉ lấy phòng chưa check-in → thiếu phòng đang ở hiện tại còn ở / đi đúng ngày xem. Sửa: lấy status 0 và 1.
+- Không đổi truy vấn `RoomController` sang whereDate (bọc DATE() làm mất chỉ mục arrival_date/departure_date, chỉ có lợi cho SQLite test) → `test_room_map_and_statistics_project_every_future_stay_day_from_the_selected_date` vẫn đỏ do SQLite so ngày dạng chuỗi (có sẵn). Sửa biến `$dayUseRoom` chưa gán trong `test_unchecked_in_day_use_room_is_a_pending_departure_not_an_inhouse_room` (vẫn đỏ, có sẵn).
+- Test mới `test_future_view_counts_departures_and_inhouse_of_the_viewed_date_only` (đỏ trước khi sửa). Full backend so với code gốc không có ca lỗi mới (1244 đạt); frontend 449/454 (5 ca rớt sẵn); vite build đạt. Chưa UAT trình duyệt.
+
+## [2026-11-26] - Sơ đồ phòng › Đã đi: số liệu sai khi phòng có ngày đến = ngày đi
+
+- Kiểm trên DB hkt1 (rollback): 4 loại phòng đến = đi trong ngày (đặt chưa check-in có/không day use, day use đã check-in, đã check-out) thẻ và danh sách khớp; trả muộn, day use quá hạn cũng khớp.
+- Lỗi thật trên dữ liệu có sẵn: 31/08 thẻ Đã đi 5, danh sách 6 (phòng 107: lượt 30→31 và lượt trong ngày 31→31); 01/09 thẻ 3, danh sách 4 (phòng 106: lượt 31→01 và day use 01→01). `RoomOccupancyStatisticsService::summarize` gộp theo số phòng nên một phòng có 2 lượt đi/đến trong ngày chỉ tính 1.
+- Sửa: Đến/Đi (dự kiến, đã gán, đã đến, chưa trả, đã trả) đếm theo từng lượt ở như legacy sp_178 (count(*) SP2100); Đang ở/dự kiến cuối ngày/công suất vẫn đếm mỗi phòng vật lý một lần.
+- Test `test_same_room_with_two_stays_in_one_day_counts_each_departure_and_arrival` (đỏ trước khi sửa); full backend so với code gốc không có ca lỗi mới (1244 đạt). Dashboard dùng chung hàm nên số Đến/Đi cũng đếm theo lượt.
+
+## [2026-11-26] - Room map › popup Thống kê (Công suất): sửa các mục đã rõ nguyên nhân
+
+- Tổng phòng: `RoomOccupancyStatisticsService` bỏ phòng thuộc loại phòng ngưng dùng (legacy SP1100.IsDayUse = 0 ~ `room_classes.is_active = 0`), như ô phòng Room map → Phòng có thể bán, Phòng trống tự đúng.
+- Phòng ở theo giờ: thêm `day_rooms_pax`, popup hiện số khách (trước ghi cứng "-"). Đặt phòng trong ngày: cột khách lấy `same_day_reservations_pax` (trước lấy nhầm khách phòng đến).
+- Dự báo cuối ngày: backend `forecastBreakdown` tính trên cùng tập "Phòng ở" (trước giao diện tự tính từ ô phòng nên tổng các dòng lệch "Phòng ở"): COMP = giá 0đ + mã giá FOC; HU; nội bộ; Phòng ở (ko b/g COMP,HU), (ko b/g HU) kèm % riêng; doanh thu/giá TB theo phòng tính tiền.
+- Chưa làm (chờ xác nhận): Khách lẻ/đoàn (`is_git` bị ép = 1 cho mọi booking nên không phân biệt được), danh sách Đang ở thiếu phòng đi hôm nay, Phòng chưa trả 15/17 (chưa tái hiện).
+- Test `test_statistics_popup_totals_and_forecast_breakdown`; full backend so với code gốc không có ca lỗi mới (1245 đạt); frontend 449/454; vite build đạt. Chưa UAT trình duyệt.
+
+## [2026-11-27] - Room map thống kê: Khách đoàn theo mã giá (GIT), danh sách Đang ở khớp thẻ
+
+- Legacy (chạy trên ProVistaDTXHotel/Navy): Khách đoàn lấy theo mã giá phòng SP1323.IsGIT (vw_009); dữ liệu chưa mã giá nào IsGIT nên đoàn = 0, lẻ = toàn bộ (DTX 89, Navy 51). bookings.is_git luôn = 1 theo dòng 19 (= tiền phòng gửi Master) nên không dùng cho thống kê.
+- Migration `2026_11_27_090000_add_is_git_to_room_rate_codes` (IsGIT default 0); RateSetup thêm ô "Khách Đoàn (GIT)"; `forecastBreakdown` thêm forecast_group/retail_rooms/pax theo mã giá; popup dùng số API.
+- CheckInPage danh sách Đang ở (ngày hệ thống/quá khứ): tính cả phòng đã check-in đi hôm nay chưa check out, như legacy sp_178 và thẻ Đang ở.
+- Test thống kê (group/retail); full backend so với code gốc không có ca lỗi mới (1245 đạt); frontend 449/454; vite build đạt. Cần chạy migrate. Còn chờ: Phòng chưa trả 15/17 (cần ví dụ từ khách).
+
+## [2026-11-27] - Room map xem tương lai: kiểm lại sau commit 19297e8a
+
+- Kiểm trên DB hkt1 (rollback, 4 phòng thử: ở qua đêm, day use, đến = đi, ở 04→06), so thẻ / ô phòng / danh sách từng ngày +1..+6.
+- Còn lệch 2 chỗ, đã sửa: (1) thẻ Đang ở tương lai đếm cả phòng đến trong ngày → `occupied_current` tương lai chỉ lấy arrival < ngày xem < departure; giao diện tương lai hiện "đang ở / dự kiến cuối ngày" thay vì dự kiến/dự kiến. (2) Ô phòng tương lai có ngày đến = ngày đi chỉ hiện Đi → `RoomController` ưu tiên ngày đến = ngày xem là 'reserved' (dấu đi giữ qua has_departure_today), như ngày hiện tại.
+- Sau sửa thẻ, ô phòng, danh sách khớp mọi ngày. Full backend so với code gốc không có ca lỗi mới; frontend 449/454; vite build đạt.
+
+## [2026-11-27] - Popup Thống kê › Dự báo cuối ngày: cột % theo từng dòng (note 23/11)
+
+- Trước: chỉ vài dòng có %, các dòng có % đều lấy cùng công suất tổng; Khách lẻ/đoàn/COMP/nội bộ/Phòng trống để "-".
+- Sửa `RoomMapPage.vue`: mọi dòng (Khách lẻ, Khách đoàn, Phòng ở ko b/g COMP,HU, COMP, Phòng ở ko b/g HU, nội bộ, Phòng ở, Phòng trống) % = Room của dòng / `occupancy_base_rooms` (tổng phòng - OOO, cùng mẫu số Công suất). Doanh thu dự báo lấy API (bản cũ lấy từ ô phòng nên ảnh khách có doanh thu dù mọi số = 0).
+- Frontend 449/454 (5 ca rớt sẵn); vite build đạt. Chưa UAT trình duyệt.
+- Kiểm tiền dự báo popup (DB hkt1): trước cộng giá gốc `booking_rooms.rate` nên lệch thủ tục `rpt_room_forecast` (03/09: 15.680.000 vs 14.520.000; 04/09: 6.340.000 vs 5.900.000; 02/09 khớp) vì thủ tục lấy tiền phòng thực tế từng đêm (bill đã post, giá theo đêm, RMDay, ER). Sửa: `RoomOccupancyStatisticsService::forecastMoney` lấy Revenue / AvgRate / RevPAR từ `rpt_room_forecast` (cùng Báo cáo dự đoán bán phòng, Dashboard); SQLite test giữ số tạm tính. Sau sửa khớp cả 3 ngày; thủ tục ~10 ms, thống kê ~70 ms.
+
+## [2026-11-27] - Popup Thống kê theo ảnh hệ thống cũ (Galliot, 131 phòng)
+
+- Suy công thức từ ảnh popup cũ: phòng có thể bán = tổng - OOO (131 - 2 = 129, không trừ OOS, như sp_136 "Room available for sale"); % Phòng ở = Room/129; Khách lẻ 2 + đoàn 101 = 103 = Đang ở 98 + Phòng đến 5.
+- Sửa `RoomOccupancyStatisticsService`: saleable = tổng - OOO (= mẫu số công suất); `guestTypeBreakdown` tách lẻ/đoàn trên các lượt có khách trong ngày (đang ở kể cả chưa trả + đến), đếm theo lượt; Khách đoàn = booking bật GIT (`is_master_room_rate`, dòng 19: GIT = tiền phòng gửi Master), bỏ cách theo mã giá (cột IsGIT giữ, gỡ ô tick ở Thiết lập giá). Tiền dự báo lấy `rpt_room_forecast`.
+- Cập nhật test cũ `test_all_room_map_statistics_follow_business_rules` (saleable 4 -> 5, vacant 1 -> 2 do không trừ OOS). Full backend so với code gốc không có ca lỗi mới; frontend 449/454; build đạt.
+- Chưa giải thích: "DT bình quân / Tổng phòng có thể bán" ảnh cũ = 65.177.000/130 (tổng - OOS); đang theo sp_136 (chia tổng - OOO).
