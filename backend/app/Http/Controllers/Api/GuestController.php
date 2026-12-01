@@ -634,13 +634,21 @@ class GuestController extends Controller
                 return response()->json(['success' => false, 'message' => 'Không tìm thấy khách checkout để khôi phục.'], 422);
             }
 
-            $lastCheckout = $checkedOutGuests->sortByDesc(fn ($guest) => sprintf('%s %s', $guest->actual_checkout_date?->toDateString() ?? '', $guest->actual_checkout_time ?? ''))->first();
-            $lastCheckoutDate = $lastCheckout->actual_checkout_date?->toDateString();
-            $lastCheckoutTime = $lastCheckout->actual_checkout_time;
+            // Dòng 507 (note 28/11): khôi phục check out phòng mở lại tất cả khách đã check out trong ngày hệ thống
+            // (kể cả khách check out lẻ trước đó trong ngày / lệch vài giây), để phòng không còn nằm trong Đăng ký cũ.
+            // Khách đã check out từ ngày trước vẫn giữ trạng thái đã đi.
+            $restoreDate = $systemDate->toDateString();
             $restoredGuests = $checkedOutGuests->filter(fn ($guest) =>
-                $guest->actual_checkout_date?->toDateString() === $lastCheckoutDate
-                && $guest->actual_checkout_time === $lastCheckoutTime
+                $guest->actual_checkout_date?->toDateString() === $restoreDate
             );
+            if ($restoredGuests->isEmpty()) {
+                // Dữ liệu cũ không lưu ngày check out của khách: mở lại nhóm check out cuối như trước.
+                $lastCheckout = $checkedOutGuests->sortByDesc(fn ($guest) => sprintf('%s %s', $guest->actual_checkout_date?->toDateString() ?? '', $guest->actual_checkout_time ?? ''))->first();
+                $restoredGuests = $checkedOutGuests->filter(fn ($guest) =>
+                    $guest->actual_checkout_date?->toDateString() === $lastCheckout->actual_checkout_date?->toDateString()
+                    && $guest->actual_checkout_time === $lastCheckout->actual_checkout_time
+                );
+            }
 
             BookingRoomGuest::whereIn('id', $restoredGuests->pluck('id'))->update([
                 'status' => BookingRoomGuest::STATUS_CHECKED_IN,
