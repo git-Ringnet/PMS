@@ -79,16 +79,14 @@
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-1.5">
                 <span class="text-xs font-semibold text-gray-800">Tự nhập tiền phòng</span>
-                <i class="fa-solid fa-circle-info text-gray-400 cursor-help" title="Bật để tự nhập giá tiền phòng mới cho khoảng ngày đã chọn"></i>
+                <i class="fa-solid fa-circle-info text-gray-400 cursor-help" title="Bật để tự nhập tiền phòng 1 đêm, áp cho từng đêm của các phòng đã chọn"></i>
               </div>
               <button
                 type="button"
                 @click="toggleCustomRateMode"
-                :disabled="isMultiRoom"
-                :title="isMultiRoom ? 'Charge nhiều phòng: tiền phòng tự động theo giá từng phòng' : ''"
-                :class="['relative w-9 h-5 rounded-full transition-colors flex-shrink-0',
-                  customRateMode ? 'bg-blue-600' : 'bg-gray-300',
-                  isMultiRoom ? 'opacity-50 cursor-not-allowed' : '']"
+                data-testid="noshow-custom-rate-toggle"
+                :class="['relative w-9 h-5 rounded-full transition-colors flex-shrink-0 cursor-pointer',
+                  customRateMode ? 'bg-blue-600' : 'bg-gray-300']"
               >
                 <div 
                   :class="['absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform',
@@ -125,11 +123,13 @@
               v-model.number="customRate" 
               type="number" 
               min="0"
+              data-testid="noshow-custom-rate"
               class="w-full border border-blue-500 rounded-lg px-3.5 py-2.5 text-sm bg-white text-gray-800 font-semibold focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
             <input
               v-else
               :value="autoRateText"
+              :title="autoRateText"
               data-testid="noshow-total"
               readonly
               disabled
@@ -138,36 +138,7 @@
           </div>
         </div>
 
-        <p class="text-[11px] font-medium text-slate-500 -mt-2" data-testid="noshow-split-hint">
-          <template v-if="isMultiRoom">
-            Hệ thống post {{ chargeNightCount }} bill tiền phòng cho mỗi phòng ({{ targetRooms.length }} phòng), mỗi đêm một bill theo tiền phòng đã thiết lập của từng phòng.
-          </template>
-          <template v-else-if="chargeNightCount > 1">
-            Hệ thống post {{ chargeNightCount }} bill tiền phòng, mỗi đêm một bill theo đúng ngày
-            {{ customRateMode ? '(tổng nhập được chia đều theo số đêm).' : '(tiền phòng đã thiết lập của từng đêm).' }}
-          </template>
-          <template v-else>Hệ thống post 1 bill tiền phòng cho ngày đã chọn.</template>
-        </p>
-
-        <!-- Mô tả -->
-        <div>
-          <label class="block text-xs font-medium text-gray-700 mb-1.5">Mô tả</label>
-          <input
-            v-if="isMultiRoom"
-            type="text"
-            :value="multiRoomDescriptionText"
-            disabled
-            data-testid="noshow-multi-description"
-            class="w-full border border-gray-200 rounded-lg px-3.5 py-2.5 text-xs font-medium bg-[#f1f5f9] text-gray-500 cursor-not-allowed"
-          />
-          <input
-            v-else
-            type="text"
-            v-model="description"
-            class="w-full border border-gray-200 rounded-lg px-3.5 py-2.5 text-xs font-medium bg-white text-gray-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-            placeholder="Dịch vụ phòng nghỉ noshow..."
-          />
-        </div>
+        <!-- Dòng 508 (note 30/11): bỏ ô Mô tả và câu ghi chú; mô tả bill tự ghi "Dịch vụ phòng nghỉ noshow <số phòng>" -->
 
         <!-- Lý do -->
         <div>
@@ -210,7 +181,7 @@ import { chargeRoomNoshow } from '@/services/booking-service'
 import { useUiStore } from '@/stores/ui-store'
 import { useAuthStore } from '@/stores/auth-store'
 import SingleDatePicker from '@/components/SingleDatePicker.vue'
-import { noshowAutoAmount, noshowChargeNights, noshowDescription, noshowNightlyRate, noshowRoomsTotal } from '@/utils/noshow-charge'
+import { noshowAutoAmount, noshowDescription, noshowNightlyRate, noshowNightlyBreakdownText, noshowManualTotal } from '@/utils/noshow-charge'
 
 const authStore = useAuthStore()
 const topbarThemeBg = computed(() => {
@@ -282,7 +253,6 @@ const dateTo = ref('')
 const customRate = ref(0)
 const customRateMode = ref(false)
 const isSurcharge = ref(true) // Toggle 2: Bổ sung tiền phòng - không ảnh hưởng công suất
-const description = ref('')
 const reason = ref('')
 
 // Dòng 508 (note 26/11): danh sách phòng cần charge (1 phòng hoặc nhiều phòng đã chọn)
@@ -296,9 +266,6 @@ const displayName = computed(() => targetRooms.value
   .map(room => `${room.guestName || props.bookingName || 'Khách lẻ'} - ${room.roomNumber || ''}`.trim())
   .join(', '))
 
-// Dòng 508 (note 22/11): mỗi ngày trong khoảng đã chọn là một bill, tính cả hai đầu.
-const chargeNightCount = computed(() => Math.max(1, noshowChargeNights(dateFrom.value, dateTo.value)))
-
 const formatMoney = value => Math.round(Number(value) || 0).toLocaleString('vi-VN')
 
 // Dòng 508 (note 26/11): "Tiền phòng tự động" = tiền 1 đêm của phòng (nhiều phòng khác giá thì liệt kê theo phòng)
@@ -311,13 +278,8 @@ const nightlyRateText = computed(() => {
   return rates.map(item => `${item.roomNumber}: ${formatMoney(item.rate)}`).join(' · ')
 })
 
-// "Tổng tiền" = tổng tiền từng đêm trong khoảng chọn của tất cả phòng
-const autoRateAmount = computed(() => noshowRoomsTotal(targetRooms.value, dateFrom.value, dateTo.value))
-
-// Định dạng tổng tiền tự động sang vi-VN
-const autoRateText = computed(() => formatMoney(autoRateAmount.value))
-
-const multiRoomDescriptionText = computed(() => `${noshowDescription('<số phòng>')} (theo từng phòng)`)
+// Dòng 508 (note 30/11): ô "Tổng tiền" hiển thị giá theo từng đêm của phòng, không cộng tổng các đêm
+const autoRateText = computed(() => noshowNightlyBreakdownText(targetRooms.value, dateFrom.value, dateTo.value))
 
 function ensureYmd(dateStr) {
   if (!dateStr) return ''
@@ -351,8 +313,6 @@ watch(() => props.show, (newVal) => {
     customRateMode.value = false
     isSurcharge.value = true
     customRate.value = Math.round(props.roomRate || 0)
-    // Dòng 540/543: mô tả "Dịch vụ phòng nghỉ noshow 102"
-    description.value = noshowDescription(targetRooms.value[0]?.roomNumber)
     reason.value = ''
   }
 })
@@ -365,11 +325,12 @@ function close() {
   emit('update:show', false)
 }
 
+// Dòng 508 (note 30/11): tự nhập bật được cả khi chọn nhiều phòng; số nhập là tiền 1 đêm
 function toggleCustomRateMode() {
-  if (isMultiRoom.value) return
   customRateMode.value = !customRateMode.value
   if (customRateMode.value && (!customRate.value || customRate.value === 0)) {
-    customRate.value = Math.round(autoRateAmount.value)
+    const first = targetRooms.value[0]
+    customRate.value = Math.round(noshowNightlyRate(dateFrom.value, first?.roomRate, first?.dailyRoomPrices))
   }
 }
 
@@ -392,7 +353,7 @@ async function handleSave() {
     return
   }
 
-  const useCustomRate = customRateMode.value && !isMultiRoom.value
+  const useCustomRate = customRateMode.value
 
   uiStore.showToast('Đang thực hiện charge noshow...', 'info')
 
@@ -406,12 +367,13 @@ async function handleSave() {
         const res = await chargeRoomNoshow(props.bookingId, room.roomId, {
           date_from: dateFrom.value,
           date_to: dateTo.value,
+          // Tự nhập: mỗi đêm một bill đúng số tiền 1 đêm đã nhập (gửi tổng = tiền đêm × số đêm, backend chia đều)
           rate: useCustomRate
-            ? customRate.value
+            ? noshowManualTotal(customRate.value, dateFrom.value, dateTo.value)
             : noshowAutoAmount(dateFrom.value, dateTo.value, room.roomRate, room.dailyRoomPrices),
           auto_rate: !useCustomRate,
           is_room_night: isSurcharge.value ? 0 : 1, // Bật (isSurcharge=true) => is_room_night=0; Tắt (isSurcharge=false) => is_room_night=1
-          description: isMultiRoom.value ? noshowDescription(room.roomNumber) : description.value,
+          description: noshowDescription(room.roomNumber),
           reason: reason.value
         })
         if (res.data?.success) successCount++

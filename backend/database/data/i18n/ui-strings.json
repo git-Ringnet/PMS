@@ -1,6 +1,6 @@
 {
  "generated_at": "2026-11-27T03:05:14.805Z",
- "count": 6292,
+ "count": 6293,
  "items": [
   {
    "source": "- Bảo mật nâng cao",
@@ -72875,6 +72875,16 @@
     {
      "area": "Dùng chung › MainLayout",
      "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Bật để tự nhập tiền phòng 1 đêm, áp cho từng đêm của các phòng đã chọn",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Đặt phòng › ChargeNoshowModal",
+     "route": "/reservation"
     }
    ]
   }

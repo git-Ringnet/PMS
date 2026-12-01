@@ -75,8 +75,18 @@ class CheckoutRestoreTest extends TestCase
         ]);
     }
 
-    public function test_restore_room_checkout_restores_only_the_last_checkout_group(): void
+    /**
+     * Dòng 507 (note 28/11): khôi phục check out phòng mở lại tất cả khách đã check out trong ngày hệ thống
+     * (cả khách check out lẻ trước đó trong ngày), để phòng không còn nằm trong Đăng ký cũ.
+     * Khách đã check out từ ngày trước vẫn giữ trạng thái đã đi.
+     */
+    public function test_row_507_restore_room_checkout_restores_every_guest_checked_out_on_the_system_date(): void
     {
+        $previousDayGuest = Guest::create(['full_name' => 'Khach di tu hom truoc']);
+        BookingRoomGuest::create([
+            'booking_room_id' => $this->bookingRoom->id, 'guest_id' => $previousDayGuest->id,
+            'status' => BookingRoomGuest::STATUS_CHECKED_OUT, 'actual_checkout_date' => '2026-08-03', 'actual_checkout_time' => '11:00:00',
+        ]);
         $movedChild = BookingChild::create([
             'booking_id' => $this->booking->id,
             'booking_room_id' => $this->bookingRoom->id,
@@ -109,7 +119,11 @@ class CheckoutRestoreTest extends TestCase
             'actual_checkout_date' => '2026-08-05',
             'actual_checkout_time' => '12:00:00',
         ]);
-        $this->assertDatabaseHas('booking_room_guests', ['booking_room_id' => $this->bookingRoom->id, 'guest_id' => $this->earlyGuest->id, 'status' => BookingRoomGuest::STATUS_CHECKED_OUT]);
+        // Dòng 507: khách check out lẻ lúc 09:00 cùng ngày cũng được mở lại
+        $this->assertDatabaseHas('booking_room_guests', ['booking_room_id' => $this->bookingRoom->id, 'guest_id' => $this->earlyGuest->id, 'status' => BookingRoomGuest::STATUS_CHECKED_IN]);
+        $this->assertDatabaseHas('booking_room_guests', ['booking_room_id' => $this->bookingRoom->id, 'guest_id' => $previousDayGuest->id, 'status' => BookingRoomGuest::STATUS_CHECKED_OUT]);
+        $this->assertSame(0, BookingRoomGuest::where('booking_room_id', $this->bookingRoom->id)
+            ->where('status', BookingRoomGuest::STATUS_CHECKED_OUT)->whereDate('actual_checkout_date', '2026-08-04')->count());
         $this->assertDatabaseHas('booking_room_children', [
             'booking_child_id' => $movedChild->id,
             'booking_room_id' => $this->bookingRoom->id,

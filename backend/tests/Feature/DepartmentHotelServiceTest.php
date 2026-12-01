@@ -114,20 +114,22 @@ class DepartmentHotelServiceTest extends TestCase
             ->assertJsonMissing(['code' => 'FO-OFF']);
     }
 
-    public function test_bill_description_uses_department_configuration_and_appends_room_number(): void
+    public function test_row_543_bill_description_uses_full_hotel_service_name_and_appends_room_number(): void
     {
         $department = Department::create(['code' => 'FO', 'name' => 'Front Office']);
         $service = HotelService::create([
             'code' => 'EB',
-            'name' => 'Extra Bed',
+            'name' => 'Extrabed/Thêm Giường',
+            'short_name' => 'Thêm Giường',
             'department_id' => $department->id,
         ]);
         $department->hotelServices()->attach($service->id, [
             'description' => 'Phụ thu thêm giường',
         ]);
 
-        // Dòng 543: mô tả bill đồng nhất "Tên dịch vụ + số phòng", vd "Dịch vụ phòng nghỉ 102"
-        $this->assertSame('Phụ thu thêm giường 106', $service->billDescription('106'));
-        $this->assertSame('Phụ thu thêm giường', $service->billDescription());
+        // Dòng 543 (note 30/11): mô tả bill = hotel_services.name (tên đầy đủ, đồng bộ màn post bill) + số phòng,
+        // không lấy tên ngắn / mô tả cấu hình theo bộ phận.
+        $this->assertSame('Extrabed/Thêm Giường 106', $service->billDescription('106'));
+        $this->assertSame('Extrabed/Thêm Giường', $service->billDescription());
     }
 }
