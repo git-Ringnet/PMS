@@ -2895,7 +2895,7 @@ class BookingRoomServiceController extends Controller
             $baseDescription = $roomService
                 ? $roomService->billDescription($room->room_number ?: $room->id, 'FO')
                 : HotelService::describeForRoom('Dịch vụ phòng nghỉ', $room->room_number ?: $room->id);
-            $bill = ServiceBill::create(['Date' => $date->toDateTimeString(), 'OpenTime' => now()->format('H:i'), 'Guest' => $atMaster ? $booking->booking_name : ($guest?->guest?->full_name ?: $booking->booking_name), 'DepartmentId' => 'FO', 'ServiceId' => 'RM', 'DescriptionServive' => $baseDescription, 'Quantity' => 1, 'Amount' => $rate, 'ServiceCharge' => $roomTaxProfile['service_charge'], 'SpecialTax' => $roomTaxProfile['special_tax'], 'Tax' => $roomTaxProfile['tax'], 'Currency' => $original?->Currency ?: 'VND', 'Exchange' => 1, 'Edit' => 0, 'Folio' => $original?->Folio ?: '1', 'RegisterId1' => $booking->id, 'RentalRoomId1' => $room->id, 'CustomerId1' => $guest?->guest_id, 'CompanyId1' => $booking->company_id, 'RegisterID2' => $booking->id, 'RentalRoomId2' => $atMaster ? null : $room->id, 'CustomerId2' => $atMaster ? null : $guest?->guest_id, 'CompanyId2' => $booking->company_id, 'Username' => $user, 'Status' => 1, 'Outlet' => 'FO', 'Year' => $date->year, 'Month' => $date->month, 'Day' => $date->day, 'CreatedUser' => $user, 'CreatedDate' => now(), 'CreatedHour' => now()->format('H:i'), 'AdjustmentBillId' => $original?->Ma, 'IsAdjustment' => true]);
+            $bill = ServiceBill::create(['Date' => $date->toDateTimeString(), 'OpenTime' => now()->format('H:i'), 'Guest' => $guest?->guest?->full_name ?: $booking->booking_name, /* Dòng 543 (01/12): master vẫn lấy tên khách phòng */ 'DepartmentId' => 'FO', 'ServiceId' => 'RM', 'DescriptionServive' => $baseDescription, 'Quantity' => 1, 'Amount' => $rate, 'ServiceCharge' => $roomTaxProfile['service_charge'], 'SpecialTax' => $roomTaxProfile['special_tax'], 'Tax' => $roomTaxProfile['tax'], 'Currency' => $original?->Currency ?: 'VND', 'Exchange' => 1, 'Edit' => 0, 'Folio' => $original?->Folio ?: '1', 'RegisterId1' => $booking->id, 'RentalRoomId1' => $room->id, 'CustomerId1' => $guest?->guest_id, 'CompanyId1' => $booking->company_id, 'RegisterID2' => $booking->id, 'RentalRoomId2' => $atMaster ? null : $room->id, 'CustomerId2' => $atMaster ? null : $guest?->guest_id, 'CompanyId2' => $booking->company_id, 'Username' => $user, 'Status' => 1, 'Outlet' => 'FO', 'Year' => $date->year, 'Month' => $date->month, 'Day' => $date->day, 'CreatedUser' => $user, 'CreatedDate' => now(), 'CreatedHour' => now()->format('H:i'), 'AdjustmentBillId' => $original?->Ma, 'IsAdjustment' => true]);
             $adults = max(1, (int) $room->adults);
             $breakfastRate = (float) (HotelSetting::first()?->breakfast_adult_rate ?? 0);
             $breakfastAmount = $room->breakfast ? round($breakfastRate * $adults, 2) : 0;
@@ -3129,9 +3129,8 @@ class BookingRoomServiceController extends Controller
                 $guestId   = $billGuest?->guest_id;
                 $guestName = $billGuest?->guest?->full_name ?: ($booking?->booking_name ?: 'Khách lẻ');
                 $sendRoomRateToMaster = (bool) ($booking?->is_master_room_rate);
-                $currentGuestName = $sendRoomRateToMaster
-                    ? ($booking?->booking_name ?: 'Khách lẻ')
-                    : $guestName;
+                // Dòng 543 (note 01/12): bill tự động chuyển về master vẫn ghi Guest = tên khách phát sinh của mã phòng thuê 1 (CustomerId1), không lấy tên đăng ký.
+                $currentGuestName = $guestName;
                 $currentRentalRoomId = $sendRoomRateToMaster ? null : $targetRoom->id;
                 $currentGuestId = $sendRoomRateToMaster ? null : $guestId;
 
