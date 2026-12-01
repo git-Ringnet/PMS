@@ -1325,6 +1325,9 @@ class BookingRoomServiceFolioTest extends TestCase
             $reservedRoom->update(['room_number' => '102', 'status' => BookingRoom::STATUS_BOOKED, 'rate' => 500000]);
             $unassignedRoom->update(['status' => BookingRoom::STATUS_CHECKED_IN, 'rate' => 500000]);
         });
+        // Dòng 543 (note 01/12): bill tự động chuyển về master, Guest = tên khách phát sinh của mã phòng thuê 1.
+        $roomGuest = Guest::create(['full_name' => 'Khach phong 101']);
+        BookingRoomGuest::create(['booking_room_id' => $inhouseRoom->id, 'guest_id' => $roomGuest->id, 'is_primary' => true, 'status' => BookingRoomGuest::STATUS_CHECKED_IN]);
         $department = Department::firstOrCreate(['code' => 'FO'], ['name' => 'Reception/ Lê Tân']);
         HotelService::create([
             'code' => 'RM', 'name' => 'Dịch vụ phòng nghỉ',
@@ -1345,6 +1348,8 @@ class BookingRoomServiceFolioTest extends TestCase
 
         $this->assertDatabaseHas('service_bills', [
             'RentalRoomId1' => $inhouseRoom->id,
+            'CustomerId1' => $roomGuest->id,
+            'Guest' => 'Khach phong 101',
             'RegisterID2' => $booking->id,
             'RentalRoomId2' => null,
             'CustomerId2' => null,
