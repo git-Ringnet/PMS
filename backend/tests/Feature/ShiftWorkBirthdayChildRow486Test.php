@@ -133,4 +133,26 @@ class ShiftWorkBirthdayChildRow486Test extends TestCase
             $this->assertSame('03/09/2026', $item['birthdayDate']);
         }
     }
+
+    // Dòng 553 (note 01/12): khách đã chuyển sang phòng khác (booking_room_guests.status = 100 ở phòng cũ)
+    // không được hiện lặp ở phòng cũ.
+    public function test_row_553_moved_guest_is_listed_once_in_the_new_room(): void
+    {
+        $nam = Guest::create(['full_name' => 'Trần Bảo Nam', 'dob' => '1990-09-05']);
+        BookingRoomGuest::create(['booking_room_id' => $this->room->id, 'guest_id' => $nam->id, 'status' => 100]);
+        $this->room->update(['status' => BookingRoom::STATUS_CHECKED_IN]);
+        Room::create(['room_number' => '803', 'room_form_id' => RoomForm::first()->id, 'room_class_id' => $this->room->room_class_id, 'floor' => 8, 'status' => 'vacant_ready']);
+        $newRoom = BookingRoom::create([
+            'booking_id' => $this->room->booking_id, 'room_number' => '803', 'room_class_id' => $this->room->room_class_id,
+            'arrival_date' => '2026-09-04', 'departure_date' => '2026-09-07', 'rate' => 950000,
+            'status' => BookingRoom::STATUS_CHECKED_IN,
+        ]);
+        BookingRoomGuest::create(['booking_room_id' => $newRoom->id, 'guest_id' => $nam->id, 'status' => BookingRoomGuest::STATUS_CHECKED_IN]);
+
+        $rows = collect($this->getJson('/api/shift-work/birthdays?from_date=2026-09-04&to_date=2026-09-07')->assertOk()->json('data'))
+            ->where('guestName', 'Trần Bảo Nam')->values();
+
+        $this->assertCount(1, $rows);
+        $this->assertSame('803', $rows[0]['roomNumber']);
+    }
 }
