@@ -139,7 +139,9 @@ const loadBookings = async () => {
       ...(isDepartureMode.value ? { list_mode: 'departures' } : isOccupiedMode.value ? { list_mode: 'inhouse' } : {}),
       ...(isFutureView.value ? { projected: true } : {}),
       with_billing: true,
-      stay_only: true
+      stay_only: true,
+      // Dòng 540 (note 26/11): loại đăng ký có tình trạng không ảnh hưởng phòng (is_availability = 0)
+      affects_availability: true
     })
     if (res.data && res.data.success !== false) {
       bookings.value = res.data.data || []
@@ -207,8 +209,9 @@ const chuaDenBookings = computed(() => {
     const pendingRooms = (booking.booking_rooms || []).filter(room => {
       if (isDepartureMode.value) {
         if (isFutureView.value) {
-          // Phòng chưa check-in nhưng có ngày đi đúng ngày xem là phòng dự kiến đi.
-          return Number(room.status) === 0
+          // Xem tương lai: phòng dự kiến đi là phòng có ngày đi đúng ngày xem, gồm cả phòng
+          // đang ở hiện tại (đã check-in) lẫn phòng đặt trước chưa check-in.
+          return [0, 1].includes(Number(room.status))
             && normalizeDate(room.departure_date) === normalizeDate(searchDate.value)
         }
         return isPendingDepartureRoom(room, searchDate.value, normalizeDate)
@@ -242,10 +245,17 @@ const daDenBookings = computed(() => {
       }
       if (isOccupiedMode.value) {
         if (isFutureView.value) {
-          // Xem tương lai: booking chưa check-in vẫn phải hiện trong danh sách dự kiến ở.
-          return Number(room.status) === 0 && isRoomInhouseOnDate(room, searchDate.value)
+          // Xem tương lai: dự kiến ở gồm phòng đặt trước chưa check-in và phòng đang ở hiện tại
+          // còn ở qua ngày xem (note 30/10: trước đây thiếu phòng đang ở).
+          return [0, 1].includes(Number(room.status)) && isRoomInhouseOnDate(room, searchDate.value)
         }
-        return Number(room.status) === 1 && isRoomInhouseOnDate(room, searchDate.value)
+        // Như legacy sp_178 (ngày xem nằm trong khoảng ngày đến - ngày đi) và thẻ Đang ở:
+        // phòng đi hôm nay nhưng chưa check out vẫn đang lưu trú.
+        if (Number(room.status) !== 1) return false
+        const viewDate = normalizeDate(searchDate.value)
+        const departsToday = normalizeDate(room.departure_date) === viewDate
+          && normalizeDate(room.arrival_date || room.actual_arrival_date) <= viewDate
+        return departsToday || isRoomInhouseOnDate(room, searchDate.value)
       }
       // Phòng chuyển giữ ngày đến gốc ở actual_arrival_date (sớm hơn arrival_date = ngày chuyển):
       // khách đã đến từ ngày trước thì không tính là phòng đã đến của ngày chuyển.

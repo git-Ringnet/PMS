@@ -178,7 +178,9 @@ const saveHotelSettings = async () => {
   }
   loading.value = true
   try {
-    await http.put('/hotel-settings', hotelForm)
+    // Giờ nhận/trả phòng tiêu chuẩn sửa ở tab Cấu Hình; không gửi kèm để tránh ghi đè giá trị vừa sửa ở đó.
+    const { StandardCheckInTime, StandardCheckOutTime, ...payload } = hotelForm
+    await http.put('/hotel-settings', payload)
     uiStore.showToast('Lưu thông tin khách sạn thành công!', 'success')
   } catch (err) {
     console.error('Lỗi khi lưu cấu hình khách sạn:', err)

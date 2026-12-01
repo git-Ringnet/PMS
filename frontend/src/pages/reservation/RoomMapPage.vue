@@ -54,6 +54,9 @@ const getQueryParam = (name) => {
 const ownerModulePath = resolveModulePath(route.path)
 const routeTab = () => route.query.tab || getQueryParam('tab') || 'room-map'
 const currentTab = ref(routeTab())
+// Dòng 404: các tab giữ lại khi chuyển tab (KeepAlive), quay lại không tải lại
+const KEPT_TABS = { history: ActivityLogTab, search: GeneralSearchPage, 'lock-room': LockRoomPage }
+const keptTabComponent = computed(() => KEPT_TABS[currentTab.value] || null)
 watch(() => [route.path, routeTab()], ([path, tab]) => {
   if (isRoomMapRouteOwned(ownerModulePath, path, tab)) currentTab.value = tab
 })
@@ -514,9 +517,8 @@ const checkoutStats = computed(() => {
 const occupiedStats = computed(() => {
   const stats = currentDateStats.value
   if (stats?.occupied_current === undefined) return '-'
-  return isFutureView.value
-    ? `${stats.occupied_projected}/${stats.occupied_projected}`
-    : `${stats.occupied_current}/${stats.occupied_projected}`
+  // Tương lai cũng hiện "đang ở / dự kiến cuối ngày" để số đầu khớp ô phòng và danh sách Đang ở.
+  return `${stats.occupied_current}/${stats.occupied_projected}`
 })
 
 const currentOccupancyRate = computed(() => Number(currentDateStats.value?.occupancy_rate) || 0)
@@ -524,6 +526,11 @@ const currentOccupancyRate = computed(() => Number(currentDateStats.value?.occup
 const occupancyRateStats = computed(() => {
   return currentDateStats.value?.occupancy_rate !== undefined ? `${formatOccupancyRate(currentOccupancyRate.value)}%` : '-'
 })
+
+function forecastRowPercent(rooms) {
+  const base = Number(roomMapStatistics.value?.occupancyBaseRooms) || 0
+  return base > 0 ? formatOccupancyRate((Number(rooms) || 0) / base * 100) : formatOccupancyRate(0)
+}
 
 function formatOccupancyRate(value) {
   return (Number(value) || 0).toFixed(2)
@@ -547,7 +554,8 @@ const roomMapStatistics = computed(() => {
   const arrivals = rooms.filter(isArrival)
   const groupRooms = endOfDayStay.filter(room => Boolean(room.is_git))
   const retailRooms = endOfDayStay.filter(room => !room.is_git)
-  const compRooms = endOfDayStay.filter(room => hasRateCode(room, /comp/i))
+  // Phòng COMP: giá 0đ và gán mã giá FOC (fallback khi API chưa trả số liệu dự báo).
+  const compRooms = endOfDayStay.filter(room => rate(room) === 0 && hasRateCode(room, /foc/i))
   const huRooms = endOfDayStay.filter(room => hasRateCode(room, /(^|[^a-z])hu([^a-z]|$)|house\s*use/i))
   const internalRooms = endOfDayStay.filter(room => hasRateCode(room, /noi\s*bo|internal/i))
   const chargeableRooms = endOfDayStay.filter(room => !hasRateCode(room, /comp|(^|[^a-z])hu([^a-z]|$)|house\s*use|noi\s*bo|internal/i))
@@ -577,27 +585,38 @@ const roomMapStatistics = computed(() => {
     occupiedPax: apiStat('occupied_current_pax', occupiedPax(currentStay)),
     earlyCheckoutRooms: Number(roomStore.stats?.early_departures) || 0,
     hourlyRooms: apiStat('day_rooms'),
+    hourlyPax: apiStat('day_rooms_pax'),
     sameDayBookings: apiStat('same_day_reservations'),
+    sameDayPax: apiStat('same_day_reservations_pax'),
     walkInRooms: apiStat('walk_in_rooms'),
-    retailRooms: retailRooms.length,
-    retailPax: occupiedPax(retailRooms),
-    groupRooms: groupRooms.length,
-    groupPax: occupiedPax(groupRooms),
-    chargeableRooms: chargeableRooms.length,
-    chargeablePax: occupiedPax(chargeableRooms),
-    compRooms: compRooms.length,
-    compPax: occupiedPax(compRooms),
-    huRooms: huRooms.length,
-    huPax: occupiedPax(huRooms),
-    internalRooms: internalRooms.length,
-    internalPax: occupiedPax(internalRooms),
+    // Khách đoàn / lẻ theo công tắc GIT của booking (Tiền phòng gửi Master), trên phòng đang ở + đến; tính ở API.
+    retailRooms: apiStat('forecast_retail_rooms', retailRooms.length),
+    retailPax: apiStat('forecast_retail_pax', occupiedPax(retailRooms)),
+    groupRooms: apiStat('forecast_group_rooms', groupRooms.length),
+    groupPax: apiStat('forecast_group_pax', occupiedPax(groupRooms)),
+    // Dự báo cuối ngày theo mã giá: lấy từ API (cùng tập phòng dự kiến cuối ngày với "Phòng ở").
+    chargeableRooms: apiStat('forecast_chargeable_rooms', chargeableRooms.length),
+    chargeablePax: apiStat('forecast_chargeable_pax', occupiedPax(chargeableRooms)),
+    chargeableRate: apiStat('forecast_chargeable_rate'),
+    compRooms: apiStat('forecast_comp_rooms', compRooms.length),
+    compPax: apiStat('forecast_comp_pax', occupiedPax(compRooms)),
+    withoutHuRooms: apiStat('forecast_without_hu_rooms', chargeableRooms.length + compRooms.length),
+    withoutHuPax: apiStat('forecast_without_hu_pax', occupiedPax(chargeableRooms) + occupiedPax(compRooms)),
+    withoutHuRate: apiStat('forecast_without_hu_rate'),
+    huRooms: apiStat('forecast_hu_rooms', huRooms.length),
+    huPax: apiStat('forecast_hu_pax', occupiedPax(huRooms)),
+    internalRooms: apiStat('forecast_internal_rooms', internalRooms.length),
+    internalPax: apiStat('forecast_internal_pax', occupiedPax(internalRooms)),
     endOfDayRooms: apiStat('occupied_projected', endOfDayStay.length),
     endOfDayPax: apiStat('occupied_projected_pax', occupiedPax(endOfDayStay)),
     vacantRooms: apiStat('vacant_projected', Math.max(0, saleable.length - endOfDayStay.length)),
     occupancyRate: apiStat('occupancy_rate'),
-    projectedRevenue,
-    averageRate: chargeableRooms.length ? Math.round(projectedRevenue / chargeableRooms.length) : 0,
-    revenuePerSaleableRoom: apiStat('saleable_rooms', saleable.length) ? Math.round(projectedRevenue / apiStat('saleable_rooms', saleable.length)) : 0,
+    // Note 23/11: % của từng dòng Dự báo cuối ngày = Room của dòng / phòng làm mẫu số công suất (tổng - OOO).
+    occupancyBaseRooms: apiStat('occupancy_base_rooms', saleable.length),
+    projectedRevenue: apiStat('forecast_revenue', projectedRevenue),
+    averageRate: apiStat('forecast_average_rate', chargeableRooms.length ? Math.round(projectedRevenue / chargeableRooms.length) : 0),
+    // Tiền dự báo lấy từ rpt_room_forecast qua API (cùng Báo cáo dự đoán bán phòng / Dashboard).
+    revenuePerSaleableRoom: apiStat('forecast_revpar', apiStat('saleable_rooms', saleable.length) ? Math.round(apiStat('forecast_revenue', projectedRevenue) / apiStat('saleable_rooms', saleable.length)) : 0),
   }
 })
 
@@ -3310,18 +3329,16 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
             <!-- Left/Center content container -->
             <div class="flex-1 min-w-0 overflow-hidden bg-white flex flex-col gap-4">
 
-              <!-- Tab Lịch sử thao tác -->
-              <div v-if="currentTab === 'history'" class="h-full overflow-hidden">
-                <ActivityLogTab />
+              <!-- Dòng 404: Lịch sử thao tác, Tìm kiếm chung, Khóa phòng được giữ lại khi chuyển tab: quay lại không tải lại, giữ bộ lọc và vị trí cuộn -->
+              <div v-show="keptTabComponent" class="h-full overflow-hidden">
+                <KeepAlive :include="['ActivityLogTab', 'GeneralSearchPage', 'LockRoomPage']">
+                  <component :is="keptTabComponent" v-if="keptTabComponent" :key="currentTab" />
+                </KeepAlive>
               </div>
 
+              <template v-if="!keptTabComponent">
               <!-- Tab 1: Phòng Trống AvailableRoomsPage -->
-              <div v-else-if="currentTab === 'search'" class="h-full overflow-hidden">
-                <GeneralSearchPage />
-              </div>
-
-              <!-- Tab 1: Phòng Trống AvailableRoomsPage -->
-              <div v-else-if="currentTab === 'available'" class="h-full overflow-hidden">
+              <div v-if="currentTab === 'available'" class="h-full overflow-hidden">
                 <AvailableRoomsPage />
               </div>
 
@@ -3338,11 +3355,6 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
               <!-- Tab 4: Công Ty CompanySettingsPage -->
               <div v-else-if="currentTab === 'company'" class="h-full overflow-hidden">
                 <CompanySettingsPage />
-              </div>
-
-              <!-- Tab 5: Khóa Phòng LockRoomPage -->
-              <div v-else-if="currentTab === 'lock-room'" class="h-full overflow-hidden">
-                <LockRoomPage />
               </div>
 
               <!-- Tab 6: Quản Lý Đồ Thất Lạc LostAndFound -->
@@ -4435,6 +4447,7 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
                 </div>
 
               </div>
+              </template>
             </div>
 
             <!-- RIGHT FILTER PANEL (BỘ LỌC) (Only displayed for Room Map tab) -->
@@ -5240,12 +5253,12 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
                   <tr class="h-7.5">
                     <td class="font-normal text-[#000000D9] border-slate-200">Phòng ở theo giờ</td>
                     <td class="text-center font-normal text-[#000000D9] tabular-nums border-slate-200">{{ roomMapStatistics.hourlyRooms }}</td>
-                    <td class="text-center font-normal text-slate-400 tabular-nums border-slate-200">-</td>
+                    <td class="text-center font-normal text-[#000000D9] tabular-nums border-slate-200">{{ roomMapStatistics.hourlyPax }}</td>
                   </tr>
                   <tr class="h-7.5">
                     <td class="font-normal text-[#000000D9] border-slate-200">Đặt phòng trong ngày</td>
                     <td class="text-center font-normal text-[#000000D9] tabular-nums border-slate-200">{{ roomMapStatistics.sameDayBookings }}</td>
-                    <td class="text-center font-normal text-[#000000D9] tabular-nums border-slate-200">{{ roomMapStatistics.arrivalsPax }}</td>
+                    <td class="text-center font-normal text-[#000000D9] tabular-nums border-slate-200">{{ roomMapStatistics.sameDayPax }}</td>
                   </tr>
                   <tr class="h-7.5">
                     <td class="font-normal text-[#000000D9] border-slate-200">Khách vãng lai</td>
@@ -5275,49 +5288,49 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
                       <td class="font-normal text-[#000000D9] border-slate-200">Khách lẻ</td>
                       <td class="text-center font-normal tabular-nums border-slate-200">{{ roomMapStatistics.retailRooms }}</td>
                       <td class="text-center font-normal tabular-nums border-slate-200">{{ roomMapStatistics.retailPax }}</td>
-                      <td class="text-center font-normal text-slate-400 border-slate-200">-</td>
+                      <td class="text-center font-normal text-slate-400 border-slate-200">{{ forecastRowPercent(roomMapStatistics.retailRooms) }}%</td>
                     </tr>
                     <tr class="h-7">
                       <td class="font-normal text-[#000000D9] border-slate-200">Khách đoàn</td>
                       <td class="text-center font-normal text-[#000000D9] tabular-nums border-slate-200">{{ roomMapStatistics.groupRooms }}</td>
                       <td class="text-center font-normal text-[#000000D9] tabular-nums border-slate-200">{{ roomMapStatistics.groupPax }}</td>
-                      <td class="text-center font-normal text-slate-400 border-slate-200">-</td>
+                      <td class="text-center font-normal text-slate-400 border-slate-200">{{ forecastRowPercent(roomMapStatistics.groupRooms) }}%</td>
                     </tr>
                     <tr class="h-7">
                       <td class="font-normal text-[#000000D9] border-slate-200">Phòng ở (ko b/g COMP.HU)</td>
                       <td class="text-center font-normal tabular-nums border-slate-200">{{ roomMapStatistics.chargeableRooms }}</td>
                       <td class="text-center font-normal tabular-nums border-slate-200">{{ roomMapStatistics.chargeablePax }}</td>
-                      <td class="text-center font-normal text-sky-600 tabular-nums border-slate-200">{{ formatOccupancyRate(roomMapStatistics.occupancyRate) }}%</td>
+                      <td class="text-center font-normal text-sky-600 tabular-nums border-slate-200">{{ forecastRowPercent(roomMapStatistics.chargeableRooms) }}%</td>
                     </tr>
                     <tr class="h-7">
                       <td class="font-normal text-[#000000D9] border-slate-200">Phòng COMP</td>
                       <td class="text-center font-normal text-slate-400 tabular-nums border-slate-200">{{ roomMapStatistics.compRooms }}</td>
                       <td class="text-center font-normal text-slate-400 tabular-nums border-slate-200">{{ roomMapStatistics.compPax }}</td>
-                      <td class="text-center font-normal text-slate-400 border-slate-200">-</td>
+                      <td class="text-center font-normal text-slate-400 border-slate-200">{{ forecastRowPercent(roomMapStatistics.compRooms) }}%</td>
                     </tr>
                     <tr class="h-7">
                       <td class="font-normal text-[#000000D9] border-slate-200">Phòng ở (ko b/g HU)</td>
-                      <td class="text-center font-normal tabular-nums border-slate-200">{{ roomMapStatistics.chargeableRooms + roomMapStatistics.compRooms }}</td>
-                      <td class="text-center font-normal tabular-nums border-slate-200">{{ roomMapStatistics.chargeablePax + roomMapStatistics.compPax }}</td>
-                      <td class="text-center font-normal text-sky-600 tabular-nums border-slate-200">{{ formatOccupancyRate(roomMapStatistics.occupancyRate) }}%</td>
+                      <td class="text-center font-normal tabular-nums border-slate-200">{{ roomMapStatistics.withoutHuRooms }}</td>
+                      <td class="text-center font-normal tabular-nums border-slate-200">{{ roomMapStatistics.withoutHuPax }}</td>
+                      <td class="text-center font-normal text-sky-600 tabular-nums border-slate-200">{{ forecastRowPercent(roomMapStatistics.withoutHuRooms) }}%</td>
                     </tr>
                     <tr class="h-7">
                       <td class="font-normal text-[#000000D9] border-slate-200">Phòng nội bộ</td>
                       <td class="text-center font-normal text-slate-400 tabular-nums border-slate-200">{{ roomMapStatistics.internalRooms }}</td>
                       <td class="text-center font-normal text-slate-400 tabular-nums border-slate-200">{{ roomMapStatistics.internalPax }}</td>
-                      <td class="text-center font-normal text-slate-400 border-slate-200">-</td>
+                      <td class="text-center font-normal text-slate-400 border-slate-200">{{ forecastRowPercent(roomMapStatistics.internalRooms) }}%</td>
                     </tr>
                     <tr class="h-7">
                       <td class="font-normal text-blue-700 border-slate-200">Phòng ở</td>
                       <td class="text-center font-normal text-blue-700 tabular-nums border-slate-200">{{ roomMapStatistics.endOfDayRooms }}</td>
                       <td class="text-center font-normal text-blue-700 tabular-nums border-slate-200">{{ roomMapStatistics.endOfDayPax }}</td>
-                      <td class="text-center font-normal text-blue-700 tabular-nums border-slate-200">{{ formatOccupancyRate(roomMapStatistics.occupancyRate) }}%</td>
+                      <td class="text-center font-normal text-blue-700 tabular-nums border-slate-200">{{ forecastRowPercent(roomMapStatistics.endOfDayRooms) }}%</td>
                     </tr>
                     <tr class="h-7">
                       <td class="font-normal text-red-500 border-slate-200">Phòng trống</td>
                       <td class="text-center font-normal text-red-500 tabular-nums border-slate-200">{{ roomMapStatistics.vacantRooms }}</td>
                       <td class="text-center font-normal text-slate-400 tabular-nums border-slate-200">-</td>
-                      <td class="text-center font-normal text-slate-400 border-slate-200">-</td>
+                      <td class="text-center font-normal text-slate-400 border-slate-200">{{ forecastRowPercent(roomMapStatistics.vacantRooms) }}%</td>
                     </tr>
                   </tbody>
                 </table>

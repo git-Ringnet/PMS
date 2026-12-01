@@ -270,6 +270,23 @@ class BookingRoomController extends Controller
             }
         }
 
+        // Dòng 540 (note 26/11): đăng ký có tình trạng không ảnh hưởng phòng (is_availability = 0, vd Waiting)
+        // không được xếp/chuyển số phòng (Kế hoạch phòng kéo thả gọi API này). Bỏ số phòng vẫn được.
+        if ($request->filled('room_number')
+            && (string) $request->room_number !== (string) $bookingRoom->room_number
+            && $bookingRoom->status !== BookingRoom::STATUS_CHECKED_IN) {
+            $registrationStatusId = \App\Models\Booking::whereKey($bookingRoom->booking_id)->value('registration_status_id');
+            $registration = $registrationStatusId !== null
+                ? \App\Models\RegistrationStatus::where('booking_status_id', (int) $registrationStatusId)->first()
+                : null;
+            if ($registration && !$registration->is_availability) {
+                return response()->json([
+                    'success' => false,
+                    'message' => "Đăng ký có tình trạng {$registration->name} không giữ phòng, không được xếp số phòng.",
+                ], 422);
+            }
+        }
+
         $isInhouse = $bookingRoom->status === BookingRoom::STATUS_CHECKED_IN;
         $oldRoomAttributes = $bookingRoom->getAttributes();
         $oldBookingAttributes = \App\Models\Booking::find($bookingRoom->booking_id)?->getRawOriginal() ?? [];
@@ -476,6 +493,10 @@ class BookingRoomController extends Controller
             }
         } else {
             $bookingRoom->update($validated);
+            // Dòng 417: đổi tình trạng ăn sáng của phòng thì chi tiết ăn sáng của trẻ đổi theo.
+            if ($bookingRoom->wasChanged('breakfast')) {
+                app(\App\Services\ChildBreakfastService::class)->syncRoomBreakfast($bookingRoom, (bool) $bookingRoom->breakfast);
+            }
         }
 
         // Cập nhật khách chính (guest_name)
@@ -1938,7 +1959,7 @@ class BookingRoomController extends Controller
      */
     private function upsertRoomChargeServices(BookingRoom $room): void
     {
-        app(\App\Services\BookingRoomStayChargeService::class)->synchronize($room, (float) $room->rate, true);
+        app(\App\Services\BookingRoomStayChargeService::class)->synchronize($room, (float) $room->rate, true, false);
     }
 
     /**
@@ -2560,7 +2581,7 @@ class BookingRoomController extends Controller
                     'actual_arrival_date' => $moveDate,
                     'actual_arrival_time' => $moveTime,
                     'actual_checkout_date' => $targetRoom->departure_date->toDateString(),
-                    'actual_checkout_time' => '12:00:00',
+                    'actual_checkout_time' => \App\Support\StandardStayTimes::checkOut(),
                     'checkin_by' => $user,
                     'checkout_by' => null,
                 ]);
@@ -2710,7 +2731,7 @@ class BookingRoomController extends Controller
                     $attributes['check_in_user']       = $currentUser;
                     $attributes['check_out_user']      = null;
                     $attributes['CheckoutDate']        = $originalDepartureStr;
-                    $attributes['CheckoutTime']        = '12:00:00';
+                    $attributes['CheckoutTime']        = \App\Support\StandardStayTimes::checkOut();
                     $attributes['move_room']           = null;
                     $attributes['created_by']          = $currentUser;
                     $attributes['updated_by']          = $currentUser;
@@ -2820,7 +2841,7 @@ class BookingRoomController extends Controller
                             'actual_arrival_time'  => $timeStr,
                             'checkin_by'           => $currentUser,
                             'actual_checkout_date' => $originalDepartureStr,
-                            'actual_checkout_time' => '12:00:00',
+                            'actual_checkout_time' => \App\Support\StandardStayTimes::checkOut(),
                             'breakfast'           => $gPivot->breakfast,
                         ]);
                     }
@@ -3017,7 +3038,7 @@ class BookingRoomController extends Controller
                         'actual_arrival_time'  => $timeStr,
                         'checkin_by'           => $currentUser,
                         'actual_checkout_date' => $targetBookingRoom->departure_date->toDateString(),
-                        'actual_checkout_time' => '12:00:00',
+                        'actual_checkout_time' => \App\Support\StandardStayTimes::checkOut(),
                         'breakfast'           => $gPivot->breakfast,
                     ]);
                 }

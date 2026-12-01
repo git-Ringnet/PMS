@@ -68,8 +68,17 @@ class CheckoutBusinessRulesTest extends TestCase
         HotelSetting::create(['hotel_name' => 'Checkout test hotel', 'breakfast_adult_rate' => 50000]);
     }
 
-    public function test_master_checkout_ignores_room_departure_date(): void
+    public function test_master_checkout_blocks_when_any_active_room_checks_out_early(): void
     {
+        $this->postJson("/api/bookings/{$this->booking->id}/checkout")
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'early_checkout_not_allowed')
+            ->assertJsonPath('message', 'Không thể check out sớm cho một số phòng');
+
+        $this->assertDatabaseHas('bookings', ['id' => $this->booking->id, 'status' => Booking::STATUS_CHECKIN]);
+        $this->assertDatabaseHas('booking_rooms', ['id' => $this->room->id, 'status' => BookingRoom::STATUS_CHECKED_IN]);
+
+        $this->room->update(['departure_date' => '2026-08-04']);
         $this->postJson("/api/bookings/{$this->booking->id}/checkout")->assertSuccessful();
 
         $this->assertDatabaseHas('bookings', ['id' => $this->booking->id, 'status' => Booking::STATUS_CHECKOUT]);
@@ -78,6 +87,7 @@ class CheckoutBusinessRulesTest extends TestCase
 
     public function test_master_checkout_lists_rooms_with_unpaid_bills_without_changing_stay_data(): void
     {
+        $this->room->update(['departure_date' => '2026-08-04']);
         Room::create([
             'room_number' => '107',
             'room_form_id' => RoomForm::firstOrFail()->id,
@@ -90,7 +100,7 @@ class CheckoutBusinessRulesTest extends TestCase
             'room_number' => '107',
             'room_class_id' => RoomClass::firstOrFail()->id,
             'arrival_date' => '2026-08-01',
-            'departure_date' => '2026-08-06',
+            'departure_date' => '2026-08-04',
             'status' => BookingRoom::STATUS_CHECKED_IN,
         ]);
         $secondGuest = Guest::create(['full_name' => 'Guest room 107']);
@@ -200,6 +210,7 @@ class CheckoutBusinessRulesTest extends TestCase
 
     public function test_master_checkout_ignores_unpaid_bill_of_a_room_that_was_already_checked_out(): void
     {
+        $this->room->update(['departure_date' => '2026-08-04']);
         // Booking 10: phòng 207 out trước, sau đó xóa thanh toán -> hóa đơn của 207 chưa thanh toán.
         [$outRoom, $outGuest] = $this->makeCheckedOutRoom();
         $outBill = $this->unpaidBillFor($outRoom, $outGuest);
@@ -230,6 +241,7 @@ class CheckoutBusinessRulesTest extends TestCase
 
     public function test_master_checkout_ignores_debt_of_a_room_that_was_already_checked_out(): void
     {
+        $this->room->update(['departure_date' => '2026-08-04']);
         [$outRoom, $outGuest] = $this->makeCheckedOutRoom();
         Payment::create([
             'booking_id' => $this->booking->id,
@@ -267,6 +279,7 @@ class CheckoutBusinessRulesTest extends TestCase
 
     public function test_master_checkout_is_not_blocked_by_unsettled_company_debt(): void
     {
+        $this->room->update(['departure_date' => '2026-08-04']);
         // Khách yêu cầu: công nợ AC (City ledger...) không liên quan nghiệp vụ checkout;
         // lễ tân giải trừ công nợ sau khi khách thanh toán.
         $debt = Payment::create([
@@ -302,6 +315,7 @@ class CheckoutBusinessRulesTest extends TestCase
 
     public function test_master_checkout_with_company_debt_and_no_settlement_succeeds(): void
     {
+        $this->room->update(['departure_date' => '2026-08-04']);
         // Booking 10: City ledger 7.700.000 chưa có dòng giải trừ nào, gắn master (booking_room_id = null).
         $debt = Payment::create([
             'booking_id' => $this->booking->id,
@@ -326,7 +340,8 @@ class CheckoutBusinessRulesTest extends TestCase
     {
         $this->postJson("/api/booking-rooms/{$this->room->id}/checkout", ['guest_ids' => [$this->guest->id]])
             ->assertStatus(422)
-            ->assertJsonPath('code', 'early_checkout');
+            ->assertJsonPath('code', 'early_checkout')
+            ->assertJsonPath('message', 'Phòng 101 check out sớm 2 ngày, bạn có muốn tính tiền cho những đêm còn lại?');
 
         foreach (['2026-08-04', '2026-08-05'] as $date) {
             ServiceBill::create([
@@ -467,6 +482,50 @@ class CheckoutBusinessRulesTest extends TestCase
         $this->assertSame(3, ServiceBillDetail::where('BillServiceId', $adjustment->Ma)->count());
         $this->assertDatabaseHas('service_bill_details', ['BillServiceId' => $adjustment->Ma, 'Ma' => 2, 'ServiceId' => 'BF', 'Amount' => 100000]);
         $this->assertDatabaseHas('service_bill_details', ['BillServiceId' => $adjustment->Ma, 'Ma' => 3, 'ServiceId' => 'RM', 'Amount' => -100000]);
+    }
+
+    public function test_adjust_room_rate_for_many_rooms_in_one_request_skips_nights_outside_each_stay(): void
+    {
+        Room::create(['room_number' => '102', 'room_form_id' => RoomForm::firstOrFail()->id, 'room_class_id' => $this->room->room_class_id, 'floor' => 1, 'status' => 'occupied']);
+        $secondRoom = BookingRoom::create(['booking_id' => $this->booking->id, 'room_number' => '102', 'room_class_id' => $this->room->room_class_id, 'arrival_date' => '2026-08-03', 'departure_date' => '2026-08-06', 'status' => BookingRoom::STATUS_CHECKED_IN]);
+        $bill = fn (BookingRoom $room, string $date) => ServiceBill::create([
+            'Date' => $date, 'OpenTime' => '12:00', 'Guest' => 'Guest', 'DepartmentId' => 'FO', 'ServiceId' => 'RM',
+            'Amount' => 500000, 'Username' => 'checkout_rules_user', 'Edit' => 0, 'Status' => 1,
+            'RegisterId1' => $this->booking->id, 'RegisterID2' => $this->booking->id,
+            'RentalRoomId1' => $room->id, 'RentalRoomId2' => $room->id,
+        ]);
+        $a = $bill($this->room, '2026-08-02');
+        $b = $bill($this->room, '2026-08-03');
+        $c = $bill($secondRoom, '2026-08-03');
+
+        $this->postJson("/api/bookings/{$this->booking->id}/adjust-room-rate", [
+            'booking_room_ids' => [(string) $this->room->id, (string) $secondRoom->id],
+            'service_dates' => ['2026-08-02', '2026-08-03'],
+            'rate' => 800000, 'reason' => 'Đổi giá đoàn',
+        ])->assertSuccessful()->assertJsonPath('data.count', 3);
+
+        foreach ([$a, $b, $c] as $original) {
+            $this->assertDatabaseHas('service_bills', ['AdjustmentBillId' => $original->Ma, 'Amount' => 800000, 'Edit' => 0]);
+        }
+        // Phòng 102 nhận phòng 03/08 nên không được tạo tiền phòng đêm 02/08.
+        $this->assertSame(0, ServiceBill::where('RentalRoomId1', $secondRoom->id)->whereDate('Date', '2026-08-02')->count());
+    }
+
+    public function test_adjust_room_rate_for_many_rooms_changes_nothing_when_one_room_bill_is_paid(): void
+    {
+        Room::create(['room_number' => '102', 'room_form_id' => RoomForm::firstOrFail()->id, 'room_class_id' => $this->room->room_class_id, 'floor' => 1, 'status' => 'occupied']);
+        $secondRoom = BookingRoom::create(['booking_id' => $this->booking->id, 'room_number' => '102', 'room_class_id' => $this->room->room_class_id, 'arrival_date' => '2026-08-01', 'departure_date' => '2026-08-06', 'status' => BookingRoom::STATUS_CHECKED_IN]);
+        $unpaid = ServiceBill::create(['Date' => '2026-08-03', 'OpenTime' => '12:00', 'Guest' => 'G', 'DepartmentId' => 'FO', 'ServiceId' => 'RM', 'Amount' => 500000, 'Username' => 'u', 'Edit' => 0, 'Status' => 1, 'RegisterId1' => $this->booking->id, 'RegisterID2' => $this->booking->id, 'RentalRoomId1' => $this->room->id, 'RentalRoomId2' => $this->room->id]);
+        ServiceBill::create(['Date' => '2026-08-03', 'OpenTime' => '12:00', 'Guest' => 'G', 'DepartmentId' => 'FO', 'ServiceId' => 'RM', 'Amount' => 500000, 'Username' => 'u', 'Edit' => 0, 'Status' => 2, 'PaymentId' => 9, 'RegisterId1' => $this->booking->id, 'RegisterID2' => $this->booking->id, 'RentalRoomId1' => $secondRoom->id, 'RentalRoomId2' => $secondRoom->id]);
+
+        $this->postJson("/api/bookings/{$this->booking->id}/adjust-room-rate", [
+            'booking_room_ids' => [$this->room->id, $secondRoom->id],
+            'service_dates' => ['2026-08-03'],
+            'rate' => 800000, 'reason' => 'Đổi giá đoàn',
+        ])->assertStatus(422);
+
+        $this->assertDatabaseHas('service_bills', ['Ma' => $unpaid->Ma, 'Edit' => 0, 'Amount' => 500000]);
+        $this->assertSame(0, ServiceBill::where('AdjustmentBillId', $unpaid->Ma)->count());
     }
 
     public function test_early_checkout_returns_only_dates_without_room_charge(): void

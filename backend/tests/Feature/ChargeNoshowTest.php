@@ -106,7 +106,7 @@ class ChargeNoshowTest extends TestCase
     {
         return $this->postJson("/api/bookings/{$this->booking->id}/rooms/{$this->room->id}/charge-noshow", $overrides + [
             'date_from' => '2026-08-04',
-            'date_to' => '2026-08-06',
+            'date_to' => '2026-08-05',
             'rate' => 1000000,
             'auto_rate' => false,
             'is_room_night' => 0,
@@ -117,6 +117,7 @@ class ChargeNoshowTest extends TestCase
 
     /**
      * Dòng 508: charge nhiều đêm phải post mỗi đêm một bill tiền phòng (đúng ngày đêm đó), không gộp thành 1 bill tổng.
+     * Note 22/11: chọn từ ngày 04 đến ngày 05 là charge cả 2 ngày đã chọn.
      * Tự nhập tổng tiền 1.000.000 cho 2 đêm -> chia 2 bill 500.000 ngày 04 và 05.
      */
     public function test_charge_noshow_success_and_verifies_db_fields(): void
@@ -173,7 +174,7 @@ class ChargeNoshowTest extends TestCase
 
     public function test_manual_total_is_split_per_night_without_losing_a_dong(): void
     {
-        $this->charge(['date_to' => '2026-08-07', 'rate' => 1000000])->assertStatus(200);
+        $this->charge(['date_to' => '2026-08-06', 'rate' => 1000000])->assertStatus(200);
 
         $amounts = ServiceBill::where('RentalRoomId1', $this->room->id)->orderBy('Date')->pluck('Amount')->map(fn ($a) => (float) $a)->all();
         $this->assertCount(3, $amounts);
@@ -227,5 +228,89 @@ class ChargeNoshowTest extends TestCase
             ->assertJsonPath('message', 'Phòng đang ở trạng thái No Post. Vui lòng kiểm tra lại thông tin.');
 
         $this->assertDatabaseCount('service_bills', 0);
+    }
+
+    /** Phòng late check-in (noshow one day): ngày đến đã dời sang hôm sau, vẫn trạng thái Đặt trước. */
+    private function makeLateCheckinRoom(string $lateDate = '2026-08-04'): void
+    {
+        $this->booking->update(['status' => Booking::STATUS_RESERVATION]);
+        $this->room->update(['status' => BookingRoom::STATUS_BOOKED, 'arrival_date' => '2026-08-05', 'no_show_day' => 1]);
+        \App\Models\LateCheckin::create([
+            'booking_room_id' => $this->room->id,
+            'late_checkin_date' => $lateDate . ' 00:00:00',
+            'actual_arrival_date' => '2026-08-05 00:00:00',
+            'late_checkin_time' => '18:00',
+            'reason' => 'NightAudit No Show One Day No Charge',
+            'status' => 1,
+            'username' => 'test_user',
+            'shift' => '1',
+        ]);
+    }
+
+    /**
+     * Dòng 532: phòng late check-in (noshow one day) chưa tới cũng charge bù được đúng ngày vắng.
+     */
+    public function test_row_532_can_charge_noshow_one_day_room_for_its_absent_date(): void
+    {
+        $this->makeLateCheckinRoom();
+
+        $this->charge(['date_from' => '2026-08-04', 'date_to' => '2026-08-04', 'rate' => 500000])->assertOk();
+
+        $bills = ServiceBill::where('RentalRoomId1', $this->room->id)->where('ServiceId', 'RM')->get();
+        $this->assertCount(1, $bills);
+        $this->assertSame('2026-08-04', substr((string) $bills[0]->Date, 0, 10));
+        $this->assertEquals(500000, $bills[0]->Amount);
+        $this->assertSame('Dịch vụ phòng nghỉ noshow phòng 102', $bills[0]->DescriptionServive);
+        // Phòng vẫn là đặt trước, ngày đến không bị đổi
+        $this->assertSame(BookingRoom::STATUS_BOOKED, (int) $this->room->fresh()->status);
+        $this->assertSame('2026-08-05', $this->room->fresh()->arrival_date->toDateString());
+    }
+
+    public function test_row_532_one_day_room_cannot_charge_a_date_that_was_not_absent(): void
+    {
+        $this->makeLateCheckinRoom();
+
+        $this->charge(['date_from' => '2026-08-05', 'date_to' => '2026-08-05', 'rate' => 500000])
+            ->assertStatus(422)
+            ->assertJsonPath('success', false);
+        $this->assertDatabaseCount('service_bills', 0);
+    }
+
+    public function test_row_532_one_day_room_cannot_be_charged_twice_for_the_same_night(): void
+    {
+        $this->makeLateCheckinRoom();
+        $this->charge(['date_from' => '2026-08-04', 'date_to' => '2026-08-04', 'rate' => 500000])->assertOk();
+
+        $this->charge(['date_from' => '2026-08-04', 'date_to' => '2026-08-04', 'rate' => 500000])
+            ->assertStatus(422)
+            ->assertJsonPath('success', false);
+        $this->assertSame(1, ServiceBill::where('RentalRoomId1', $this->room->id)->where('ServiceId', 'RM')->count());
+    }
+
+    public function test_row_532_noshow_list_exposes_ids_dates_and_charged_flag_for_both_types(): void
+    {
+        $this->makeLateCheckinRoom();
+        $path = '/api/shift-work/noshow?from_date=2026-08-04&to_date=2026-08-04';
+
+        $row = collect($this->getJson($path)->assertOk()->json('data'))->firstWhere('type', 'late_checkin');
+        $this->assertSame($this->booking->id, $row['bookingId']);
+        $this->assertSame($this->room->id, $row['roomId']);
+        $this->assertSame('2026-08-04', $row['noshowDateIso']);
+        $this->assertSame('2026-08-05', $row['arrivalDateIso']);
+        $this->assertFalse($row['charged']);
+
+        $this->charge(['date_from' => '2026-08-04', 'date_to' => '2026-08-04', 'rate' => 500000])->assertOk();
+
+        $row = collect($this->getJson($path)->assertOk()->json('data'))->firstWhere('type', 'late_checkin');
+        $this->assertTrue($row['charged']);
+    }
+
+    public function test_row_532_booked_room_without_late_checkin_still_cannot_be_charged(): void
+    {
+        $this->booking->update(['status' => Booking::STATUS_RESERVATION]);
+        $this->room->update(['status' => BookingRoom::STATUS_BOOKED]);
+
+        $this->charge()->assertStatus(422)
+            ->assertJsonPath('message', 'Phòng thuê không ở trạng thái Noshow, không thể thực hiện charge tiền.');
     }
 }

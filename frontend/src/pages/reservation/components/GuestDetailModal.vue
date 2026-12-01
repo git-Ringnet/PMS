@@ -456,6 +456,7 @@ import SingleDatePicker from '@/components/SingleDatePicker.vue'
 import GuestSuggestInput from '@/components/GuestSuggestInput.vue'
 import { inheritGuestInfo } from '@/utils/guest-suggestion'
 import { normalizeIsoDateOnly } from './room-info-date-utils'
+import { nationalityLabel } from '@/utils/guest-catalog'
 
 const props = defineProps({
   show: Boolean,
@@ -576,7 +577,7 @@ async function loadNationalities() {
       const list = res.data.data || []
       nationalities.value = list.map(item => ({
         code: item.nationality_id || item.asm_code || '',
-        label: `${item.nationality_id || item.asm_code || '—'} - ${item.asm_name || item.nationality_name || ''}`
+        label: nationalityLabel(item)
       })).filter(item => item.code !== '')
     }
   } catch (err) {

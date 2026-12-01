@@ -12,6 +12,7 @@ import GuestInfoModal from '@/pages/reservation/components/GuestInfoModal.vue'
 import CopyModal from '@/pages/reservation/components/CopyModal.vue'
 import SingleDatePicker from '@/components/SingleDatePicker.vue'
 import LoadingOverlay from '@/components/LoadingOverlay.vue'
+import { useKeepAliveScroll } from '@/composables/useKeepAliveScroll'
 import { getBookingRoomGroups, getSubtableTotals } from '@/utils/general-search-groups'
 
 const router = useRouter()
@@ -502,11 +503,12 @@ function searchParams(page = 1) {
   }
 }
 
-async function search(page = 1) {
+async function search(page = 1, { silent = false } = {}) {
   page = Number.isInteger(page) && page > 0 ? page : 1
   const requestId = ++searchRequestId
   const requestedTab = tab.value
-  loading.value = true
+  // Dòng 404: làm mới ngầm khi quay lại màn, không hiện đang tải
+  if (!silent) loading.value = true
   errorMessage.value = ''
   try {
     const { data } = await fetchGeneralSearch(searchParams(page))
@@ -515,11 +517,13 @@ async function search(page = 1) {
     // Khách đang xem chi tiết không còn trong kết quả mới thì đóng khung chi tiết
     if (activeGuestRow.value && !rows.value.some(r => r.id === activeGuestRow.value.id)) closeGuestDetail()
     meta.value = data.data?.meta || data.data || meta.value
-    if (tab.value === 'room') {
+    if (tab.value === 'room' && !silent) {
       expandedRoomGroups.value = new Set(rows.value.map(group => group.booking_id))
     }
   } catch (error) {
     if (requestId !== searchRequestId || tab.value !== requestedTab) return
+    // Làm mới ngầm lỗi thì giữ kết quả đang xem
+    if (silent) return
     rows.value = []
     meta.value = { total: 0, current_page: 1, last_page: 1, per_page: perPage.value }
     errorMessage.value = error.response?.data?.message || 'Không tải được dữ liệu tìm kiếm. Hãy thử lại.'
@@ -1247,9 +1251,11 @@ onActivated(() => {
   startGeneralSearchListeners()
   if (generalSearchWasDeactivated && generalSearchReady) {
     generalSearchWasDeactivated = false
-    search(meta.value.current_page || 1)
+    search(meta.value.current_page || 1, { silent: true })
   }
 })
+
+useKeepAliveScroll()
 
 onDeactivated(() => {
   generalSearchInstanceActive = false

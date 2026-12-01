@@ -138,16 +138,17 @@ export const useHkStore = defineStore('hk', () => {
     }
   }
 
-  async function loadAssignment(date, shiftId) {
-    loading.value = true
+  async function loadAssignment(date, shiftId, { silent = false } = {}) {
+    // Dòng 404: silent = làm mới ngầm, không bật loading (vòng quay che màn In phân công phòng)
+    if (!silent) loading.value = true
     try {
       const res = await http.get('/hk/assignments', { params: { date, shift_id: shiftId } })
       assignment.value = res.data.data || null
     } catch (e) {
       console.error('[hk-store] loadAssignment', e)
-      assignment.value = null
+      if (!silent) assignment.value = null
     } finally {
-      loading.value = false
+      if (!silent) loading.value = false
     }
   }
 

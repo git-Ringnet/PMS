@@ -213,6 +213,8 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\EnforceAccessRestriction
     Route::post('print-template-slots/payment-receipt', [\App\Http\Controllers\Api\PrintTemplateSlotController::class, 'paymentReceipt']);
     Route::post('print-template-slots/{printTemplateSlot}/render', [\App\Http\Controllers\Api\PrintTemplateSlotController::class, 'render']);
     Route::get('print-template-slots', [\App\Http\Controllers\Api\PrintTemplateSlotController::class, 'index']);
+    // Dòng 444: xuất mẫu in của đăng ký ra PDF / Excel / Word, tên file = tên mẫu + BK + số BK
+    Route::post('booking-print-exports', [\App\Http\Controllers\Api\BookingPrintExportController::class, 'export']);
     Route::put('print-template-slots/{printTemplateSlot}', [\App\Http\Controllers\Api\PrintTemplateSlotController::class, 'update'])->middleware($canWrite('config.template.*'));
 
     // Dynamic MySQL Stored Procedure report data sources
@@ -225,6 +227,12 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\EnforceAccessRestriction
         ->parameters(['report-data-sources' => 'reportDataSource'])->middleware($canWrite('config.template.*'));
 
     Route::get('report-lookups/{lookup}', [\App\Http\Controllers\Api\ReportLookupController::class, 'index']);
+
+    // Tổng quan (dashboard) module Báo cáo quản lý
+    Route::get('dashboard/overview', [\App\Http\Controllers\Api\DashboardController::class, 'overview'])
+        ->middleware('permission:mgmt.report.view');
+    Route::get('dashboard/activity-rooms', [\App\Http\Controllers\Api\DashboardController::class, 'activityRooms'])
+        ->middleware('permission:mgmt.report.view');
 
     // Business report catalogue: one Store, configurable filters and many output templates.
     Route::post('report-definitions/{reportDefinition}/execute', [\App\Http\Controllers\Api\ReportDefinitionController::class, 'execute']);
@@ -456,6 +464,8 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\EnforceAccessRestriction
     // Activity Log routes
     Route::get('/activity-logs', [\App\Http\Controllers\Api\ActivityLogController::class, 'index'])->middleware('permission:mgmt.activity_log,fb.view');
     Route::get('/activity-logs/stats', [\App\Http\Controllers\Api\ActivityLogController::class, 'stats'])->middleware('permission:mgmt.activity_log,fb.view');
+    // Checklist TC_HT_06 dòng 37: xuất nhật ký ra file .xlsx thật (mỗi cột 1 ô).
+    Route::post('/activity-logs/export', [\App\Http\Controllers\Api\ActivityLogController::class, 'export'])->middleware('permission:mgmt.activity_log,fb.view');
 
     // =====================================================================
     // BOOKING (Đăng ký phòng) routes
@@ -575,7 +585,11 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\EnforceAccessRestriction
         Route::get('/on-date', [\App\Http\Controllers\Api\GuestController::class, 'getGuestsOnDate']);
         Route::post('/', [\App\Http\Controllers\Api\GuestController::class, 'addGuest'])->middleware('permission:fo.guest.edit,fo.guest.create,fo.booking.edit,fo.checkin');
         Route::post('/{guestId}/checkout', [\App\Http\Controllers\Api\GuestController::class, 'checkoutGuest'])->middleware(['permission:fo.checkout', \App\Http\Middleware\RequireFrontDeskInvoiceMutation::class]);
+        // Note 27/11 (dòng 474): khôi phục khách đã check out lẻ khi phòng vẫn còn khách ở.
+        Route::post('/{guestId}/restore-checkout', [\App\Http\Controllers\Api\GuestController::class, 'restoreGuestCheckout'])->middleware(['permission:fo.checkout', \App\Http\Middleware\RequireFrontDeskInvoiceMutation::class]);
         Route::put('/{guestId}', [\App\Http\Controllers\Api\GuestController::class, 'updateGuest'])->middleware('permission:fo.guest.edit,fo.booking.edit,fo.checkin');
+        // Dòng 303: đổi khách chính của phòng
+        Route::put('/{guestId}/primary', [\App\Http\Controllers\Api\GuestController::class, 'setPrimaryGuest'])->middleware('permission:fo.guest.edit,fo.booking.edit,fo.checkin');
         Route::delete('/{guestId}', [\App\Http\Controllers\Api\GuestController::class, 'removeGuest'])->middleware('permission:fo.guest.edit,fo.booking.edit');
     });
     Route::post('/booking-rooms/{roomId}/checkout', [\App\Http\Controllers\Api\GuestController::class, 'checkoutRoom'])->middleware(['permission:fo.checkout', \App\Http\Middleware\RequireFrontDeskInvoiceMutation::class]);

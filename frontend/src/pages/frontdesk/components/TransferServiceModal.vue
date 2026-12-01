@@ -79,16 +79,18 @@ const filteredDestinations = computed(() => {
   const query = destinationQuery.value.trim().toLowerCase()
   return query ? props.destinations.filter(item => item.label.toLowerCase().includes(query)) : props.destinations
 })
+// Folio phòng ảo không có booking (bookingId null): gom theo groupKey để mỗi phòng ảo nằm đúng nhóm của nó.
+const sameGroup = (room, booking) => (room.groupKey ?? room.bookingId) === (booking.groupKey ?? booking.bookingId)
 const filteredDestinationBookings = computed(() => {
   const query = destinationQuery.value.trim().toLowerCase()
   return props.destinations.filter(item => item.kind === 'booking').filter(booking => !query || (
-    booking.label.toLowerCase().includes(query) || props.destinations.some(room => room.kind === 'room' && room.bookingId === booking.bookingId && room.label.toLowerCase().includes(query))
+    booking.label.toLowerCase().includes(query) || props.destinations.some(room => room.kind === 'room' && sameGroup(room, booking) && room.label.toLowerCase().includes(query))
   ))
 })
 const roomsForDestinationBooking = (booking) => {
   const query = destinationQuery.value.trim().toLowerCase()
   const bookingMatches = booking.label.toLowerCase().includes(query)
-  return props.destinations.filter(room => room.kind === 'room' && room.bookingId === booking.bookingId && (!query || bookingMatches || room.label.toLowerCase().includes(query)))
+  return props.destinations.filter(room => room.kind === 'room' && sameGroup(room, booking) && (!query || bookingMatches || room.label.toLowerCase().includes(query)))
 }
 
 const destinationContainerRef = ref(null)
@@ -203,7 +205,8 @@ const transfer = () => {
               </button>
               <div v-if="showDestinationDropdown" class="absolute left-0 right-0 top-full z-50 mt-1 max-h-72 overflow-y-auto rounded-md border border-gray-300 bg-white shadow-2xl">
                 <div v-for="booking in filteredDestinationBookings" :key="booking.key" class="border-b border-gray-100 last:border-b-0">
-                  <button type="button" @mousedown.prevent="selectDestination(booking)" class="flex w-full items-center gap-4 px-3 py-2 text-left text-xs transition-colors hover:bg-sky-50">
+                  <!-- Note 31/10: phòng ảo không có booking -> ẩn dòng BKK (không thao tác được), chỉ chọn dòng phòng. -->
+                  <button v-if="booking.bookingId" type="button" @mousedown.prevent="selectDestination(booking)" class="flex w-full items-center gap-4 px-3 py-2 text-left text-xs transition-colors hover:bg-sky-50">
                     <span class="min-w-[36px] font-bold text-gray-900">BKK:</span><span class="min-w-[75px] font-bold text-gray-900">{{ booking.bookingCode }}</span><span class="truncate font-bold text-gray-800">{{ booking.bookingName }}</span>
                   </button>
                   <button v-for="room in roomsForDestinationBooking(booking)" :key="room.key" type="button" @mousedown.prevent="selectDestination(room)" class="flex w-full items-center gap-4 py-1 pl-[51px] pr-3 text-left text-xs text-gray-700 transition-colors hover:bg-sky-50 hover:text-sky-600">

@@ -235,7 +235,11 @@ class RoomController extends Controller
                         $room->booking_status = 'occupied';
                     }
                 } else if ($br->status === \App\Models\BookingRoom::STATUS_BOOKED) {
-                    if ($isFutureView && $br->departure_date && $br->departure_date->toDateString() === $sysDateStr) {
+                    if ($isFutureView && $br->arrival_date && $br->arrival_date->toDateString() === $sysDateStr) {
+                        // Ngày đến tương lai (kể cả phòng có ngày đến = ngày đi): là phòng đến, như khi xem ngày hiện tại;
+                        // dấu đi trong ngày vẫn giữ qua has_departure_today.
+                        $room->booking_status = 'reserved';
+                    } elseif ($isFutureView && $br->departure_date && $br->departure_date->toDateString() === $sysDateStr) {
                         // Ngày đi tương lai: hiển thị như phòng dự kiến đi, không tính ở cuối ngày.
                         $room->booking_status = 'checkout';
                     } elseif ($isFutureView && $br->arrival_date && $br->departure_date
@@ -305,7 +309,12 @@ class RoomController extends Controller
                     ->toArray();
                 $room->has_birthday_today = $br->guests
                     ->contains(fn($guestLink) => $guestLink->guest?->dob?->format('m-d') === $systemDate->format('m-d'));
-                $room->guest_details = $br->guests
+                // Dòng 474 (note 26/11): tooltip chỉ liệt kê khách còn ở phòng, khớp số người lớn ở trên;
+                // phòng đã trả toàn bộ hoặc chưa có khách còn ở thì giữ danh sách đầy đủ.
+                $detailGuests = (int) $br->status !== \App\Models\BookingRoom::STATUS_CHECKED_OUT && $stayingGuests->isNotEmpty()
+                    ? $stayingGuests
+                    : $br->guests;
+                $room->guest_details = $detailGuests
                     ->map(fn($g) => $g->guest?->full_name)
                     ->filter()
                     ->values()

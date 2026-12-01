@@ -50,3 +50,14 @@ export function revenueReportRoute(currentPath) {
   const path = currentPath && currentPath !== '/reports' ? currentPath : '/frontdesk'
   return { path, query: { tab: 'reports', report: EXPECTED_REVENUE_REPORT_CODE } }
 }
+
+// Dòng 401: tải lại sau khi post tiền phòng giữ nguyên nhóm đang thu gọn / mở rộng
+export function keepGroupExpanded(oldGroups, newGroups) {
+  const expandedByName = new Map((oldGroups || []).map(g => [g.companyName, g.expanded]))
+  return (newGroups || []).map(g => (expandedByName.has(g.companyName) ? { ...g, expanded: expandedByName.get(g.companyName) } : g))
+}
+
+// Dòng 401: nút Tiền phòng hiện tiến độ thay cho màn xoay toàn trang
+export function roomChargeProgressText(progress) {
+  return progress ? `Đang post ${progress.done}/${progress.total}...` : 'Tiền phòng'
+}

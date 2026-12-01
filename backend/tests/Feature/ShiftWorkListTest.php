@@ -222,6 +222,96 @@ class ShiftWorkListTest extends TestCase
         $this->assertSame('', $roomRow['rateCode']);
     }
 
+    public function test_row_390_departure_room_total_includes_every_live_bill_of_the_room(): void
+    {
+        $booking = $this->makeBooking('Row 390 departure');
+        $room = $this->makeRoom($booking, BookingRoom::STATUS_CHECKED_IN);
+        $this->bill(['RegisterId1' => $booking->id, 'RentalRoomId1' => $room->id, 'RentalRoomId2' => $room->id, 'Amount' => 2000000]);
+        $this->bill(['RegisterId1' => $booking->id, 'RentalRoomId1' => $room->id, 'RentalRoomId2' => $room->id, 'Amount' => 170000, 'ServiceId' => 'MB', 'DescriptionServive' => 'Minibar']);
+
+        $data = $this->getJson('/api/shift-work/departures?date=2026-09-03&status=all')->assertOk()->json('data');
+
+        $this->assertEquals(2170000, $data[0]['rooms'][0]['totalServices']);
+    }
+
+    public function test_row_390_arrival_totals_follow_registration_amounts(): void
+    {
+        $booking = $this->makeBooking('Row 390 arrival');
+        $booking->update(['departure_date' => '2026-09-04', 'payment_value' => 900000]);
+        $room = $this->makeRoom($booking, BookingRoom::STATUS_BOOKED, ['departure_date' => '2026-09-04', 'rate' => 780000]);
+        \App\Models\BookingRoomService::create([
+            'booking_room_id' => $room->id, 'service_code' => 'EB', 'service_name' => 'EB', 'service_date' => '2026-09-02',
+            'quantity' => 1, 'rate' => 300000, 'is_posted' => 0,
+        ]);
+        \App\Models\BookingRoomService::create([
+            'booking_room_id' => $room->id, 'service_code' => 'LD', 'service_name' => 'Ngoài giai đoạn', 'service_date' => '2026-09-05',
+            'quantity' => 1, 'rate' => 999999, 'is_posted' => 0,
+        ]);
+
+        $data = $this->getJson('/api/shift-work/arrivals?date=2026-09-02&status=all')->assertOk()->json('data');
+
+        $this->assertEquals(1860000, $data[0]['rooms'][0]['roomTotal']);
+        $this->assertEquals(1860000, $data[0]['totalAmount']);
+    }
+
+    /**
+     * Dòng 540 (note 22/11): đăng ký có tình trạng không ảnh hưởng phòng (is_availability=0, vd Waiting)
+     * không xuất hiện trong danh sách phòng đến / phòng đi của Danh sách công việc.
+     */
+    private function nonAvailabilityBooking(string $name, int $statusId, bool $availability): Booking
+    {
+        DB::table('booking_statuses')->insertOrIgnore([['id' => $statusId, 'name' => 'Status ' . $statusId]]);
+        \App\Models\RegistrationStatus::updateOrCreate(
+            ['booking_status_id' => $statusId],
+            ['name' => 'Status ' . $statusId, 'is_availability' => $availability, 'bk_definite' => 1],
+        );
+        $booking = $this->makeBooking($name);
+        $booking->update(['registration_status_id' => $statusId]);
+
+        return $booking;
+    }
+
+    public function test_row_540_arrivals_and_departures_exclude_registration_status_without_availability(): void
+    {
+        $waiting = $this->nonAvailabilityBooking('Waiting 540', 29, false);
+        $this->makeRoom($waiting, BookingRoom::STATUS_BOOKED, ['room_number' => '101']);
+        $confirmed = $this->nonAvailabilityBooking('Confirmed 540', 28, true);
+        $this->makeRoom($confirmed, BookingRoom::STATUS_BOOKED, ['room_number' => '606']);
+
+        $arrivals = collect($this->getJson('/api/shift-work/arrivals?date=2026-09-02&status=all')->assertOk()->json('data'));
+        $this->assertSame(['Confirmed 540'], $arrivals->pluck('bookingName')->all());
+
+        $waitingOut = $this->nonAvailabilityBooking('Waiting out 540', 29, false);
+        $this->makeRoom($waitingOut, BookingRoom::STATUS_CHECKED_IN, ['room_number' => '1105', 'departure_date' => '2026-09-03']);
+        $confirmedOut = $this->nonAvailabilityBooking('Confirmed out 540', 28, true);
+        $this->makeRoom($confirmedOut, BookingRoom::STATUS_CHECKED_IN, ['room_number' => '705', 'departure_date' => '2026-09-03']);
+
+        $departures = collect($this->getJson('/api/shift-work/departures?date=2026-09-03&status=all')->assertOk()->json('data'));
+        $this->assertSame(['Confirmed out 540'], $departures->pluck('bookingName')->all());
+    }
+
+    /**
+     * Dòng 540 (note 26/11): Room map – DS phòng đến (CheckInPage) và Sang ngày – phòng đến lấy dữ liệu từ
+     * GET /bookings; khi truyền affects_availability=1 thì loại đăng ký có tình trạng is_availability=0.
+     * Không truyền thì giữ nguyên danh sách cũ cho các màn khác.
+     */
+    public function test_row_540_booking_list_can_exclude_registration_status_without_availability(): void
+    {
+        $waiting = $this->nonAvailabilityBooking('Waiting 540 list', 29, false);
+        $this->makeRoom($waiting, BookingRoom::STATUS_BOOKED, ['room_number' => '101']);
+        $confirmed = $this->nonAvailabilityBooking('Confirmed 540 list', 28, true);
+        $this->makeRoom($confirmed, BookingRoom::STATUS_BOOKED, ['room_number' => '606']);
+        $noStatus = $this->makeBooking('No status 540 list');
+        $this->makeRoom($noStatus, BookingRoom::STATUS_BOOKED, ['room_number' => '705']);
+
+        $filtered = collect($this->getJson('/api/bookings?stay_only=1&affects_availability=1')->assertOk()->json('data'))
+            ->pluck('booking_name')->sort()->values()->all();
+        $this->assertSame(['Confirmed 540 list', 'No status 540 list'], $filtered);
+
+        $all = collect($this->getJson('/api/bookings?stay_only=1')->assertOk()->json('data'))->pluck('booking_name')->all();
+        $this->assertContains('Waiting 540 list', $all);
+    }
+
     public function test_same_day_booked_room_is_pending_departure_but_overnight_booking_is_not(): void
     {
         $sameDayBooking = $this->makeBooking('Same-day reservation');

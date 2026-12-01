@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useUiStore } from '@/stores/ui-store'
 import http from '@/services/http'
 import { buildRateCodeDailyPrices, resolveRateCodePrice } from '@/utils/rate-code-pricing'
+import { rateCodeAllowsNightEdit, nightRateLockMessage } from '@/utils/rate-code-night-edit'
 import {
   allocationCandidateRooms,
   countAllocatableRooms,
@@ -16,14 +17,16 @@ import {
   normalizeAllocationQuantity,
   sameRoomClass,
 } from '@/utils/booking-room-allocations'
+import { standardCheckInTime, standardCheckOutTime, applyStandardStayTimes } from '@/utils/standard-stay-times'
 import {
   calculateChargeableServiceTotals,
   isMoveHistoryBillReference,
-  mergeMoveHistoryBillReferences,
-} from '@/utils/booking-room-move-history'
-import { summarizeRoomTotals } from '@/utils/booking-room-totals'
-import { collectRoomOwnedBills, distributeServicesByBillOrigin, mergeRoomServices, transferredBillIds } from '@/utils/booking-bill-origin'
+  mergeMoveHistoryBillReferences, findMovedRoomChildBreakfastBills } from '@/utils/booking-room-move-history'
+import { summarizeRoomTotals, roomChildCounts } from '@/utils/booking-room-totals'
+import { collectRoomOwnedBills, distributeServicesByBillOrigin, excludeBillsBeforeMoveIn, mergeRoomServices, transferredBillIds } from '@/utils/booking-bill-origin'
 import { extraBedBillRow, findExtraBedBillsOutsideStay, findMoveHistoryExtraBedBill } from '@/utils/booking-room-extra-bed-bills'
+import { displayNightCount } from '@/utils/day-use-nights'
+import { isRegistrationStatusWithoutAvailability, roomNumbersClearedByStatusChange } from '@/utils/registration-status'
 import { applySavedRoomColumns, serializeRoomColumns } from '@/utils/booking-room-columns'
 import { normalizeShuttleInfo, buildBookingHistoryLocation } from '@/utils/booking-shuttle-history'
 import {
@@ -174,6 +177,8 @@ function formatLocalYYYYMMDD(dVal) {
 
 const systemDate = ref(authStore.systemDate || localStorage.getItem('pms_system_date') || formatLocalYYYYMMDD(new Date()))
 const hotelSettings = ref({})
+// Giờ nhận/trả phòng tiêu chuẩn lấy từ cấu hình khách sạn (init-dropdowns trả kèm hotel_configs).
+watch(hotelSettings, settings => applyStandardStayTimes(settings || {}), { immediate: true, flush: 'sync' })
 const isSyncRoomDateEnabled = computed(() => {
   const val = hotelSettings.value?.SyncRoomDateByBookingDate ?? hotelSettings.value?.sync_room_date_by_booking_date
   return Number(val) === 1
@@ -188,6 +193,10 @@ const isWaitingBooking = computed(() => {
   const st = registrationStatuses.value.find(rs => Number(rs.booking_status_id) === Number(regId) || Number(rs.id) === Number(regId))
   return st ? (st.is_availability === false || Number(st.is_availability) === 0) : false
 })
+// Dòng 540: đăng ký có tình trạng không giữ phòng (is_availability = 0) thì khóa cột Số phòng khi sửa.
+const isActiveTabWithoutAvailability = computed(() =>
+  isRegistrationStatusWithoutAvailability(registrationStatuses.value, activeTab.value?.registrationStatusId)
+)
 const currenciesList = ref([])
 const activeCurrency = computed(() => {
   return currenciesList.value.find(c => c.is_main) || { code: 'VND', decimals_to_round: 0 }
@@ -1245,6 +1254,23 @@ function isServiceDisplayEditable(service) {
   return !isMoveHistoryBillReference(service) && isServiceRateEditable(service?.service_date)
 }
 
+// Dòng 533/535: mã giá theo ngày / không cho đổi giá thì khóa sửa giá từng đêm của tiền phòng.
+function nightRateLockedByRateCode(room, svc) {
+  if (!isRoomChargeService(svc) || isChildBreakfastService(svc)) return false
+  const code = String(room?.rateCode || '').trim()
+  if (!code || code === 'Vui lòng chọn giá phòng') return false
+  const rateCode = roomRateCodes.value.find(rc => String(rc.Ma || '').trim() === code)
+  return !rateCodeAllowsNightEdit(rateCode)
+}
+
+function isNightRateEditable(room, svc) {
+  return isServiceDisplayEditable(svc) && !nightRateLockedByRateCode(room, svc)
+}
+
+function nightRateLockTitle(room, svc) {
+  return nightRateLockedByRateCode(room, svc) ? nightRateLockMessage(String(room.rateCode).trim()) : ''
+}
+
 function handleServiceRateChange(room, svc, newRate) {
   if (isMoveHistoryBillReference(svc)) return
   const cleanDate = cleanDateStr(svc.service_date)
@@ -1885,10 +1911,8 @@ function getRoomDisplayServices(room) {
   const checkIn = room.checkIn
   const isSameDay = !!checkIn && !!room.checkOut && (cleanDateStr(checkIn) === cleanDateStr(room.checkOut))
   const isDayUse = !!room.hourly && isSameDay
-  const rawNightCount = Number(room.nights)
-  const nights = isSameDay
-    ? (isDayUse ? 1 : 0)
-    : (Number.isFinite(rawNightCount) ? Math.max(0, rawNightCount) : 1)
+  // Dòng 358: phòng late check-in có charge bật Ở theo giờ không hiện thêm đêm day-use.
+  const nights = displayNightCount(room)
 
   if (checkIn) {
     for (let i = 0; i < nights; i++) {
@@ -2074,7 +2098,7 @@ function getRoomDisplayServices(room) {
       const historyEbBill = findMoveHistoryExtraBedBill(room.serviceBills, dStr, getBillRecordDateStr, handledBillIds)
       if (historyEbBill) {
         handledBillIds.add(String(historyEbBill.Ma || historyEbBill.id))
-        list.push(extraBedBillRow(historyEbBill, dStr))
+        list.push(extraBedBillRow(historyEbBill, dStr, getHotelServiceName('EB')))
         continue
       }
 
@@ -2166,7 +2190,7 @@ function getRoomDisplayServices(room) {
   // giống cách đang quét bill tiền phòng ngoài dải ngày ở trên.
   findExtraBedBillsOutsideStay(room.serviceBills, ebStayNights, getBillRecordDateStr, handledBillIds).forEach(ebBill => {
     handledBillIds.add(String(ebBill.Ma || ebBill.id))
-    list.push(extraBedBillRow(ebBill, getBillRecordDateStr(ebBill) || cleanDateStr(room.checkIn)))
+    list.push(extraBedBillRow(ebBill, getBillRecordDateStr(ebBill) || cleanDateStr(room.checkIn), getHotelServiceName('EB')))
   })
 
   // 3. Phụ thu ăn sáng trẻ em theo Booking_BFChildSetServiceId:
@@ -2322,6 +2346,28 @@ function getRoomDisplayServices(room) {
           svc_ref: pendingPlan || svc
         })
       }
+    })
+  }
+
+  // Dòng 307: phòng đã chuyển đi vẫn hiện bill phụ thu ăn sáng trẻ của các đêm đã ở.
+  if (room.bookingRoomStatus === 100) {
+    findMovedRoomChildBreakfastBills(room.serviceBills, isChildBreakfastBill, handledBillIds).forEach(bfBill => {
+      const bId = String(bfBill.Ma ?? bfBill.id)
+      handledBillIds.add(bId)
+      const qty = Number(bfBill.Quantity) || 1
+      const amount = Number(bfBill.Amount) || 0
+      list.push({
+        id: `child-bf-bill-${bId}`,
+        service_date: getBillRecordDateStr(bfBill),
+        service_name: getHotelServiceName(bfBill.ServiceId || bfCode, bfName),
+        service_code: bfBill.ServiceId || bfCode,
+        quantity: qty,
+        rate: qty > 0 ? amount / qty : amount,
+        is_room: !!(bfBill.RentalRoomId2 ?? bfBill.rentalRoomId2),
+        is_child_breakfast: true,
+        from_bill: true,
+        bill_ref: bfBill,
+      })
     })
   }
 
@@ -2806,8 +2852,8 @@ function syncRoomsToAllocations(tab) {
       extraBedQty: Number(r.extraBedQty) || 0,
       hourly: !!r.hourly && (r.checkIn === r.checkOut),
       is_day_use: !!r.hourly && (r.checkIn === r.checkOut),
-      arrivalTime: r.arrivalTime || '14:00',
-      hoursOut: r.hoursOut || '12:00',
+      arrivalTime: r.arrivalTime || standardCheckInTime.value,
+      hoursOut: r.hoursOut || standardCheckOutTime.value,
       isPreassigned: !!r.isPreassigned,
       initialRoomClass: r.initialRoomClass || '',
       transferredFrom: r.transferredFrom || '',
@@ -2856,7 +2902,7 @@ onMounted(async () => {
   const bc = getPmsBroadcastChannel()
   if (bc) bc.addEventListener('message', handleBookingUpdatedBroadcast)
   // Dòng 400: máy khác gán số phòng thì danh sách phòng trống cũng phải tải lại.
-  if (echo) echo.channel('pms-channel').listen('.reservation.updated', invalidateVacantRooms)
+  if (echo) echo.channel('pms-channel').listen('.reservation.updated', handleReservationUpdatedEcho)
   try {
     isLoading.value = true
     await Promise.all([loadDropdowns(), loadBookings()])
@@ -2946,7 +2992,8 @@ onBeforeUnmount(() => {
   activeBookingNotificationsTimers.forEach(clearTimeout)
   document.removeEventListener('click', handleGlobalClick)
   window.removeEventListener('booking-updated', handleBookingUpdatedEvent)
-  if (echo) echo.channel('pms-channel').stopListening('.reservation.updated', invalidateVacantRooms)
+  if (echo) echo.channel('pms-channel').stopListening('.reservation.updated', handleReservationUpdatedEcho)
+  clearTimeout(reservationEchoTimer)
   clearTimeout(vacantRoomsRefreshTimer)
   window.removeEventListener('deposit-updated', loadBookings)
   window.removeEventListener('hotel-config-updated', handleHotelConfigUpdated)
@@ -3004,6 +3051,8 @@ async function handleRouteQuery(newQuery) {
 watch(activeTabId, (newId, oldId) => {
   if (newId !== oldId) {
     selectedRows.value = []
+    // Dòng 537: đổi sang đăng ký khác thì đóng chi tiết phòng đang xổ.
+    expandedRooms.value = []
     loadActiveBookingNotifications()
     if (activeTab.value?.dbId) {
       setLastActiveBookingId(activeTab.value.dbId)
@@ -3148,7 +3197,7 @@ async function refreshMatchingBooking(bookingId = null) {
           const newTabObj = bookingToTab(updatedBooking)
           newTabObj.rooms.forEach(room => {
             if (room.rateCode && room.rateCode !== 'Vui lòng chọn giá phòng') {
-              applyRateCodeDailyPricesToRoom(room)
+              applyRateCodeDailyPricesToRoom(room, { keepSavedRates: true })
             }
           })
           const idx = tabs.value.findIndex(t => t.id === matchingTab.id || t.dbId === matchingTab.dbId)
@@ -3182,7 +3231,7 @@ async function refreshMatchingBooking(bookingId = null) {
           const newTabObj = bookingToTab(updatedBooking)
           newTabObj.rooms.forEach(room => {
             if (room.rateCode && room.rateCode !== 'Vui lòng chọn giá phòng') {
-              applyRateCodeDailyPricesToRoom(room)
+              applyRateCodeDailyPricesToRoom(room, { keepSavedRates: true })
             }
           })
           newTabObj.id = tab.id
@@ -3383,8 +3432,8 @@ function bookingToTab(b) {
 
       const primaryGuestPivot = br.guests ? br.guests.find(g => g.is_primary) || br.guests[0] : null
       const guestName = primaryGuestPivot && primaryGuestPivot.guest ? primaryGuestPivot.guest.full_name : ''
-      const childrenCount = br.children ? br.children.filter(c => c.age_group === 'child').length : 0
-      const babiesCount = br.children ? br.children.filter(c => c.age_group === 'baby').length : 0
+      // Dòng 305: phòng đã chuyển vẫn hiển thị số trẻ em / em bé đã ở (trẻ đã sang phòng mới)
+      const { children: childrenCount, babies: babiesCount } = roomChildCounts(br)
 
       const dailyRoomPrices = {}
       servicesList.filter(s => s.service_code === 'RM' || s.service_code === 'ROOM_CHARGE').forEach(s => {
@@ -3446,7 +3495,14 @@ function bookingToTab(b) {
         ...((b.service_bills || b.serviceBills || []).filter(sb => String(sb.RentalRoomId1) === String(br.id) || String(sb.RentalRoomId2) === String(br.id)))
       ]
       // Dòng 458: chỉ giữ bill mà phòng này là phòng gốc (bill chuyển đi nơi khác vẫn tính ở phòng gốc, không tính thêm ở phòng nhận).
-      const roomBills = collectRoomOwnedBills(rawBills, br.id, bookingRoomIds, transferredIds)
+      const roomBills = excludeBillsBeforeMoveIn(
+        collectRoomOwnedBills(rawBills, br.id, bookingRoomIds, transferredIds),
+        br.id,
+        parseApiDate(br.arrival_date || b.arrival_date),
+        bookingRoomIds,
+        transferredIds,
+        getBillRecordDateStr,
+      )
 
       const roomObj = {
         id: idCounter++,
@@ -3478,8 +3534,8 @@ function bookingToTab(b) {
         extraBedPrice: (br.extra_bed_rate !== undefined && br.extra_bed_rate !== null && br.extra_bed_rate !== '') ? Number(br.extra_bed_rate) : (dailyExtraBeds.length ? (dailyExtraBeds.find(d => d.rate !== undefined)?.rate ?? 0) : 0),
         extraBedQty: Number(br.extra_bed_qty) || (dailyExtraBeds.length ? Math.max(...dailyExtraBeds.map(d => d.quantity || 0)) : 0),
         hourly: !!br.is_day_use && (parseApiDate(br.arrival_date || b.arrival_date) === parseApiDate(br.departure_date || b.departure_date)),
-        arrivalTime: br.arrival_time || '14:00',
-        hoursOut: br.departure_time || '12:00',
+        arrivalTime: br.arrival_time || standardCheckInTime.value,
+        hoursOut: br.departure_time || standardCheckOutTime.value,
         // Dòng 398: phòng đã checkout hiển thị giờ checkout thực tế (chỉ để xem).
         checkoutTime: Number(br.status) === 2 ? (br.CheckoutTime || null) : null,
         isPreassigned: !!physicalRoom.room_number,
@@ -3505,6 +3561,8 @@ function bookingToTab(b) {
         foreignServiceBillIds: originSlot?.foreignBillIds || new Set(),
         serviceBills: roomBills,
         childRecords: br.children || [],
+        // Dòng 358: late check-in có charge (đêm cũ đã post bill).
+        lateCheckinCharged: (br.late_checkins || br.lateCheckins || []).some(item => /Charge Room/i.test(String(item?.reason || ''))),
         dailyRoomPrices: Object.keys(dailyRoomPrices).length ? dailyRoomPrices : null,
         dailyExtraBeds: dailyExtraBeds.length ? dailyExtraBeds : null,
         specialRequests: br.special_requests || [],
@@ -3564,8 +3622,8 @@ function bookingToTab(b) {
           breakfast: roomDetail.breakfast !== undefined ? !!roomDetail.breakfast : !!alloc.breakfastIncluded,
           extraBedPrice: Number(roomDetail.extraBedPrice) || 0,
           hourly: (alloc.arrivalDate === alloc.departureDate) && (!!roomDetail.hourly || !!roomDetail.is_day_use),
-          arrivalTime: roomDetail.arrivalTime || '14:00',
-          hoursOut: roomDetail.hoursOut || '12:00',
+          arrivalTime: roomDetail.arrivalTime || standardCheckInTime.value,
+          hoursOut: roomDetail.hoursOut || standardCheckOutTime.value,
           isPreassigned: roomDetail.isPreassigned !== undefined ? !!roomDetail.isPreassigned : false,
           initialRoomClass: roomDetail.initialRoomClass || shapeName,
           transferredFrom: roomDetail.transferredFrom || '',
@@ -3985,8 +4043,8 @@ function serializeRoomAddDraft() {
         breakfast: room.breakfast !== undefined ? !!room.breakfast : !!row.breakfastIncluded,
         extraBedPrice: Number(room.extraBedPrice ?? row.extraBedPrice) || 0,
         extraBedQty: Number(room.extraBedQty) || 0,
-        arrivalTime: room.arrivalTime || '14:00',
-        hoursOut: room.hoursOut || '12:00',
+        arrivalTime: room.arrivalTime || standardCheckInTime.value,
+        hoursOut: room.hoursOut || standardCheckOutTime.value,
         arrivalDate: room.checkIn || row.arrivalDate,
         departureDate: room.checkOut || row.departureDate,
         price: Number(room.price ?? row.price) || 0,
@@ -4575,8 +4633,19 @@ function getRateCodePrice(rateCodeMa, roomClassCode, dateStr, roomClassId, roomF
   })
 }
 
-function applyRateCodeDailyPricesToRoom(room) {
+// GAL39: Rate Code cố định cho phép đổi giá thì giá từng đêm đã lưu (sửa tay)
+// được giữ, khớp với quy tắc lưu ở BookingController::applyConfiguredRateCodePricing.
+function rateCodeKeepsSavedNightRates(rateCodeMa) {
+  const rcObj = roomRateCodes.value.find(rc => String(rc.Ma || '').trim() === String(rateCodeMa || '').trim())
+  if (!rcObj) return false
+  const flag = value => value === true || value === 1 || value === '1'
+  return !flag(rcObj.IsDaily) && flag(rcObj.AllowChangeRate)
+}
+
+// keepSavedRates: dùng khi nạp booking từ server, không ghi đè giá đêm đã lưu.
+function applyRateCodeDailyPricesToRoom(room, { keepSavedRates = false } = {}) {
   if (!room?.rateCode || room.rateCode === 'Vui lòng chọn giá phòng') return false
+  const keepSaved = keepSavedRates && rateCodeKeepsSavedNightRates(room.rateCode)
 
   const roomClass = roomClasses.value.find(item => item.id === Number(room.roomClassId))
   const configuredPrices = buildRateCodeDailyPrices(roomRateCodes.value, {
@@ -4604,6 +4673,11 @@ function applyRateCodeDailyPricesToRoom(room) {
       return
     }
 
+    if (keepSaved && existingRoomCharge) {
+      dailyPrices[date] = Number(existingRoomCharge.rate) || 0
+      return
+    }
+
     dailyPrices[date] = configuredPrices[date]
     if (existingRoomCharge) {
       existingRoomCharge.rate = configuredPrices[date]
@@ -4613,7 +4687,8 @@ function applyRateCodeDailyPricesToRoom(room) {
 
   room.dailyRoomPrices = dailyPrices
   const representativeDate = dates.find(date => isServiceRateEditable(date)) || dates[0]
-  room.price = Number(dailyPrices[representativeDate]) || 0
+  // Giá phòng giữ theo Rate Code, không theo giá sửa tay của một đêm (dòng 397).
+  room.price = Number((keepSaved ? configuredPrices : dailyPrices)[representativeDate]) || 0
   room.basePrice = room.price
   room.total = calculateRoomTotal(room)
   return true
@@ -4638,7 +4713,7 @@ function hydrateLoadedRateCodePrices() {
     const rooms = tab.rooms || []
     rooms.forEach(room => {
       if (room.rateCode && room.rateCode !== 'Vui lòng chọn giá phòng') {
-        applyRateCodeDailyPricesToRoom(room)
+        applyRateCodeDailyPricesToRoom(room, { keepSavedRates: true })
       }
     })
   })
@@ -4829,8 +4904,9 @@ function addDaysToDateStr(dateStr, days) {
 }
 
 function handleConfirmDateCalculation(isUserStatusChange = false) {
-  // Booking đã tồn tại và không phải user chủ động đổi trạng thái đăng ký -> không tự tính lại
-  if (modalForm.value.dbId && !isUserStatusChange) return
+  // Dòng 539: đăng ký đã tạo thì ngày xác nhận giữ nguyên, kể cả khi đổi tình trạng đăng ký.
+  // Chỉ đăng ký mới (chưa lưu) mới tự tính theo tình trạng; người dùng vẫn tự sửa tay được.
+  if (modalForm.value.dbId) return
 
   const statusId = modalForm.value.registrationStatusId
   if (!statusId) return
@@ -4985,8 +5061,8 @@ function updateAllocatedRooms(row) {
         breakfast: row.breakfastIncluded !== undefined ? !!row.breakfastIncluded : getDefaultBreakfastSetting(),
         extraBedPrice: row.extraBedPrice !== undefined ? Number(row.extraBedPrice) : (Number(hotelSettings.value?.extra_bed_rate) || 300000),
         hourly: (row.arrivalDate || modalForm.value.checkIn) === (row.departureDate || modalForm.value.checkOut),
-        arrivalTime: '14:00',
-        hoursOut: '12:00',
+        arrivalTime: standardCheckInTime.value,
+        hoursOut: standardCheckOutTime.value,
         isPreassigned: false,
         initialRoomClass: row.roomClassCode,
         transferredFrom: '',
@@ -5685,6 +5761,18 @@ async function handleSaveNewBooking() {
       confirmMessage = `Bạn có chắc chắn muốn cập nhật đơn đặt phòng ${modalForm.value.bookingCode} với ${modalForm.value.nights} đêm?`
       confirmText = 'Cập nhật'
     }
+    // Dòng 540 (note 26/11): chuyển sang tình trạng không giữ phòng thì số phòng đã gán sẽ bị xóa
+    const savedTab = tabs.value.find(t => t.dbId === modalForm.value.dbId)
+    const clearedRoomNumbers = roomNumbersClearedByStatusChange(
+      registrationStatuses.value,
+      savedTab?.registrationStatusId,
+      modalForm.value.registrationStatusId,
+      savedTab?.rooms,
+    )
+    if (clearedRoomNumbers.length > 0) {
+      const clearRoomNote = `Tình trạng đăng ký mới không giữ phòng nên hệ thống sẽ xóa số phòng đã gán: ${clearedRoomNumbers.join(', ')}.`
+      confirmMessage = `${confirmMessage} ${clearRoomNote}`
+    }
   }
 
   const confirmed = await uiStore.confirm({
@@ -5874,6 +5962,21 @@ const vacantRoomsLoader = createVacantRoomsLoader(vacantRoomsMap, async (params)
 
 // Gộp các sự kiện cập nhật dồn dập thành một lần tải lại.
 let vacantRoomsRefreshTimer = null
+// Dòng 543: booking bị thay đổi ở màn/máy khác (vd Sang ngày noshow, late check-in) -> tải lại booking đang mở.
+// Gom các sự kiện liên tiếp của cùng thao tác (mỗi bảng con đều phát sự kiện) rồi tải lại một lần.
+const reservationEchoIds = new Set()
+let reservationEchoTimer = null
+function handleReservationUpdatedEcho(event) {
+  invalidateVacantRooms()
+  if (event?.reservationId) reservationEchoIds.add(String(event.reservationId))
+  clearTimeout(reservationEchoTimer)
+  reservationEchoTimer = setTimeout(() => {
+    const ids = [...reservationEchoIds]
+    reservationEchoIds.clear()
+    ids.forEach(id => { refreshMatchingBooking(id).catch(console.error) })
+  }, 400)
+}
+
 function invalidateVacantRooms() {
   clearTimeout(vacantRoomsRefreshTimer)
   vacantRoomsRefreshTimer = setTimeout(() => vacantRoomsLoader.refresh(), 300)
@@ -6104,8 +6207,8 @@ async function exportRegistrationRoomsExcel() {
         extraBedPrice: Number(r.extraBedPrice) || 0,
         hourly: !!r.hourly,
         specialRequests: specialReqDisplay,
-        arrivalTime: r.arrivalTime || '14:00',
-        hoursOut: r.checkoutTime || r.hoursOut || '12:00',
+        arrivalTime: r.arrivalTime || standardCheckInTime.value,
+        hoursOut: r.checkoutTime || r.hoursOut || standardCheckOutTime.value,
         isPreassigned: !!r.isPreassigned,
         initialRoomClass: r.initialRoomClass || r.shape || '—',
         transferredFrom: r.transferredFrom || '—',
@@ -6146,6 +6249,8 @@ async function triggerAction(actionName) {
       return
     }
     loadDropdowns().catch(console.error)
+    // Dòng 537: bấm Sửa thì đóng chi tiết từng đêm của các phòng.
+    expandedRooms.value = []
     isEditing.value = true
     const tab = activeTab.value
     if (tab) {
@@ -6184,9 +6289,20 @@ async function triggerAction(actionName) {
       uiStore.showToast(dateError, 'error')
       return
     }
+    // Dòng 540 (note 26/11): chuyển sang tình trạng không giữ phòng thì số phòng đã gán sẽ bị xóa
+    const clearedRoomNumbers = roomNumbersClearedByStatusChange(
+      registrationStatuses.value,
+      tab?._backup?.registrationStatusId,
+      tab?.registrationStatusId,
+      tab?._backup?.rooms || tab?.rooms,
+    )
+    const saveConfirmMessage = `Bạn có chắc chắn muốn lưu các thông tin thay đổi cho đăng ký "${tab?.bookingName || ''}"?`
+    const clearRoomNote = clearedRoomNumbers.length > 0
+      ? `Tình trạng đăng ký mới không giữ phòng nên hệ thống sẽ xóa số phòng đã gán: ${clearedRoomNumbers.join(', ')}.`
+      : ''
     uiStore.confirm({
       title: 'Xác nhận lưu đăng ký',
-      message: `Bạn có chắc chắn muốn lưu các thông tin thay đổi cho đăng ký "${tab?.bookingName || ''}"?`,
+      message: clearRoomNote ? `${saveConfirmMessage} ${clearRoomNote}` : saveConfirmMessage,
       confirmText: 'Lưu',
       cancelText: 'Hủy'
     }).then(async (confirmed) => {
@@ -6888,6 +7004,15 @@ async function triggerAction(actionName) {
     chargeNoshowArrivalDate.value = targetRoom.checkIn
     chargeNoshowDepartureDate.value = targetRoom.checkOut
     chargeNoshowRoomRate.value = Number(targetRoom.price) || 0
+    chargeNoshowDailyPrices.value = targetRoom.dailyRoomPrices || null
+    // Dòng 508 (note 26/11): chọn nhiều phòng thì charge một lúc cho tất cả phòng đã chọn
+    chargeNoshowRooms.value = selected.map(r => ({
+      roomId: r.bookingRoomId,
+      roomNumber: r.roomNumber,
+      guestName: r.guestName || '',
+      roomRate: Number(r.price) || 0,
+      dailyRoomPrices: r.dailyRoomPrices || null,
+    }))
     isChargeNoshowModalOpen.value = true
   } else if (actionName === 'Xóa') {
     const tab = activeTab.value
@@ -6913,6 +7038,7 @@ async function triggerAction(actionName) {
 
 // ==================== CHARGE NOSHOW MODAL ====================
 const isChargeNoshowModalOpen = ref(false)
+const chargeNoshowDailyPrices = ref(null)
 const chargeNoshowBookingId = ref(null)
 const chargeNoshowBookingName = ref('')
 const chargeNoshowGuestName = ref('')
@@ -6921,6 +7047,7 @@ const chargeNoshowRoomNumber = ref('')
 const chargeNoshowArrivalDate = ref('')
 const chargeNoshowDepartureDate = ref('')
 const chargeNoshowRoomRate = ref(0)
+const chargeNoshowRooms = ref([])
 
 async function handleChargeNoshowSaved() {
   await loadBookings()
@@ -6937,7 +7064,7 @@ async function reloadBookingTab(bookingId) {
       replaceBookingTab(booking)
       ;(activeTab.value?.rooms || []).forEach(room => {
         if (room.rateCode && room.rateCode !== 'Vui lòng chọn giá phòng') {
-          applyRateCodeDailyPricesToRoom(room)
+          applyRateCodeDailyPricesToRoom(room, { keepSavedRates: true })
         }
       })
       selectedRows.value = []
@@ -7383,7 +7510,7 @@ async function openBookingModalByCode(bookingCode, forceReload = false) {
         const tabObj = bookingToTab(bItem)
         tabObj.rooms.forEach(room => {
           if (room.rateCode && room.rateCode !== 'Vui lòng chọn giá phòng') {
-            applyRateCodeDailyPricesToRoom(room)
+            applyRateCodeDailyPricesToRoom(room, { keepSavedRates: true })
           }
         })
         replaceBookingTab(bItem)
@@ -7397,7 +7524,7 @@ async function openBookingModalByCode(bookingCode, forceReload = false) {
           const tabObj = bookingToTab(bItem)
           tabObj.rooms.forEach(room => {
             if (room.rateCode && room.rateCode !== 'Vui lòng chọn giá phòng') {
-              applyRateCodeDailyPricesToRoom(room)
+              applyRateCodeDailyPricesToRoom(room, { keepSavedRates: true })
             }
           })
           replaceBookingTab(bItem)
@@ -7954,6 +8081,14 @@ defineExpose({
                               <path d="M7 11V7a5 5 0 0 1 10 0v4" fill="none" stroke="currentColor" stroke-width="2.5"></path>
                             </svg>
                           </div>
+                          <div
+                            v-else-if="isEditing && isActiveTabWithoutAvailability"
+                            class="flex items-center justify-center text-xs font-normal text-slate-400 bg-slate-100 border border-slate-200 rounded w-full h-[32px] cursor-not-allowed select-none"
+                            title="Tình trạng đăng ký không giữ phòng nên không gán số phòng"
+                            data-testid="room-number-locked"
+                          >
+                            {{ room.roomNumber || '-' }}
+                          </div>
                           <select 
                             v-else-if="isEditing" 
                             v-model="room.roomNumber" 
@@ -8256,19 +8391,19 @@ defineExpose({
                           <TimePicker24h 
                             v-if="isEditing" 
                             v-model="room.arrivalTime" 
-                            default-time="14:00"
+                            :default-time="standardCheckInTime"
                             :disabled="!isEditing" 
                           />
-                          <span v-else class="text-xs font-normal text-[#000000D9]">{{ formatTimeHHmm(room.arrivalTime) || '14:00' }}</span>
+                          <span v-else class="text-xs font-normal text-[#000000D9]">{{ formatTimeHHmm(room.arrivalTime) || standardCheckInTime }}</span>
                         </template>
                         <template v-else-if="col.key === 'hoursOut'">
                           <TimePicker24h 
                             v-if="isEditing" 
                             v-model="room.hoursOut" 
-                            default-time="12:00"
+                            :default-time="standardCheckOutTime"
                             :disabled="!isEditing" 
                           />
-                          <span v-else class="text-xs font-normal text-[#000000D9]">{{ formatTimeHHmm(room.checkoutTime || room.hoursOut) || '12:00' }}</span>
+                          <span v-else class="text-xs font-normal text-[#000000D9]">{{ formatTimeHHmm(room.checkoutTime || room.hoursOut) || standardCheckOutTime }}</span>
                         </template>
                         <template v-else-if="col.key === 'isPreassigned'">
                           <input 
@@ -8365,7 +8500,7 @@ defineExpose({
                                   <td class="p-2 border-slate-100 text-center relative">
                                     <template v-if="isRoomChargeService(svc) && !isChildBreakfastService(svc)">
                                       <div 
-                                        v-if="isEditing && isServiceDisplayEditable(svc)"
+                                        v-if="isEditing && isNightRateEditable(room, svc)"
                                         @click.stop="toggleServiceDiscountPopover(room, svc)"
                                         class="border border-slate-300 rounded px-1.5 py-0.5 text-slate-700 shadow-2xs text-[11px] flex items-center justify-between cursor-pointer bg-white mx-auto max-w-[95px] select-none hover:border-sky-400"
                                         :title="getServiceDiscountLabel(room, svc)"
@@ -8464,7 +8599,7 @@ defineExpose({
                                   <td class="p-2 border-slate-100 text-center text-[#000000D9] font-normal text-xs">{{ svc.quantity !== undefined && svc.quantity !== null ? Number(svc.quantity) : 1 }}</td>
                                   <td class="p-2 border-slate-100 text-right">
                                     <input 
-                                      v-if="isEditing && isServiceDisplayEditable(svc)"
+                                      v-if="isEditing && isNightRateEditable(room, svc)"
                                       type="text"
                                       :value="formatCurrencyInput(svc.rate)"
                                       @input="e => { formatCurrencyLive(e); if (!isChildBreakfastDetailRow(svc)) handleServiceRateChange(room, svc, cleanCurrencyValue(e.target.value)) }"
@@ -8473,7 +8608,7 @@ defineExpose({
                                       @focus="e => { if (cleanCurrencyValue(e.target.value) === 0) e.target.value = ''; e.target.select() }"
                                       class="w-full text-right font-normal text-[#000000D9] bg-white border border-slate-300 rounded px-1.5 py-0.5 text-xs focus:outline-none focus:ring-1 focus:ring-sky-500 shadow-2xs"
                                     />
-                                    <span v-else class="font-normal text-[#000000D9] text-xs">
+                                    <span v-else class="font-normal text-[#000000D9] text-xs" :title="nightRateLockTitle(room, svc)" data-testid="night-rate-locked">
                                       {{ (Number(svc.rate) || 0).toLocaleString('en-US') }}
                                     </span>
                                   </td>
@@ -8633,6 +8768,14 @@ defineExpose({
                                       <rect x="3" y="11" width="18" height="11" rx="2" ry="2" fill="none" stroke="currentColor" stroke-width="2.5"></rect>
                                       <path d="M7 11V7a5 5 0 0 1 10 0v4" fill="none" stroke="currentColor" stroke-width="2.5"></path>
                                     </svg>
+                                  </div>
+                                  <div
+                                    v-else-if="isEditing && isActiveTabWithoutAvailability"
+                                    class="flex items-center justify-center text-xs font-normal text-slate-400 bg-slate-100 border border-slate-200 rounded w-full h-[32px] cursor-not-allowed select-none"
+                                    title="Tình trạng đăng ký không giữ phòng nên không gán số phòng"
+                                    data-testid="room-number-locked"
+                                  >
+                                    {{ room.roomNumber || '-' }}
                                   </div>
                                   <select 
                                     v-else-if="isEditing" 
@@ -8936,19 +9079,19 @@ defineExpose({
                                   <TimePicker24h 
                                     v-if="isEditing" 
                                     v-model="room.arrivalTime" 
-                                    default-time="14:00"
+                                    :default-time="standardCheckInTime"
                                     :disabled="!isEditing" 
                                   />
-                                  <span v-else class="text-xs font-normal text-[#000000D9]">{{ formatTimeHHmm(room.arrivalTime) || '14:00' }}</span>
+                                  <span v-else class="text-xs font-normal text-[#000000D9]">{{ formatTimeHHmm(room.arrivalTime) || standardCheckInTime }}</span>
                                 </template>
                                 <template v-else-if="col.key === 'hoursOut'">
                                   <TimePicker24h 
                                     v-if="isEditing" 
                                     v-model="room.hoursOut" 
-                                    default-time="12:00"
+                                    :default-time="standardCheckOutTime"
                                     :disabled="!isEditing" 
                                   />
-                                  <span v-else class="text-xs font-normal text-[#000000D9]">{{ formatTimeHHmm(room.checkoutTime || room.hoursOut) || '12:00' }}</span>
+                                  <span v-else class="text-xs font-normal text-[#000000D9]">{{ formatTimeHHmm(room.checkoutTime || room.hoursOut) || standardCheckOutTime }}</span>
                                 </template>
                                 <template v-else-if="col.key === 'isPreassigned'">
                                   <input 
@@ -9036,7 +9179,7 @@ defineExpose({
                                          <td class="p-2 border-slate-100 text-center relative">
                                            <template v-if="isRoomChargeService(svc) && !isChildBreakfastService(svc)">
                                              <div 
-                                               v-if="isServiceDisplayEditable(svc)"
+                                               v-if="isNightRateEditable(room, svc)"
                                                @click.stop="toggleServiceDiscountPopover(room, svc)"
                                                class="border border-slate-300 rounded px-1.5 py-0.5 text-slate-700 shadow-2xs text-[11px] flex items-center justify-between cursor-pointer bg-white mx-auto max-w-[95px] select-none hover:border-sky-400"
                                                :title="getServiceDiscountLabel(room, svc)"
@@ -9145,7 +9288,7 @@ defineExpose({
                                         </td>
                                         <td class="p-2 border-slate-100 text-right">
                                           <input 
-                                            v-if="isServiceDisplayEditable(svc)"
+                                            v-if="isNightRateEditable(room, svc)"
                                             type="text"
                                             :value="formatCurrencyInput(svc.rate)"
                                             @input="formatCurrencyLive"
@@ -9154,7 +9297,7 @@ defineExpose({
                                             @focus="e => { if (cleanCurrencyValue(e.target.value) === 0) e.target.value = ''; e.target.select() }"
                                             class="w-full text-right font-normal text-[#000000D9] bg-white border border-slate-300 rounded px-1.5 py-0.5 text-xs focus:outline-none focus:ring-1 focus:ring-sky-500 shadow-2xs"
                                           />
-                                          <span v-else class="font-normal text-[#000000D9] text-xs">
+                                          <span v-else class="font-normal text-[#000000D9] text-xs" :title="nightRateLockTitle(room, svc)" data-testid="night-rate-locked">
                                             {{ (Number(svc.rate) || 0).toLocaleString('en-US') }}
                                           </span>
                                         </td>
@@ -10746,6 +10889,7 @@ defineExpose({
     <Teleport to="body">
       <ChargeNoshowModal
         v-model:show="isChargeNoshowModalOpen"
+        :daily-room-prices="chargeNoshowDailyPrices"
         :bookingId="chargeNoshowBookingId"
         :bookingName="chargeNoshowBookingName"
         :guestName="chargeNoshowGuestName"
@@ -10754,6 +10898,7 @@ defineExpose({
         :arrivalDate="chargeNoshowArrivalDate"
         :departureDate="chargeNoshowDepartureDate"
         :roomRate="chargeNoshowRoomRate"
+        :rooms="chargeNoshowRooms"
         @saved="handleChargeNoshowSaved"
       />
     </Teleport>

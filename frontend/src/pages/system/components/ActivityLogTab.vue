@@ -1,10 +1,14 @@
 <script setup>
-import { ref, computed, onActivated, onDeactivated, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { fetchActivityLogs, fetchActivityLogStats } from '@/services/activity-log-service'
+import { exportActivityLogsExcel, fetchActivityLogs, fetchActivityLogStats } from '@/services/activity-log-service'
 import { useUiStore } from '@/stores/ui-store'
 import { useAuthStore } from '@/stores/auth-store'
 import LoadingOverlay from '@/components/LoadingOverlay.vue'
+import { useKeepAliveScroll } from '@/composables/useKeepAliveScroll'
+import SingleDatePicker from '@/components/SingleDatePicker.vue'
+import { ACTIVITY_LOG_SETTINGS_KEY, buildActivityLogColumns, buildActivityLogTable, moveActivityLogColumn, visibleActivityLogColumns } from '@/utils/activity-log-columns'
+import { serializeRoomColumns } from '@/utils/booking-room-columns'
 
 const uiStore = useUiStore()
 const authStore = useAuthStore()
@@ -12,6 +16,86 @@ const route = useRoute()
 
 // Theme Background from Topbar settings
 const themeBg = computed(() => authStore.themeColor || '#006bdb')
+
+// ==================== Dòng 542: sắp xếp, ẩn/hiện cột lưu theo user ====================
+const logColumns = ref([])
+const isColumnSelectorOpen = ref(false)
+const draggedColKey = ref(null)
+let saveLogColumnsTimer = null
+let isApplyingLogColumns = false
+let isSavingLogColumns = false
+
+function loadSavedLogColumns() {
+  const uid = authStore.user?.id || 'default'
+  let localOrder = null
+  let localVisible = null
+  try {
+    localOrder = JSON.parse(localStorage.getItem(`pms_col_order_${ACTIVITY_LOG_SETTINGS_KEY}_${uid}`) || 'null')
+    localVisible = JSON.parse(localStorage.getItem(`pms_vis_cols_${ACTIVITY_LOG_SETTINGS_KEY}_${uid}`) || 'null')
+  } catch (_) { /* không có localStorage */ }
+  return {
+    order: authStore.settings?.column_order?.[ACTIVITY_LOG_SETTINGS_KEY] || localOrder,
+    visible: authStore.settings?.visible_columns?.[ACTIVITY_LOG_SETTINGS_KEY] || localVisible,
+  }
+}
+
+logColumns.value = (() => {
+  const saved = loadSavedLogColumns()
+  return buildActivityLogColumns(saved.order, saved.visible)
+})()
+
+const visibleLogColumns = computed(() => visibleActivityLogColumns(logColumns.value))
+
+function saveLogColumns() {
+  if (isApplyingLogColumns) return
+  const { order, visible } = serializeRoomColumns(logColumns.value)
+  const uid = authStore.user?.id || 'default'
+  try {
+    localStorage.setItem(`pms_col_order_${ACTIVITY_LOG_SETTINGS_KEY}_${uid}`, JSON.stringify(order))
+    localStorage.setItem(`pms_vis_cols_${ACTIVITY_LOG_SETTINGS_KEY}_${uid}`, JSON.stringify(visible))
+  } catch (_) { /* không có localStorage */ }
+
+  if (saveLogColumnsTimer) clearTimeout(saveLogColumnsTimer)
+  saveLogColumnsTimer = setTimeout(async () => {
+    try {
+      isSavingLogColumns = true
+      await authStore.updateUserSettings({
+        column_order: { [ACTIVITY_LOG_SETTINGS_KEY]: order },
+        visible_columns: { [ACTIVITY_LOG_SETTINGS_KEY]: visible },
+      })
+    } catch (e) {
+      console.error('Lỗi khi lưu cấu hình cột lịch sử thao tác:', e)
+    } finally {
+      nextTick(() => { isSavingLogColumns = false })
+    }
+  }, 500)
+}
+
+watch(logColumns, saveLogColumns, { deep: true })
+
+// Cài đặt user tải muộn hoặc đổi từ máy khác: áp lại nếu khác bảng hiện tại.
+watch(
+  () => [authStore.settings?.column_order?.[ACTIVITY_LOG_SETTINGS_KEY], authStore.settings?.visible_columns?.[ACTIVITY_LOG_SETTINGS_KEY]],
+  ([order, visible]) => {
+    if (isSavingLogColumns || !order) return
+    const next = buildActivityLogColumns(order, visible)
+    if (JSON.stringify(serializeRoomColumns(next)) === JSON.stringify(serializeRoomColumns(logColumns.value))) return
+    isApplyingLogColumns = true
+    logColumns.value = next
+    nextTick(() => { isApplyingLogColumns = false })
+  },
+  { deep: true },
+)
+
+function onColDragStart(key) {
+  draggedColKey.value = key
+}
+
+function onColDrop(targetKey) {
+  if (!draggedColKey.value || draggedColKey.value === targetKey) return
+  logColumns.value = moveActivityLogColumn(logColumns.value, draggedColKey.value, targetKey)
+  draggedColKey.value = null
+}
 
 // State data
 const logs = ref([])
@@ -173,6 +257,8 @@ onMounted(async () => {
   }
 })
 
+useKeepAliveScroll()
+
 onUnmounted(() => {
   activityLogInstanceActive = false
   stopActivityLogListeners()
@@ -184,7 +270,8 @@ onActivated(() => {
   if (activityLogWasDeactivated && activityLogReady) {
     activityLogWasDeactivated = false
     loadStats()
-    handleSearch()
+    // Dòng 404: giữ bộ lọc, trang đang xem và vị trí cuộn; chỉ làm mới dữ liệu ngầm
+    loadLogs({ silent: true })
   }
 })
 
@@ -233,8 +320,9 @@ const loadStats = async () => {
 }
 
 // Fetch logs from API
-const loadLogs = async () => {
-  loading.value = true
+const loadLogs = async ({ silent = false } = {}) => {
+  // Dòng 404: quay lại màn thì làm mới ngầm, không hiện vòng quay che bảng
+  if (!silent) loading.value = true
   try {
     const res = await fetchActivityLogs(queryParams.value)
     if (res.data && res.data.success) {
@@ -246,9 +334,9 @@ const loadLogs = async () => {
     }
   } catch (err) {
     console.error(err)
-    uiStore.showToast('Không thể tải lịch sử thao tác', 'error')
+    if (!silent) uiStore.showToast('Không thể tải lịch sử thao tác', 'error')
   } finally {
-    loading.value = false
+    if (!silent) loading.value = false
   }
 }
 
@@ -487,19 +575,6 @@ const formatDateOnly = (dateStr) => {
   }
 }
 
-// Format values nicely for the comparison diff table (handling array/object values)
-const formatDiffValue = (val) => {
-  if (val === null || val === undefined) return 'null'
-  if (typeof val === 'object') {
-    try {
-      return JSON.stringify(val, null, 2)
-    } catch (e) {
-      return String(val)
-    }
-  }
-  return String(val)
-}
-
 // Details modal opener
 const viewDetails = (log) => {
   selectedLog.value = log
@@ -549,61 +624,55 @@ const formatDescriptionHtml = (text) => {
   return escaped
 }
 
-// CSV Export logic
+// Checklist TC_HT_06 dòng 37: xuất file Excel .xlsx thật (mỗi cột 1 ô, tiêu đề đậm, mô tả xuống dòng).
+// Lấy hết các trang theo bộ lọc hiện tại (API giới hạn 500 dòng/trang).
+const EXPORT_PAGE_SIZE = 500
+const EXPORT_MAX_ROWS = 20000
 const handleExport = async () => {
   try {
     uiStore.showToast('Bắt đầu xuất dữ liệu...', 'info')
-    const exportParams = {
-      ...queryParams.value,
-      per_page: 1000,
-      page: 1
-    }
-    const res = await fetchActivityLogs(exportParams)
-    if (res.data && res.data.success && res.data.data.length > 0) {
-      const data = res.data.data
-      
-      let csvContent = '\uFEFF' // BOM for Excel encoding UTF-8
-      const headers = ['ID', 'Thời gian', 'Trình duyệt', 'Màn hình', 'Người dùng', 'Ngày', 'Hành động', 'Mã đăng ký', 'Mã phòng', 'Mô tả']
-      csvContent += headers.join(',') + '\n'
-      
-      data.forEach(log => {
-        const row = [
-          log.id,
-          `"${log.created_time || formatTimeOnly(log.created_at)}"`,
-          `"${(log.user_agent || '').replace(/"/g, '""')}"`,
-          `"${log.component || 'Booking'}"`,
-          `"${log.employee_code || log.user_name || 'admin'}"`,
-          `"${log.created_date || formatDateOnly(log.created_at)}"`,
-          `"${getActionLabel(log.action)}"`,
-          `"${log.booking_code || '-'}"`,
-          `"${log.room_number || '-'}"`,
-          `"${(log.description || '').replace(/"/g, '""')}"`
-        ]
-        csvContent += row.join(',') + '\n'
-      })
-      
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
-      const link = document.createElement('a')
-      const url = URL.createObjectURL(blob)
-      link.setAttribute('href', url)
-      link.setAttribute('download', `Lich_su_thao_tac_${getTodayString()}.csv`)
-      link.style.visibility = 'hidden'
-      document.body.appendChild(link)
-      link.click()
-      document.body.removeChild(link)
-      uiStore.showToast('Xuất file thành công!', 'success')
-    } else {
+    const data = []
+    let page = 1
+    let lastPage = 1
+    do {
+      const res = await fetchActivityLogs({ ...queryParams.value, per_page: EXPORT_PAGE_SIZE, page })
+      if (!res.data?.success) break
+      data.push(...(res.data.data || []))
+      lastPage = Number(res.data.meta?.last_page || 1)
+      page += 1
+    } while (page <= lastPage && data.length < EXPORT_MAX_ROWS)
+
+    if (!data.length) {
       uiStore.showToast('Không có dữ liệu phù hợp để xuất', 'warning')
+      return
     }
+    // Dòng 542: xuất theo đúng các cột đang hiện và thứ tự user đã chọn.
+    const table = buildActivityLogTable(data.slice(0, EXPORT_MAX_ROWS), logColumns.value, {
+      time: log => log.created_time || formatTimeOnly(log.created_at),
+      date: log => log.created_date || formatDateOnly(log.created_at),
+      action: log => getActionLabel(log.action),
+    })
+    const res = await exportActivityLogsExcel(table)
+    const blob = new Blob([res.data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+    const link = document.createElement('a')
+    const url = URL.createObjectURL(blob)
+    link.setAttribute('href', url)
+    link.setAttribute('download', `Lich_su_thao_tac_${getTodayString()}.xlsx`)
+    link.style.visibility = 'hidden'
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+    uiStore.showToast('Xuất file thành công!', 'success')
   } catch (err) {
-    console.error('Lỗi khi xuất CSV:', err)
+    console.error('Lỗi khi xuất Excel:', err)
     uiStore.showToast('Không thể xuất lịch sử thao tác', 'error')
   }
 }
 </script>
 
 <template>
-  <div class="relative p-4 bg-slate-50 flex-1 flex flex-col overflow-hidden text-xs font-sans min-h-[500px]">
+  <div class="relative p-4 bg-slate-50 h-full flex-1 flex flex-col overflow-y-auto overflow-x-hidden text-xs font-sans min-h-0">
     <LoadingOverlay :show="loading && logs.length === 0" />
     
     <!-- Quick Filter Chips Bar -->
@@ -629,22 +698,23 @@ const handleExport = async () => {
         <!-- Date From -->
         <div class="flex flex-col gap-1">
           <label class="font-semibold text-[#000000D9] text-xs">Từ ngày</label>
-          <input 
-            v-model="filterDateFrom" 
-            type="date" 
+          <SingleDatePicker
+            v-model="filterDateFrom"
+            :start-date="pmsSystemDate"
+            input-class="h-8 !border-slate-300"
             @change="handleManualDateChange"
-            class="border border-slate-300 rounded-lg px-2 py-1 h-8 focus:outline-none focus:ring-1 focus:ring-sky-400 font-normal text-[#000000D9] bg-white text-xs"
           />
         </div>
 
         <!-- Date To -->
         <div class="flex flex-col gap-1">
           <label class="font-semibold text-[#000000D9] text-xs">Đến ngày</label>
-          <input 
-            v-model="filterDateTo" 
-            type="date" 
+          <SingleDatePicker
+            v-model="filterDateTo"
+            :start-date="pmsSystemDate"
+            :min-date="filterDateFrom || null"
+            input-class="h-8 !border-slate-300"
             @change="handleManualDateChange"
-            class="border border-slate-300 rounded-lg px-2 py-1 h-8 focus:outline-none focus:ring-1 focus:ring-sky-400 font-normal text-[#000000D9] bg-white text-xs"
           />
         </div>
 
@@ -765,7 +835,40 @@ const handleExport = async () => {
           >
             🔍 Tìm Kiếm
           </button>
-          <button 
+          <div class="relative">
+            <button
+              type="button"
+              @click.stop="isColumnSelectorOpen = !isColumnSelectorOpen"
+              class="btn-pms-secondary h-8 px-3 text-xs"
+              title="Sắp xếp và ẩn/hiện cột"
+              data-testid="activity-log-column-button"
+            >
+              ⚙️ Cột
+            </button>
+            <div v-if="isColumnSelectorOpen" class="fixed inset-0 z-40 cursor-default" @click="isColumnSelectorOpen = false"></div>
+            <div
+              v-if="isColumnSelectorOpen"
+              class="absolute right-0 top-full mt-1.5 w-60 bg-white border border-slate-200 rounded-lg shadow-xl z-50 py-1.5 max-h-80 overflow-y-auto"
+              data-testid="activity-log-column-menu"
+            >
+              <div class="text-xs font-semibold text-slate-500 mb-1 px-3 border-b pb-1 select-none">Ẩn/Hiện và kéo thả đổi vị trí cột</div>
+              <div
+                v-for="col in logColumns"
+                :key="col.key"
+                class="px-3.5 py-1.5 hover:bg-slate-50 flex items-center gap-2 text-xs font-semibold text-slate-700 select-none cursor-grab active:cursor-grabbing"
+                draggable="true"
+                :data-column-key="col.key"
+                @dragstart="onColDragStart(col.key)"
+                @dragover.prevent
+                @drop="onColDrop(col.key)"
+              >
+                <span class="text-slate-400 font-semibold cursor-grab text-xs leading-none">⋮⋮</span>
+                <input type="checkbox" v-model="col.visible" class="rounded w-3.5 h-3.5 cursor-pointer" />
+                <span class="flex-1 cursor-pointer" @click="col.visible = !col.visible">{{ col.label }}</span>
+              </div>
+            </div>
+          </div>
+          <button
             @click="handleExport"
             class="btn-pms-secondary h-8 px-3.5 text-xs text-emerald-700 hover:text-emerald-800"
           >
@@ -776,7 +879,7 @@ const handleExport = async () => {
     </div>
 
     <!-- Data Table Container -->
-    <div class="overflow-auto border border-slate-200 rounded-xl shadow-xs flex-1 max-h-full bg-white relative">
+    <div class="activity-table-scroll overflow-auto border border-slate-200 rounded-xl shadow-xs flex-1 min-h-[200px] max-h-full bg-white relative">
       <!-- Loading Overlay -->
       <div v-if="loading" class="absolute inset-0 bg-white/70 flex items-center justify-center z-10">
         <div class="flex flex-col items-center gap-2 bg-white p-4 rounded-xl shadow-lg border border-slate-100">
@@ -788,22 +891,23 @@ const handleExport = async () => {
       <table class="w-full text-left border-collapse text-xs">
         <thead>
           <tr class="bg-slate-100 border-b border-slate-200 text-[#000000D9] font-semibold select-none h-9 sticky top-0 z-20 shadow-2xs">
-            <th @click="toggleSort('id')" class="p-2 border border-slate-200 w-14 cursor-pointer hover:bg-slate-200 text-center align-middle whitespace-nowrap font-semibold text-[#000000D9]">
+            <template v-for="col in visibleLogColumns" :key="col.key">
+            <th v-if="col.key === 'id'" draggable="true" @dragstart="onColDragStart(col.key)" @dragover.prevent @drop="onColDrop(col.key)" title="Kéo để đổi vị trí cột" @click="toggleSort('id')" class="p-2 border border-slate-200 w-14 cursor-pointer hover:bg-slate-200 text-center align-middle whitespace-nowrap font-semibold text-[#000000D9]">
               ID <span v-if="queryParams.sort_by === 'id'" class="text-xs text-sky-600">{{ queryParams.sort_dir === 'asc' ? '▲' : '▼' }}</span>
             </th>
-            <th @click="toggleSort('created_at')" class="p-2 border border-slate-200 w-24 cursor-pointer hover:bg-slate-200 text-center align-middle whitespace-nowrap font-semibold text-[#000000D9]">
+            <th v-if="col.key === 'time'" draggable="true" @dragstart="onColDragStart(col.key)" @dragover.prevent @drop="onColDrop(col.key)" title="Kéo để đổi vị trí cột" @click="toggleSort('created_at')" class="p-2 border border-slate-200 w-24 cursor-pointer hover:bg-slate-200 text-center align-middle whitespace-nowrap font-semibold text-[#000000D9]">
               Thời Gian <span v-if="queryParams.sort_by === 'created_at'" class="text-xs text-sky-600">{{ queryParams.sort_dir === 'asc' ? '▲' : '▼' }}</span>
             </th>
-            <th class="p-2 border border-slate-200 w-44 text-center align-middle whitespace-nowrap font-semibold text-[#000000D9]">Trình Duyệt</th>
-            <th class="p-2 border border-slate-200 w-28 text-center align-middle whitespace-nowrap font-semibold text-[#000000D9]">Màn Hình</th>
-            <th class="p-2 border border-slate-200 w-28 text-center align-middle whitespace-nowrap font-semibold text-[#000000D9]">Người Dùng</th>
-            <th class="p-2 border border-slate-200 w-24 text-center align-middle whitespace-nowrap font-semibold text-[#000000D9]">Ngày Thao Tác</th>
-            <th @click="toggleSort('action')" class="p-2 border border-slate-200 w-24 cursor-pointer hover:bg-slate-200 text-center align-middle whitespace-nowrap font-semibold text-[#000000D9]">
+            <th v-if="col.key === 'userAgent'" draggable="true" @dragstart="onColDragStart(col.key)" @dragover.prevent @drop="onColDrop(col.key)" title="Kéo để đổi vị trí cột" class="p-2 border border-slate-200 w-44 text-center align-middle whitespace-nowrap font-semibold text-[#000000D9]">Trình Duyệt</th>
+            <th v-if="col.key === 'screen'" draggable="true" @dragstart="onColDragStart(col.key)" @dragover.prevent @drop="onColDrop(col.key)" title="Kéo để đổi vị trí cột" class="p-2 border border-slate-200 w-28 text-center align-middle whitespace-nowrap font-semibold text-[#000000D9]">Màn Hình</th>
+            <th v-if="col.key === 'user'" draggable="true" @dragstart="onColDragStart(col.key)" @dragover.prevent @drop="onColDrop(col.key)" title="Kéo để đổi vị trí cột" class="p-2 border border-slate-200 w-28 text-center align-middle whitespace-nowrap font-semibold text-[#000000D9]">Người Dùng</th>
+            <th v-if="col.key === 'date'" draggable="true" @dragstart="onColDragStart(col.key)" @dragover.prevent @drop="onColDrop(col.key)" title="Kéo để đổi vị trí cột" class="p-2 border border-slate-200 w-24 text-center align-middle whitespace-nowrap font-semibold text-[#000000D9]">Ngày Thao Tác</th>
+            <th v-if="col.key === 'action'" draggable="true" @dragstart="onColDragStart(col.key)" @dragover.prevent @drop="onColDrop(col.key)" title="Kéo để đổi vị trí cột" @click="toggleSort('action')" class="p-2 border border-slate-200 w-24 cursor-pointer hover:bg-slate-200 text-center align-middle whitespace-nowrap font-semibold text-[#000000D9]">
               Hành Động <span v-if="queryParams.sort_by === 'action'" class="text-xs text-sky-600">{{ queryParams.sort_dir === 'asc' ? '▲' : '▼' }}</span>
             </th>
 
             <!-- Cột Mã Đăng Ký kèm icon tìm kiếm -->
-            <th class="p-2 border border-slate-200 w-32 text-center align-middle whitespace-nowrap relative font-semibold text-[#000000D9]">
+            <th v-if="col.key === 'regCode'" draggable="true" @dragstart="onColDragStart(col.key)" @dragover.prevent @drop="onColDrop(col.key)" title="Kéo để đổi vị trí cột" class="p-2 border border-slate-200 w-32 text-center align-middle whitespace-nowrap relative font-semibold text-[#000000D9]">
               <div class="flex items-center justify-center gap-1.5">
                 <span>Mã Đăng Ký</span>
                 <button 
@@ -832,7 +936,7 @@ const handleExport = async () => {
             </th>
 
             <!-- Cột Mã Phòng kèm icon tìm kiếm -->
-            <th class="p-2 border border-slate-200 w-32 text-center align-middle whitespace-nowrap relative font-semibold text-[#000000D9]">
+            <th v-if="col.key === 'roomCode'" draggable="true" @dragstart="onColDragStart(col.key)" @dragover.prevent @drop="onColDrop(col.key)" title="Kéo để đổi vị trí cột" class="p-2 border border-slate-200 w-32 text-center align-middle whitespace-nowrap relative font-semibold text-[#000000D9]">
               <div class="flex items-center justify-center gap-1.5">
                 <span>Mã Phòng</span>
                 <button 
@@ -861,7 +965,7 @@ const handleExport = async () => {
             </th>
 
             <!-- Cột Mô Tả kèm icon tìm kiếm -->
-            <th class="p-2 border border-slate-200 min-w-[360px] text-center align-middle relative font-semibold text-[#000000D9]">
+            <th v-if="col.key === 'description'" draggable="true" @dragstart="onColDragStart(col.key)" @dragover.prevent @drop="onColDrop(col.key)" title="Kéo để đổi vị trí cột" class="p-2 border border-slate-200 min-w-[360px] text-center align-middle relative font-semibold text-[#000000D9]">
               <div class="flex items-center justify-center gap-1.5">
                 <span>Mô Tả</span>
                 <button 
@@ -889,7 +993,8 @@ const handleExport = async () => {
               </div>
             </th>
 
-            <th class="p-2 border border-slate-200 text-center align-middle w-20 whitespace-nowrap font-semibold text-[#000000D9]">Chi Tiết</th>
+            <th v-if="col.key === 'detail'" draggable="true" @dragstart="onColDragStart(col.key)" @dragover.prevent @drop="onColDrop(col.key)" title="Kéo để đổi vị trí cột" class="p-2 border border-slate-200 text-center align-middle w-20 whitespace-nowrap font-semibold text-[#000000D9]">Chi Tiết</th>
+            </template>
           </tr>
         </thead>
         <tbody>
@@ -898,35 +1003,36 @@ const handleExport = async () => {
             :key="log.id" 
             class="border-b border-slate-200 hover:bg-sky-50/50 transition-colors font-normal text-[#000000D9]"
           >
-            <td class="p-2.5 text-center font-mono text-slate-500">{{ log.id }}</td>
-            <td class="p-2.5 text-center whitespace-nowrap font-mono text-[#000000D9]">
+            <template v-for="col in visibleLogColumns" :key="col.key">
+            <td v-if="col.key === 'id'" class="p-2.5 text-center font-mono text-slate-500">{{ log.id }}</td>
+            <td v-if="col.key === 'time'" class="p-2.5 text-center whitespace-nowrap font-mono text-[#000000D9]">
               {{ log.created_time || formatTimeOnly(log.created_at) }}
             </td>
-            <td class="p-2.5 text-left text-xs break-words max-w-[200px]" :title="log.user_agent">
+            <td v-if="col.key === 'userAgent'" class="p-2.5 text-left text-xs break-words max-w-[200px]" :title="log.user_agent">
               <span class="line-clamp-3 select-all hover:line-clamp-none transition-all font-mono leading-tight text-slate-500">{{ log.user_agent || '-' }}</span>
             </td>
-            <td class="p-2.5 text-center whitespace-nowrap text-[#000000D9]">
+            <td v-if="col.key === 'screen'" class="p-2.5 text-center whitespace-nowrap text-[#000000D9]">
               {{ log.component || '-' }}
             </td>
-            <td class="p-2.5 text-center whitespace-nowrap text-[#000000D9]">
+            <td v-if="col.key === 'user'" class="p-2.5 text-center whitespace-nowrap text-[#000000D9]">
               {{ log.employee_code || log.user_name || 'admin' }}
             </td>
-            <td class="p-2.5 text-center whitespace-nowrap font-mono text-[#000000D9]">
+            <td v-if="col.key === 'date'" class="p-2.5 text-center whitespace-nowrap font-mono text-[#000000D9]">
               {{ log.created_date || formatDateOnly(log.created_at) }}
             </td>
-            <td class="p-2.5 text-center whitespace-nowrap">
+            <td v-if="col.key === 'action'" class="p-2.5 text-center whitespace-nowrap">
               <span :class="getActionClass(log.action)">{{ getActionLabel(log.action) }}</span>
             </td>
-            <td class="p-2.5 font-mono text-center whitespace-nowrap text-[#000000D9]">
+            <td v-if="col.key === 'regCode'" class="p-2.5 font-mono text-center whitespace-nowrap text-[#000000D9]">
               {{ log.booking_code || '-' }}
             </td>
-            <td class="p-2.5 font-mono text-center whitespace-nowrap text-[#000000D9]">
+            <td v-if="col.key === 'roomCode'" class="p-2.5 font-mono text-center whitespace-normal break-words [overflow-wrap:anywhere] min-w-[110px] max-w-[220px] text-[#000000D9]" data-testid="activity-log-room-code">
               {{ log.room_number || '-' }}
             </td>
-            <td class="p-2.5 text-[#000000D9] whitespace-pre-wrap leading-relaxed text-xs">
+            <td v-if="col.key === 'description'" class="p-2.5 text-[#000000D9] whitespace-pre-wrap leading-relaxed text-xs">
               <div v-html="formatDescriptionHtml(log.description)"></div>
             </td>
-            <td class="p-2.5 text-center whitespace-nowrap">
+            <td v-if="col.key === 'detail'" class="p-2.5 text-center whitespace-nowrap">
               <button 
                 v-if="log.old_values || log.new_values"
                 @click="viewDetails(log)"
@@ -937,10 +1043,11 @@ const handleExport = async () => {
               </button>
               <span v-else class="text-slate-400 font-normal">-</span>
             </td>
+            </template>
           </tr>
 
           <tr v-if="logs.length === 0 && !loading">
-            <td colspan="11" class="p-16 text-center text-slate-400 text-xs font-normal">
+            <td :colspan="visibleLogColumns.length" class="p-16 text-center text-slate-400 text-xs font-normal">
               Không tìm thấy lịch sử thao tác nào phù hợp với bộ lọc.
             </td>
           </tr>
@@ -1094,23 +1201,27 @@ const handleExport = async () => {
             <div class="text-[#000000D9] whitespace-pre-wrap leading-relaxed font-normal text-xs" v-html="formatDescriptionHtml(selectedLog?.description)"></div>
           </div>
 
-          <!-- So sánh dữ liệu Cũ vs Mới -->
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 flex-1">
-            <!-- Old values -->
-            <div class="flex flex-col border border-rose-200 rounded-lg overflow-hidden">
-              <div class="bg-rose-50 border-b border-rose-200 px-3.5 py-2 font-semibold text-rose-800 flex items-center gap-1.5">
-                <span>◀ Dữ liệu trước khi sửa (Old Values)</span>
-              </div>
-              <pre class="p-3 bg-slate-900 text-rose-300 font-mono text-xs overflow-auto flex-1 max-h-[300px] leading-relaxed rounded-b-lg">{{ formatDiffValue(selectedLog?.old_values) }}</pre>
-            </div>
-
-            <!-- New values -->
-            <div class="flex flex-col border border-emerald-200 rounded-lg overflow-hidden">
-              <div class="bg-emerald-50 border-b border-emerald-200 px-3.5 py-2 font-semibold text-emerald-800 flex items-center gap-1.5">
-                <span>▶ Dữ liệu sau khi sửa (New Values)</span>
-              </div>
-              <pre class="p-3 bg-slate-900 text-emerald-300 font-mono text-xs overflow-auto flex-1 max-h-[300px] leading-relaxed rounded-b-lg">{{ formatDiffValue(selectedLog?.new_values) }}</pre>
-            </div>
+          <!-- Checklist TC_HT_06 dòng 36: bảng thay đổi dễ đọc (chỉ các trường thay đổi), không hiện JSON kỹ thuật -->
+          <div class="border border-slate-200 rounded-lg overflow-hidden">
+            <table class="w-full border-collapse text-xs" data-testid="activity-log-changes">
+              <thead>
+                <tr class="bg-slate-100 text-[#000000D9] font-semibold">
+                  <th class="p-2 border border-slate-200 text-left w-1/4">Thông tin</th>
+                  <th class="p-2 border border-slate-200 text-left">Giá trị trước</th>
+                  <th class="p-2 border border-slate-200 text-left">Giá trị sau</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in (selectedLog?.changes || [])" :key="row.field" class="align-top">
+                  <td class="p-2 border border-slate-200 font-semibold text-[#000000D9]">{{ row.label }}</td>
+                  <td class="p-2 border border-slate-200 text-rose-700 whitespace-pre-wrap break-words" data-no-translate>{{ row.before || '—' }}</td>
+                  <td class="p-2 border border-slate-200 text-emerald-700 whitespace-pre-wrap break-words" data-no-translate>{{ row.after || '—' }}</td>
+                </tr>
+                <tr v-if="!(selectedLog?.changes || []).length">
+                  <td colspan="3" class="p-3 text-center text-[#A8B0BF] border border-slate-200">Không có thay đổi dữ liệu cần hiển thị</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </div>
 
@@ -1133,5 +1244,32 @@ const handleExport = async () => {
 pre {
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+/* Thanh cuộn luôn hiển thị (không bị ẩn kiểu overlay trên một số máy/trình duyệt) */
+.activity-table-scroll {
+  scrollbar-gutter: stable;
+}
+.activity-table-scroll::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+.activity-table-scroll::-webkit-scrollbar-track {
+  background: #f1f5f9;
+  border-left: 1px solid #e2e8f0;
+}
+.activity-table-scroll::-webkit-scrollbar-thumb {
+  background: #94a3b8;
+  border-radius: 6px;
+  border: 2px solid #f1f5f9;
+}
+.activity-table-scroll::-webkit-scrollbar-thumb:hover {
+  background: #64748b;
+}
+@supports not selector(::-webkit-scrollbar) {
+  .activity-table-scroll {
+    scrollbar-width: auto;
+    scrollbar-color: #94a3b8 #f1f5f9;
+  }
 }
 </style>

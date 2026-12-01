@@ -1,6 +1,7 @@
 <script setup>
 import { revenueReportRoute } from '@/utils/day-close-options'
-import { loadStatusOptions, saveStatusOptions, isInHouseForDayClose, alreadyRolledMessage } from '@/utils/day-close-options'
+import { zeroNightArrivalItems, zeroNightArrivalMessage } from '@/utils/noshow-one-day'
+import { loadStatusOptions, saveStatusOptions, isInHouseForDayClose, alreadyRolledMessage, keepGroupExpanded, roomChargeProgressText } from '@/utils/day-close-options'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import {
@@ -9,6 +10,7 @@ import {
   SlidersHorizontal,
   FileText,
   DollarSign,
+  Loader2,
   MinusSquare,
   PlusSquare,
   RefreshCw,
@@ -27,10 +29,12 @@ import {
   CheckCircle2
 } from '@lucide/vue'
 import http from '@/services/http'
+import { notifyBookingsUpdated } from '@/utils/booking-update-broadcast'
 import { useUiStore } from '@/stores/ui-store'
 import { useAuthStore } from '@/stores/auth-store'
 import { useNightAuditStore } from '@/stores/night-audit-store'
 import LoadingOverlay from '@/components/LoadingOverlay.vue'
+import DayCloseNoshowTab from './components/DayCloseNoshowTab.vue'
 import echo from '@/services/echo'
 
 const router = useRouter()
@@ -155,6 +159,8 @@ const filterTabs = computed(() => [
   { id: 'arrivals', name: 'Phòng đến' },
   { id: 'departures', name: 'Phòng đi' },
   { id: 'hourly', name: 'Ở theo giờ' },
+  // Dòng 532: danh sách phòng noshow (by date và by stage) để charge bù
+  { id: 'noshow', name: 'Phòng noshow' },
 ])
 
 // Footer options
@@ -172,6 +178,8 @@ const groupData = ref([])
 
 const systemDate = ref('')
 const isLoading = ref(false)
+// Dòng 401: tiến độ post tiền phòng { done, total }; null khi không chạy
+const roomChargeProgress = ref(null)
 const rawBookings = ref([])
 
 // Helper function to extract YYYY-MM-DD reliably in local Vietnam timezone
@@ -254,9 +262,10 @@ function calculateNights(arrivalStr, departureStr) {
 const alreadyRolledToday = ref(false)
 const lastRolledAt = ref('')
 
-const fetchRealData = async () => {
+const fetchRealData = async ({ silent = false } = {}) => {
   try {
-    isLoading.value = true
+    // Dòng 401: tải lại sau khi post tiền phòng chạy ngầm, bảng vẫn hiển thị
+    if (!silent) isLoading.value = true
     // 1. Lấy ngày hệ thống thực tế
     const dateRes = await http.get('/system-date')
     if (dateRes.data && dateRes.data.success && dateRes.data.data) {
@@ -277,7 +286,8 @@ const fetchRealData = async () => {
     }
 
     // 2. Lấy danh sách booking từ backend API
-    const bookingsRes = await http.get('/bookings', { params: { stay_only: true } })
+    // Dòng 540 (note 26/11): phòng đến không tính đăng ký có tình trạng không ảnh hưởng phòng (is_availability = 0)
+    const bookingsRes = await http.get('/bookings', { params: { stay_only: true, affects_availability: true } })
     if (bookingsRes.data && (bookingsRes.data.success || Array.isArray(bookingsRes.data.data))) {
       const apiData = Array.isArray(bookingsRes.data.data) ? bookingsRes.data.data : (bookingsRes.data || [])
       rawBookings.value = apiData
@@ -289,7 +299,7 @@ const fetchRealData = async () => {
   } catch (err) {
     console.error('Lỗi khi tải dữ liệu thực tế cho trang sang ngày:', err)
   } finally {
-    isLoading.value = false
+    if (!silent) isLoading.value = false
   }
 }
 
@@ -458,6 +468,7 @@ function processRealBookings(bookings) {
 
       groupsMap[companyName].items.push({
         id: `real-row-${b.id}-${r.id || rIdx}`,
+        bookingId: b.id,
         bookingCode: b.code || b.booking_code || `GAL${b.id}`,
         vat: b.has_vat ?? true,
         roomNumber: isAssigned ? (r.room?.room_number || r.room?.code || r.room_number) : 'Chưa gán',
@@ -485,7 +496,7 @@ function processRealBookings(bookings) {
     }
   })
 
-  groupData.value = Object.values(groupsMap)
+  groupData.value = keepGroupExpanded(groupData.value, Object.values(groupsMap))
 }
 
 watch(activeFilterTab, () => {
@@ -625,9 +636,10 @@ async function handlePostRoomCharge() {
   if (!confirmed) return
 
   try {
-    isLoading.value = true
+    // Dòng 401: không bật màn xoay toàn trang (ẩn cả bảng), chỉ hiện tiến độ trên nút
+    roomChargeProgress.value = { done: 0, total: selected.length }
     const sysDateStr = getNormalizedDate(systemDate.value)
-    
+
     const postedList = []
     const skippedList = []
     const failedList = []
@@ -644,7 +656,7 @@ async function handlePostRoomCharge() {
         date_to: sysDateStr,
         mode: 'auto',
         folio: 1,
-        description: `Tiền phòng ngày ${formatDateVN(sysDateStr)} (Post thủ công)`,
+        // Dòng 543: không gửi mô tả riêng; hệ thống ghi "Tên dịch vụ + số phòng" (vd "Dịch vụ phòng nghỉ 405")
         log_batch: logBatch
       }
 
@@ -662,11 +674,12 @@ async function handlePostRoomCharge() {
       } catch (roomError) {
         failedList.push(`${item.roomNumber}: ${roomError.response?.data?.message || 'không post được'}`)
       }
+      roomChargeProgress.value = { done: roomChargeProgress.value.done + 1, total: selected.length }
     }
 
     if (postedList.length > 0) {
       uiStore.showToast(`Đã post tiền phòng thành công cho ${postedList.length} phòng: ${postedList.join(', ')}`, 'success')
-      await fetchRealData()
+      await fetchRealData({ silent: true })
     }
     if (skippedList.length > 0) {
       uiStore.showToast(`Bỏ qua ${skippedList.length} phòng đã có tiền phòng ngày này: ${skippedList.join(', ')}`, 'info')
@@ -680,7 +693,7 @@ async function handlePostRoomCharge() {
     console.error(err)
     uiStore.showToast(err.response?.data?.message || 'Có lỗi xảy ra khi post tiền phòng.', 'error')
   } finally {
-    isLoading.value = false
+    roomChargeProgress.value = null
   }
 }
 
@@ -688,6 +701,12 @@ function handleUpdateArrivalDate() {
   const selected = getSelectedDepartureItems()
   if (selected.length === 0) {
     uiStore.showToast('Vui lòng tích chọn ít nhất 1 phòng đến để cập nhật.', 'warning')
+    return
+  }
+  // Dòng 529: phòng 0 đêm (đến = đi) không được Noshow one day, chỉ Noshow by stage
+  const zeroNight = zeroNightArrivalItems(selected)
+  if (zeroNight.length > 0) {
+    uiStore.showToast(zeroNightArrivalMessage(zeroNight), 'warning')
     return
   }
   arrivalFeeOption.value = 'room_only'
@@ -716,6 +735,8 @@ async function confirmArrivalUpdate() {
       })
     }
     uiStore.showToast(`Đã dời ngày đến thành công cho ${selected.length} phòng.`, 'success')
+    // Dòng 543: tab Đăng ký đang mở booking này tải lại ngay
+    notifyBookingsUpdated(selected.map(item => item.bookingId))
     await fetchRealData()
   } catch (err) {
     console.error(err)
@@ -762,6 +783,8 @@ async function confirmNoshow() {
     }
 
     uiStore.showToast('Đã ghi nhận Noshow thành công cho các phòng đã chọn.', 'success')
+    // Dòng 543: tab Đăng ký đang mở booking này tải lại ngay
+    notifyBookingsUpdated(selected.map(item => item.bookingId))
     if (warningMsg) {
       setTimeout(() => uiStore.showToast(warningMsg, 'warning'), 600)
     }
@@ -844,7 +867,10 @@ async function confirmNoshow() {
     </section>
 
     <!-- 2. DATA TABLE CONTENT (GIỮ NGUYÊN BẢNG CHUẨN CỦA KHÁCH) -->
-    <main class="flex-1 p-3 overflow-x-auto">
+    <main v-if="activeFilterTab === 'noshow'" class="flex-1 p-3 overflow-x-auto">
+      <DayCloseNoshowTab />
+    </main>
+    <main v-else class="flex-1 p-3 overflow-x-auto">
       <div class="bg-white border border-gray-300 rounded shadow-xs overflow-hidden min-w-[1200px]">
         <table class="w-full text-left border-collapse">
           <thead>
@@ -881,7 +907,9 @@ async function confirmNoshow() {
               </td>
             </tr>
 
-            <template v-else-if="!isLoading" v-for="group in groupData" :key="group.id">
+            <!-- Dòng 401 (note 27/11): khi đang chạy tiền phòng/tải lại vẫn giữ bảng (lớp phủ loading che lên),
+                 không xóa các dòng để màn hình không bị co giật, mất vị trí cuộn. -->
+            <template v-else v-for="group in groupData" :key="group.id">
               <!-- Group Header Row -->
               <tr class="bg-white border-b border-gray-300 text-gray-900 font-bold hover:bg-gray-50 transition-colors">
                 <td class="py-2 px-3 text-center border-gray-300 whitespace-nowrap">
@@ -958,7 +986,7 @@ async function confirmNoshow() {
     </main>
 
     <!-- 3. BOTTOM ACTION FOOTER BAR (GIỮ NGUYÊN) -->
-    <footer class="bg-white border-t border-gray-300 px-4 py-2.5 flex items-center justify-between shadow-lg sticky bottom-0 z-20">
+    <footer v-if="activeFilterTab !== 'noshow'" class="bg-white border-t border-gray-300 px-4 py-2.5 flex items-center justify-between shadow-lg sticky bottom-0 z-20">
       <div v-if="activeFilterTab === 'in-house'" class="flex items-center space-x-6">
         <label class="flex items-center space-x-2.5 cursor-pointer font-semibold text-gray-800 hover:text-gray-900 select-none">
           <input
@@ -1015,10 +1043,13 @@ async function confirmNoshow() {
 
           <button
             @click="handlePostRoomCharge"
-            class="bg-[#4a85df] hover:bg-[#3972c7] active:bg-[#2b5fa8] text-white px-4 py-1.5 rounded font-semibold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer text-xs"
+            :disabled="!!roomChargeProgress"
+            data-testid="day-close-post-room-charge"
+            class="bg-[#4a85df] hover:bg-[#3972c7] active:bg-[#2b5fa8] text-white px-4 py-1.5 rounded font-semibold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer text-xs disabled:opacity-70 disabled:cursor-wait"
           >
-            <DollarSign class="w-4 h-4" />
-            <span>Tiền phòng</span>
+            <Loader2 v-if="roomChargeProgress" class="w-4 h-4 animate-spin" />
+            <DollarSign v-else class="w-4 h-4" />
+            <span>{{ roomChargeProgressText(roomChargeProgress) }}</span>
           </button>
         </template>
       </div>

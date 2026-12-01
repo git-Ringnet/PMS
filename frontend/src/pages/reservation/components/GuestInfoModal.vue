@@ -111,7 +111,7 @@
         </div>
 
         <!-- ==================== TABLE VIEW (MÀN HÌNH CHÍNH) ==================== -->
-        <div v-else class="overflow-auto flex-1 bg-white">
+        <div v-else class="overflow-auto flex-1 bg-white" @focusin="rememberPasteCell" @mousedown="rememberPasteCell">
           <table class="w-full text-[12.5px] border-collapse min-w-max">
             <thead class="sticky top-0 z-30 bg-slate-100 border-b border-slate-200 text-slate-700">
               <tr>
@@ -175,6 +175,7 @@
                     <tr
                       v-for="(guest, idx) in roomGroup.guests"
                       :key="'g-' + guest.id"
+                      :data-paste-person="'g-' + guest.id"
                       @dblclick="!isEditing && openGuestDetail(roomGroup, guest, 'adult')"
                       class="group border-b border-slate-200 transition-colors"
                       :class="[
@@ -193,7 +194,7 @@
                         {{ idx + 1 }}
                       </td>
 
-                      <td v-for="col in visibleColumns" :key="col.key"
+                      <td v-for="col in visibleColumns" :key="col.key" :data-paste-col="col.key"
                         class="py-1.5 px-2 border-slate-200 text-slate-700 group-hover:bg-blue-50/80 align-middle"
                         :class="[
                           idx % 2 === 0 ? 'bg-white' : 'bg-[#fcfdfe]',
@@ -448,6 +449,7 @@
                     <tr
                       v-for="(child, cidx) in roomGroup.children"
                       :key="'c-' + child.id"
+                      :data-paste-person="'c-' + child.id"
                       @dblclick="!isEditing && openGuestDetail(roomGroup, child, 'child')"
                       class="group border-b border-slate-200 transition-colors"
                       :class="[
@@ -466,7 +468,7 @@
                         {{ (roomGroup.guests || []).length + cidx + 1 }}
                       </td>
 
-                      <td v-for="col in visibleColumns" :key="col.key"
+                      <td v-for="col in visibleColumns" :key="col.key" :data-paste-col="col.key"
                         class="py-1.5 px-2 border-slate-200 text-slate-700 group-hover:bg-blue-50/80 align-middle"
                         :class="[
                           (roomGroup.guests.length + cidx) % 2 === 0 ? 'bg-white' : 'bg-[#fcfdfe]',
@@ -736,6 +738,9 @@
             <span class="inline-flex items-center px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-medium text-[11.5px] border border-blue-200/60">
               💡 Mẹo: Nhấp đúp chuột (Double click) vào bất kỳ dòng nào để mở Thẻ thông tin khách
             </span>
+            <span v-if="isEditing" class="inline-flex items-center px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-medium text-xs border border-emerald-200/60" data-testid="guest-paste-hint">
+              📋 Dán từ Excel: copy vùng dữ liệu trong Excel, bấm vào ô bắt đầu trên bảng rồi nhấn Ctrl+V (ô dạng danh sách chọn: bấm Esc đóng danh sách rồi mới dán)
+            </span>
           </div>
         </div>
 
@@ -843,7 +848,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick, onMounted } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import {
   fetchBookingGuests,
   initBookingGuests,
@@ -862,6 +867,8 @@ import { inheritGuestInfo } from '@/utils/guest-suggestion'
 import { normalizeGuestInfoGroups, isCheckedOutPerson, splitCheckedOutPeople } from '@/utils/guest-info'
 import { maskDateInput, resolveDateInputSegmentSelection, formatDateDisplayYY, normalizeIsoDateOnly } from './room-info-date-utils'
 import { applyImportedGuests } from '@/utils/guest-import'
+import { nationalityLabel } from '@/utils/guest-catalog'
+import { parseClipboardTable, normalizePastedValue, planGuestPaste, isMultiCellPaste, matchGeoName } from '@/utils/guest-paste'
 
 const props = defineProps({
   show: Boolean,
@@ -1220,23 +1227,19 @@ async function loadNationalities() {
     const res = await fetchNationalities()
     if (res.data?.success) {
       const list = res.data.data || []
-      nationalitiesList.value = list.map(item => {
-        const code = item.nationality_id || item.asm_code || ''
-        const name = item.asm_name || item.nationality_name || ''
-        const label = code && name ? `${code} - ${name}` : (name || code)
-        return {
-          code,
-          name,
-          label
-        }
-      }).filter(item => item.code !== '')
+      // Dòng 301, 302: hiển thị "mã quốc tịch - nationality_name", vd "VNM - Vietnam ( Việt Nam )"
+      nationalitiesList.value = list.map(item => ({
+        code: item.nationality_id || item.asm_code || '',
+        asm_code: item.asm_code || '',
+        name: item.nationality_name || item.asm_name || '',
+        label: nationalityLabel(item)
+      })).filter(item => item.code !== '')
 
       const map = {}
       list.forEach(item => {
         const c3 = item.nationality_id
         const c2 = item.asm_code
-        const name = item.asm_name || item.nationality_name
-        const label = (c3 || c2) && name ? `${c3 || c2} - ${name}` : (name || c3 || c2 || '')
+        const label = nationalityLabel(item)
         if (c3) map[c3] = label
         if (c2) map[c2] = label
       })
@@ -1688,7 +1691,107 @@ async function handleImportFile(event) {
   }
 }
 
+// ==================== DÁN TỪ EXCEL (dòng 301) ====================
+// Copy vùng dữ liệu trong Excel, bấm vào ô bắt đầu trên bảng đang sửa rồi Ctrl+V:
+// mỗi dòng Excel điền vào khách kế tiếp, mỗi cột điền sang cột đang hiển thị kế tiếp. Ô trống không ghi đè dữ liệu đang có.
+function pastePeopleInOrder() {
+  const people = []
+  for (const sg of groupedByStatus.value) {
+    if (!expandedStatusGroups.value[sg.id]) continue
+    for (const room of sg.rooms) {
+      for (const guest of room.guests || []) {
+        if (!isCheckedOutPerson(guest)) people.push({ key: `g-${guest.id}`, row: guest, type: 'adult' })
+      }
+      for (const child of room.children || []) {
+        if (!isCheckedOutPerson(child)) people.push({ key: `c-${child.id}`, row: child, type: 'child' })
+      }
+    }
+  }
+  return people
+}
+
+function pasteCatalogs(type) {
+  return {
+    titles: type === 'adult' ? adultTitlesList.value : childTitlesList.value,
+    nationalities: nationalitiesList.value,
+    idTypes: idTypesList.value.map(it => ({ value: getIdTypeValue(it), label: it.name, code: it.code })),
+    residenceTypes: residenceTypesList.value.map(rt => ({ value: String(rt.id), label: rt.name_new_form || rt.name, names: [rt.name, rt.name_new_form].filter(Boolean) })),
+    guestTypes: guestTypesList.value.map(gt => ({ value: String(gt.id), label: gt.name, code: gt.code })),
+    entryPurposes: entryPurposesList.value.map(ep => ({ value: String(ep.id), label: ep.name, code: ep.code })),
+    borderGates: borderGatesList.value.map(bg => ({ value: bg.code, label: bg.name })),
+  }
+}
+
+// Ô chọn (select) không nhận sự kiện dán, nên ghi nhớ ô người dùng vừa bấm/focus để dán từ ô đó.
+const lastPasteCell = ref(null)
+
+function pasteCellOf(el) {
+  const col = el?.closest?.('td[data-paste-col]')?.dataset.pasteCol
+  const person = el?.closest?.('tr[data-paste-person]')?.dataset.pastePerson
+  return col && person ? { col, person } : null
+}
+
+function rememberPasteCell(event) {
+  const cell = pasteCellOf(event.target)
+  if (cell) lastPasteCell.value = cell
+}
+
+async function handleTablePaste(event) {
+  if (!props.show || !isEditing.value) return
+  const text = event.clipboardData?.getData('text/plain') || ''
+  if (!isMultiCellPaste(text)) return
+  const start = pasteCellOf(event.target) || pasteCellOf(document.activeElement) || lastPasteCell.value
+  if (!start) return
+  event.preventDefault()
+
+  const people = pastePeopleInOrder()
+  const byKey = Object.fromEntries(people.map(p => [p.key, p]))
+  const plan = planGuestPaste(people.map(p => p.key), start.person, visibleColumns.value.map(c => c.key), start.col, parseClipboardTable(text))
+  const geoKeys = ['province', 'district', 'ward']
+  let filled = 0
+  let invalid = 0
+  const geoByPerson = {}
+  for (const { person, key, raw } of plan.cells) {
+    const target = byKey[person]
+    if (geoKeys.includes(key)) {
+      if (String(raw).trim()) (geoByPerson[person] ||= {})[key] = String(raw).trim()
+      continue
+    }
+    const res = normalizePastedValue(key, raw, pasteCatalogs(target.type))
+    if (res.empty || res.readonly) continue
+    if (!res.ok) { invalid++; continue }
+    target.row[key] = res.value
+    if (key === 'title') handleTitleChange(target.row)
+    delete dateInputBuffers.value[getDateBufferKey(target.row, key)]
+    filled++
+  }
+  // Tỉnh → Quận → Phường phải chọn theo thứ tự để tải danh sách cấp dưới.
+  for (const [person, geo] of Object.entries(geoByPerson)) {
+    const row = byKey[person].row
+    if (geo.province) {
+      const province = matchGeoName(provincesList.value, geo.province)
+      if (province) { await handleProvinceChange(person, row, province.name); filled++ } else invalid++
+    }
+    if (geo.district) {
+      const district = matchGeoName(districtsForLine.value[person], geo.district)
+      if (district) { await handleDistrictChange(person, row, district.name); filled++ } else invalid++
+    }
+    if (geo.ward) {
+      const ward = matchGeoName(wardsForLine.value[person], geo.ward)
+      if (ward) { row.ward = ward.name; filled++ } else invalid++
+    }
+  }
+
+  const notes = []
+  if (invalid) notes.push(`${invalid} ô không đúng định dạng hoặc không có trong danh mục`)
+  if (plan.extraRows) notes.push(`${plan.extraRows} dòng vượt quá số khách`)
+  if (plan.extraCols) notes.push(`${plan.extraCols} cột vượt quá số cột`)
+  const note = notes.join('; ')
+  uiStore.showToast(`Đã dán ${filled} ô vào bảng${note ? ` (bỏ qua: ${note})` : ''}. Bấm "Lưu bảng" để lưu.`, filled ? 'success' : 'warning')
+}
+
 function cancelEditing() {
+  lastPasteCell.value = null
   isEditing.value = false
   editData.value = []
   dateInputBuffers.value = {}
@@ -1982,6 +2085,11 @@ watch(() => props.show, (v) => {
 
 onMounted(() => {
   loadSavedColumnSettings()
+  document.addEventListener('paste', handleTablePaste)
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('paste', handleTablePaste)
 })
 </script>
 

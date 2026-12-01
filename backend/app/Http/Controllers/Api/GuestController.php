@@ -300,10 +300,11 @@ class GuestController extends Controller
             }
 
             // Gán vào phòng (tránh duplicate)
-            // actual_arrival_date: Nếu phòng đang inhouse (status=1) thì dùng ngày hệ thống hiện tại,
-            // Nếu phòng chưa check-in (status=0) thì dùng arrival_date của phòng.
-            $actualArrival = ($room->status === \App\Models\BookingRoom::STATUS_CHECKED_IN)
-                ? now()->toDateString()
+            // Dòng 538: phòng đang ở (status=1) lấy NGÀY HỆ THỐNG (không phải ngày thực tế của máy) và giờ hiện tại;
+            // phòng chưa check-in (status=0) dùng arrival_date của phòng, chưa có giờ đến thực tế.
+            $isInhouseRoom = (int) $room->status === \App\Models\BookingRoom::STATUS_CHECKED_IN;
+            $actualArrival = $isInhouseRoom
+                ? app(\App\Services\RoomAvailabilityService::class)->getSystemDate()->toDateString()
                 : $room->arrival_date->toDateString();
 
             $pivot = \App\Models\BookingRoomGuest::firstOrCreate(
@@ -312,6 +313,7 @@ class GuestController extends Controller
                     'is_primary'          => $request->is_primary ?? false,
                     'status'              => $room->status,
                     'actual_arrival_date' => $actualArrival,
+                    'actual_arrival_time' => $isInhouseRoom ? now()->format('H:i:s') : null,
                     'checkin_by'          => Auth::user()?->username ?? 'system',
                     'breakfast'           => $room->breakfast,
                 ]
@@ -525,7 +527,7 @@ class GuestController extends Controller
             return response()->json(['success' => false, 'code' => 'virtual_room', 'message' => 'Booking chỉ chứa folio phòng ảo, không hỗ trợ checkout lưu trú.'], 422);
         }
 
-        // Checkout Master chỉ xét công nợ/cọc của toàn Booking, không xét ngày đi từng phòng.
+        // Checkout Master xét công nợ/cọc toàn Booking và chặn nếu còn phòng đang ở chưa đến ngày out.
         $eligibility = $this->validateMasterCheckout($booking, $rooms);
         if ($eligibility) {
             $response = ['success' => false, 'code' => $eligibility['code'], 'message' => $eligibility['message']];
@@ -662,7 +664,7 @@ class GuestController extends Controller
                     ? 0
                     : max(0, Carbon::parse($room->arrival_date)->startOfDay()->diffInDays(Carbon::parse($restoredDepartureDate)->startOfDay())),
                 'CheckoutDate' => $restoredDepartureDate,
-                'CheckoutTime' => '12:00:00',
+                'CheckoutTime' => \App\Support\StandardStayTimes::checkOut(),
                 'check_out_user' => null,
             ]);
             if ($room->room) $room->room->update(['status' => 'occupied']);
@@ -672,6 +674,49 @@ class GuestController extends Controller
                 'success' => true,
                 'data' => ['room_id' => $room->id, 'restored_guest_ids' => $restoredGuests->pluck('guest_id')->values()],
                 'message' => 'Khôi phục checkout phòng thành công.',
+            ]);
+        });
+    }
+
+    /**
+     * Note 27/11 (dòng 474): khôi phục một khách đã check out lẻ khi phòng của khách vẫn đang inhouse,
+     * cập nhật lại tình trạng khách và số lượng khách trên booking_rooms.
+     * Phòng đã trả hết khách thì khôi phục theo phòng (restoreRoomCheckout).
+     */
+    public function restoreGuestCheckout($roomId, $guestId)
+    {
+        return DB::transaction(function () use ($roomId, $guestId) {
+            $room = BookingRoom::lockForUpdate()->findOrFail($roomId);
+            if ($room->isVirtual()) {
+                return response()->json(['success' => false, 'code' => 'virtual_room', 'message' => 'Phòng ảo không có khách lưu trú để khôi phục.'], 422);
+            }
+            if ((int) $room->status !== BookingRoom::STATUS_CHECKED_IN) {
+                return response()->json(['success' => false, 'message' => 'Phòng không còn khách ở, vui lòng khôi phục checkout theo phòng.'], 422);
+            }
+
+            $pivot = BookingRoomGuest::where('booking_room_id', $room->id)->where('guest_id', $guestId)->lockForUpdate()->firstOrFail();
+            if ((int) $pivot->status !== BookingRoomGuest::STATUS_CHECKED_OUT) {
+                return response()->json(['success' => false, 'message' => 'Khách chưa check out, không cần khôi phục.'], 422);
+            }
+
+            // Khách đang ở mang ngày/giờ đi dự kiến của phòng (giống khách chưa check out, xem BookingRoom::updated).
+            $pivot->update([
+                'status' => BookingRoomGuest::STATUS_CHECKED_IN,
+                'actual_checkout_date' => $room->departure_date?->toDateString(),
+                'actual_checkout_time' => \App\Support\StandardStayTimes::checkOut(),
+                'checkout_by' => null,
+            ]);
+            app(\App\Services\GuestStatusSyncService::class)->syncForGuestIds([$pivot->guest_id]);
+
+            // Check out lẻ đã trừ 1 người lớn trên booking_rooms -> cộng lại, không thấp hơn số khách đang ở thực tế.
+            $activeAdults = $room->guests()->whereNotIn('status', [BookingRoomGuest::STATUS_CHECKED_OUT, BookingRoomGuest::STATUS_CANCELLED, 100])->count();
+            $room->update(['adults' => max((int) $room->adults + 1, $activeAdults)]);
+            app(BookingStatusSyncService::class)->sync($room->booking_id);
+
+            return response()->json([
+                'success' => true,
+                'data' => ['room_id' => $room->id, 'restored_guest_ids' => [$pivot->guest_id]],
+                'message' => 'Khôi phục checkout khách thành công.',
             ]);
         });
     }
@@ -784,7 +829,8 @@ class GuestController extends Controller
             }
             $unchargedDates = $this->remainingRoomChargeDates($room, $systemDate, $departure->copy()->subDay());
             if (!$skipRemainingRoomCharge && $unchargedDates->isNotEmpty()) {
-                return ['code' => 'early_checkout', 'message' => 'Phòng ' . ($room->room_number ?: $room->id) . ' checkout sớm; cần charge tiền phòng các đêm còn lại trước.', 'data' => ['room_id' => $room->id, 'remaining_from' => $systemDate->toDateString(), 'remaining_to' => $departure->copy()->subDay()->toDateString(), 'remaining_dates' => $unchargedDates->values()]];
+                $earlyDays = $systemDate->diffInDays($departure);
+                return ['code' => 'early_checkout', 'message' => 'Phòng ' . ($room->room_number ?: $room->id) . ' check out sớm ' . $earlyDays . ' ngày, bạn có muốn tính tiền cho những đêm còn lại?', 'data' => ['room_id' => $room->id, 'early_days' => $earlyDays, 'remaining_from' => $systemDate->toDateString(), 'remaining_to' => $departure->copy()->subDay()->toDateString(), 'remaining_dates' => $unchargedDates->values()]];
             }
         }
 
@@ -813,7 +859,7 @@ class GuestController extends Controller
         return null;
     }
 
-    /** Master checkout ignores departure dates but requires every current bill/deposit to be settled. */
+    /** Master checkout requires every current bill/deposit to be settled and no active room to check out early. */
     private function validateMasterCheckout(Booking $booking, $rooms): ?array
     {
         $roomIds = $rooms->pluck('id')->map(fn ($id) => (string) $id)->all();
@@ -867,6 +913,12 @@ class GuestController extends Controller
             ->where(function ($q) { $q->where('pack2', 'DPR')->orWhere('pack4', 'AP'); })
             ->exists();
         if ($unusedDeposit) return ['code' => 'unused_deposit', 'message' => 'Master còn tiền cọc chưa dùng để thanh toán hóa đơn.'];
+
+        $systemDate = app(\App\Services\RoomAvailabilityService::class)->getSystemDate()->startOfDay();
+        $hasEarlyRoom = $rooms->contains(fn (BookingRoom $room) => Carbon::parse($room->departure_date)->startOfDay()->gt($systemDate));
+        if ($hasEarlyRoom) {
+            return ['code' => 'early_checkout_not_allowed', 'message' => 'Không thể check out sớm cho một số phòng'];
+        }
 
         return null;
     }
@@ -1292,14 +1344,22 @@ class GuestController extends Controller
 
         DB::transaction(function () use ($request, $room, $roomData, $stayFieldsChanged, $rateCodeChanged, $datesChanged, $extraBedChanged) {
             if ($roomData) $room->update($roomData);
+            // Dòng 417: đổi tình trạng ăn sáng của phòng thì chi tiết ăn sáng của trẻ đổi theo.
+            if ($roomData && $room->wasChanged('breakfast')) {
+                app(\App\Services\ChildBreakfastService::class)->syncRoomBreakfast($room, (bool) $room->breakfast);
+            }
             if ($stayFieldsChanged) {
                 // Đêm đã có giá theo ngày giữ nguyên; chỉ đổi mã giá mới tính lại.
+                $explicitRate = $request->has('rate') && $request->input('rate') !== null
+                    ? (float) $request->input('rate')
+                    : null;
+                $freshRoom = $room->fresh();
+                // Dòng 381: chỉ mã giá theo ngày (không có giá nhập) mới cần dòng RM cho từng đêm.
                 app(BookingRoomStayChargeService::class)->synchronize(
-                    $room->fresh(),
-                    $request->has('rate') && $request->input('rate') !== null
-                        ? (float) $request->input('rate')
-                        : null,
-                    $rateCodeChanged
+                    $freshRoom,
+                    $explicitRate,
+                    $rateCodeChanged,
+                    $explicitRate === null && filled($freshRoom->rate_code)
                 );
             }
             if ($extraBedChanged) {
@@ -1533,6 +1593,57 @@ class GuestController extends Controller
         }
 
         return response()->json(['success' => true, 'message' => 'Đã xóa khách khỏi phòng và cơ sở dữ liệu.']);
+    }
+
+    /**
+     * Dòng 303: đặt khách (người lớn) đang chọn làm khách chính của phòng,
+     * khách chính cũ thành khách phụ. Trẻ em/em bé nằm ở bảng riêng nên không đặt được.
+     */
+    public function setPrimaryGuest($roomId, $guestId)
+    {
+        $pivot = BookingRoomGuest::where('booking_room_id', $roomId)
+            ->where('guest_id', $guestId)
+            ->first();
+
+        if (!$pivot) {
+            return response()->json(['success' => false, 'message' => 'Không tìm thấy khách trong phòng.'], 404);
+        }
+
+        if (in_array((int) $pivot->status, [
+            BookingRoomGuest::STATUS_CHECKED_OUT,
+            BookingRoomGuest::STATUS_CANCELLED,
+            BookingRoomGuest::STATUS_NOSHOW,
+            100,
+        ], true)) {
+            return response()->json(['success' => false, 'message' => 'Khách đã check out hoặc không còn ở phòng, không thể đặt làm khách chính.'], 422);
+        }
+
+        if (!$pivot->is_primary) {
+            DB::transaction(function () use ($roomId, $pivot) {
+                BookingRoomGuest::where('booking_room_id', $roomId)
+                    ->where('id', '!=', $pivot->id)
+                    ->update(['is_primary' => false]);
+                $pivot->update(['is_primary' => true]);
+            });
+
+            try {
+                $room = BookingRoom::find($roomId);
+                $code = $room ? \App\Services\ActivityLogService::bookingCode($room->booking_id) : null;
+                $guestName = Guest::where('id', $guestId)->value('full_name');
+                \App\Services\ActivityLogService::record('Modify', "Đổi khách chính: Mã khách: {$guestId} - Tên khách: " . ($guestName ?? ''), [
+                    'screen' => \App\Support\ActivityScreen::ROOM_MAP,
+                    'booking_code' => $code,
+                    'room_code' => $room?->id ?? $roomId,
+                    'target_type' => 'Guest',
+                    'target_id' => $guestId,
+                    'target_label' => $code,
+                ]);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Log set primary guest error: ' . $e->getMessage());
+            }
+        }
+
+        return response()->json(['success' => true, 'message' => 'Đã cập nhật khách chính của phòng.']);
     }
 
     // GET /guests/search?q=keyword — Tìm khách để kế thừa thông tin

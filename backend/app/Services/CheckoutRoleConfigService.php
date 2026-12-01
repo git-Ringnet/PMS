@@ -43,20 +43,23 @@ class CheckoutRoleConfigService
         return $allowed->intersect($this->userRoleIdentifiers($user, $branchId))->isNotEmpty();
     }
 
+    /**
+     * Note 27/11: chỉ theo thông số RoleUserAllowTransBillPastDateToAnotherBK (role được chuyển bill/cọc ngày cũ
+     * sang booking khác); không phụ thuộc công tắc Bill_TransBillPastDateToAnotherBK.
+     */
     public function canTransferPastDateToAnotherBooking(?User $user, ?int $branchId): bool
     {
-        return $this->isEnabled('Bill_TransBillPastDateToAnotherBK')
-            && $this->userHasConfiguredRole(
+        return $this->userHasConfiguredRole(
                 $user,
                 ['RoleUserAllowTransBillPastDateToAnotherBK', 'RUserAllowTransBillPastDateToAnotherBK'],
                 $branchId
             );
     }
 
+    /** Note 27/11: chỉ theo thông số RoleUserPostBillCheckedOutRoom, không phụ thuộc công tắc AllowPostBillCheckedOutRoom. */
     public function canPostToCheckedOutTarget(?User $user, ?int $branchId): bool
     {
-        return $this->isEnabled('AllowPostBillCheckedOutRoom')
-            && $this->userHasConfiguredRole($user, ['RoleUserPostBillCheckedOutRoom'], $branchId);
+        return $this->userHasConfiguredRole($user, ['RoleUserPostBillCheckedOutRoom'], $branchId);
     }
 
     public function canAdjustRoomRate(?User $user, ?int $branchId): bool

@@ -69,6 +69,10 @@ class HotelSettingController extends Controller
         $data['AllowShowAlertListView'] = $configs->get('AllowShowAlertListView', '1');
         $data['Inventory_LowStockWarningQty'] = $configs->get('Inventory_LowStockWarningQty', '50');
         
+        // Giờ nhận phòng / trả phòng tiêu chuẩn (HH:MM, sửa ở Định nghĩa khách sạn › Cấu Hình), chưa cấu hình thì 14:00 / 12:00.
+        $data['StandardCheckInTime'] = substr(\App\Support\StandardStayTimes::checkIn(), 0, 5);
+        $data['StandardCheckOutTime'] = substr(\App\Support\StandardStayTimes::checkOut(), 0, 5);
+
         $bfConfig = \App\Models\HotelConfig::where('name', 'DefaultBreakfast')->first();
         $data['DefaultBreakfast'] = $bfConfig ? intval($bfConfig->value) : 1;
 

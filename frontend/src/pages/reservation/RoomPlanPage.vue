@@ -23,6 +23,7 @@ import { resolveRoomPlanNights } from '@/utils/room-plan-nights.js'
 import { isRoomPlanVirtualRoomVisible } from '@/utils/room-plan-virtual-room-visibility.js'
 import { buildRoomPlanSelectionRectangle } from '@/utils/room-plan-selection.js'
 import { normalizeRoomPlanQuickBookingRateCode, resolveRoomPlanQuickBookingRateMode, resolveRoomPlanQuickBookingSelectedRateCode, resolveRoomPlanQuickBookingUnitPrice } from '@/utils/room-plan-quick-booking-pricing.js'
+import { standardCheckInTime, standardCheckOutTime, applyStandardStayTimes } from '@/utils/standard-stay-times'
 
 const uiStore = useUiStore()
 const roomStore = useRoomStore()
@@ -911,6 +912,8 @@ const startDate = ref(initDates.start)
 const activeGroupSetting = ref('Phòng') // 'Loại phòng' | 'Dạng phòng' | 'Tầng' | 'Phòng'
 const settingsLoaded = ref(false) // Tránh auto-save khi đang load settings lần đầu
 const hotelSettings = ref(null)
+// Giờ nhận/trả phòng tiêu chuẩn theo cấu hình khách sạn (dùng khi phòng chưa có giờ).
+watch(hotelSettings, settings => applyStandardStayTimes(settings || {}), { flush: 'sync' })
 const showPlanSettings = ref(false)
 const showWaitingList = ref(false)
 const searchInput = ref('')
@@ -1753,11 +1756,15 @@ async function loadBookings() {
 
           const arrivalStr = br.arrival_date ? toLocalDateStr(br.arrival_date) : (b.arrival_date ? toLocalDateStr(b.arrival_date) : '')
           const departureStr = br.departure_date ? toLocalDateStr(br.departure_date) : (b.departure_date ? toLocalDateStr(b.departure_date) : '')
-          const arrivalTime = br.arrival_time || '14:00'
-          const departureTime = br.departure_time || '12:00'
+          const arrivalTime = br.arrival_time || standardCheckInTime.value
+          const departureTime = br.departure_time || standardCheckOutTime.value
           const isDayUse = Boolean(br.is_day_use ?? b.is_day_use)
 
-          const guestDetails = (br.guests || []).map(g => g.guest?.full_name || g.full_name).filter(Boolean)
+          // Dòng 474 (note 26/11): phòng đang ở chỉ liệt kê khách còn ở (bỏ khách đã check out/hủy/đã chuyển).
+          const roomGuests = br.guests || []
+          const stayingGuests = roomGuests.filter(g => ![2, 3, 100].includes(Number(g.status)))
+          const tooltipGuests = Number(br.status) !== 2 && stayingGuests.length > 0 ? stayingGuests : roomGuests
+          const guestDetails = tooltipGuests.map(g => g.guest?.full_name || g.full_name).filter(Boolean)
           if (guestDetails.length === 0 && guestName && guestName !== 'Guest') {
             guestDetails.push(guestName)
           }
@@ -1792,6 +1799,10 @@ async function loadBookings() {
               : (registrationStatus.is_availability === undefined
                 ? true
                 : Boolean(registrationStatus.is_availability)),
+            // Dòng 540 (note 26/11): đăng ký có tình trạng không ảnh hưởng phòng (is_availability = 0) không được kéo xếp phòng
+            isWithoutAvailability: registrationStatus?.is_availability !== undefined
+              && registrationStatus?.is_availability !== null
+              && !Boolean(Number(registrationStatus.is_availability)),
             isMoveHistory,
             isDayUse,
             nights: resolveRoomPlanNights({
@@ -3916,8 +3927,16 @@ function canCheckInBooking(bk) {
   return arrivalDateStr === sysDateStr
 }
 
+// Dòng 540 (note 26/11)
+const ROOM_PLAN_NO_AVAILABILITY_DRAG_MESSAGE = 'Đăng ký có tình trạng không ảnh hưởng phòng (không giữ phòng), không được kéo xếp phòng trên Kế hoạch phòng.'
+
 function handleDragStart(bk, event) {
   if (isHousekeepingModule.value) {
+    event.preventDefault()
+    return
+  }
+  if (bk.isWithoutAvailability) {
+    uiStore.showToast(ROOM_PLAN_NO_AVAILABILITY_DRAG_MESSAGE, 'warning')
     event.preventDefault()
     return
   }
@@ -4053,6 +4072,11 @@ function handleBookingPointerMove(event) {
     const bk = pending.booking
     bookingPointerPending = null
 
+    if (bk.isWithoutAvailability) {
+      uiStore.showToast(ROOM_PLAN_NO_AVAILABILITY_DRAG_MESSAGE, 'warning')
+      stopBookingPointerDrag()
+      return
+    }
     if (bk.type === 'InHouse') {
       uiStore.showToast('Phòng đang In-house không được phép kéo chuyển phòng trên Room Plan.', 'warning')
       stopBookingPointerDrag()

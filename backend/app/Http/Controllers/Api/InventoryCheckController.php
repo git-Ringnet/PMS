@@ -507,22 +507,21 @@ class InventoryCheckController extends Controller
 
     public function productsInStock(Request $request)
     {
-        // Sản phẩm đã gán kho chỉ hiện ở kho đó; sản phẩm theo dõi tồn chưa gán kho vẫn được chọn cho kiểm kê nội bộ.
+        // Dòng 372 (note 26/11): kho có sẵn và kho mới hiển thị thống nhất = sản phẩm theo dõi tồn thuộc nhóm hàng
+        // của (các) outlet được chọn làm điểm bán hàng trong định nghĩa kho. Không dựa vào products.inventory_id
+        // (dữ liệu cũ trỏ lung tung nên kho cũ hiện sản phẩm của toàn bộ outlet).
         if ($request->filled('warehouse_id')) {
             $warehouse = Warehouse::findOrFail($request->warehouse_id);
-            $trackedProducts = Product::with('category')
-                ->where('is_active', true)
-                ->where('track_stock', true);
-            $products = (clone $trackedProducts)
-                ->where('inventory_id', (string) $warehouse->id)->orderBy('name')->get();
-            $unassignedProducts = (clone $trackedProducts)
-                ->where(function ($query) {
-                    $query->whereNull('inventory_id')
-                        ->orWhere('inventory_id', '')
-                        ->orWhereRaw('TRIM(inventory_id) = ?', ['']);
-                })
-                ->orderBy('name')
-                ->get();
+            $outletTokens = $this->warehouseOutletTokens($warehouse);
+            $products = $outletTokens === []
+                ? collect()
+                : Product::with('category')
+                    ->where('is_active', true)
+                    ->where('track_stock', true)
+                    ->orderBy('name')
+                    ->get()
+                    ->filter(fn ($product) => in_array($this->normalizeOutletName($product->category?->outlet), $outletTokens, true))
+                    ->values();
 
             // Dòng 372 (note 4/11): kho kiểm kê cho nhiều outlet thì nhóm theo TÊN OUTLET của sản phẩm
             // (outlet của nhóm hàng), không nhóm theo tên kho; trong outlet nhóm tiếp theo nhóm hàng.
@@ -540,13 +539,6 @@ class InventoryCheckController extends Controller
                 ->sortBy('name')
                 ->values()
                 ->toArray();
-            if ($unassignedProducts->isNotEmpty()) {
-                $tree[] = [
-                    'id' => 'unassigned-tracked-products', 'code' => 'unassigned-tracked-products',
-                    'name' => 'Chưa gán kho (Kiểm kê nội bộ)', 'group_key' => null,
-                    'categories' => $this->productPickerCategories($unassignedProducts),
-                ];
-            }
 
             return response()->json(['success' => true, 'data' => $tree]);
         }
@@ -629,6 +621,28 @@ class InventoryCheckController extends Controller
     }
 
     // ─── Helpers ─────────────────────────────────────────────
+
+    private function normalizeOutletName($value): string
+    {
+        return preg_replace('/[^a-z0-9]/', '', strtolower(\Illuminate\Support\Str::ascii((string) $value)));
+    }
+
+    /** Các tên/mã outlet (đã chuẩn hóa) của điểm bán hàng gán cho kho: mã, tên, mã dịch vụ. */
+    private function warehouseOutletTokens(Warehouse $warehouse): array
+    {
+        $codes = $warehouse->outlet_ids;
+        if ($codes === []) {
+            return [];
+        }
+        $tokens = array_map(fn ($code) => $this->normalizeOutletName($code), $codes);
+        \App\Models\HousekeepingOutlet::whereIn('code', $codes)->get()->each(function ($outlet) use (&$tokens) {
+            foreach ([$outlet->code, $outlet->name, $outlet->service_code] as $value) {
+                $tokens[] = $this->normalizeOutletName($value);
+            }
+        });
+
+        return array_values(array_unique(array_filter($tokens)));
+    }
 
     private function productPickerCategories($products): array
     {

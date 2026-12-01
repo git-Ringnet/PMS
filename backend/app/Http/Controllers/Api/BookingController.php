@@ -154,6 +154,7 @@ class BookingController extends Controller
             'bookingRooms.children.breakfastDetails',
             'bookingRooms.services',
             'bookingRooms.transferredOutServices',
+            'bookingRooms.lateCheckins:id,booking_room_id,late_checkin_date,reason',
             'bookingRooms.serviceBills',
             'bookingRooms.currentServiceBills',
             'bookingRooms.specialRequests.specialRequest',
@@ -187,7 +188,7 @@ class BookingController extends Controller
             $relations[] = 'payments.user';
             $relations[] = 'payments.bankAccount';
             // Ngày đến ban đầu của phòng late check-in để Hóa đơn cho post lại các đêm cũ.
-            $relations[] = 'bookingRooms.lateCheckins:id,booking_room_id,late_checkin_date';
+            $relations[] = 'bookingRooms.lateCheckins:id,booking_room_id,late_checkin_date,reason';
         }
 
         $stayOnly = $request->boolean('stay_only');
@@ -201,6 +202,14 @@ class BookingController extends Controller
                         ->orWhereHas('bookingRooms', fn ($rooms) => $rooms->stayOnly());
                 })
                 ->with(['bookingRooms' => fn ($rooms) => $rooms->stayOnly()]);
+        }
+        if ($request->boolean('affects_availability')) {
+            // Dòng 540 (note 26/11): màn phòng đến (Room map, DS phòng đến, Sang ngày) loại đăng ký có tình trạng
+            // không ảnh hưởng phòng (registration_statuses.is_availability = 0, vd Waiting). Chỉ áp khi màn hình truyền cờ.
+            $query->where(function ($bookings): void {
+                $bookings->whereNull('registration_status_id')
+                    ->orWhereHas('registrationStatus', fn ($registration) => $registration->where('is_availability', 1));
+            });
         }
         $query->withSum([
             'payments as active_deposit_total' => function ($paymentQuery) {
@@ -907,6 +916,7 @@ class BookingController extends Controller
             'bookingRooms.children.breakfastDetails',
             'bookingRooms.services',
             'bookingRooms.transferredOutServices',
+            'bookingRooms.lateCheckins:id,booking_room_id,late_checkin_date,reason',
             'bookingRooms.serviceBills',
             'bookingRooms.currentServiceBills',
             'masterServiceBills',
@@ -953,6 +963,7 @@ class BookingController extends Controller
             'bookingRooms.children.breakfastDetails',
             'bookingRooms.services',
             'bookingRooms.transferredOutServices',
+            'bookingRooms.lateCheckins:id,booking_room_id,late_checkin_date,reason',
             'bookingRooms.serviceBills',
             'bookingRooms.currentServiceBills',
             'masterServiceBills',
@@ -1092,6 +1103,7 @@ class BookingController extends Controller
             'bookingRooms.children.breakfastDetails',
             'bookingRooms.services',
             'bookingRooms.transferredOutServices',
+            'bookingRooms.lateCheckins:id,booking_room_id,late_checkin_date,reason',
             'bookingRooms.specialRequests.specialRequest',
             'payments.paymentMethod',
         ]);
@@ -1477,10 +1489,14 @@ class BookingController extends Controller
         }
         $becomesAvailable = $oldRegistration && !$oldRegistration->is_availability
             && $newRegistration && $newRegistration->is_availability;
+        // Dòng 540 (note 26/11): chuyển sang tình trạng không ảnh hưởng phòng (is_availability = 0) thì xóa số phòng đã gán.
+        $becomesUnavailable = (!$oldRegistration || $oldRegistration->is_availability)
+            && $newRegistration && !$newRegistration->is_availability;
+        $clearedRoomNumbers = [];
         $overBlock = null;
 
         try {
-            \Illuminate\Support\Facades\DB::transaction(function () use ($booking, $validated, $request, $allowAddingRoomsOnly, $bookingDatesChanged, $canSyncRoomDates, $canSyncArrivalDate, $syncRoomDates, $becomesAvailable, &$overBlock) {
+            \Illuminate\Support\Facades\DB::transaction(function () use ($booking, $validated, $request, $allowAddingRoomsOnly, $bookingDatesChanged, $canSyncRoomDates, $canSyncArrivalDate, $syncRoomDates, $becomesAvailable, $becomesUnavailable, &$clearedRoomNumbers, &$overBlock) {
                 // Đồng bộ ngày của phòng theo cấu hình SyncRoomDateByBookingDate
                 if ($canSyncRoomDates
                     && $bookingDatesChanged
@@ -1751,7 +1767,8 @@ class BookingController extends Controller
                                 $alloc,
                                 $roomArrival,
                                 $roomDeparture,
-                                $isRoomDayUse
+                                $isRoomDayUse,
+                                $bRoom
                             );
                             $roomRate = (float) ($detail['price'] ?? $alloc['price'] ?? ($bRoom?->rate ?? 0));
 
@@ -1793,6 +1810,10 @@ class BookingController extends Controller
                                 $roomStayChanged = $bRoom->arrival_date?->toDateString() !== $roomArrival
                                     || $bRoom->departure_date?->toDateString() !== $roomDeparture;
                                 $bRoom->update($roomData);
+                                // Dòng 417: đổi tình trạng ăn sáng của phòng thì chi tiết ăn sáng của trẻ đổi theo.
+                                if ($bRoom->wasChanged('breakfast')) {
+                                    app(\App\Services\ChildBreakfastService::class)->syncRoomBreakfast($bRoom, (bool) $bRoom->breakfast);
+                                }
                             } else {
                                 $bRoom = \App\Models\BookingRoom::create($roomData);
                             }
@@ -2067,6 +2088,20 @@ class BookingController extends Controller
                         }
                     }
                 }
+
+                // Dòng 540 (note 26/11): tình trạng mới không giữ phòng -> xóa số phòng đã gán của các phòng chưa nhận
+                // (chạy sau phần phân bổ phòng để không bị gán lại).
+                if ($becomesUnavailable) {
+                    $booking->bookingRooms()
+                        ->where('status', BookingRoom::STATUS_BOOKED)
+                        ->whereNotNull('room_number')
+                        ->where('room_number', '!=', '')
+                        ->get()
+                        ->each(function (BookingRoom $room) use (&$clearedRoomNumbers) {
+                            $clearedRoomNumbers[] = (string) $room->room_number;
+                            $room->update(['room_number' => null]);
+                        });
+                }
             });
         } catch (\Exception $e) {
             if ($overBlock !== null) {
@@ -2106,6 +2141,7 @@ class BookingController extends Controller
             'bookingRooms.children.breakfastDetails',
             'bookingRooms.services',
             'bookingRooms.transferredOutServices',
+            'bookingRooms.lateCheckins:id,booking_room_id,late_checkin_date,reason',
             'bookingRooms.serviceBills',
             'bookingRooms.currentServiceBills',
             'bookingRooms.specialRequests.specialRequest',
@@ -2122,7 +2158,10 @@ class BookingController extends Controller
         return response()->json([
             'success' => true,
             'data'    => $booking,
-            'message' => 'Cập nhật đăng ký thành công!',
+            'cleared_room_numbers' => $clearedRoomNumbers,
+            'message' => $clearedRoomNumbers === []
+                ? 'Cập nhật đăng ký thành công!'
+                : 'Cập nhật đăng ký thành công! Đã xóa số phòng đã gán: ' . implode(', ', $clearedRoomNumbers) . '.',
         ]);
     }
 
@@ -3370,8 +3409,8 @@ class BookingController extends Controller
             $sheet->setCellValue("R{$currentRow}", $ebQtyVal > 0 ? $ebPriceVal : 0);
             $sheet->setCellValue("S{$currentRow}", !empty($r['hourly']) ? 'Có' : 'Không');
             $sheet->setCellValue("T{$currentRow}", (string) ($r['specialRequests'] ?? '—'));
-            $sheet->setCellValueExplicit("U{$currentRow}", (string) ($r['arrivalTime'] ?? '14:00'), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
-            $sheet->setCellValueExplicit("V{$currentRow}", (string) ($r['hoursOut'] ?? '12:00'), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("U{$currentRow}", (string) ($r['arrivalTime'] ?? substr(\App\Support\StandardStayTimes::checkIn(), 0, 5)), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("V{$currentRow}", (string) ($r['hoursOut'] ?? substr(\App\Support\StandardStayTimes::checkOut(), 0, 5)), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
             $sheet->setCellValue("W{$currentRow}", !empty($r['isPreassigned']) ? 'Có' : 'Không');
             $sheet->setCellValue("X{$currentRow}", (string) ($r['initialRoomClass'] ?? '—'));
             $sheet->setCellValue("Y{$currentRow}", (string) ($r['transferredFrom'] ?? '—'));
@@ -4045,6 +4084,7 @@ class BookingController extends Controller
         $newTimedDayUseDemands = [];
         $periods = [];
         $occupiedRoomNumbers = [];
+        $keptReservedStays = [];
 
         $parseDate = function ($date) {
             if (!$date) return null;
@@ -4164,6 +4204,12 @@ class BookingController extends Controller
                     && $roomArrival >= $originalRoomArrival
                     && $roomDeparture <= $originalRoomDeparture;
 
+                // Dòng 497: phòng giữ nguyên loại đang được tạm loại khỏi AV khi lưu, vẫn phải chiếm chỗ
+                // để phòng khác của booking không đổi sang loại này vượt số phòng trống.
+                if ($bookingRoom?->trashed() && $bookingRoomStatus === BookingRoom::STATUS_BOOKED && ($sameReservationPeriod || $onlyShortened)) {
+                    $keptReservedStays[] = ['room_class_id' => (int) $roomClassId, 'arrival' => $roomArrival, 'departure' => $roomDeparture];
+                }
+
                 if (!$isPersistedStay || ($bookingRoomStatus === BookingRoom::STATUS_BOOKED && !$sameReservationPeriod && !$onlyShortened)) {
                     if ($isTimedDayUse) {
                         $newTimedDayUseDemands[] = [
@@ -4185,6 +4231,11 @@ class BookingController extends Controller
                     }
 
                     $roomNumber = $detail['roomNumber'];
+                    // Dòng 540: đăng ký có tình trạng không giữ phòng (is_availability=0) khi sửa không cho gán/đổi số phòng.
+                    if ($isWaitingBooking && $isPersistedStay
+                        && trim((string) $roomNumber) !== trim((string) ($bookingRoom->room_number ?? ''))) {
+                        throw new \Exception('Đăng ký có tình trạng không giữ phòng nên không thể gán số phòng.');
+                    }
                     $room = \App\Models\Room::where('room_number', $roomNumber)->first();
                     if (!$room) {
                         throw new \Exception('Số phòng ' . $roomNumber . ' không tồn tại trong hệ thống.');
@@ -4277,7 +4328,7 @@ class BookingController extends Controller
                     ->where('departure_date', '>', $period['arrival'])
                     ->count();
             }
-            $effectiveAvailability = $availability + $ownActiveCount;
+            $effectiveAvailability = $this->availabilityAfterKeptRooms($avService, $period, $availability, $keptReservedStays) + $ownActiveCount;
 
             $canOver = ($allowOver && $allowInputOver) || $isWaitingBooking;
 
@@ -4318,6 +4369,31 @@ class BookingController extends Controller
                 );
             }
         }
+    }
+
+    /** Dòng 497: AV thấp nhất theo từng đêm sau khi trừ các phòng của booking vẫn giữ loại này. */
+    private function availabilityAfterKeptRooms(RoomAvailabilityService $avService, array $period, int $availability, array $keptStays): int
+    {
+        $relevant = array_filter($keptStays, fn (array $stay) => $stay['room_class_id'] === $period['room_class_id']
+            && $stay['arrival'] <= $period['departure']
+            && $stay['departure'] >= $period['arrival']);
+        if (!$relevant) {
+            return $availability;
+        }
+
+        $date = Carbon::parse($period['arrival']);
+        $end = $period['arrival'] === $period['departure'] ? $date->copy()->addDay() : Carbon::parse($period['departure']);
+        $lowest = null;
+        for (; $date->lt($end); $date->addDay()) {
+            $day = $date->toDateString();
+            $next = $date->copy()->addDay()->toDateString();
+            $kept = count(array_filter($relevant, fn (array $stay) => $stay['arrival'] <= $day
+                && ($stay['departure'] > $day || ($stay['arrival'] === $stay['departure'] && $stay['arrival'] === $day))));
+            $nightAvailability = $avService->getAvailability($period['room_class_id'], $day, $next) - $kept;
+            $lowest = $lowest === null ? $nightAvailability : min($lowest, $nightAvailability);
+        }
+
+        return max(0, $lowest ?? $availability);
     }
 
     /**
@@ -4722,7 +4798,8 @@ class BookingController extends Controller
         array $allocation,
         ?string $arrivalDate,
         ?string $departureDate,
-        bool $isDayUse = false
+        bool $isDayUse = false,
+        ?BookingRoom $existingRoom = null
     ): array {
         $rateCodeValue = array_key_exists('rateCode', $detail)
             ? $detail['rateCode']
@@ -4790,13 +4867,69 @@ class BookingController extends Controller
             return $detail;
         }
 
+        // Giá phòng (booking_rooms.rate) luôn theo Rate Code; giá sửa tay của
+        // một đêm không làm đổi giá phòng (dòng 397).
         $firstRate = (float) reset($dailyPrices);
+        // Mã giá phòng: sửa bảng giá của mã giá không được đổi giá booking đã tạo. Phòng đã có và
+        // giữ nguyên mã giá và loại phòng thì giữ giá phòng và giá các đêm đã lưu; chỉ đêm mới thêm
+        // (hoặc đổi mã giá / loại phòng) mới lấy theo bảng giá hiện tại.
+        if ($existingRoom
+            && (string) $existingRoom->rate_code === $rateCode
+            && (string) $existingRoom->room_class_id === (string) $roomClassId) {
+            $storedNightRates = \App\Models\BookingRoomService::where('booking_room_id', $existingRoom->id)
+                ->where('service_code', \App\Models\BookingRoomService::CODE_ROOM)
+                ->get(['service_date', 'rate'])
+                ->mapWithKeys(fn ($service) => [Carbon::parse($service->service_date)->toDateString() => (float) $service->rate]);
+            foreach ($dailyPrices as $date => $price) {
+                if ($storedNightRates->has($date)) {
+                    $dailyPrices[$date] = $storedNightRates->get($date);
+                }
+            }
+            if ((float) $existingRoom->rate > 0) {
+                $firstRate = (float) $existingRoom->rate;
+            }
+        }
+
+        // GAL39: Rate Code cố định cho phép đổi giá thì giữ giá từng đêm đã gửi
+        // lên (giá sửa tay ở chi tiết dịch vụ hoặc giá đã lưu trước đó); đêm
+        // không có giá gửi lên mới lấy theo Rate Code.
+        if (!$configuredRateCode->IsDaily && $configuredRateCode->AllowChangeRate) {
+            foreach ($this->clientDailyRoomPrices($detail) as $date => $clientRate) {
+                if (array_key_exists($date, $dailyPrices)) {
+                    $dailyPrices[$date] = $clientRate;
+                }
+            }
+        }
+
         $detail['rateCode'] = $rateCode;
         $detail['price'] = $firstRate;
         $detail['basePrice'] = $firstRate;
         $detail['dailyRoomPrices'] = $dailyPrices;
 
         return $detail;
+    }
+
+    /** @return array<string, float> Giá từng đêm do màn đăng ký gửi lên, khóa theo Y-m-d. */
+    private function clientDailyRoomPrices(array $detail): array
+    {
+        $raw = $detail['dailyRoomPrices'] ?? $detail['daily_prices'] ?? null;
+        if (!is_array($raw)) {
+            return [];
+        }
+
+        $prices = [];
+        foreach ($raw as $rawDate => $rate) {
+            if ($rate === null || $rate === '' || !is_numeric($rate)) {
+                continue;
+            }
+            try {
+                $prices[Carbon::parse($rawDate)->toDateString()] = (float) $rate;
+            } catch (\Exception $e) {
+                continue;
+            }
+        }
+
+        return $prices;
     }
 
     private function resolvePersistedRateCodePrice(

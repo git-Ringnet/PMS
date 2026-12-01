@@ -52,8 +52,8 @@
             <div class="overflow-y-auto flex-1 max-h-[360px]">
               <template v-if="filteredBookingGroups.length > 0">
                 <div 
-                  v-for="grp in filteredBookingGroups" 
-                  :key="grp.bookingId" 
+                  v-for="grp in filteredBookingGroups"
+                  :key="grp.bookingId ?? `vf-${grp.code}`"
                   class="border-b border-slate-100 last:border-none"
                 >
                   <!-- Master Group Header (Non-selectable) -->
@@ -173,7 +173,16 @@
               class="tab flex-1 h-10 px-1 text-xs text-center border-none transition-colors cursor-pointer bg-none select-none font-semibold"
               :style="{ color: currentTab === tKey ? '#2563EB' : '#000000D9' }"
             >
-              {{ tabLabels[tKey] }}
+              <span class="inline-flex items-center justify-center gap-1.5">
+                <img
+                  v-if="tabImage(tKey) && !brokenOutletImages[tKey]"
+                  :src="tabImage(tKey)"
+                  class="w-5 h-5 rounded object-cover shrink-0"
+                  :data-testid="'outlet-tab-image-' + tKey"
+                  @error="brokenOutletImages[tKey] = true"
+                />
+                <span>{{ tabLabels[tKey] }}</span>
+              </span>
             </button>
           </div>
 
@@ -210,7 +219,8 @@
                   class="flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-xs text-[#000000D9] hover:bg-blue-50"
                 >
                   <span class="truncate">{{ product.name }}</span>
-                  <span v-if="product.product_code" class="shrink-0 text-slate-400">{{ product.product_code }}</span>
+                  <!-- Dòng 454 (note 28/11): khung tìm kiếm hiện tên và giá sản phẩm, không hiện mã sản phẩm -->
+                  <span class="shrink-0 font-semibold text-[#006bdb]">{{ formatCurrency(product.price) }} đ</span>
                 </button>
               </div>
             </div>
@@ -419,14 +429,14 @@
 </template>
 
 <script setup>
-import { storageImageUrl } from '@/utils/storage-url'
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
 import { Minus, Plus, Trash2, X, Save, RotateCcw } from '@lucide/vue'
 import { useUiStore } from '@/stores/ui-store'
 import { usePermission } from '@/composables/usePermission'
 import { fetchBookings, fetchSystemDate } from '@/services/booking-service'
 import http from '@/services/http'
 import { fetchHousekeepingOutlets } from '@/services/housekeeping-outlet-service'
+import { productDisplayImage, outletImage } from '@/utils/hk-product-image'
 // Import LoadingOverlay component của hệ thống
 import LoadingOverlay from '@/components/LoadingOverlay.vue'
 import SingleDatePicker from '@/components/SingleDatePicker.vue'
@@ -642,7 +652,16 @@ const loadBookingRooms = async () => {
     const includeCheckedOutTarget = Boolean(props.includeInitialCheckedOutRoom && props.initialRoomId)
     const statusFilter = includeCheckedOutTarget ? '0,1,2' : (fromRoomMap ? '0,1' : '1')
     const res = await fetchBookings({ status: statusFilter, stay_only: true })
-    const list = res.data?.data || res.data || []
+    const list = [...(res.data?.data || res.data || [])]
+    // Note 27/11: phòng ảo (folio không có booking) vẫn cho phép tạo bill buồng phòng khi mở từ màn Hóa đơn/Sơ đồ phòng.
+    if (fromRoomMap) {
+      try {
+        const virtualRes = await http.get('/virtual-room-folios')
+        list.push(...(virtualRes.data?.data || []))
+      } catch (err) {
+        console.error('Không tải được folio phòng ảo:', err)
+      }
+    }
     const allOptions = []
     const groups = []
 
@@ -810,9 +829,10 @@ const loadDbProducts = async () => {
           name: p.name,
           // Product.price is the configured selling price, inclusive of taxes/fees.
           price: Number(p.price) || 0,
-          // Dòng 354: không gắn cứng localhost, dùng đường dẫn /storage/... chạy được trên server
-          image: storageImageUrl(p.image),
-          icon: p.image ? null : '📦',
+          // Dòng 354: không gắn cứng localhost, dùng đường dẫn /storage/... chạy được trên server.
+          // Dòng 534: sản phẩm chưa có ảnh riêng dùng ảnh outlet (giống màn Tạo menu).
+          image: productDisplayImage(p, configured),
+          icon: productDisplayImage(p, configured) ? null : '📦',
           product_code: p.product_code,
           service_charge_percent: svcPercent,
           special_tax_percent: spcTaxPercent,
@@ -849,6 +869,11 @@ const GROUP_LABELS = tabLabels
 const GROUP_COLORS = { MB: '#2563eb', LA: '#16a34a', BR: '#d97706', AM: '#7c3aed' }
 
 const currentTab = ref('')
+// Dòng 534: ảnh outlet hiện cạnh tên outlet trên thanh tab
+const brokenOutletImages = reactive({})
+function tabImage(tabKey) {
+  return outletImage(housekeepingOutlets.value.find(o => o.code === tabKey))
+}
 const tabKeys = computed(() => housekeepingOutlets.value.map(o => o.code))
 const productSearchQuery = ref('')
 const productSearchSelectedId = ref(null)
