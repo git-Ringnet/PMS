@@ -16,7 +16,7 @@ return new class
         return [
             'report' => 'REVENUE_BY_DEPARTURE_DATE_REFERENCE',
             'name' => 'Báo cáo doanh thu đăng ký theo ngày đi',
-            'page_size' => 'A4',
+            'page_size' => 'A3',
             'page_orientation' => 'landscape',
             'margin_top' => 6,
             'margin_bottom' => 6,
@@ -173,13 +173,15 @@ return new class
         $html .= '</tr></thead><tbody class="pms-detail-rows" data-source="rows"><tr class="pms-detail-row" data-source="rows">';
         foreach ($this->columns() as $column) {
             $value = 'row.'.$column['field'];
-            $html .= '<td>{{'.$value.($column['format'] === 'number' ? '|number' : '').'}}</td>';
+            $number = $column['format'] === 'number';
+            $html .= '<td'.($number ? ' data-pms-value-type="number"' : '').'>{{'.$value.($number ? '|number' : '').'}}</td>';
         }
         $html .= '</tr></tbody><tfoot><tr class="pms-custom-row departure-revenue-grand-total">';
         foreach ($blocks['detail'][0]['customRows'][0]['cells'] as $cell) {
             $colspan = (int) ($cell['colspan'] ?? 1);
             $content = $cell['type'] === 'binding' ? '{{'.$cell['binding'].'|number}}' : ($cell['content'] ?? '');
-            $html .= '<td colspan="'.$colspan.'">'.$content.'</td>';
+            $numeric = $cell['type'] === 'binding' && ($cell['format'] ?? '') === 'number';
+            $html .= '<td colspan="'.$colspan.'"'.($numeric ? ' data-pms-value-type="number"' : '').'>'.$content.'</td>';
         }
         $html .= '</tr></tfoot></table>';
 
@@ -189,6 +191,7 @@ return new class
     public function css(): string
     {
         return <<<'CSS'
+/* pms-number-format:legacy-comma */
 body { font-family: "Segoe UI", Arial, sans-serif; color: #111; font-size: 8px; }
 .hotel-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 4px; font-size: 9px; }
 .hotel-logo img { max-width: 120px; max-height: 48px; object-fit: contain; }

@@ -14,7 +14,7 @@ return new class
             'code' => 'REVENUE_ARMY',
             'name' => 'Báo cáo doanh thu',
             'report' => 'REVENUE_ARMY_REFERENCE',
-            'page_size' => 'A4',
+            'page_size' => 'A3',
             'page_orientation' => 'landscape',
             'margin_top' => 8,
             'margin_right' => 5,
@@ -280,6 +280,7 @@ return new class
     public function css(): string
     {
         return <<<'CSS'
+/* pms-number-format:legacy-comma */
 body { font-family: Arial, Helvetica, sans-serif; color: #111111; font-size: 9px; }
 .report-header-band { width: 100%; margin-bottom: 4px; }
 .hotel-logo img { max-width: 120px; max-height: 50px; object-fit: contain; }

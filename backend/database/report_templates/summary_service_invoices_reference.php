@@ -137,7 +137,8 @@ return new class
             if (($column['format'] ?? '') === 'number' && ! str_ends_with($value, '|number')) {
                 $value .= '|number';
             }
-            $html .= '<td class="'.htmlspecialchars((string) ($column['align'] ?? 'left'), ENT_QUOTES, 'UTF-8').'">{{'.$value.'}}</td>';
+            $numeric = ($column['format'] ?? '') === 'number';
+            $html .= '<td class="'.htmlspecialchars((string) ($column['align'] ?? 'left'), ENT_QUOTES, 'UTF-8').'"'.($numeric ? ' data-pms-value-type="number"' : '').'>{{'.$value.'}}</td>';
         }
         $html .= '</tr>';
         foreach ($block['customRows'] ?? [] as $row) {
@@ -169,7 +170,8 @@ return new class
             if (! empty($cell['align'])) {
                 $style = 'text-align: '.htmlspecialchars((string) $cell['align'], ENT_QUOTES, 'UTF-8').';'.$style;
             }
-            $html .= '<td colspan="'.max(1, (int) ($cell['colspan'] ?? 1)).'" style="'.$style.'">'.$this->cellContent($cell).'</td>';
+            $numeric = ($cell['format'] ?? '') === 'number';
+            $html .= '<td colspan="'.max(1, (int) ($cell['colspan'] ?? 1)).'" style="'.$style.'"'.($numeric ? ' data-pms-value-type="number"' : '').'>'.$this->cellContent($cell).'</td>';
         }
         return $html.'</tr>';
     }

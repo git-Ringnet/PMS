@@ -15,7 +15,7 @@ return new class
             'name' => 'Báo cáo thu ngân lễ tân',
             'report' => 'RECEPTION_CASHIER_SHIFT_REFERENCE',
             'page_size' => 'A4',
-            'page_orientation' => 'landscape',
+            'page_orientation' => 'portrait',
             'margin_top' => 8,
             'margin_right' => 5,
             'margin_bottom' => 8,
@@ -189,7 +189,7 @@ return new class
     {
         return $this->columnsFromDefinitions([
             ['MaBooking', 'Mã ĐK', '7%', 'center', 'text'],
-            ['Room', 'Phòng', '5%', 'center', 'text'],
+            ['Room', 'Phòng', '6.5%', 'center', 'text'],
             ['GuestInfo', 'Tên Khách', '13%', 'left', 'text'],
             ['ArrivalDate', 'Ngày Đến', '6.5%', 'center', 'text'],
             ['DepartureDate', 'Ngày Đi', '6.5%', 'center', 'text'],
@@ -198,7 +198,7 @@ return new class
             ['Amount', 'Số Tiền', '8%', 'right', 'number'],
             ['Username', 'Người dùng', '6%', 'center', 'text'],
             ['Description', 'Mô Tả', '19%', 'left', 'text'],
-            ['CardId', 'Thẻ (4 số cuối)', '18.5%', 'left', 'text'],
+            ['Company', 'Công ty', '17%', 'left', 'text'],
         ], 'cashier_shift_main');
     }
 
@@ -495,7 +495,7 @@ CSS;
             $value = htmlspecialchars((string) ($column['value'] ?? ''), ENT_QUOTES, 'UTF-8');
             $format = ($column['format'] ?? '') === 'number' ? '|number' : '';
             $cellStyle = $this->compileStyle($column['cellStyle'] ?? ['textAlign' => $column['align'] ?? 'left']);
-            $html .= '<td'.($cellStyle !== '' ? ' style="'.$cellStyle.'"' : '').'>{{'.$value.$format.'}}</td>';
+            $html .= '<td'.($cellStyle !== '' ? ' style="'.$cellStyle.'"' : '').($format !== '' ? ' data-pms-value-type="number"' : '').'>{{'.$value.$format.'}}</td>';
         }
         $html .= '</tr>';
 
@@ -529,7 +529,8 @@ CSS;
             $content = ($cell['type'] ?? '') === 'binding'
                 ? '{{'.($cell['binding'] ?? '').(! empty($cell['format']) ? '|'.$cell['format'] : '').'}}'
                 : (string) ($cell['content'] ?? '');
-            $html .= '<td colspan="'.$span.'"'.($style !== '' ? ' style="'.$style.'"' : '').'>'.$content.'</td>';
+            $numeric = ($cell['format'] ?? '') === 'number';
+            $html .= '<td colspan="'.$span.'"'.($style !== '' ? ' style="'.$style.'"' : '').($numeric ? ' data-pms-value-type="number"' : '').'>'.$content.'</td>';
         }
         return $html;
     }

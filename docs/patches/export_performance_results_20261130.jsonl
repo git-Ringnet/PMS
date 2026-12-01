@@ -1,0 +1,2 @@
+{"case":"selector_context_merge_and_border","html_sha256":"95f169951b4375ef9d5fcecd8835d7929cf7e597af1a79108ad69f94fd091bf2","cells":9,"baseline_ms":146.82,"candidate_ms":4.54,"equivalent":true,"differences":[]}
+{"case":"reset_between_builds","html_sha256":"1d2d1eb77cda177456ac25a6ae9dafb1c3ce9bfcb6cac3d00553e7270e414b65","cells":1,"baseline_ms":2.25,"candidate_ms":0.64,"equivalent":true,"differences":[]}

@@ -38,6 +38,27 @@ class ReportSpreadsheetExportService
     /** @var array<int, array<int, bool>> */
     private array $occupiedCells = [];
 
+    /** @var \SplObjectStorage<DOMElement, array<int, array<string, string>>> */
+    private \SplObjectStorage $directStyleCache;
+
+    /** @var \SplObjectStorage<DOMElement, array<string, string>> */
+    private \SplObjectStorage $computedStyleCache;
+
+    /** @var \SplObjectStorage<DOMElement, int> */
+    private \SplObjectStorage $elementPositionCache;
+
+    /** @var \SplObjectStorage<DOMElement, array<int, string>> */
+    private \SplObjectStorage $elementClassCache;
+
+    private array $selectorPartsCache = [];
+
+    private array $simpleSelectorCache = [];
+
+    /** @var array<string, int> Style indexes belong only to the current workbook. */
+    private array $cellStyleIndexes = [];
+
+    private bool $numericCellsEnabled = false;
+
     public function download(Template $template, string $html, string $fileBase): StreamedResponse
     {
         $spreadsheet = $this->build($template, $html);
@@ -50,8 +71,17 @@ class ReportSpreadsheetExportService
     public function build(Template $template, string $html): Spreadsheet
     {
         $document = $this->loadDocument($html);
+        $this->directStyleCache = new \SplObjectStorage();
+        $this->computedStyleCache = new \SplObjectStorage();
+        $this->elementPositionCache = new \SplObjectStorage();
+        $this->elementClassCache = new \SplObjectStorage();
+        $this->selectorPartsCache = [];
+        $this->simpleSelectorCache = [];
+        $this->cellStyleIndexes = [];
         $this->cssRules = $this->parseCss($document);
         $this->occupiedCells = [];
+        $this->numericCellsEnabled = str_contains((string) $template->css, 'pms-number-format:legacy-comma')
+            || str_contains($html, 'pms-number-format:legacy-comma');
 
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
@@ -793,6 +823,7 @@ class ReportSpreadsheetExportService
         $sheet->getPageSetup()
             ->setOrientation($template->page_orientation === 'landscape' ? PageSetup::ORIENTATION_LANDSCAPE : PageSetup::ORIENTATION_PORTRAIT)
             ->setPaperSize(match (strtoupper((string) $template->page_size)) {
+                'A3' => PageSetup::PAPERSIZE_A3,
                 'A5' => PageSetup::PAPERSIZE_A5,
                 'LETTER' => PageSetup::PAPERSIZE_LETTER,
                 'LEGAL' => PageSetup::PAPERSIZE_LEGAL,
@@ -808,6 +839,11 @@ class ReportSpreadsheetExportService
     /** @return array<string, string> */
     private function styleFor(DOMElement $element, bool $includeInline = true): array
     {
+        $cacheKey = (int) $includeInline;
+        $cached = $this->directStyleCache[$element] ?? [];
+        if (array_key_exists($cacheKey, $cached)) {
+            return $cached[$cacheKey];
+        }
         $style = [];
         $important = [];
         $apply = static function (string $name, string $value) use (&$style, &$important): void {
@@ -837,6 +873,9 @@ class ReportSpreadsheetExportService
             }
         }
 
+        $cached[$cacheKey] = $style;
+        $this->directStyleCache[$element] = $cached;
+
         return $style;
     }
 
@@ -849,6 +888,9 @@ class ReportSpreadsheetExportService
      */
     private function computedStyleFor(DOMElement $element): array
     {
+        if ($this->computedStyleCache->contains($element)) {
+            return $this->computedStyleCache[$element];
+        }
         $ancestors = [];
         for ($node = $element->parentNode; $node instanceof DOMElement; $node = $node->parentNode) {
             $ancestors[] = $node;
@@ -863,16 +905,21 @@ class ReportSpreadsheetExportService
             $style = array_replace($style, array_intersect_key($this->styleFor($ancestor), $inheritable));
         }
 
-        return array_replace($style, $this->styleFor($element));
+        $style = array_replace($style, $this->styleFor($element));
+        $this->computedStyleCache[$element] = $style;
+
+        return $style;
     }
 
     private function matchesSelector(DOMElement $element, string $selector): bool
     {
-        $selector = trim(preg_replace('/\s*>\s*/', ' ', $selector) ?? '');
-        if ($selector === '' || str_contains($selector, ':hover') || str_contains($selector, ':focus')) {
-            return false;
+        if (! array_key_exists($selector, $this->selectorPartsCache)) {
+            $normalized = trim(preg_replace('/\s*>\s*/', ' ', $selector) ?? '');
+            $this->selectorPartsCache[$selector] = $normalized === '' || str_contains($normalized, ':hover') || str_contains($normalized, ':focus')
+                ? []
+                : (preg_split('/\s+/', $normalized, -1, PREG_SPLIT_NO_EMPTY) ?: []);
         }
-        $parts = preg_split('/\s+/', $selector, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $parts = $this->selectorPartsCache[$selector];
         if ($parts === []) {
             return false;
         }
@@ -903,133 +950,148 @@ class ReportSpreadsheetExportService
 
     private function matchesSimpleSelector(DOMElement $element, string $selector): bool
     {
-        $selector = trim($selector);
-        if ($selector === '*' || $selector === '') {
+        if (! isset($this->simpleSelectorCache[$selector])) {
+            $this->simpleSelectorCache[$selector] = $this->parseSimpleSelector($selector);
+        }
+        $parsed = $this->simpleSelectorCache[$selector];
+        if ($parsed['any']) {
             return true;
         }
-        $nth = null;
-        if (preg_match('/:nth-child\((\d+)\)/', $selector, $matches)) {
-            $nth = (int) $matches[1];
-            $selector = str_replace($matches[0], '', $selector);
-        }
-        $firstChild = str_contains($selector, ':first-child');
-        $selector = str_replace(':first-child', '', $selector);
-        if ($nth !== null && $this->elementPosition($element) !== $nth) {
+        if ($parsed['tag'] !== null && strtolower($element->tagName) !== $parsed['tag']) {
             return false;
         }
-        if ($firstChild && $this->elementPosition($element) !== 1) {
+        if ($parsed['id'] !== null && $element->getAttribute('id') !== $parsed['id']) {
             return false;
         }
-        if (preg_match('/#([A-Za-z0-9_-]+)/', $selector, $id) && $element->getAttribute('id') !== $id[1]) {
+        if ($parsed['nth'] !== null && $this->elementPosition($element) !== $parsed['nth']) {
             return false;
         }
-        if (preg_match('/^([A-Za-z][A-Za-z0-9_-]*)/', $selector, $tag) && strtolower($element->tagName) !== strtolower($tag[1])) {
+        if ($parsed['first'] && $this->elementPosition($element) !== 1) {
             return false;
         }
-        if (preg_match_all('/\.([A-Za-z0-9_-]+)/', $selector, $classes)) {
-            foreach ($classes[1] as $class) {
-                if (! $this->hasClass($element, $class)) {
-                    return false;
-                }
+        foreach ($parsed['classes'] as $class) {
+            if (! $this->hasClass($element, $class)) {
+                return false;
             }
         }
 
         return true;
     }
 
+    /** @return array{any: bool, nth: int|null, first: bool, id: string|null, tag: string|null, classes: array<int, string>} */
+    private function parseSimpleSelector(string $selector): array
+    {
+        $selector = trim($selector);
+        $any = $selector === '*' || $selector === '';
+        $nth = null;
+        if (preg_match('/:nth-child\((\d+)\)/', $selector, $matches)) {
+            $nth = (int) $matches[1];
+            $selector = str_replace($matches[0], '', $selector);
+        }
+        $first = str_contains($selector, ':first-child');
+        $selector = str_replace(':first-child', '', $selector);
+        $id = preg_match('/#([A-Za-z0-9_-]+)/', $selector, $matches) ? $matches[1] : null;
+        $tag = preg_match('/^([A-Za-z][A-Za-z0-9_-]*)/', $selector, $matches) ? strtolower($matches[1]) : null;
+        $classes = preg_match_all('/\.([A-Za-z0-9_-]+)/', $selector, $matches) ? $matches[1] : [];
+
+        return compact('any', 'nth', 'first', 'id', 'tag', 'classes');
+    }
+
     private function elementPosition(DOMElement $element): int
     {
+        if ($this->elementPositionCache->contains($element)) {
+            return $this->elementPositionCache[$element];
+        }
         $position = 0;
+        // The DOM is immutable during styling. Index the sibling list once;
+        // rescanning it for each nth-child rule is quadratic for long reports.
         for ($node = $element->parentNode?->firstChild; $node !== null; $node = $node->nextSibling) {
             if ($node instanceof DOMElement) {
-                ++$position;
-                if ($node === $element) {
-                    return $position;
-                }
+                $this->elementPositionCache[$node] = ++$position;
             }
         }
 
-        return 1;
+        return $this->elementPositionCache[$element] ?? 1;
     }
 
     private function applyStyle(Worksheet $sheet, string $range, array $style): void
     {
-        $spreadsheetStyle = $sheet->getStyle($range);
-        $font = $spreadsheetStyle->getFont();
+        $font = [];
         if (isset($style['font-family'])) {
-            $font->setName(trim(explode(',', $style['font-family'])[0], " '\""));
+            $font['name'] = trim(explode(',', $style['font-family'])[0], " '\"");
         }
         if (isset($style['font-size'])) {
-            $font->setSize($this->points($style['font-size'], 9));
+            $font['size'] = $this->points($style['font-size'], 9);
         }
         if (isset($style['font-weight'])) {
-            $font->setBold(in_array(strtolower($style['font-weight']), ['bold', 'bolder', '600', '700', '800', '900'], true));
+            $font['bold'] = in_array(strtolower($style['font-weight']), ['bold', 'bolder', '600', '700', '800', '900'], true);
         }
         if (isset($style['font-style'])) {
-            $font->setItalic(strtolower($style['font-style']) === 'italic');
+            $font['italic'] = strtolower($style['font-style']) === 'italic';
         }
         if (isset($style['text-decoration'])) {
             $decoration = strtolower($style['text-decoration']);
-            $font->setUnderline(str_contains($decoration, 'underline') ? \PhpOffice\PhpSpreadsheet\Style\Font::UNDERLINE_SINGLE : \PhpOffice\PhpSpreadsheet\Style\Font::UNDERLINE_NONE);
-            $font->setStrikethrough(str_contains($decoration, 'line-through'));
+            $font['underline'] = str_contains($decoration, 'underline') ? \PhpOffice\PhpSpreadsheet\Style\Font::UNDERLINE_SINGLE : \PhpOffice\PhpSpreadsheet\Style\Font::UNDERLINE_NONE;
+            $font['strikethrough'] = str_contains($decoration, 'line-through');
         }
         if (($color = $this->rgb($style['color'] ?? null)) !== null) {
-            $font->getColor()->setRGB($color);
+            $font['color'] = ['rgb' => $color];
         }
+        $properties = ['font' => $font];
         if (($background = $this->rgb($style['background-color'] ?? $style['background'] ?? null)) !== null) {
-            $spreadsheetStyle->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB($background);
+            $properties['fill'] = ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => $background]];
         }
-
-        $alignment = $spreadsheetStyle->getAlignment();
-        $alignment->setHorizontal(match (strtolower($style['text-align'] ?? 'left')) {
-            'center' => Alignment::HORIZONTAL_CENTER,
-            'right' => Alignment::HORIZONTAL_RIGHT,
-            'justify' => Alignment::HORIZONTAL_JUSTIFY,
-            default => Alignment::HORIZONTAL_LEFT,
-        });
-        $alignment->setVertical(match (strtolower($style['vertical-align'] ?? 'middle')) {
-            'top' => Alignment::VERTICAL_TOP,
-            'bottom' => Alignment::VERTICAL_BOTTOM,
-            default => Alignment::VERTICAL_CENTER,
-        });
-        $alignment->setWrapText(! in_array(strtolower($style['white-space'] ?? ''), ['nowrap', 'pre'], true));
+        $properties['alignment'] = [
+            'horizontal' => match (strtolower($style['text-align'] ?? 'left')) {
+                'center' => Alignment::HORIZONTAL_CENTER,
+                'right' => Alignment::HORIZONTAL_RIGHT,
+                'justify' => Alignment::HORIZONTAL_JUSTIFY,
+                default => Alignment::HORIZONTAL_LEFT,
+            },
+            'vertical' => match (strtolower($style['vertical-align'] ?? 'middle')) {
+                'top' => Alignment::VERTICAL_TOP,
+                'bottom' => Alignment::VERTICAL_BOTTOM,
+                default => Alignment::VERTICAL_CENTER,
+            },
+            'wrapText' => ! in_array(strtolower($style['white-space'] ?? ''), ['nowrap', 'pre'], true),
+        ];
         if (($style['text-align'] ?? 'left') === 'left') {
-            $alignment->setIndent($this->paddingIndent($style));
+            $properties['alignment']['indent'] = $this->paddingIndent($style);
         }
-
-        $this->applyBorders($spreadsheetStyle, $style);
-    }
-
-    private function applyBorders(\PhpOffice\PhpSpreadsheet\Style\Style $style, array $css): void
-    {
         $borderMap = ['border' => 'allBorders', 'border-top' => 'top', 'border-right' => 'right', 'border-bottom' => 'bottom', 'border-left' => 'left'];
         foreach ($borderMap as $property => $target) {
-            if (! isset($css[$property])) {
-                continue;
-            }
-            $definition = $this->borderDefinition($css[$property]);
-            if ($definition === null) {
-                continue;
-            }
-            if ($target === 'allBorders') {
-                $style->getBorders()->getAllBorders()->setBorderStyle($definition['style'])->setColor(new Color($definition['color']));
-            } else {
-                $style->getBorders()->{$this->borderGetter($target)}()->setBorderStyle($definition['style'])->setColor(new Color($definition['color']));
+            if (isset($style[$property]) && ($definition = $this->borderDefinition($style[$property])) !== null) {
+                $properties['borders'][$target] = ['borderStyle' => $definition['style'], 'color' => ['argb' => $definition['color']]];
             }
         }
         foreach (['top', 'right', 'bottom', 'left'] as $side) {
-            $styleProperty = "border-{$side}-style";
-            if (! isset($css[$styleProperty])) {
+            if (! isset($style["border-{$side}-style"])) {
                 continue;
             }
             $definition = $this->borderDefinitionFromParts(
-                $css[$styleProperty],
-                $css["border-{$side}-width"] ?? '1px',
-                $css["border-{$side}-color"] ?? '#B7B7B7',
+                $style["border-{$side}-style"],
+                $style["border-{$side}-width"] ?? '1px',
+                $style["border-{$side}-color"] ?? '#B7B7B7',
             );
             if ($definition !== null) {
-                $style->getBorders()->{$this->borderGetter($side)}()->setBorderStyle($definition['style'])->setColor(new Color($definition['color']));
+                $properties['borders'][$side] = ['borderStyle' => $definition['style'], 'color' => ['argb' => $definition['color']]];
             }
+        }
+        // Reuse only an exact single-cell transition, including its existing
+        // style (number format, borders, etc.). Merged/range edges are distinct.
+        $coordinates = explode(':', $range);
+        $singleCell = count($coordinates) === 1 || $coordinates[0] === $coordinates[1];
+        $cell = $singleCell ? $sheet->getCell($coordinates[0]) : null;
+        $cacheKey = $cell === null ? null : $cell->getXfIndex().':'.serialize($properties);
+        if ($cacheKey !== null && isset($this->cellStyleIndexes[$cacheKey])) {
+            $cell->setXfIndex($this->cellStyleIndexes[$cacheKey]);
+            return;
+        }
+
+        // Apply one style array instead of cloning the cell style for every setter.
+        $sheet->getStyle($range)->applyFromArray($properties);
+        if ($cacheKey !== null) {
+            $this->cellStyleIndexes[$cacheKey] = $cell->getXfIndex();
         }
     }
 
@@ -1241,6 +1303,17 @@ class ReportSpreadsheetExportService
 
     private function setNodeValue(Worksheet $sheet, string $cell, DOMNode $node): void
     {
+        if ($this->numericCellsEnabled && $node instanceof DOMElement && strtolower($node->tagName) === 'td') {
+            $value = $this->numericCellValue($node);
+            if ($value !== null) {
+                [$number, $format] = $value;
+                $sheet->setCellValueExplicit($cell, $number, DataType::TYPE_NUMERIC);
+                $sheet->getStyle($cell)->getNumberFormat()->setFormatCode($format);
+
+                return;
+            }
+        }
+
         if (! $this->hasInlineFormatting($node)) {
             $sheet->setCellValueExplicit($cell, $this->nodeText($node), DataType::TYPE_STRING);
 
@@ -1251,6 +1324,50 @@ class ReportSpreadsheetExportService
         $this->appendRichText($richText, $node, false, false, $this->preservesLineBreaks($node));
         $this->trimRichText($richText);
         $sheet->setCellValue($cell, $richText);
+    }
+
+    /** @return array{float, string}|null */
+    private function numericCellValue(DOMElement $node): ?array
+    {
+        if ($node->getAttribute('data-pms-value-type') === 'text'
+            || $node->hasAttribute('data-pms-booking')
+            || $node->hasAttribute('data-pms-invoice')) {
+            return null;
+        }
+
+        foreach ($node->getElementsByTagName('*') as $child) {
+            if ($child->hasAttribute('data-pms-booking') || $child->hasAttribute('data-pms-invoice')) {
+                return null;
+            }
+        }
+
+        $style = $this->computedStyleFor($node);
+        if ($node->getAttribute('data-pms-value-type') !== 'number'
+            && strtolower($style['text-align'] ?? '') !== 'right') {
+            return null;
+        }
+
+        $text = $this->nodeText($node);
+        // Older report HTML uses dots for thousands and commas for decimals.
+        // The template marker opts these cells into native numeric XLSX values.
+        if (preg_match('/^-?[1-9][0-9]{0,2}(?:\.[0-9]{3})+(?:,[0-9]+)?$/', $text)) {
+            $text = str_replace(',', '.', str_replace('.', '', $text));
+        }
+        if (! preg_match('/^-?(?:0|[1-9][0-9]*|[1-9][0-9]{0,2}(?:,[0-9]{3})+)(?:\.([0-9]+))?$/', $text, $matches)) {
+            return null;
+        }
+
+        $digits = preg_replace('/[^0-9]/', '', $text) ?? '';
+        if (strlen($digits) > 15) {
+            return null;
+        }
+
+        $decimals = strlen($matches[1] ?? '');
+        if ($decimals > 8) {
+            return null;
+        }
+
+        return [(float) str_replace(',', '', $text), '#,##0'.($decimals > 0 ? '.'.str_repeat('0', $decimals) : '')];
     }
 
     /** Drops whitespace runs left at the edges by template indentation. */
@@ -1399,7 +1516,11 @@ class ReportSpreadsheetExportService
 
     private function hasClass(DOMElement $element, string $class): bool
     {
-        return in_array($class, preg_split('/\s+/', trim($element->getAttribute('class'))) ?: [], true);
+        if (! $this->elementClassCache->contains($element)) {
+            $this->elementClassCache[$element] = preg_split('/\s+/', trim($element->getAttribute('class'))) ?: [];
+        }
+
+        return in_array($class, $this->elementClassCache[$element], true);
     }
 
     private function firstByClass(DOMElement $element, string $class): ?DOMElement

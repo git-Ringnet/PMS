@@ -6,11 +6,14 @@ use App\Models\HotelSetting;
 
 class TemplateRendererService
 {
+    private bool $legacyCommaNumbers = false;
+
     /**
      * Render the template by replacing placeholders in HTML and injecting CSS.
      */
     public function render(string $html, ?string $css, array $data, array $options = []): string
     {
+        $this->legacyCommaNumbers = str_contains($css ?? '', 'pms-number-format:legacy-comma');
         // 0. Dịch nhãn cố định của mẫu theo ngôn ngữ in (trước khi đổ dữ liệu nên dữ liệu thật không bị dịch)
         $html = $this->translateStaticLabels($html, $options);
 
@@ -39,7 +42,7 @@ class TemplateRendererService
 
         $html = preg_replace_callback('/\{\{([a-zA-Z0-9_\.]+)\|number\}\}/', function (array $matches) use ($data): string {
             $value = $this->getValueByPath($data, $matches[1]);
-            return is_numeric($value) ? number_format((float) $value, 0, ',', '.') : '';
+            return $this->formatNumber($value);
         }, $html);
 
         $html = preg_replace_callback('/\{\{([a-zA-Z0-9_\.]+)\|percent\}\}/', function (array $matches) use ($data): string {
@@ -536,7 +539,7 @@ class TemplateRendererService
             $value = $item[$matches[1]] ?? null;
             $modifier = $matches[2] ?? null;
             if ($modifier === 'number') {
-                return is_numeric($value) ? number_format((float) $value, 0, ',', '.') : '';
+                return $this->formatNumber($value);
             }
             if ($modifier === 'percent') {
                 return $this->formatPercent($value);
@@ -570,7 +573,7 @@ class TemplateRendererService
             $value = $row[$matches[1]] ?? null;
             $modifier = $matches[2] ?? null;
             if ($modifier === 'number') {
-                return is_numeric($value) ? number_format((float) $value, 0, ',', '.') : '';
+                return $this->formatNumber($value);
             }
             if ($modifier === 'percent') {
                 return $this->formatPercent($value);
@@ -587,7 +590,7 @@ class TemplateRendererService
             $sum = collect($groupRows)->sum(fn ($row) => is_numeric($row[$matches[1]] ?? null) ? (float) $row[$matches[1]] : 0);
             $modifier = $matches[2] ?? null;
             if ($modifier === 'number') {
-                return number_format((float) $sum, 0, ',', '.');
+                return $this->formatNumber($sum);
             }
             if ($modifier === 'percent') {
                 return $this->formatPercent($sum);
@@ -667,7 +670,7 @@ class TemplateRendererService
                         $value = $item[$matches[1]] ?? null;
                         $modifier = $matches[2] ?? null;
                         if ($modifier === 'number') {
-                            return is_numeric($value) ? number_format((float) $value, 0, ',', '.') : '';
+                            return $this->formatNumber($value);
                         }
                         if ($modifier === 'percent') {
                             return $this->formatPercent($value);
@@ -705,6 +708,15 @@ class TemplateRendererService
     private function formatPercent(mixed $value): string
     {
         return is_numeric($value) ? number_format((float) $value, 2, '.', '').'%' : '';
+    }
+
+    private function formatNumber(mixed $value): string
+    {
+        if (! is_numeric($value)) {
+            return '';
+        }
+
+        return number_format((float) $value, 0, $this->legacyCommaNumbers ? '.' : ',', $this->legacyCommaNumbers ? ',' : '.');
     }
 
     /**
@@ -1044,7 +1056,7 @@ class TemplateRendererService
      */
     private function buildFullHtmlDocument(string $bodyHtml, string $css, array $options = []): string
     {
-        $pageSize = in_array($options['page_size'] ?? null, ['A4', 'A5', 'Letter', 'Legal'], true)
+        $pageSize = in_array($options['page_size'] ?? null, ['A3', 'A4', 'A5', 'Letter', 'Legal'], true)
             ? $options['page_size']
             : 'A4';
         $pageOrientation = ($options['page_orientation'] ?? null) === 'landscape' ? 'landscape' : 'portrait';

@@ -108,6 +108,17 @@ class PaidCompanyDebtsReportTest extends TestCase
         $this->assertEquals(0, $adapted['totals']['RemainingAmount']);
     }
 
+    public function test_data_adapter_preserves_legacy_overpayment_balance(): void
+    {
+        $adapted = (new PaidCompanyDebtsDataAdapter())->adapt([
+            'rows' => [
+                ['DebtRowKey' => 1, 'AmountCN' => 100000, 'AmountTT' => 120000, 'PaymentMethodTT' => 'BT'],
+            ],
+        ]);
+
+        $this->assertSame(-20000.0, $adapted['totals']['RemainingAmount']);
+    }
+
     public function test_paid_company_debts_template_renders_properly(): void
     {
         $rendered = $this->template()->render([

@@ -1,0 +1,21 @@
+{
+    "case": "RECEPTION_REVENUE_ARMY/C_NAVY_range",
+    "html_sha256": "5da183cf1a68477309eff001e9766cdfa98f49031d6603ac5323e8435f8e0dc8",
+    "before": {
+        "body_and_footer_rows": 1747,
+        "content_sha256": "318429e6bbd4437c652f9f07b40fbff310b447a7ad95e101f1152e3dd2f11274",
+        "tables": 2,
+        "thead": 2
+    },
+    "after": {
+        "body_and_footer_rows": 1747,
+        "content_sha256": "318429e6bbd4437c652f9f07b40fbff310b447a7ad95e101f1152e3dd2f11274",
+        "tables": 13,
+        "thead": 13
+    },
+    "preserved": true,
+    "pdf_bytes": 633531,
+    "valid_pdf": true,
+    "elapsed_ms": 43129.77,
+    "peak_memory_mb": 600
+}

@@ -29,6 +29,12 @@ class ReportExportService
 
     private function pdf(Template $template, string $html, string $fileBase): Response
     {
+        if (substr_count($html, '<tr') > 400) {
+            @ini_set('memory_limit', '1024M');
+            @set_time_limit(120);
+            $html = $this->splitLargeTablesForPdf($html);
+        }
+
         $options = new Options();
         $options->set('isRemoteEnabled', false);
         $options->set('defaultFont', 'DejaVu Sans');
@@ -41,6 +47,14 @@ class ReportExportService
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'attachment; filename="'.$fileBase.'.pdf"',
         ]);
+    }
+
+    /**
+     * Splits oversized HTML tables into smaller table chunks so DomPDF avoids OOM on 700+ row reports.
+     */
+    private function splitLargeTablesForPdf(string $html, int $chunkSize = 150): string
+    {
+        return (new ReportPdfTableChunker())->split($html, $chunkSize);
     }
 
     private function spreadsheet(Template $template, array $data, string $html, string $fileBase): StreamedResponse
@@ -68,6 +82,7 @@ class ReportExportService
         $sheet->getPageSetup()
             ->setOrientation($template->page_orientation === 'landscape' ? \PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::ORIENTATION_LANDSCAPE : \PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::ORIENTATION_PORTRAIT)
             ->setPaperSize(match (strtoupper((string) $template->page_size)) {
+                'A3' => \PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::PAPERSIZE_A3,
                 'A5' => \PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::PAPERSIZE_A5,
                 'LETTER' => \PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::PAPERSIZE_LETTER,
                 'LEGAL' => \PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::PAPERSIZE_LEGAL,
@@ -83,6 +98,15 @@ class ReportExportService
         $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(14);
 
         $fields = $this->fields($data);
+        $numericFields = [];
+        foreach ($data['fields'] ?? [] as $definition) {
+            if (! is_array($definition) || ! isset($definition['name'])) {
+                continue;
+            }
+            if (in_array(strtolower((string) ($definition['type'] ?? '')), ['integer', 'int', 'decimal', 'numeric', 'float', 'double', 'number'], true)) {
+                $numericFields[$definition['name']] = true;
+            }
+        }
         foreach ($fields as $index => $field) {
             $column = $index + 1;
             $cell = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($column).'3';
@@ -92,7 +116,18 @@ class ReportExportService
         foreach ($data['rows'] ?? [] as $rowIndex => $row) {
             foreach ($fields as $columnIndex => $field) {
                 $cell = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($columnIndex + 1).($rowIndex + 4);
-                $sheet->setCellValue($cell, (string) ($row[$field] ?? ''));
+                $value = $row[$field] ?? '';
+                if (is_int($value) || is_float($value)) {
+                    $sheet->setCellValueExplicit($cell, $value, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_NUMERIC);
+                } elseif (isset($numericFields[$field])
+                    && preg_match('/^-?(?:0|[1-9][0-9]*)(?:\.([0-9]{1,8}))?$/', (string) $value, $matches)
+                    && strlen(preg_replace('/[^0-9]/', '', (string) $value) ?? '') <= 15) {
+                    $sheet->setCellValueExplicit($cell, (float) $value, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_NUMERIC);
+                    $decimals = strlen($matches[1] ?? '');
+                    $sheet->getStyle($cell)->getNumberFormat()->setFormatCode('#,##0'.($decimals ? '.'.str_repeat('0', $decimals) : ''));
+                } else {
+                    $sheet->setCellValueExplicit($cell, (string) $value, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+                }
             }
         }
         foreach (range(1, max(1, count($fields))) as $column) {
@@ -133,13 +168,13 @@ class ReportExportService
 
     private function paperName(?string $pageSize): string
     {
-        return in_array(strtolower((string) $pageSize), ['a4', 'a5', 'letter', 'legal'], true) ? strtolower((string) $pageSize) : 'a4';
+        return in_array(strtolower((string) $pageSize), ['a3', 'a4', 'a5', 'letter', 'legal'], true) ? strtolower((string) $pageSize) : 'a4';
     }
 
     private function wordPageSettings(Template $template): array
     {
         $dimensions = match (strtoupper((string) $template->page_size)) {
-            'A5' => [148, 210], 'LETTER' => [215.9, 279.4], 'LEGAL' => [215.9, 355.6], default => [210, 297],
+            'A3' => [297, 420], 'A5' => [148, 210], 'LETTER' => [215.9, 279.4], 'LEGAL' => [215.9, 355.6], default => [210, 297],
         };
         if ($template->page_orientation === 'landscape') $dimensions = array_reverse($dimensions);
 

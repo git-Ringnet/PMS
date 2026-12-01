@@ -1,0 +1,51 @@
+--- a/backend/app/Services/Reports/ReportExportService.php
++++ b/backend/app/Services/Reports/ReportExportService.php
+@@ -31,6 +31,7 @@
+     {
+         if (substr_count($html, '<tr') > 400) {
+             @ini_set('memory_limit', '1024M');
++            @set_time_limit(120);
+             $html = $this->splitLargeTablesForPdf($html);
+         }
+ 
+@@ -53,39 +54,7 @@
+      */
+     private function splitLargeTablesForPdf(string $html, int $chunkSize = 150): string
+     {
+-        return preg_replace_callback(
+-            '/<table(\b[^>]*)>(.*?)<\/table>/is',
+-            function (array $tableMatch) use ($chunkSize): string {
+-                $attrs = $tableMatch[1];
+-                $inner = $tableMatch[2];
+-                if (substr_count($inner, '<tr') <= $chunkSize * 2) {
+-                    return $tableMatch[0];
+-                }
+-                if (! preg_match('/<tbody(\b[^>]*)>(.*?)<\/tbody>/is', $inner, $tbodyMatch)) {
+-                    return $tableMatch[0];
+-                }
+-                if (! preg_match_all('/<tr\b[^>]*>.*?<\/tr>/is', $tbodyMatch[2], $rowMatches)) {
+-                    return $tableMatch[0];
+-                }
+-                $rows = $rowMatches[0];
+-                if (count($rows) <= $chunkSize) {
+-                    return $tableMatch[0];
+-                }
+-
+-                $colgroup = preg_match('/<colgroup\b[^>]*>.*?<\/colgroup>/is', $inner, $cg) ? $cg[0] : '';
+-                $thead = preg_match('/<thead\b[^>]*>.*?<\/thead>/is', $inner, $th) ? $th[0] : '';
+-                $tfoot = preg_match('/<tfoot\b[^>]*>.*?<\/tfoot>/is', $inner, $tf) ? $tf[0] : '';
+-                $chunks = array_chunk($rows, $chunkSize);
+-                $lastIdx = count($chunks) - 1;
+-                $out = '';
+-                foreach ($chunks as $idx => $chunkRows) {
+-                    $footer = $idx === $lastIdx ? $tfoot : '';
+-                    $out .= "<table{$attrs}>{$colgroup}{$thead}<tbody{$tbodyMatch[1]}>" . implode('', $chunkRows) . "</tbody>{$footer}</table>";
+-                }
+-                return $out;
+-            },
+-            $html
+-        ) ?? $html;
++        return (new ReportPdfTableChunker())->split($html, $chunkSize);
+     }
+ 
+     private function spreadsheet(Template $template, array $data, string $html, string $fileBase): StreamedResponse

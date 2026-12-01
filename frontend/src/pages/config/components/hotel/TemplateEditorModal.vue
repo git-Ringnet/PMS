@@ -122,6 +122,7 @@ const createDesignerId = type => `${String(type || 'block').replace(/[^a-z0-9-]/
 
 const pageDimensions = computed(() => {
   const dimensions = {
+    A3: [297, 420],
     A4: [210, 297],
     A5: [148, 210],
     Letter: [215.9, 279.4],
@@ -3338,6 +3339,7 @@ const selectBand = (band) => {
           <div class="flex items-center gap-1.5">
             <span class="text-[10px] font-bold text-slate-400 uppercase">Khổ giấy:</span>
             <select v-model="template.page_size" class="text-xs border border-slate-200 rounded-lg px-2 py-1 font-semibold focus:outline-sky-500">
+              <option value="A3">A3</option>
               <option value="A4">A4</option>
               <option value="A5">A5</option>
               <option value="Letter">Letter</option>

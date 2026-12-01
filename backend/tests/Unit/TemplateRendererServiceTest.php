@@ -7,6 +7,19 @@ use Tests\TestCase;
 
 class TemplateRendererServiceTest extends TestCase
 {
+    public function test_legacy_comma_number_marker_is_scoped_to_the_current_render(): void
+    {
+        $renderer = app(TemplateRendererService::class);
+        $html = '<p>{{totals.Amount|number}}</p><table><tbody class="pms-grouped-rows" data-source="rows" data-group-configured="1" data-group-by="ProductType"><tr class="pms-group-header" data-group-field="ProductType"><td>{{row.ProductType}}</td></tr><tr class="pms-detail-row"><td>{{row.Amount|number}}</td></tr><tr class="pms-group-footer"><td>{{group.sum.Amount|number}}</td></tr></tbody></table>';
+        $data = ['totals' => ['Amount' => 1800000], 'rows' => [['ProductType' => 'Ủi', 'Amount' => 1800000]]];
+
+        $legacy = $renderer->render($html, '/* pms-number-format:legacy-comma */', $data);
+        $regular = $renderer->render($html, '', $data);
+
+        $this->assertSame(3, substr_count($legacy, '1,800,000'));
+        $this->assertSame(3, substr_count($regular, '1.800.000'));
+    }
+
     public function test_it_renders_opt_in_conditional_designer_blocks(): void
     {
         $html = '<section class="pms-conditional-block" data-condition-id="deposit" data-visible-by="parameters.show_deposit" data-visible-when="truthy"><div>Tiền đặt cọc</div></section><!--pms-condition-end:deposit-->';
