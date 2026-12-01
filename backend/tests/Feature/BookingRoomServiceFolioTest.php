@@ -59,6 +59,164 @@ class BookingRoomServiceFolioTest extends TestCase
         \App\Models\HotelConfig::updateOrCreate(['name' => 'RoleUserAllowTransBillPastDateToAnotherBK'], ['value' => 'folio_test']);
     }
 
+    // ---- Note 27/11: thông số RoleUserAllowTransBillPastDateToAnotherBK (chuyển bill/cọc ngày cũ sang BK khác) ----
+
+    /** BK A có bill ngày 28/09, ngày hệ thống 29/09; BK B là booking khác. Công tắc Bill_TransBillPastDateToAnotherBK giữ mặc định 0. */
+    private function pastDateTransferScenario(): array
+    {
+        $user = $this->createFolioUser();
+        \App\Models\SystemDateRoll::create(['system_date' => '2026-09-29', 'actual_date' => now(), 'shift' => '1', 'username' => $user->username]);
+        \App\Models\HotelConfig::updateOrCreate(['name' => 'Bill_TransBillPastDateToAnotherBK'], ['value' => '0']);
+        $make = fn (string $name) => Booking::create([
+            'booking_name' => $name, 'arrival_date' => '2026-09-27', 'departure_date' => '2026-09-30',
+            'num_of_days' => 3, 'booking_date' => '2026-09-27', 'created_by' => $user->username, 'status' => Booking::STATUS_CHECKIN,
+        ]);
+        $bookingA = $make('BK A');
+        $bookingB = $make('BK B');
+        $roomA1 = $this->makeRoom($bookingA, 'BKA-101');
+        $roomA2 = $this->makeRoom($bookingA, 'BKA-102');
+        $roomB = $this->makeRoom($bookingB, 'BKB-201');
+        foreach ([$roomA1, $roomA2, $roomB] as $room) {
+            $room->update(['status' => BookingRoom::STATUS_CHECKED_IN, 'arrival_date' => '2026-09-27', 'departure_date' => '2026-09-30']);
+        }
+        $bill = $this->makeBill('Bill ngày cũ 28/09');
+        $bill->update([
+            'Date' => '2026-09-28 00:00:00', 'Amount' => 1000000, 'RegisterId1' => $bookingA->id, 'RentalRoomId1' => $roomA1->id,
+            'RegisterID2' => $bookingA->id, 'RentalRoomId2' => $roomA1->id, 'Status' => 1, 'Edit' => 0,
+        ]);
+
+        return [$user, $bookingA, $bookingB, $roomA1, $roomA2, $roomB, $bill];
+    }
+
+    public function test_note_2711_role_param_alone_allows_past_date_bill_to_another_booking(): void
+    {
+        [$user, , $bookingB, $roomA1, , $roomB, $bill] = $this->pastDateTransferScenario();
+        \App\Models\HotelConfig::updateOrCreate(['name' => 'RoleUserAllowTransBillPastDateToAnotherBK'], ['value' => 'folio_test']);
+
+        $this->actingAs($user)->patchJson("/api/booking-rooms/{$roomA1->id}/services/folio", [
+            'service_bill_ids' => [$bill->Ma], 'target_booking_id' => $bookingB->id, 'target_room_id' => $roomB->id,
+        ])->assertSuccessful();
+
+        $this->assertDatabaseHas('service_bills', ['RentalRoomId2' => $roomB->id, 'Amount' => 1000000, 'Edit' => 0, 'Status' => 1]);
+    }
+
+    public function test_note_2711_past_date_bill_to_another_booking_is_denied_without_role(): void
+    {
+        [$user, , $bookingB, $roomA1, , $roomB, $bill] = $this->pastDateTransferScenario();
+        \App\Models\HotelConfig::updateOrCreate(['name' => 'RoleUserAllowTransBillPastDateToAnotherBK'], ['value' => 'other_role']);
+
+        $this->actingAs($user)->patchJson("/api/booking-rooms/{$roomA1->id}/services/folio", [
+            'service_bill_ids' => [$bill->Ma], 'target_booking_id' => $bookingB->id, 'target_room_id' => $roomB->id,
+        ])->assertStatus(403);
+
+        $this->assertDatabaseHas('service_bills', ['Ma' => $bill->Ma, 'Edit' => 0, 'Status' => 1]);
+    }
+
+    public function test_note_2711_past_date_bill_moves_freely_inside_the_same_booking(): void
+    {
+        [$user, $bookingA, , $roomA1, $roomA2, , $bill] = $this->pastDateTransferScenario();
+        \App\Models\HotelConfig::updateOrCreate(['name' => 'RoleUserAllowTransBillPastDateToAnotherBK'], ['value' => '']);
+
+        $this->actingAs($user)->patchJson("/api/booking-rooms/{$roomA1->id}/services/folio", [
+            'service_bill_ids' => [$bill->Ma], 'target_booking_id' => $bookingA->id, 'target_room_id' => $roomA2->id,
+        ])->assertSuccessful();
+    }
+
+    public function test_note_2711_same_day_bill_moves_to_another_booking_without_role(): void
+    {
+        [$user, , $bookingB, $roomA1, , $roomB, $bill] = $this->pastDateTransferScenario();
+        \App\Models\HotelConfig::updateOrCreate(['name' => 'RoleUserAllowTransBillPastDateToAnotherBK'], ['value' => '']);
+        $bill->update(['Date' => '2026-09-29 00:00:00']);
+
+        $this->actingAs($user)->patchJson("/api/booking-rooms/{$roomA1->id}/services/folio", [
+            'service_bill_ids' => [$bill->Ma], 'target_booking_id' => $bookingB->id, 'target_room_id' => $roomB->id,
+        ])->assertSuccessful();
+    }
+
+    public function test_note_2711_role_param_alone_allows_past_date_deposit_to_another_booking(): void
+    {
+        [$user, $bookingA, $bookingB] = $this->pastDateTransferScenario();
+        \App\Models\HotelConfig::updateOrCreate(['name' => 'RoleUserAllowTransBillPastDateToAnotherBK'], ['value' => 'folio_test']);
+        $deposit = \App\Models\Payment::create([
+            'booking_id' => $bookingA->id, 'date' => '2026-09-28', 'amount' => 500000,
+            'pack2' => \App\Models\Payment::PACK2_DEPOSIT, 'folio_id' => 1, 'status' => \App\Models\Payment::STATUS_PENDING, 'edit_flag' => 0,
+        ]);
+
+        $this->actingAs($user)->postJson('/api/payments/transfer', [
+            'payment_ids' => [$deposit->id], 'target_booking_id' => $bookingB->id,
+        ])->assertSuccessful();
+
+        $this->assertSame(1, (int) $deposit->fresh()->edit_flag);
+    }
+
+    // ---- Note 27/11: thông số RoleUserPostBillCheckedOutRoom (post bill cho BK/phòng đã check out) ----
+
+    private const CHECKED_OUT_POST_DENIED = 'Tài khoản không có quyền post bill cho Booking/ Phòng đã check out';
+
+    /** Booking có 1 phòng đã check out trong ngày hệ thống 06/08; $bookingStatus = 1 (Master chờ check out) hoặc 2. */
+    private function checkedOutPostingScenario(int $bookingStatus = Booking::STATUS_CHECKIN): array
+    {
+        $user = $this->createFolioUser();
+        SystemDateRoll::create(['system_date' => '2026-08-06', 'actual_date' => now(), 'shift' => '1', 'username' => $user->username]);
+        $booking = Booking::create([
+            'booking_name' => 'GAL CO', 'arrival_date' => '2026-08-05', 'departure_date' => '2026-08-06',
+            'num_of_days' => 1, 'booking_date' => '2026-08-05', 'created_by' => $user->username, 'status' => $bookingStatus,
+        ]);
+        $room = $this->makeRoom($booking, 'GALCO-105');
+        $room->update(['status' => BookingRoom::STATUS_CHECKED_OUT, 'arrival_date' => '2026-08-05', 'departure_date' => '2026-08-06', 'CheckoutDate' => '2026-08-06']);
+        $guest = Guest::create(['full_name' => 'Khach da out']);
+        BookingRoomGuest::create(['booking_room_id' => $room->id, 'guest_id' => $guest->id, 'is_primary' => true, 'status' => BookingRoomGuest::STATUS_CHECKED_OUT]);
+        $department = Department::firstOrCreate(['code' => 'FO'], ['name' => 'Reception']);
+        $service = HotelService::create(['code' => 'MB', 'name' => 'Minibar', 'unit' => 'Lan', 'price' => 100000, 'department_id' => $department->id]);
+        $department->hotelServices()->attach($service->id, ['description' => 'Dịch vụ minibar']);
+
+        return [$user, $booking, $room];
+    }
+
+    private function foPostPayload(array $target): array
+    {
+        return $target + ['date_from' => '2026-08-06', 'date_to' => '2026-08-06', 'service_code' => 'MB', 'quantity' => 1, 'rate' => 100000, 'folio' => 1, 'currency' => 'VND'];
+    }
+
+    public function test_note_2711_user_without_role_cannot_post_service_to_checked_out_room(): void
+    {
+        [$user, , $room] = $this->checkedOutPostingScenario();
+        \App\Models\HotelConfig::updateOrCreate(['name' => 'RoleUserPostBillCheckedOutRoom'], ['value' => 'other_role']);
+
+        $this->actingAs($user)->postJson('/api/booking-room-services/post-fo-service-bill', $this->foPostPayload(['booking_room_id' => $room->id]))
+            ->assertStatus(403)->assertJsonPath('message', self::CHECKED_OUT_POST_DENIED);
+        $this->actingAs($user)->postJson('/api/booking-room-services/post-room-charge', [
+            'booking_room_id' => $room->id, 'date_from' => '2026-08-06', 'date_to' => '2026-08-06', 'mode' => 'surcharge', 'rate' => 100000, 'folio' => 1, 'currency' => 'VND',
+        ])->assertStatus(403);
+        $this->assertSame(0, ServiceBill::count());
+    }
+
+    public function test_note_2711_user_without_role_cannot_post_to_master_of_old_registration(): void
+    {
+        // Master ở Đăng ký cũ: mọi phòng đã check out, Master còn chờ check out (status 1) hoặc đã check out (status 2).
+        foreach ([Booking::STATUS_CHECKIN, Booking::STATUS_CHECKOUT] as $status) {
+            ServiceBill::query()->delete();
+            [$user, $booking] = $this->checkedOutPostingScenario($status);
+            \App\Models\HotelConfig::updateOrCreate(['name' => 'RoleUserPostBillCheckedOutRoom'], ['value' => 'other_role']);
+
+            $this->actingAs($user)->postJson('/api/booking-room-services/post-fo-service-bill', $this->foPostPayload(['booking_id' => $booking->id]))
+                ->assertStatus(403);
+            $this->assertSame(0, ServiceBill::count(), "Master booking status {$status} vẫn post được");
+            SystemDateRoll::query()->delete();
+            HotelService::query()->delete();
+        }
+    }
+
+    public function test_note_2711_role_param_alone_allows_posting_to_checked_out_room(): void
+    {
+        [$user, , $room] = $this->checkedOutPostingScenario();
+        \App\Models\HotelConfig::updateOrCreate(['name' => 'RoleUserPostBillCheckedOutRoom'], ['value' => 'folio_test']);
+
+        $this->actingAs($user)->postJson('/api/booking-room-services/post-fo-service-bill', $this->foPostPayload(['booking_room_id' => $room->id]))
+            ->assertSuccessful();
+        $this->assertSame(1, ServiceBill::where('RentalRoomId2', $room->id)->count());
+    }
+
     private function allowRoomRateAdjustment(): void
     {
         \App\Models\HotelConfig::updateOrCreate(['name' => 'RoleUserAdjustRoomRate'], ['value' => 'folio_test']);
@@ -522,12 +680,13 @@ class BookingRoomServiceFolioTest extends TestCase
             ->patchJson("/api/booking-rooms/{$room->id}/services/folio", ['service_bill_ids' => [$bill->Ma], 'folio' => 2])
             ->assertStatus(422)
             ->assertJsonPath('message', 'Có dịch vụ không thuộc phòng đang chọn.');
+        // Dòng 476 (note 28/11): bill đã thanh toán của chính phòng này vẫn đổi folio được.
         $this->actingAs($user)
             ->patchJson("/api/booking-rooms/{$room->id}/services/folio", ['service_bill_ids' => [$paidBill->Ma], 'folio' => 2])
-            ->assertStatus(422);
+            ->assertSuccessful();
 
         $this->assertDatabaseHas('service_bills', ['Ma' => $bill->Ma, 'Folio' => '1']);
-        $this->assertDatabaseHas('service_bills', ['Ma' => $paidBill->Ma, 'Folio' => '1']);
+        $this->assertDatabaseHas('service_bills', ['Ma' => $paidBill->Ma, 'Folio' => '2']);
     }
 
     /** Dòng 230: sửa mô tả bill đã thanh toán và dòng thanh toán (tất toán) trên Hóa đơn. */
@@ -584,7 +743,8 @@ class BookingRoomServiceFolioTest extends TestCase
         $this->assertDatabaseHas('booking_room_services', ['id' => $otherService->id, 'folio' => 1]);
     }
 
-    public function test_folio_drag_rejects_a_paid_service(): void
+    /** Dòng 476 (note 28/11): bill đã thanh toán vẫn kéo chuyển folio được (chia folio để in bill). */
+    public function test_row476_paid_service_can_move_to_another_folio(): void
     {
         $user = $this->createFolioUser();
         $booking = Booking::create([
@@ -593,20 +753,62 @@ class BookingRoomServiceFolioTest extends TestCase
         ]);
         $room = $this->makeRoom($booking, 'GAL1-105');
         $paidBill = $this->makeBill('Dịch vụ đã thanh toán');
-        $paidBill->update(['PaymentId' => 211, 'Status' => 2]);
+        $paidBill->update(['PaymentId' => 211, 'Status' => 2, 'RentalRoomId2' => $room->id]);
         $paidService = $this->makeService($room, $paidBill->Ma);
 
         $this->actingAs($user)
             ->patchJson("/api/booking-rooms/{$room->id}/services/folio", [
                 'service_ids' => [$paidService->id], 'folio' => 2,
             ])
-            ->assertStatus(422);
+            ->assertSuccessful();
 
-        $this->assertDatabaseHas('booking_room_services', ['id' => $paidService->id, 'folio' => 1]);
-        $this->assertDatabaseHas('service_bills', ['Ma' => $paidBill->Ma, 'Folio' => '1']);
+        $this->assertDatabaseHas('booking_room_services', ['id' => $paidService->id, 'folio' => 2]);
+        $this->assertDatabaseHas('service_bills', ['Ma' => $paidBill->Ma, 'Folio' => '2', 'PaymentId' => 211, 'Status' => 2]);
     }
 
-    public function test_folio_drag_rejects_a_paid_housekeeping_bill_without_service_payment_code(): void
+    /** Dòng 476: đổi folio theo mã bill thì dòng mirror (booking_room_services) cùng bill trong phòng cũng đổi theo. */
+    public function test_row476_folio_move_by_bill_id_syncs_mirror_rows_of_the_room(): void
+    {
+        $user = $this->createFolioUser();
+        $booking = Booking::create([
+            'booking_name' => 'GAL1', 'arrival_date' => '2026-08-06', 'departure_date' => '2026-08-07',
+            'num_of_days' => 1, 'booking_date' => '2026-08-06', 'created_by' => $user->username,
+        ]);
+        $room = $this->makeRoom($booking, 'GAL1-1312');
+        $bill = $this->makeBill('Minibar (R_1412=>R_1312)');
+        $bill->update(['RentalRoomId2' => $room->id, 'PaymentId' => 34, 'Status' => 2]);
+        $mirror = $this->makeService($room, $bill->Ma);
+
+        $this->actingAs($user)
+            ->patchJson("/api/booking-rooms/{$room->id}/services/folio", ['service_bill_ids' => [$bill->Ma], 'folio' => 3])
+            ->assertSuccessful();
+
+        $this->assertDatabaseHas('service_bills', ['Ma' => $bill->Ma, 'Folio' => '3']);
+        $this->assertDatabaseHas('booking_room_services', ['id' => $mirror->id, 'folio' => 3]);
+    }
+
+    public function test_row476_deleted_bill_still_cannot_move_folio(): void
+    {
+        $user = $this->createFolioUser();
+        $booking = Booking::create([
+            'booking_name' => 'GAL1', 'arrival_date' => '2026-08-06', 'departure_date' => '2026-08-07',
+            'num_of_days' => 1, 'booking_date' => '2026-08-06', 'created_by' => $user->username,
+        ]);
+        $room = $this->makeRoom($booking, 'GAL1-105');
+        $deletedBill = $this->makeBill('Dịch vụ đã xóa');
+        $deletedBill->update(['Edit' => 1, 'Status' => 3, 'RentalRoomId2' => $room->id]);
+        $service = $this->makeService($room, $deletedBill->Ma);
+
+        $this->actingAs($user)
+            ->patchJson("/api/booking-rooms/{$room->id}/services/folio", [
+                'service_ids' => [$service->id], 'folio' => 2,
+            ])
+            ->assertStatus(422);
+
+        $this->assertDatabaseHas('service_bills', ['Ma' => $deletedBill->Ma, 'Folio' => '1']);
+    }
+
+    public function test_row476_paid_housekeeping_bill_can_move_to_another_folio(): void
     {
         $user = $this->createFolioUser();
         $booking = Booking::create([
@@ -615,6 +817,7 @@ class BookingRoomServiceFolioTest extends TestCase
         ]);
         $room = $this->makeRoom($booking, 'GAL1-105');
         $bill = $this->makeBill('Paid housekeeping service');
+        $bill->update(['RentalRoomId2' => $room->id]);
         $service = $this->makeService($room, $bill->Ma);
         HousekeepingServiceBill::create([
             'BillServiceId' => $bill->Ma, 'Status' => 2, 'Outlet' => 'MB', 'Department' => 'HK', 'Currency' => 'VND',
@@ -624,10 +827,38 @@ class BookingRoomServiceFolioTest extends TestCase
             ->patchJson("/api/booking-rooms/{$room->id}/services/folio", [
                 'service_ids' => [$service->id], 'folio' => 2,
             ])
-            ->assertStatus(422);
+            ->assertSuccessful();
 
-        $this->assertDatabaseHas('booking_room_services', ['id' => $service->id, 'folio' => 1]);
-        $this->assertDatabaseHas('service_bills', ['Ma' => $bill->Ma, 'PaymentId' => null, 'Folio' => '1']);
+        $this->assertDatabaseHas('booking_room_services', ['id' => $service->id, 'folio' => 2]);
+        $this->assertDatabaseHas('service_bills', ['Ma' => $bill->Ma, 'Folio' => '2']);
+    }
+
+    /** Dòng 476: dòng thanh toán đã chốt (settlement) cũng đổi folio được. */
+    public function test_row476_settled_payment_can_move_to_another_folio(): void
+    {
+        $user = $this->createFolioUser();
+        $booking = Booking::create([
+            'booking_name' => 'GAL1', 'arrival_date' => '2026-08-06', 'departure_date' => '2026-08-07',
+            'num_of_days' => 1, 'booking_date' => '2026-08-06', 'created_by' => $user->username,
+        ]);
+        $room = $this->makeRoom($booking, 'GAL1-105');
+        $settled = Payment::create([
+            'booking_id' => $booking->id, 'booking_room_id' => $room->id, 'date' => '2026-08-06', 'amount' => 400000,
+            'pack2' => 'DPR', 'pack4' => 'PY', 'folio_id' => 2, 'payment_id' => 34, 'payment_method_id' => 'CA',
+            'status' => Payment::STATUS_PAID, 'edit_flag' => 0,
+        ]);
+        $deleted = Payment::create([
+            'booking_id' => $booking->id, 'booking_room_id' => $room->id, 'date' => '2026-08-06', 'amount' => 100000,
+            'pack2' => 'DPR', 'pack4' => 'PY', 'folio_id' => 2, 'payment_id' => 35, 'payment_method_id' => 'CA',
+            'status' => Payment::STATUS_DELETED, 'edit_flag' => 1,
+        ]);
+
+        $this->actingAs($user)->patchJson("/api/payments/{$settled->id}/folio", ['folio_id' => 3])->assertSuccessful();
+        $this->assertSame(3, (int) $settled->fresh()->folio_id);
+        $this->assertSame(34, (int) $settled->fresh()->payment_id);
+
+        $this->actingAs($user)->patchJson("/api/payments/{$deleted->id}/folio", ['folio_id' => 3])->assertStatus(422);
+        $this->assertSame(2, (int) $deleted->fresh()->folio_id);
     }
 
     public function test_front_desk_deposit_uses_dpr_without_advance_payment_code(): void
@@ -718,7 +949,8 @@ class BookingRoomServiceFolioTest extends TestCase
         $this->assertDatabaseHas('payments', ['id' => $usedDeposit->id, 'folio_id' => 1]);
     }
 
-    public function test_folio_drag_rejects_a_used_deposit(): void
+    /** Dòng 476 (note 28/11): cọc đã dùng thanh toán (dòng đã thanh toán) vẫn đổi folio được. */
+    public function test_row476_used_deposit_can_move_to_another_folio(): void
     {
         $user = $this->createFolioUser();
         $booking = Booking::create([
@@ -729,9 +961,36 @@ class BookingRoomServiceFolioTest extends TestCase
 
         $this->actingAs($user)
             ->patchJson("/api/payments/{$usedDeposit->id}/folio", ['folio_id' => 2])
-            ->assertStatus(422);
+            ->assertSuccessful();
 
-        $this->assertDatabaseHas('payments', ['id' => $usedDeposit->id, 'folio_id' => 1]);
+        $this->assertDatabaseHas('payments', ['id' => $usedDeposit->id, 'folio_id' => 2, 'payment_id' => 211]);
+    }
+
+    /** Dòng 456/536: chi tiết hóa đơn buồng phòng lấy đơn giá sản phẩm trên bill (giá lúc post), không phải giá trước thuế. */
+    public function test_row536_housekeeping_bill_details_return_posted_unit_price(): void
+    {
+        $user = $this->createFolioUser();
+        $bill = $this->makeBill('Minibar');
+        $bill->update(['Amount' => 230000, 'Tax' => 10, 'ServiceCharge' => 5]);
+        ServiceBillDetail::create([
+            'BillServiceId' => $bill->Ma, 'Ma' => 1, 'DepartmentId' => 'HK', 'ServiceId' => 'MB',
+            'DescriptionServive' => '7Up', 'OriginalRate' => 199134.20, 'Amount' => 230000,
+        ]);
+        $category = ProductCategory::create(['name' => 'Minibar', 'outlet' => 'MB']);
+        // Giá cấu hình hiện tại đã đổi sau khi post (200,000), bill vẫn post 230,000.
+        $product = Product::create(['product_category_id' => $category->id, 'name' => '7Up', 'price' => 200000]);
+        $hkBill = HousekeepingServiceBill::create([
+            'BillServiceId' => $bill->Ma, 'BillAmount' => 230000, 'Status' => 1, 'Outlet' => 'MB', 'Department' => 'HK', 'Currency' => 'VND',
+        ]);
+        \App\Models\HousekeepingServiceBillDetail::create([
+            'BillId' => $hkBill->Ma, 'DetailId' => 1, 'MaProduct' => $product->id, 'Product' => '7Up', 'Rate' => 230000,
+            'Quantity' => 1, 'TotalAmount' => 230000, 'DiscountAmount' => 0, 'IncreaseAmount' => 0, 'Deleted' => 0,
+        ]);
+
+        $line = $this->actingAs($user)->getJson("/api/service-bills/{$bill->Ma}/details")->assertOk()->json('data.0');
+
+        $this->assertEquals(230000, (float) $line['product_unit_price']);
+        $this->assertEquals(230000, (float) $line['Amount']);
     }
 
     public function test_service_bill_details_endpoint_returns_all_invoice_lines(): void

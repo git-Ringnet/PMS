@@ -289,4 +289,110 @@ class Row474CheckedOutGuestTest extends TestCase
         $this->assertSame(2, (int) BookingChild::find($childOut->id)->child_status);
         $this->assertNotNull(BookingChild::find($childIn->id), 'Trẻ em còn ở bị xóa');
     }
+
+    // ---- Note 27/11: khôi phục khách đã check out lẻ (phòng vẫn còn khách ở) ----
+
+    private function grantCheckout(): void
+    {
+        $role = $this->user->roles()->first();
+        foreach (['fo.checkout', 'fo.frontdesk.view'] as $code) {
+            $permission = Permission::firstOrCreate(['code' => $code], ['name' => $code, 'module' => 'FO']);
+            $role->permissions()->syncWithoutDetaching([$permission->id]);
+        }
+    }
+
+    /** Phòng 2 khách đang ở, check out lẻ 1 khách qua API Trả phòng của màn Hóa đơn. */
+    private function roomWithOneGuestCheckedOut(): array
+    {
+        $booking = $this->booking('2026-08-09', '2026-08-11');
+        $room = $this->inhouseRoom($booking, '401');
+        $room->update(['adults' => 2]);
+        $staying = $this->guest($room, 'Guest 1', BookingRoomGuest::STATUS_CHECKED_IN, true);
+        $leaving = $this->guest($room, 'Guest 2', BookingRoomGuest::STATUS_CHECKED_IN);
+
+        $this->postJson("/api/booking-rooms/{$room->id}/checkout", ['guest_ids' => [(string) $leaving->id]])->assertSuccessful();
+        $this->assertSame(1, (int) $room->fresh()->adults, 'Check out lẻ phải giảm số người lớn trên booking_rooms');
+        $this->assertSame(BookingRoom::STATUS_CHECKED_IN, (int) $room->fresh()->status);
+
+        return [$room, $staying, $leaving];
+    }
+
+    public function test_note_2711_checked_out_guest_of_inhouse_room_can_be_restored(): void
+    {
+        $this->grantCheckout();
+        [$room, , $leaving] = $this->roomWithOneGuestCheckedOut();
+
+        $this->postJson("/api/booking-rooms/{$room->id}/guests/{$leaving->id}/restore-checkout")
+            ->assertSuccessful()
+            ->assertJsonPath('success', true);
+
+        $pivot = BookingRoomGuest::where('booking_room_id', $room->id)->where('guest_id', $leaving->id)->first();
+        $this->assertSame(BookingRoomGuest::STATUS_CHECKED_IN, (int) $pivot->status);
+        // Trở lại như khách đang ở: ngày/giờ đi dự kiến của phòng, không còn người check out.
+        $this->assertSame('2026-08-11', \Illuminate\Support\Carbon::parse($pivot->actual_checkout_date)->toDateString());
+        $this->assertSame(\App\Support\StandardStayTimes::checkOut(), $pivot->actual_checkout_time);
+        $this->assertNull($pivot->checkout_by);
+        $this->assertSame(2, (int) $room->fresh()->adults, 'Khôi phục phải cộng lại số người lớn trên booking_rooms');
+        $this->assertSame(BookingRoom::STATUS_CHECKED_IN, (int) $room->fresh()->status);
+
+        // Sơ đồ phòng đếm lại đủ 2 khách.
+        $row = collect($this->getJson('/api/rooms?date=2026-08-10')->assertOk()->json('data'))->firstWhere('room_number', '401');
+        $this->assertSame(2, (int) $row['adults']);
+    }
+
+    public function test_note_2711_restored_guest_can_be_checked_out_again(): void
+    {
+        $this->grantCheckout();
+        [$room, , $leaving] = $this->roomWithOneGuestCheckedOut();
+        $this->postJson("/api/booking-rooms/{$room->id}/guests/{$leaving->id}/restore-checkout")->assertSuccessful();
+
+        $this->postJson("/api/booking-rooms/{$room->id}/checkout", ['guest_ids' => [(string) $leaving->id]])->assertSuccessful();
+
+        $this->assertSame(BookingRoomGuest::STATUS_CHECKED_OUT, (int) BookingRoomGuest::where('booking_room_id', $room->id)->where('guest_id', $leaving->id)->value('status'));
+        $this->assertSame(1, (int) $room->fresh()->adults);
+    }
+
+    public function test_note_2711_guest_restore_does_not_require_recheckout_role(): void
+    {
+        $this->grantCheckout();
+        [$room, , $leaving] = $this->roomWithOneGuestCheckedOut();
+        // Khách không yêu cầu phân quyền RoleUserReCheckout cho việc khôi phục khách.
+        \App\Models\HotelConfig::updateOrCreate(['name' => 'RoleUserReCheckout'], ['value' => 'other_role']);
+
+        $this->postJson("/api/booking-rooms/{$room->id}/guests/{$leaving->id}/restore-checkout")->assertSuccessful();
+        $this->assertSame(2, (int) $room->fresh()->adults);
+    }
+
+    public function test_note_2711_guest_checked_out_on_an_earlier_day_can_be_restored_while_room_is_inhouse(): void
+    {
+        $this->grantCheckout();
+        [$room, , $leaving] = $this->roomWithOneGuestCheckedOut();
+        // Không giới hạn ngày hệ thống: phòng còn inhouse là được khôi phục.
+        SystemDateRoll::query()->update(['system_date' => '2026-08-10 00:00:00']);
+
+        $this->postJson("/api/booking-rooms/{$room->id}/guests/{$leaving->id}/restore-checkout")->assertSuccessful();
+        $this->assertSame(BookingRoomGuest::STATUS_CHECKED_IN, (int) BookingRoomGuest::where('guest_id', $leaving->id)->value('status'));
+        $this->assertSame(2, (int) $room->fresh()->adults);
+    }
+
+    public function test_note_2711_guest_restore_rejected_when_room_already_checked_out(): void
+    {
+        $this->grantCheckout();
+        $booking = $this->booking('2026-08-09', '2026-08-11');
+        $room = $this->room($booking, '401', '2026-08-09', '2026-08-09', BookingRoom::STATUS_CHECKED_OUT);
+        $guest = $this->guest($room, 'Guest 1', BookingRoomGuest::STATUS_CHECKED_OUT, true);
+        BookingRoomGuest::where('guest_id', $guest->id)->update(['actual_checkout_date' => '2026-08-09', 'actual_checkout_time' => '10:00:00']);
+
+        // Phòng đã trả hết khách: khôi phục theo phòng, không khôi phục lẻ từng khách.
+        $this->postJson("/api/booking-rooms/{$room->id}/guests/{$guest->id}/restore-checkout")->assertStatus(422);
+    }
+
+    public function test_note_2711_guest_restore_rejects_guest_still_in_room(): void
+    {
+        $this->grantCheckout();
+        [$room, $staying] = $this->roomWithOneGuestCheckedOut();
+
+        $this->postJson("/api/booking-rooms/{$room->id}/guests/{$staying->id}/restore-checkout")->assertStatus(422);
+        $this->assertSame(1, (int) $room->fresh()->adults);
+    }
 }

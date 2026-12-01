@@ -90,7 +90,7 @@ class BookingRoomServiceController extends Controller
                 ->where(function ($query) {
                     $query->whereNull('Deleted')->orWhere('Deleted', 0);
                 })
-                ->get(['DetailId', 'MaProduct', 'Discount', 'DiscountAmount', 'Increase', 'IncreaseAmount'])
+                ->get(['DetailId', 'MaProduct', 'Rate', 'Discount', 'DiscountAmount', 'Increase', 'IncreaseAmount'])
                 ->keyBy(fn ($detail) => (string) $detail->DetailId);
 
             $productIds = $housekeepingDetails->pluck('MaProduct')
@@ -108,6 +108,11 @@ class BookingRoomServiceController extends Controller
                 $housekeepingDetail = $housekeepingDetails->get((string) $detail->Ma);
                 if (!$housekeepingDetail) {
                     return;
+                }
+
+                // Dòng 456/536: đơn giá sản phẩm trên bill (giá lúc post, gồm thuế phí), không phải giá trước thuế.
+                if ($housekeepingDetail->Rate !== null && $housekeepingDetail->Rate !== '') {
+                    $detail->setAttribute('product_unit_price', $housekeepingDetail->Rate);
                 }
 
                 $product = is_numeric($housekeepingDetail->MaProduct)
@@ -1240,11 +1245,12 @@ class BookingRoomServiceController extends Controller
                     'folio' => 'required|integer|between:1,3',
                 ]);
                 $bookingId = (int) substr((string) $roomId, 7);
+                // Dòng 476: bill Master đã thanh toán vẫn đổi folio được; chỉ chặn bill đã xóa / đã chuyển đi.
                 $bills = ServiceBill::whereIn('Ma', array_unique($validated['service_bill_ids']))
                     ->where('RegisterID2', $bookingId)->whereNull('RentalRoomId2')
-                    ->whereNull('PaymentId')->where('Status', 1)->where('Edit', 0)->get();
+                    ->where('Edit', 0)->whereNotIn('Status', [3, 4])->get();
                 if ($bills->count() !== count(array_unique($validated['service_bill_ids']))) {
-                    abort(422, 'Có bill Master không hợp lệ hoặc đã thanh toán.');
+                    abort(422, 'Có bill Master không hợp lệ, đã xóa hoặc đã chuyển đi.');
                 }
                 ServiceBill::whereIn('Ma', $bills->pluck('Ma'))->update(['Folio' => (string) $validated['folio']]);
                 $items = $bills->map(fn ($bill) => $bill->DescriptionServive . ' - ' . \App\Services\ActivityLogService::money($bill->Amount))->implode(', ');
@@ -1301,23 +1307,20 @@ class BookingRoomServiceController extends Controller
 
                 $billIdsFromServices = $services->pluck('service_bill_id')->filter()
                     ->merge($directBillIds)->unique()->values();
-                $hasPaidBill = $billIdsFromServices->isNotEmpty()
+                // Dòng 476 (note 28/11): bill đã thanh toán vẫn được đổi folio (chia folio để in bill);
+                // chỉ chặn bill đã xóa / đã chuyển đi (Edit = 1, Status 3/4).
+                $hasClosedBill = $billIdsFromServices->isNotEmpty()
                     && ServiceBill::whereIn('Ma', $billIdsFromServices)
                         ->where(function ($query) {
-                            $query->whereNotNull('PaymentId')
-                                ->orWhere('Status', '!=', 1)
-                                ->orWhere('Edit', 1);
+                            $query->where('Edit', 1)->orWhereIn('Status', [3, 4]);
                         })
                         ->exists();
-                $hasPaidHousekeepingBill = $billIdsFromServices->isNotEmpty()
+                $hasClosedHousekeepingBill = $billIdsFromServices->isNotEmpty()
                     && HousekeepingServiceBill::whereIn('BillServiceId', $billIdsFromServices)
-                        ->where(function ($query) {
-                            $query->where('Status', '!=', 1)
-                                ->orWhere('BillEdit', 1);
-                        })
+                        ->where('BillEdit', 1)
                         ->exists();
-                if ($hasPaidBill || $hasPaidHousekeepingBill) {
-                    abort(422, 'Không thể chuyển dịch vụ đã thanh toán, hủy hoặc đã chỉnh sửa.');
+                if ($hasClosedBill || $hasClosedHousekeepingBill) {
+                    abort(422, 'Không thể chuyển folio dịch vụ đã xóa hoặc đã chuyển đi.');
                 }
 
                 $services->each(function (BookingRoomService $service) use ($validated) {
@@ -1329,6 +1332,12 @@ class BookingRoomServiceController extends Controller
                 if ($billIdsFromServices->isNotEmpty()) {
                     ServiceBill::whereIn('Ma', $billIdsFromServices)
                         ->update(['Folio' => (string) $validated['folio']]);
+                }
+                // Dòng 476: đổi theo mã bill thì dòng mirror cùng bill của phòng này cũng đổi folio cho đồng bộ.
+                if ($directBillIds !== []) {
+                    BookingRoomService::where('booking_room_id', $room->id)
+                        ->whereIn('service_bill_id', $directBillIds)
+                        ->update(['folio' => $validated['folio']]);
                 }
             });
 
@@ -2010,9 +2019,7 @@ class BookingRoomServiceController extends Controller
             return response()->json(['success' => false, 'message' => 'Không tìm thấy phòng tương ứng.'], 404);
         }
 
-        if ($room->isVirtual()) {
-            return response()->json(['success' => false, 'code' => 'virtual_room', 'message' => 'Folio phòng ảo không nhận bill nghiệp vụ buồng phòng.'], 422);
-        }
+        // Note 27/11: phòng ảo vẫn cho phép tạo bill buồng phòng.
 
         if ($request->filled('service_bill_id')
             && !app(\App\Services\CheckoutRoleConfigService::class)->canModifyRateBillService(
@@ -3754,23 +3761,37 @@ class BookingRoomServiceController extends Controller
         return $dateFrom->copy()->startOfDay()->eq($systemDay) && $dateTo->copy()->startOfDay()->eq($systemDay);
     }
 
+    /**
+     * Thông số RoleUserPostBillCheckedOutRoom (note 27/11): chỉ role trong thông số được post bill cho
+     * Master booking và phòng đã check out ở Đăng ký cũ. Master ở Đăng ký cũ gồm booking đã check out
+     * và booking còn chờ check out Master nhưng mọi phòng lưu trú đã check out.
+     */
     private function ensureCheckedOutPostingAllowed(?BookingRoom $room, ?Booking $booking): void
     {
         $isCheckedOutTarget = (int) ($room?->status ?? -1) === BookingRoom::STATUS_CHECKED_OUT
-            || (!$room && (int) ($booking?->status ?? -1) === Booking::STATUS_CHECKOUT)
-            || ((int) ($booking?->status ?? -1) === Booking::STATUS_CHECKOUT);
+            || ((int) ($booking?->status ?? -1) === Booking::STATUS_CHECKOUT)
+            || (!$room && $booking && $this->allStayRoomsCheckedOut($booking));
 
         if (!$isCheckedOutTarget) {
             return;
         }
 
-        $roleConfig = app(\App\Services\CheckoutRoleConfigService::class);
-        if (!$roleConfig->isEnabled('AllowPostBillCheckedOutRoom')) {
-            abort(422, 'Booking/phòng đã checkout, không được post bill (AllowPostBillCheckedOutRoom=0).');
+        if (!app(\App\Services\CheckoutRoleConfigService::class)->canPostToCheckedOutTarget(Auth::user(), request()->attributes->get('_branch_id'))) {
+            // Note 30/10: câu thông báo không kèm tên thông số.
+            abort(403, 'Tài khoản không có quyền post bill cho Booking/ Phòng đã check out');
         }
-        if (!$roleConfig->canPostToCheckedOutTarget(Auth::user(), request()->attributes->get('_branch_id'))) {
-            abort(403, 'Tài khoản không có quyền post bill cho Booking/phòng đã checkout (RoleUserPostBillCheckedOutRoom).');
-        }
+    }
+
+    /** Master chờ check out: booking còn phòng lưu trú (bỏ phòng hủy/đã chuyển, phòng ảo) và tất cả đã check out. */
+    private function allStayRoomsCheckedOut(Booking $booking): bool
+    {
+        $stayRooms = $booking->bookingRooms()
+            ->whereNotIn('status', [BookingRoom::STATUS_CANCELLED, BookingRoom::STATUS_MOVED])
+            ->get()
+            ->reject(fn (BookingRoom $stayRoom) => $stayRoom->isVirtual());
+
+        return $stayRooms->isNotEmpty()
+            && $stayRooms->every(fn (BookingRoom $stayRoom) => (int) $stayRoom->status === BookingRoom::STATUS_CHECKED_OUT);
     }
     /**
      * Charge noshow cho 1 phòng noshow

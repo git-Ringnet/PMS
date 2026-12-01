@@ -5,22 +5,32 @@ import { readFileSync } from 'node:fs'
 import { wrapPrintDocument } from '../src/utils/print-html.js'
 
 const checkout = readFileSync(new URL('../src/pages/frontdesk/CheckoutPage.vue', import.meta.url), 'utf8')
-const menuStart = checkout.indexOf('<!-- In hóa đơn: các nút hiện sẵn')
+const menuStart = checkout.indexOf('<!-- In hóa đơn: gộp thành một mục')
 const menu = checkout.slice(menuStart, checkout.indexOf('<!-- In VAT -->', menuStart))
+const optionsStart = checkout.indexOf('const printMenuOptions = computed(')
+const options = checkout.slice(optionsStart, checkout.indexOf('\n])', optionsStart))
 
-test('In Hóa Đơn Folio: bấm nút in mẫu có hiện giá', () => {
-  assert.match(menu, /@click="openCheckoutInvoice\(\{ showPrice: true \}\)"[\s\S]*?In Hóa Đơn Folio/)
+test('Thanh bên chỉ còn một mục "In hóa đơn", rê chuột hiện danh sách lựa chọn', () => {
+  assert.match(menu, /@mouseenter="openPrintMenu"[\s\S]*?In hóa đơn/)
+  assert.match(menu, /<Teleport to="body">[\s\S]*?v-for="option in printMenuOptions"/)
+  assert.doesNotMatch(menu, /<span v-if="!isSidebarCollapsed" class="truncate">In Bill<\/span>/)
 })
 
-test('Các nút in hiện sẵn, không giấu trong menu con', () => {
-  assert.match(menu, /@click="openCheckoutInvoice\(\{ showPrice: false \}\)"[\s\S]*?In Không Hiện Giá/)
-  assert.match(menu, /@click="printPaymentReceipt"[\s\S]*?In Bill/)
-  assert.doesNotMatch(checkout, /showInvoiceMenu/)
+test('In Hóa Đơn Folio: lựa chọn in mẫu có hiện giá', () => {
+  assert.match(options, /label: 'In Hóa Đơn Folio', run: \(\) => openCheckoutInvoice\(\{ showPrice: true \}\)/)
+  assert.match(options, /label: 'In Không Hiện Giá', run: \(\) => openCheckoutInvoice\(\{ showPrice: false \}\)/)
 })
 
-test('In Tổng chỉ hiện khi đứng ở dòng Master', () => {
-  assert.match(menu, /v-if="isMasterRowSelected"\s+@click="openCheckoutInvoice\(\{ showPrice: true, total: true \}\)"[\s\S]*?In Tổng/)
+test('In Tổng chỉ có khi đứng ở dòng Master', () => {
+  assert.match(options, /isMasterRowSelected\.value \? \[\{ key: 'total', label: 'In Tổng', run: \(\) => openCheckoutInvoice\(\{ showPrice: true, total: true \}\) \}\]/)
   assert.match(checkout, /const isMasterRowSelected = computed\(\(\) => Number\(selectedBooking\.value\?\.bookingId\) > 0 && !selectedRoomItem\.value\)/)
+})
+
+test('Note 28/11: DisablePrintBillAfterPayment = 1 tự in mẫu hóa đơn folio, không in mẫu bill phiếu thu', () => {
+  const start = checkout.indexOf('const handlePaymentSuccess = async')
+  const body = checkout.slice(start, checkout.indexOf('\n}\n', start))
+  assert.match(body, /shouldAutoPrintAfterPayment\(\)[\s\S]*?openCheckoutInvoice\(\{ showPrice: true \}\)/)
+  assert.doesNotMatch(body, /printReceiptForPayments/)
 })
 
 test('In phiếu thu mở màn xem trước, không gọi hộp thoại in ngay', () => {

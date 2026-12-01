@@ -585,6 +585,8 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\EnforceAccessRestriction
         Route::get('/on-date', [\App\Http\Controllers\Api\GuestController::class, 'getGuestsOnDate']);
         Route::post('/', [\App\Http\Controllers\Api\GuestController::class, 'addGuest'])->middleware('permission:fo.guest.edit,fo.guest.create,fo.booking.edit,fo.checkin');
         Route::post('/{guestId}/checkout', [\App\Http\Controllers\Api\GuestController::class, 'checkoutGuest'])->middleware(['permission:fo.checkout', \App\Http\Middleware\RequireFrontDeskInvoiceMutation::class]);
+        // Note 27/11 (dòng 474): khôi phục khách đã check out lẻ khi phòng vẫn còn khách ở.
+        Route::post('/{guestId}/restore-checkout', [\App\Http\Controllers\Api\GuestController::class, 'restoreGuestCheckout'])->middleware(['permission:fo.checkout', \App\Http\Middleware\RequireFrontDeskInvoiceMutation::class]);
         Route::put('/{guestId}', [\App\Http\Controllers\Api\GuestController::class, 'updateGuest'])->middleware('permission:fo.guest.edit,fo.booking.edit,fo.checkin');
         // Dòng 303: đổi khách chính của phòng
         Route::put('/{guestId}/primary', [\App\Http\Controllers\Api\GuestController::class, 'setPrimaryGuest'])->middleware('permission:fo.guest.edit,fo.booking.edit,fo.checkin');
