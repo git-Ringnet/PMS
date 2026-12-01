@@ -6671,5 +6671,6 @@
  "Đang post {0}/{1}...": "Posting {0}/{1}...",
  "Không thể xuất file mẫu in.": "Could not export the print template file.",
  "Xuất file {0}": "Export {0} file",
- "Mở tab mới": "Open in new tab"
+ "Mở tab mới": "Open in new tab",
+ "Bật để tự nhập tiền phòng 1 đêm, áp cho từng đêm của các phòng đã chọn": "Turn on to enter the room rate for one night, applied to each night of the selected rooms"
 }
