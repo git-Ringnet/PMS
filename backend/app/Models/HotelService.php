@@ -60,10 +60,15 @@ class HotelService extends Model
 
     public function billDescription(?string $roomNumber = null, string $departmentCode = 'FO'): string
     {
-        $department = $this->departments()
-            ->where('departments.code', $departmentCode)
-            ->first();
-        $description = trim((string) ($department?->pivot?->description ?: $this->name));
+        // Dòng 543 (note 30/11): mô tả bill lấy hotel_services.name (tên đầy đủ, đồng bộ màn post bill),
+        // không lấy tên ngắn / mô tả cấu hình theo bộ phận. Không có tên thì mới dùng mô tả bộ phận.
+        $description = trim((string) $this->name);
+        if ($description === '') {
+            $department = $this->departments()
+                ->where('departments.code', $departmentCode)
+                ->first();
+            $description = trim((string) ($department?->pivot?->description ?? ''));
+        }
 
         // Dòng 543: mô tả bill đồng nhất "Tên dịch vụ + số phòng", vd "Dịch vụ phòng nghỉ 102"
         // (cùng mẫu với tiền phòng noshow "Dịch vụ phòng nghỉ noshow 102" - dòng 540).

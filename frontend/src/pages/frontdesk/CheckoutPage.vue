@@ -1,6 +1,7 @@
 <script setup>
 import { cancelMirrorIds } from '@/utils/service-cancel-selection'
 import { checkoutStayStatusLabel } from '@/utils/checkout-stay-status'
+import { checkoutServiceDescription } from '@/utils/checkout-service-description'
 import { ref, computed, onMounted, onUnmounted, onActivated, onDeactivated, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -1518,21 +1519,10 @@ const servicesList = computed(() => {
     const isHousekeepingService = Boolean(s.housekeeping_service_bill_id || s.housekeepingServiceBillId)
     const serviceNote = String(s.note || '')
     const linkedBill = findLinkedBill(s, roomNo, s.booking_room_id || s.roomId)
-    const catalogServiceName = linkedBill?.hotel_service?.name || linkedBill?.hotelService?.name
 
-    const isRoomChargeCode = codeVal === 'RM' || s.service_name === 'Tiền phòng'
-    let descVal = stripTrailingQuantitySuffix(
-      isHousekeepingService
-        ? (catalogServiceName || linkedBill?.DescriptionServive || s.service_name || s.name || defaultDesc)
-        : (isRoomChargeCode ? (linkedBill?.DescriptionServive || s.note || s.description || defaultDesc) : (s.note || s.description || defaultDesc))
-    )
-    descVal = String(descVal).replace(/^Post bill\s+/i, '')
-    if (isRoomChargeCode) {
-      const normalizedDesc = descVal.trim()
-      if (!normalizedDesc || /^Tiền phòng$/i.test(normalizedDesc) || /^Dịch vụ phòng nghỉ$/i.test(normalizedDesc)) {
-        descVal = `Dịch vụ phòng nghỉ ${roomNo || s.room_number || ''}`.trim()
-      }
-    }
+    // Dòng 543 (note 30/11): dịch vụ đã post hiện đúng mô tả của bill (vd "Extrabed/Thêm Giường 306"),
+    // không hiện chữ mặc định "Phòng 306"; chưa post thì "tên dịch vụ + số phòng".
+    const descVal = checkoutServiceDescription({ service: s, linkedBill, roomNo }) || defaultDesc
 
     const rawPayCode = s.payment_id || s.payment_code || s.PaymentID || s.PaymentId || s.service_bill?.PaymentID || s.service_bill?.PaymentId || s.serviceBill?.PaymentID || s.serviceBill?.PaymentId || linkedBill?.PaymentID || linkedBill?.PaymentId || linkedBill?.payment_id || ''
     const isItemPaid = Number(s.status || linkedBill?.Status || 1) === 2 || Boolean(rawPayCode)

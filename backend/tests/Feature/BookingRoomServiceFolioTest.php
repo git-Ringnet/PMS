@@ -1053,7 +1053,7 @@ class BookingRoomServiceFolioTest extends TestCase
             'RentalRoomId1' => $room->id, 'RentalRoomId2' => $room->id,
             'CustomerId1' => $secondary->id, 'CustomerId2' => $secondary->id,
             // Dòng 543: mô tả "Tên dịch vụ + số phòng"
-            'DescriptionServive' => 'Dịch vụ minibar 105',
+            'DescriptionServive' => 'Minibar 105',
             'ServiceCharge' => 5, 'SpecialTax' => 2, 'Tax' => 10,
         ]);
         $bill = ServiceBill::where('RentalRoomId1', $room->id)->where('ServiceId', 'MB')->firstOrFail();
@@ -2126,7 +2126,8 @@ class BookingRoomServiceFolioTest extends TestCase
         $this->assertSame('Vé tham quan Bà Nà', $bills[0]->DescriptionServive);
         $this->assertSame('Vé tham quan Bà Nà', ServiceBillDetail::where('BillServiceId', $bills[0]->Ma)->value('DescriptionServive'));
         // Bỏ trống mô tả thì vẫn dùng mô tả mặc định theo mã dịch vụ.
-        $this->assertStringStartsWith('Vé tham quan', $bills[1]->DescriptionServive);
+        // Dòng 543 (note 30/11): bỏ trống mô tả thì lấy hotel_services.name + số phòng
+        $this->assertStringStartsWith('Tour/ Vé Tham Quan', $bills[1]->DescriptionServive);
         $this->assertNotSame('Vé tham quan Bà Nà', $bills[1]->DescriptionServive);
     }
 
