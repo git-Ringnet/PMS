@@ -89,11 +89,9 @@ return new class extends Migration
             $db->table('templates')->where('report', $report)->update($payload);
         }
 
-        $templates = $db->table('templates')->whereIn('report', self::NUMERIC_ONLY_TEMPLATES)->get();
         $templates = $db->table('templates')->whereIn('report', array_merge(array_keys(self::FULL_SYNC_REFERENCES), self::NUMERIC_ONLY_TEMPLATES))->get();
         foreach ($templates as $tpl) {
             $css = (string) ($tpl->css ?? '');
-            if (! str_contains($css, 'pms-number-format:legacy-comma')) {
             $html = (string) ($tpl->content_html ?? '');
             $newCss = str_contains($css, 'pms-number-format:legacy-comma') ? $css : self::NUMBER_MARKER.$css;
             $newHtml = preg_replace_callback('/<td([^>]*)>(\s*\{\{[^}]*\|number\}\}\s*)<\/td>/i', static function (array $m): string {
@@ -105,7 +103,6 @@ return new class extends Migration
 
             if ($newCss !== $css || $newHtml !== $html) {
                 $db->table('templates')->where('id', $tpl->id)->update([
-                    'css' => self::NUMBER_MARKER.$css,
                     'css' => $newCss,
                     'content_html' => $newHtml,
                     'updated_at' => now(),
