@@ -24,6 +24,7 @@ import { isRoomPlanVirtualRoomVisible } from '@/utils/room-plan-virtual-room-vis
 import { buildRoomPlanSelectionRectangle } from '@/utils/room-plan-selection.js'
 import { normalizeRoomPlanQuickBookingRateCode, resolveRoomPlanQuickBookingRateMode, resolveRoomPlanQuickBookingSelectedRateCode, resolveRoomPlanQuickBookingUnitPrice } from '@/utils/room-plan-quick-booking-pricing.js'
 import { standardCheckInTime, standardCheckOutTime, applyStandardStayTimes } from '@/utils/standard-stay-times'
+import { statusesSelectableForRoomAssignment } from '@/utils/registration-status'
 
 const uiStore = useUiStore()
 const roomStore = useRoomStore()
@@ -6249,7 +6250,7 @@ function getRoomStatusIconName(item) {
                 :class="quickBookingForm.registrationStatusId === null ? 'text-[#A8B0BF] pr-8' : 'text-[#000000D9] pr-8'"
               >
                 <option :value="null" disabled class="text-[#A8B0BF]">Vui lòng chọn tình trạng đăng ký</option>
-                <option v-for="status in registrationStatuses.filter(s => !s.is_hidden && s.booking_status_id != null)" :key="status.id" :value="status.booking_status_id" class="text-[#000000D9]">
+                <option v-for="status in statusesSelectableForRoomAssignment(registrationStatuses)" :key="status.id" :value="status.booking_status_id" class="text-[#000000D9]">
                   {{ status.name }}
                 </option>
               </select>

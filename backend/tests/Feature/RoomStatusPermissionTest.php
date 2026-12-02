@@ -127,14 +127,59 @@ class RoomStatusPermissionTest extends TestCase
         $this->assertTrue($resAdmin->json('data.can_change_room_status'));
     }
 
-    public function test_housekeeping_module_always_allowed()
+    /** Dòng 559 (note 01/12): tắt quyền trạng thái phòng của user HK thì không được đổi tình trạng phòng. */
+    public function test_row_559_housekeeping_module_requires_room_status_permission()
     {
         Sanctum::actingAs($this->otherUser);
 
-        $response = $this->getJson('/api/rooms/permissions?current_module=housekeeping');
+        $this->getJson('/api/rooms/permissions?current_module=housekeeping')
+            ->assertStatus(200)
+            ->assertJsonPath('data.can_change_room_status', false);
 
-        $response->assertStatus(200);
-        $this->assertTrue($response->json('data.can_change_room_status'));
+        $this->putJson("/api/rooms/{$this->room->id}/status", [
+            'room_status_code' => 'vacant_clean',
+            'current_module' => 'housekeeping',
+        ])->assertStatus(403);
+
+        $this->postJson('/api/rooms/bulk-status', [
+            'room_ids' => [$this->room->id],
+            'room_status_code' => 'vacant_clean',
+            'current_module' => 'housekeeping',
+        ])->assertStatus(403);
+    }
+
+    public function test_row_559_housekeeping_user_with_room_status_permission_can_change_status()
+    {
+        $this->grantPms($this->otherUser, 'hk_room_status', ['hk.room_status.add']);
+        Sanctum::actingAs($this->otherUser);
+
+        $this->withHeader('X-Branch-Id', (string) $this->branch->id)
+            ->getJson('/api/rooms/permissions?current_module=housekeeping')
+            ->assertStatus(200)
+            ->assertJsonPath('data.can_change_room_status', true);
+    }
+
+    private function grantPms(User $user, string $roleCode, array $permissionCodes): void
+    {
+        $dept = OrganizationDepartment::firstOrCreate(['code' => 'HK_DEPT'], ['name' => 'Buồng phòng', 'is_active' => true]);
+        $position = Position::create([
+            'organization_department_id' => $dept->id, 'code' => strtoupper($roleCode), 'name' => $roleCode, 'is_active' => true,
+        ]);
+        $role = Role::create(['code' => $roleCode, 'name' => $roleCode, 'is_active' => true]);
+        foreach ($permissionCodes as $code) {
+            $permission = \App\Models\Permission::firstOrCreate(['code' => $code], ['name' => $code, 'module' => 'HK', 'application_code' => 'PMS']);
+            \App\Models\BranchRolePermission::create([
+                'system_branch_id' => $this->branch->id, 'role_id' => $role->id, 'permission_id' => $permission->id,
+            ]);
+        }
+        UserBranchPosition::create([
+            'user_id' => $user->id, 'position_id' => $position->id,
+            'system_branch_id' => $this->branch->id, 'application_code' => 'PMS',
+        ]);
+        PositionBranchRole::create([
+            'position_id' => $position->id, 'system_branch_id' => $this->branch->id,
+            'application_code' => 'PMS', 'role_id' => $role->id, 'is_active' => true,
+        ]);
     }
 
     public function test_reservation_module_always_disallowed()
