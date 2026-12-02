@@ -926,6 +926,14 @@ class BookingRoomController extends Controller
             'check_in_time'              => 'nullable|date_format:H:i',
         ]);
 
+        // Dòng 565 (note 02/12): module Sale không cho phép giao phòng (check in), chỉ Lễ tân thực hiện.
+        if (\App\Support\ModuleCode::fromRequest($request) === \App\Support\ModuleCode::RESERVATION) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Module Sale không cho phép giao phòng (check in). Vui lòng thực hiện tại module Lễ tân.',
+            ], 403);
+        }
+
         $bookingRoom = BookingRoom::where('booking_id', $bookingId)->with('booking')->findOrFail($roomId);
         $booking     = $bookingRoom->booking;
         $systemDate  = $this->avService->getSystemDate();

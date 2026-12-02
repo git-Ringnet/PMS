@@ -28,8 +28,7 @@ class ShiftWorkController extends Controller
      */
     private function getPrefix(): string
     {
-        $setting = HotelSetting::first();
-        return strtoupper($setting?->prefix_booking_id ?? 'GAL');
+        return HotelSetting::bookingCodePrefix();
     }
 
     /**

@@ -37,6 +37,8 @@ const currentBookingModule = computed(() => {
   return 'SALE'
 })
 const isHousekeepingModule = computed(() => currentBookingModule.value === 'HK')
+// Dòng 565 (note 02/12): module Sale không cho phép giao phòng (check in)
+const isSaleModule = computed(() => currentBookingModule.value === 'SALE')
 const housekeepingAllowedRoomPlanActions = new Set([
   'Khóa phòng OOO',
   'Khóa phòng OOS',
@@ -5794,7 +5796,7 @@ function getRoomStatusIconName(item) {
       <!-- Options for Green Booking -->
       <template v-else-if="contextMenu.type === 'green-booking' && !isHousekeepingModule">
         <button 
-          v-if="canCheckInBooking(contextMenu.booking)"
+          v-if="canCheckInBooking(contextMenu.booking) && !isSaleModule"
           @click="triggerMenuAction('Giao phòng')"
           class="w-full text-left px-4 py-2.5 text-xs font-normal text-emerald-600 hover:bg-emerald-50 border-none bg-transparent cursor-pointer transition-colors"
         >
