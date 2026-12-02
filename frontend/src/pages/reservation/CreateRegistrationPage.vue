@@ -9443,13 +9443,15 @@ defineExpose({
             </div>
           </div>
 
-          <!-- Dòng 565 (note 02/12): module Sale không cho phép giao phòng (check in) -->
-          <div v-if="currentBookingModule !== 'SALE'" class="dock-group">
+          <!-- Dòng 565 (note 02/12): module Sale không cho phép giao phòng (check in) -> nút xám, không bấm được -->
+          <div class="dock-group">
             <div class="dock-group-label">Giao phòng</div>
-            <div 
-              class="dock-item" 
-              :class="{ 'opacity-50 pointer-events-none cursor-not-allowed': isCheckInDisabled }" 
-              @click="!isCheckInDisabled && triggerAction('GIAO PHÒNG')"
+            <div
+              class="dock-item"
+              :class="{ 'opacity-50 pointer-events-none cursor-not-allowed': isCheckInDisabled || currentBookingModule === 'SALE' }"
+              :title="currentBookingModule === 'SALE' ? 'Module Sale không cho phép giao phòng (check in)' : ''"
+              :aria-disabled="isCheckInDisabled || currentBookingModule === 'SALE'"
+              @click="!isCheckInDisabled && currentBookingModule !== 'SALE' && triggerAction('GIAO PHÒNG')"
             >
               <span class="di">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="17" height="17"><rect x="5" y="11" width="14" height="9" rx="1"/><path d="M8 11V7a4 4 0 118 0v4"/></svg>

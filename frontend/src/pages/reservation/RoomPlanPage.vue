@@ -5796,9 +5796,12 @@ function getRoomStatusIconName(item) {
       <!-- Options for Green Booking -->
       <template v-else-if="contextMenu.type === 'green-booking' && !isHousekeepingModule">
         <button 
-          v-if="canCheckInBooking(contextMenu.booking) && !isSaleModule"
-          @click="triggerMenuAction('Giao phòng')"
-          class="w-full text-left px-4 py-2.5 text-xs font-normal text-emerald-600 hover:bg-emerald-50 border-none bg-transparent cursor-pointer transition-colors"
+          v-if="canCheckInBooking(contextMenu.booking)"
+          :disabled="isSaleModule"
+          :title="isSaleModule ? 'Module Sale không cho phép giao phòng (check in)' : ''"
+          @click="!isSaleModule && triggerMenuAction('Giao phòng')"
+          :class="isSaleModule ? 'text-slate-400 opacity-50 cursor-not-allowed' : 'text-emerald-600 hover:bg-emerald-50 cursor-pointer'"
+          class="w-full text-left px-4 py-2.5 text-xs font-normal border-none bg-transparent transition-colors"
         >
           Giao phòng
         </button>
