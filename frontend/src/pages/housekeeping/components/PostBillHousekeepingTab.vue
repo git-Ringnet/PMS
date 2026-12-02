@@ -199,6 +199,7 @@
                 :aria-expanded="isProductSearchOpen"
                 aria-controls="housekeeping-product-suggestions"
                 @focus="isProductSearchOpen = true"
+                @click="isProductSearchOpen = true"
                 @input="onProductSearchInput"
                 @blur="closeProductSearch"
                 @keydown.esc.stop="closeProductSearch"
@@ -213,7 +214,7 @@
               >
                 <!-- Dòng 551 (note 01/12): gợi ý chia theo nhóm sản phẩm, chọn là thêm luôn vào hóa đơn -->
                 <div v-for="group in productSearchSuggestionGroups" :key="group.id" data-testid="hk-product-search-group">
-                  <div class="sticky top-0 bg-slate-100 px-3 py-1 text-xs font-semibold uppercase text-[#000000D9]">{{ group.name }}</div>
+                  <div class="sticky top-0 px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-white" :style="{ background: 'var(--pms-custom-theme, #006bdb)' }" data-testid="hk-product-search-group-title">{{ group.name }}</div>
                   <button
                     v-for="product in group.items"
                     :key="product.id"
@@ -963,10 +964,11 @@ const closeProductSearch = () => {
   isProductSearchOpen.value = false
 }
 
-// Dòng 551 (note 01/12): chọn sản phẩm trong ô tìm kiếm là thêm vào hóa đơn luôn (1 thao tác)
+// Dòng 551 (note 01/12 + 02/12): chọn sản phẩm là thêm vào hóa đơn luôn; giữ nguyên từ khóa và danh sách
+// đang mở (ô tìm vẫn giữ focus) để chọn tiếp sản phẩm khác mà không phải bấm ra ngoài rồi bấm lại.
 const selectProductSearchSuggestion = (product) => {
   addToCart(product)
-  clearProductSearch()
+  isProductSearchOpen.value = true
 }
 
 const onGlobalChange = (source) => {
