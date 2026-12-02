@@ -752,6 +752,13 @@ class GuestController extends Controller
         });
     }
 
+    private function timeToSeconds($time): int
+    {
+        $parts = array_map('intval', explode(':', (string) $time) + [0, 0, 0]);
+
+        return $parts[0] * 3600 + ($parts[1] ?? 0) * 60 + ($parts[2] ?? 0);
+    }
+
     /** Re checkout Master/phòng chỉ dành cho role cấu hình trong RoleUserReCheckout (để trống sẽ từ chối). */
     private function denyReCheckout(): ?\Illuminate\Http\JsonResponse
     {
@@ -779,7 +786,10 @@ class GuestController extends Controller
             }
             if ($pivots->isEmpty()) throw new \RuntimeException('Phải chọn ít nhất một khách đang lưu trú trong phòng.');
             $systemDate = app(\App\Services\RoomAvailabilityService::class)->getSystemDate();
-            foreach ($pivots as $pivot) $pivot->update(['status' => BookingRoomGuest::STATUS_CHECKED_OUT, 'actual_checkout_date' => $systemDate->toDateString(), 'actual_checkout_time' => now()->format('H:i:s'), 'checkout_by' => Auth::user()?->username ?? 'system']);
+            // Dòng 507: một lần trả phòng dùng chung một giờ check out cho mọi khách và phòng,
+            // để khôi phục nhận đúng cả nhóm khách (ghi now() từng khách có thể lệch giây).
+            $checkoutTime = now()->format('H:i:s');
+            foreach ($pivots as $pivot) $pivot->update(['status' => BookingRoomGuest::STATUS_CHECKED_OUT, 'actual_checkout_date' => $systemDate->toDateString(), 'actual_checkout_time' => $checkoutTime, 'checkout_by' => Auth::user()?->username ?? 'system']);
             $remaining = $room->guests()->whereNotIn('status', [BookingRoomGuest::STATUS_CHECKED_OUT, BookingRoomGuest::STATUS_CANCELLED])->count();
             if ($remaining === 0) {
                 if ($room->children()->exists() && !$fullRoom) throw new \RuntimeException('Không thể checkout hết người lớn để chỉ còn trẻ em trong phòng.');
@@ -787,7 +797,7 @@ class GuestController extends Controller
                 $room->update([
                     'status' => BookingRoom::STATUS_CHECKED_OUT,
                     'CheckoutDate' => $systemDate->toDateString(),
-                    'CheckoutTime' => now()->format('H:i:s'),
+                    'CheckoutTime' => $checkoutTime,
                     'departure_date' => $systemDate->toDateString(),
                     'check_out_user' => Auth::user()?->username ?? 'system',
                 ]);
