@@ -300,6 +300,43 @@ class CheckoutRestoreTest extends TestCase
         $this->assertSame(7, (int) $room->ActutalNumOfDays);
     }
 
+    /**
+     * Dòng 507 (note 28/11): các khách cùng trả phòng một lần nhưng giờ check out lệch nhau vài giây
+     * (ghi từng khách) vẫn phải được khôi phục hết, không để sót khách status 2 khiến phòng còn nằm ở Đăng ký cũ.
+     */
+    public function test_row507_restore_reopens_every_guest_of_the_same_checkout_even_seconds_apart(): void
+    {
+        BookingRoomGuest::where('guest_id', $this->earlyGuest->id)->update(['actual_checkout_time' => '11:59:59']);
+        BookingRoomGuest::where('guest_id', $this->lastGuest->id)->update(['actual_checkout_time' => '12:00:00']);
+
+        $this->postJson("/api/booking-rooms/{$this->bookingRoom->id}/restore-checkout")->assertSuccessful();
+
+        $this->assertSame(0, BookingRoomGuest::where('booking_room_id', $this->bookingRoom->id)
+            ->where('status', BookingRoomGuest::STATUS_CHECKED_OUT)->count(), 'Còn khách status 2 sau khi khôi phục');
+    }
+
+    public function test_row507_checkout_writes_one_checkout_time_for_all_guests_of_the_room(): void
+    {
+        Room::create(['room_number' => '102', 'room_form_id' => RoomForm::first()->id, 'room_class_id' => $this->bookingRoom->room_class_id, 'floor' => 1, 'status' => 'occupied']);
+        $room = BookingRoom::create([
+            'booking_id' => $this->booking->id, 'room_number' => '102', 'room_class_id' => $this->bookingRoom->room_class_id,
+            'arrival_date' => '2026-08-01', 'departure_date' => '2026-08-04', 'status' => BookingRoom::STATUS_CHECKED_IN,
+        ]);
+        $ids = [];
+        foreach (['A', 'B', 'C'] as $name) {
+            $guest = Guest::create(['full_name' => "Khach {$name}"]);
+            BookingRoomGuest::create(['booking_room_id' => $room->id, 'guest_id' => $guest->id, 'status' => BookingRoomGuest::STATUS_CHECKED_IN]);
+            $ids[] = (string) $guest->id;
+        }
+        $this->booking->update(['status' => Booking::STATUS_CHECKIN]);
+
+        $this->postJson("/api/booking-rooms/{$room->id}/checkout", ['guest_ids' => $ids])->assertSuccessful();
+
+        $times = BookingRoomGuest::where('booking_room_id', $room->id)->pluck('actual_checkout_time')->unique();
+        $this->assertCount(1, $times, 'Giờ check out của các khách cùng lần trả phòng phải giống nhau');
+        $this->assertSame($times->first(), substr((string) $room->fresh()->CheckoutTime, 0, 8));
+    }
+
     public function test_restore_checkout_of_regular_room_keeps_departure_date(): void
     {
         $this->postJson("/api/booking-rooms/{$this->bookingRoom->id}/restore-checkout")->assertSuccessful();

@@ -3585,13 +3585,33 @@ class BookingRoomServiceController extends Controller
         $childBreakfastBillIds = app(\App\Services\ChildBreakfastService::class)
             ->postForDate($room, $serviceDate, $user);
 
+        // Dòng 465: dữ liệu cũ (trước khi có releaseSetupServicesOfCancelledBill) còn dòng cài sẵn trỏ tới bill
+        // đã xóa (Status 3, Edit 1) và is_posted = 1 -> coi như chưa post để post lại. Mirror thật của bill
+        // đã xóa bị xóa mềm khi hủy nên không lọt vào đây; bỏ dòng buồng phòng và phụ thu ăn sáng trẻ em (xử lý riêng).
+        $childBreakfast = app(\App\Services\ChildBreakfastService::class);
         $services = BookingRoomService::where('booking_room_id', $room->id)
             ->whereDate('service_date', $serviceDate->toDateString())
             ->where('service_code', '!=', BookingRoomService::CODE_ROOM)
-            ->where('is_posted', 0)
-            ->whereNull('service_bill_id')
+            ->where(function ($query) {
+                $query->where(function ($pending) {
+                    $pending->where('is_posted', 0)->whereNull('service_bill_id');
+                })->orWhere(function ($stale) {
+                    $stale->whereNull('housekeeping_service_bill_id')
+                        ->whereIn('service_bill_id', ServiceBill::query()->select('Ma')->where('Status', 3)->where('Edit', 1));
+                });
+            })
             ->lockForUpdate()
-            ->get();
+            ->get()
+            ->reject(fn (BookingRoomService $service) => $service->service_bill_id !== null
+                && $childBreakfast->isChildBreakfastCode((string) $service->service_code))
+            ->values();
+        // Cùng mã dịch vụ đã có dòng chờ post (vd dòng kế hoạch giá mới - dòng 351) thì bỏ dòng cũ trỏ bill đã xóa,
+        // tránh post trùng.
+        $pendingCodes = $services->whereNull('service_bill_id')
+            ->map(fn (BookingRoomService $service) => strtoupper((string) $service->service_code))
+            ->unique();
+        $services = $services->reject(fn (BookingRoomService $service) => $service->service_bill_id !== null
+            && $pendingCodes->contains(strtoupper((string) $service->service_code)))->values();
 
         if ($services->isEmpty()) {
             return $childBreakfastBillIds;
