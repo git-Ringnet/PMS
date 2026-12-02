@@ -1449,11 +1449,10 @@ class BookingRoomServiceController extends Controller
                     abort(403, 'Không có quyền chuyển bill ngày cũ sang Booking khác.');
                 }
                 if ($bill->PaymentId !== null || (int) $bill->Status !== 1 || (int) $bill->Edit === 1) abort(422, 'Chỉ được chuyển dịch vụ chưa thanh toán.');
+                // Task 566: bill chính đã được kiểm tra chưa thanh toán ở trên; bản sao buồng phòng chỉ chặn khi đã hủy/sửa (BillEdit),
+                // không dựa vào Status vì có thể bị ghi lệch.
                 $hasPaidHousekeepingBill = HousekeepingServiceBill::where('BillServiceId', $bill->Ma)
-                    ->where(function ($query) {
-                        $query->where('Status', '!=', 1)
-                            ->orWhere('BillEdit', 1);
-                    })
+                    ->where('BillEdit', 1)
                     ->exists();
                 if ($hasPaidHousekeepingBill) abort(422, 'Cannot transfer a paid service.');
 
@@ -1631,10 +1630,7 @@ class BookingRoomServiceController extends Controller
                 }
 
                 $hasPaidHousekeepingBill = HousekeepingServiceBill::where('BillServiceId', $bill->Ma)
-                    ->where(function ($query) {
-                        $query->where('Status', '!=', 1)
-                            ->orWhere('BillEdit', 1);
-                    })
+                    ->where('BillEdit', 1)
                     ->exists();
                 if ($hasPaidHousekeepingBill) {
                     abort(422, 'Không thể chuyển dịch vụ đã thanh toán, hủy hoặc đã chỉnh sửa.');
