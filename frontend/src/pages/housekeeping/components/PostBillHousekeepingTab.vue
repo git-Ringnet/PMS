@@ -442,7 +442,7 @@ import { fetchBookings, fetchSystemDate } from '@/services/booking-service'
 import http from '@/services/http'
 import { fetchHousekeepingOutlets } from '@/services/housekeeping-outlet-service'
 import { productDisplayImage, outletImage } from '@/utils/hk-product-image'
-import { groupProductSuggestions } from '@/utils/hk-product-search'
+import { groupProductSuggestions, postableRoomGuests } from '@/utils/hk-product-search'
 // Import LoadingOverlay component của hệ thống
 import LoadingOverlay from '@/components/LoadingOverlay.vue'
 import SingleDatePicker from '@/components/SingleDatePicker.vue'
@@ -701,7 +701,7 @@ const loadBookingRooms = async () => {
             const rawRoomNo = r.room_number || r.room || (r.room && r.room.room_number) || ''
             const roomNoDisplay = String(rawRoomNo).toLowerCase().startsWith('phòng') ? rawRoomNo : `Phòng ${rawRoomNo}`
             
-            const roomGuests = (r.guests || []).map(g => ({
+            const roomGuests = postableRoomGuests(r.guests).map(g => ({
               id: g.guest_id || g.guest?.id || g.id,
               name: g.guest?.full_name || g.full_name || (g.first_name ? `${g.first_name} ${g.last_name || ''}`.trim() : ''),
               isPrimary: Boolean(g.is_primary)

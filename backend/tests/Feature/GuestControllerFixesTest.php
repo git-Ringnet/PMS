@@ -606,4 +606,31 @@ class GuestControllerFixesTest extends TestCase
 
         $this->assertTrue((bool) BookingRoomGuest::where('booking_room_id', $room->id)->where('guest_id', $primary->id)->value('is_primary'));
     }
+
+    // Dòng 556 (note 01/12): đổi khách chính thì bill đã post giữ nguyên chủ cũ, không nhân đôi sang khách mới.
+    public function test_row_556_changing_primary_keeps_posted_services_and_bills_with_the_previous_primary(): void
+    {
+        [$room, $primary, $other] = $this->roomWithTwoAdultsForRow303();
+        $bill = \App\Models\ServiceBill::create([
+            'Date' => '2026-08-09 00:00:00', 'OpenTime' => '10:00', 'Guest' => $primary->full_name,
+            'DepartmentId' => 'FO', 'ServiceId' => 'TO', 'DescriptionServive' => 'Vé tham quan 105', 'Amount' => 200000,
+            'RegisterId1' => $room->booking_id, 'RentalRoomId1' => $room->id, 'CustomerId1' => $primary->id,
+            'RegisterID2' => $room->booking_id, 'RentalRoomId2' => $room->id, 'CustomerId2' => null,
+            'Edit' => 0, 'Status' => 1, 'Username' => $this->user->username,
+        ]);
+        $posted = BookingRoomService::create([
+            'booking_room_id' => $room->id, 'guest_id' => null, 'service_bill_id' => $bill->Ma, 'service_code' => 'TO',
+            'service_date' => '2026-08-09', 'quantity' => 1, 'rate' => 200000, 'folio' => 1, 'is_room' => 1, 'is_posted' => 1,
+        ]);
+        $planned = BookingRoomService::create([
+            'booking_room_id' => $room->id, 'guest_id' => null, 'service_code' => 'TO',
+            'service_date' => '2026-08-10', 'quantity' => 1, 'rate' => 200000, 'folio' => 1, 'is_room' => 1, 'is_posted' => 0,
+        ]);
+
+        $this->putJson("/api/booking-rooms/{$room->id}/guests/{$other->id}/primary")->assertSuccessful();
+
+        $this->assertSame((string) $primary->id, (string) $posted->fresh()->guest_id, 'Dịch vụ đã post ở lại khách chính cũ');
+        $this->assertSame((string) $primary->id, (string) $bill->fresh()->CustomerId2, 'Bill đã post ở lại khách chính cũ');
+        $this->assertNull($planned->fresh()->guest_id, 'Dịch vụ dự kiến chưa post theo khách chính mới');
+    }
 }

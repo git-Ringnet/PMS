@@ -129,6 +129,7 @@ const uiStore = useUiStore()
 import { useAuthStore } from '@/stores/auth-store'
 import { useRoomStore } from '@/stores/room-store'
 import { saveWithOverConfirm } from '@/utils/booking-over-confirm'
+import { bookingCodePlaceholder } from '@/utils/booking-prefix'
 const authStore = useAuthStore()
 const roomStore = useRoomStore()
 
@@ -6407,6 +6408,10 @@ async function triggerAction(actionName) {
   } else if (actionName === 'Nhân bản') {
     openCopyModal()
   } else if (actionName === 'GIAO PHÒNG') {
+    if (currentBookingModule.value === 'SALE') {
+      uiStore.showToast('Module Sale không cho phép giao phòng (check in). Vui lòng thực hiện tại module Lễ tân.', 'warning')
+      return
+    }
     if (isCheckInDisabled.value) {
       uiStore.showToast('Tất cả phòng được chọn đã được giao phòng!', 'warning')
       return
@@ -9438,7 +9443,8 @@ defineExpose({
             </div>
           </div>
 
-          <div class="dock-group">
+          <!-- Dòng 565 (note 02/12): module Sale không cho phép giao phòng (check in) -->
+          <div v-if="currentBookingModule !== 'SALE'" class="dock-group">
             <div class="dock-group-label">Giao phòng</div>
             <div 
               class="dock-item" 
@@ -9690,7 +9696,7 @@ defineExpose({
                 <span class="text-xs font-semibold text-[#000000D9] mb-1">Mã booking</span>
                 <div class="h-[34px] px-3 bg-slate-100 border border-slate-200 rounded-lg flex items-center font-bold text-xs text-slate-700 tracking-wide select-all cursor-default shadow-2xs" title="Mã booking hệ thống">
                   <span class="w-1.5 h-1.5 rounded-full bg-slate-400 mr-1.5"></span>
-                  {{ modalForm.bookingCode || ((hotelSettings?.prefix_booking_id || 'GAL') + ' (Tự động)') }}
+                  {{ modalForm.bookingCode || bookingCodePlaceholder(hotelSettings) }}
                 </div>
               </div>
 

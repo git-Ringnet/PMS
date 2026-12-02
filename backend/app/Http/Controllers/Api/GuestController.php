@@ -1638,6 +1638,26 @@ class GuestController extends Controller
 
         if (!$pivot->is_primary) {
             DB::transaction(function () use ($roomId, $pivot) {
+                // Dòng 556 (note 01/12): dịch vụ/bill của phòng chưa ghi rõ khách được coi là của khách chính.
+                // Đổi khách chính thì "đóng dấu" các khoản đã post cho khách chính cũ để khách mới không nhận thêm
+                // (màn Hóa đơn bị nhân đôi doanh thu). Dịch vụ dự kiến chưa post vẫn theo khách chính mới.
+                $previousPrimaryId = BookingRoomGuest::where('booking_room_id', $roomId)
+                    ->where('is_primary', true)
+                    ->where('id', '!=', $pivot->id)
+                    ->value('guest_id');
+                if ($previousPrimaryId) {
+                    \App\Models\BookingRoomService::where('booking_room_id', $roomId)
+                        ->where(fn ($q) => $q->whereNull('guest_id')->orWhere('guest_id', ''))
+                        ->where(fn ($q) => $q->where('is_posted', 1)->orWhereNotNull('service_bill_id'))
+                        ->update(['guest_id' => $previousPrimaryId]);
+
+                    $roomBills = fn () => \App\Models\ServiceBill::where('RentalRoomId2', $roomId)
+                        ->where(fn ($q) => $q->whereNull('CustomerId2')->orWhere('CustomerId2', ''));
+                    // Bill đã ghi khách phát sinh (CustomerId1) thì giữ nguyên chủ đó; bill chưa có chủ thì về khách chính cũ.
+                    $roomBills()->whereNotNull('CustomerId1')->where('CustomerId1', '!=', '')->update(['CustomerId2' => DB::raw('CustomerId1')]);
+                    $roomBills()->update(['CustomerId2' => $previousPrimaryId]);
+                }
+
                 BookingRoomGuest::where('booking_room_id', $roomId)
                     ->where('id', '!=', $pivot->id)
                     ->update(['is_primary' => false]);

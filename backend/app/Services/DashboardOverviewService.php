@@ -81,7 +81,7 @@ class DashboardOverviewService
             $query->where('status', BookingRoom::STATUS_CHECKED_IN);
         }
 
-        $prefix = strtoupper(HotelSetting::query()->value('prefix_booking_id') ?: 'GAL');
+        $prefix = HotelSetting::bookingCodePrefix();
 
         return $query->orderBy('room_number')->get()->map(function (BookingRoom $room) use ($prefix, $type, $day) {
             $guest = $room->guests->sortBy([fn ($a, $b) => (int) $b->is_primary <=> (int) $a->is_primary, fn ($a, $b) => $a->id <=> $b->id])

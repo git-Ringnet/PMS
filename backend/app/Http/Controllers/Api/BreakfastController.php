@@ -48,7 +48,7 @@ class BreakfastController extends Controller
         }
 
         $hotelSetting = HotelSetting::first();
-        $prefix = strtoupper($hotelSetting?->prefix_booking_id ?? 'GAL');
+        $prefix = \App\Models\HotelSetting::bookingCodePrefix();
 
         $results = [];
 

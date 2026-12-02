@@ -363,8 +363,7 @@ class BookingController extends Controller
                 }
 
                 // Nếu chuỗi tìm kiếm khớp tiền tố mã booking (ví dụ GAL, gal)
-                $setting = \App\Models\HotelSetting::first();
-                $prefix = strtoupper($setting?->prefix_booking_id ?? 'GAL');
+                $prefix = \App\Models\HotelSetting::bookingCodePrefix();
                 $searchUpper = strtoupper($search);
                 if ($searchUpper === $prefix || (strlen($searchUpper) >= 2 && stripos($prefix, $searchUpper) === 0)) {
                     $q->orWhereNotNull('id');
@@ -3510,8 +3509,7 @@ class BookingController extends Controller
      */
     private function generateBookingCode(): string
     {
-        $setting = HotelSetting::first();
-        $prefix  = strtoupper($setting?->prefix_booking_id ?? 'BK');
+        $prefix  = HotelSetting::bookingCodePrefix();
 
         // Tìm số thứ tự tiếp theo (kể cả soft deleted)
         $lastBooking = Booking::withTrashed()

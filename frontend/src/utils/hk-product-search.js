@@ -5,3 +5,9 @@ export function groupProductSuggestions(categories) {
     .filter(category => Array.isArray(category?.items) && category.items.length > 0)
     .map(category => ({ id: category.id, name: category.name, items: category.items }))
 }
+
+// Ô chọn phòng / khách ở màn Thêm DV buồng phòng: bỏ khách đã chuyển phòng (booking_room_guests.status = 100),
+// đã hủy (3) hoặc noshow (4) để một khách không hiện ở nhiều phòng.
+export function postableRoomGuests(guests) {
+  return (Array.isArray(guests) ? guests : []).filter(guest => ![100, 3, 4].includes(Number(guest?.status)))
+}

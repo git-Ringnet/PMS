@@ -24,6 +24,7 @@ import { isRoomPlanVirtualRoomVisible } from '@/utils/room-plan-virtual-room-vis
 import { buildRoomPlanSelectionRectangle } from '@/utils/room-plan-selection.js'
 import { normalizeRoomPlanQuickBookingRateCode, resolveRoomPlanQuickBookingRateMode, resolveRoomPlanQuickBookingSelectedRateCode, resolveRoomPlanQuickBookingUnitPrice } from '@/utils/room-plan-quick-booking-pricing.js'
 import { standardCheckInTime, standardCheckOutTime, applyStandardStayTimes } from '@/utils/standard-stay-times'
+import { statusesSelectableForRoomAssignment } from '@/utils/registration-status'
 
 const uiStore = useUiStore()
 const roomStore = useRoomStore()
@@ -36,6 +37,8 @@ const currentBookingModule = computed(() => {
   return 'SALE'
 })
 const isHousekeepingModule = computed(() => currentBookingModule.value === 'HK')
+// Dòng 565 (note 02/12): module Sale không cho phép giao phòng (check in)
+const isSaleModule = computed(() => currentBookingModule.value === 'SALE')
 const housekeepingAllowedRoomPlanActions = new Set([
   'Khóa phòng OOO',
   'Khóa phòng OOS',
@@ -5793,7 +5796,7 @@ function getRoomStatusIconName(item) {
       <!-- Options for Green Booking -->
       <template v-else-if="contextMenu.type === 'green-booking' && !isHousekeepingModule">
         <button 
-          v-if="canCheckInBooking(contextMenu.booking)"
+          v-if="canCheckInBooking(contextMenu.booking) && !isSaleModule"
           @click="triggerMenuAction('Giao phòng')"
           class="w-full text-left px-4 py-2.5 text-xs font-normal text-emerald-600 hover:bg-emerald-50 border-none bg-transparent cursor-pointer transition-colors"
         >
@@ -6249,7 +6252,7 @@ function getRoomStatusIconName(item) {
                 :class="quickBookingForm.registrationStatusId === null ? 'text-[#A8B0BF] pr-8' : 'text-[#000000D9] pr-8'"
               >
                 <option :value="null" disabled class="text-[#A8B0BF]">Vui lòng chọn tình trạng đăng ký</option>
-                <option v-for="status in registrationStatuses.filter(s => !s.is_hidden && s.booking_status_id != null)" :key="status.id" :value="status.booking_status_id" class="text-[#000000D9]">
+                <option v-for="status in statusesSelectableForRoomAssignment(registrationStatuses)" :key="status.id" :value="status.booking_status_id" class="text-[#000000D9]">
                   {{ status.name }}
                 </option>
               </select>
