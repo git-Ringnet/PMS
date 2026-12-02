@@ -512,7 +512,8 @@ function handleSubmit() {
 
   // Chuẩn hóa collection sau khi lọc khách đã chuyển
   const toArray = (value) => Array.isArray(value) ? value : Object.values(value || {})
-  const guests = toArray(currentRoom.value?.guests)
+  // Dòng 555 (note 02/12): không hiển thị khách đã check out sớm (status 2); backend tự chuyển kèm khi chuyển hết khách đang ở.
+  const guests = toArray(currentRoom.value?.guests).filter(g => Number(g?.status) !== 2)
   const children = toArray(currentRoom.value?.children)
 
   if (guests.length === 0 && children.length === 0) {

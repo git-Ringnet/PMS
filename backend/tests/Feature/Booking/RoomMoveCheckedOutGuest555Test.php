@@ -106,6 +106,28 @@ class RoomMoveCheckedOutGuest555Test extends TestCase
         $this->assertCheckedOutGuestKeptOut($target, $source, $stay, $out);
     }
 
+    /** Note 02/12: màn chọn khách không hiện khách đã check out; chỉ gửi khách đang ở mà khách đã out vẫn đi theo (giữ 2). */
+    public function test_move_info_marks_checked_out_guest_and_full_move_with_only_staying_guests_still_carries_him(): void
+    {
+        $stay = Guest::create(['full_name' => 'Khach o lai']);
+        $out = Guest::create(['full_name' => 'Khach da out']);
+        $source = $this->roomWithEarlyCheckout('907', $stay, $out);
+
+        $guests = collect($this->getJson("/api/bookings/{$this->booking->id}/rooms/{$source->id}/move-target-rooms")
+            ->assertSuccessful()->json('data.current_room.guests'));
+        $this->assertSame(BookingRoomGuest::STATUS_CHECKED_OUT, (int) $guests->firstWhere('guest_id', $out->id)['status']);
+        $this->assertSame(BookingRoomGuest::STATUS_CHECKED_IN, (int) $guests->firstWhere('guest_id', $stay->id)['status']);
+
+        $this->postJson("/api/bookings/{$this->booking->id}/rooms/{$source->id}/move", [
+            'move_type' => 'available', 'target_room_number' => '410', 'reason' => 'test 555', 'is_change_rate' => false,
+            'selected_guest_ids' => [$stay->id],
+        ])->assertSuccessful()->assertJsonPath('success', true);
+
+        $target = BookingRoom::where('booking_id', $this->booking->id)->where('room_number', '410')->firstOrFail();
+        $this->assertSame([100, 100], BookingRoomGuest::where('booking_room_id', $source->id)->pluck('status')->map(fn ($s) => (int) $s)->all(), 'Phòng cũ: mọi khách về 100');
+        $this->assertCheckedOutGuestKeptOut($target, $source, $stay, $out);
+    }
+
     public function test_merge_move_keeps_the_early_checked_out_guest_checked_out_in_the_target_room(): void
     {
         $stay = Guest::create(['full_name' => 'Khach o lai']);
