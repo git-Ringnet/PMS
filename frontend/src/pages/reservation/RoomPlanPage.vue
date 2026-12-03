@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, watch, onBeforeUnmount, nextTick } from 'vue'
+import { ref, computed, onMounted, watch, onBeforeUnmount, nextTick, onActivated, onDeactivated } from 'vue'
 import { useRoute } from 'vue-router'
 import { ROOM_STATUS_ICON_MAP, roomService } from '@/services/room-service'
 import { useUiStore } from '@/stores/ui-store'
@@ -582,10 +582,16 @@ let isRestoringPlanScroll = true
 let planScrollRestoreAttempts = 0
 const MAX_PLAN_SCROLL_ATTEMPTS = 30
 let roomPlanScrollSaveTimeout = null
+// Dòng 311: vị trí cuộn mới nhất do người dùng cuộn (ghi ngay, không chờ debounce) để lưu lúc rời trang.
+let lastPlanScroll = null
 
 function handleRoomPlanScroll(event) {
   hideTooltip()
   if (isRestoringPlanScroll) return
+  const target = event?.target
+  if (target && typeof target.scrollTop === 'number' && target.isConnected) {
+    lastPlanScroll = { top: target.scrollTop, left: target.scrollLeft }
+  }
   clearTimeout(roomPlanScrollSaveTimeout)
   roomPlanScrollSaveTimeout = setTimeout(() => {
     if (roomPlanScrollContainer.value && !isRestoringPlanScroll) {
@@ -646,6 +652,23 @@ function restoreRoomPlanScrollPosition() {
 
   nextTick(attemptApply)
 }
+
+// Dòng 311 (note 03/12): Kế hoạch phòng nằm trong Sơ đồ phòng được KeepAlive giữ lại. Chuyển qua Trả phòng,
+// Tìm kiếm chung, Sang ngày, Báo cáo... trang bị tách khỏi DOM, trình duyệt đưa vùng cuộn về 0 và khi quay lại
+// trang không mount lại. Lúc onDeactivated chạy trang đã bị tách (scrollTop = 0) nên lưu vị trí người dùng
+// cuộn gần nhất, bỏ qua sự kiện cuộn về 0 lúc trang ẩn, trả lại khi quay lại.
+onDeactivated(() => {
+  clearTimeout(roomPlanScrollSaveTimeout)
+  if (lastPlanScroll && !isRestoringPlanScroll) {
+    sessionStorage.setItem(ROOM_PLAN_SCROLL_TOP_KEY, String(lastPlanScroll.top))
+    sessionStorage.setItem(ROOM_PLAN_SCROLL_LEFT_KEY, String(lastPlanScroll.left))
+  }
+  isRestoringPlanScroll = true
+})
+
+onActivated(() => {
+  restoreRoomPlanScrollPosition()
+})
 
 function saveDateRange() {
   const startParts = String(tempStartDateStr.value).split('-')
