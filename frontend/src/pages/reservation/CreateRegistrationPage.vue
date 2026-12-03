@@ -2876,6 +2876,8 @@ function syncRoomsToAllocations(tab) {
       dailyRoomPrices: r.dailyRoomPrices || null,
       // Dòng 397: giá sửa tay ở dòng phòng được giữ, không tính lại theo mã giá.
       manualRateOverride: !!r._manualRate,
+      // Dòng 526 (note 03/12): đổi loại phòng mà chưa chọn lại mã giá -> giữ mã giá và giá đã chốt.
+      keepAgreedRate: !!r._preserveAgreedRate,
       dailyExtraBeds: (r.dailyExtraBeds || []).map(d => ({
         ...d,
         dateStr: parseApiDate(d.dateStr || d.date || ''),
@@ -4634,19 +4636,14 @@ function getRateCodePrice(rateCodeMa, roomClassCode, dateStr, roomClassId, roomF
   })
 }
 
-// GAL39: Rate Code cố định cho phép đổi giá thì giá từng đêm đã lưu (sửa tay)
-// được giữ, khớp với quy tắc lưu ở BookingController::applyConfiguredRateCodePricing.
-function rateCodeKeepsSavedNightRates(rateCodeMa) {
-  const rcObj = roomRateCodes.value.find(rc => String(rc.Ma || '').trim() === String(rateCodeMa || '').trim())
-  if (!rcObj) return false
-  const flag = value => value === true || value === 1 || value === '1'
-  return !flag(rcObj.IsDaily) && flag(rcObj.AllowChangeRate)
-}
-
 // keepSavedRates: dùng khi nạp booking từ server, không ghi đè giá đêm đã lưu.
+// Dòng 526 (note 03/12): booking tạo trước khi đổi bảng giá của mã giá giữ nguyên giá đã chốt
+// (giá từng đêm và giá phòng) với mọi loại mã giá; chỉ đêm chưa có giá lưu mới lấy bảng giá hiện tại.
+// Đổi mã giá / loại phòng / ngày (không truyền keepSavedRates) vẫn tính lại theo bảng giá.
 function applyRateCodeDailyPricesToRoom(room, { keepSavedRates = false } = {}) {
   if (!room?.rateCode || room.rateCode === 'Vui lòng chọn giá phòng') return false
-  const keepSaved = keepSavedRates && rateCodeKeepsSavedNightRates(room.rateCode)
+  const keepSaved = keepSavedRates
+  const savedRoomPrice = Number(room.price) || 0
 
   const roomClass = roomClasses.value.find(item => item.id === Number(room.roomClassId))
   const configuredPrices = buildRateCodeDailyPrices(roomRateCodes.value, {
@@ -4688,8 +4685,10 @@ function applyRateCodeDailyPricesToRoom(room, { keepSavedRates = false } = {}) {
 
   room.dailyRoomPrices = dailyPrices
   const representativeDate = dates.find(date => isServiceRateEditable(date)) || dates[0]
-  // Giá phòng giữ theo Rate Code, không theo giá sửa tay của một đêm (dòng 397).
-  room.price = Number((keepSaved ? configuredPrices : dailyPrices)[representativeDate]) || 0
+  // Nạp booking: giữ giá phòng đã lưu (dòng 526). Giá phòng không theo giá sửa tay của một đêm (dòng 397).
+  room.price = keepSaved && savedRoomPrice > 0
+    ? savedRoomPrice
+    : Number(dailyPrices[representativeDate]) || 0
   room.basePrice = room.price
   room.total = calculateRoomTotal(room)
   return true
