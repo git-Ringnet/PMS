@@ -90,19 +90,11 @@ class RoomOccupancyStatisticsService
                     $query->where(function ($active) use ($dateString) {
                         $active->whereIn('status', [BookingRoom::STATUS_BOOKED, BookingRoom::STATUS_CHECKED_IN])
                             ->whereDate('departure_date', '>', $dateString);
-                    })->orWhere(function ($activeDayUse) use ($dateString) {
-                        // Day-use đang check-in vẫn chiếm một OCC trong ngày.
-                        // Khi checkout, status đổi sang 2 nên tự bị loại khỏi cả hai vế Đang ở.
-                        $activeDayUse->where('status', BookingRoom::STATUS_CHECKED_IN)
-                            ->where('is_day_use', true)
-                            ->whereDate('arrival_date', $dateString)
-                            ->whereDate('departure_date', $dateString);
                     })->orWhere(function ($historical) use ($dateString) {
                         $historical->whereIn('status', [BookingRoom::STATUS_CHECKED_OUT, BookingRoom::STATUS_MOVED])
                             ->whereDate('CheckoutDate', '>', $dateString);
                     });
                 });
-        $projected = $this->summarize($projectedQuery(), true);
         // Tiền từ rpt_room_forecast (nếu có) ghi đè số tạm tính từ giá phòng.
         $forecastBreakdown = array_merge(
             $this->forecastBreakdown($projectedQuery(), $occupancyBaseRooms),
@@ -118,7 +110,8 @@ class RoomOccupancyStatisticsService
                 $assignedPhysicalQuery()
                     ->whereIn('status', [BookingRoom::STATUS_BOOKED, BookingRoom::STATUS_CHECKED_IN])
                     ->whereDate('arrival_date', '<', $dateString)
-                    ->whereDate('departure_date', '>', $dateString)
+                    // Dòng 151 (note 01/12): phòng có ngày đi = ngày xem vẫn đếm là đang ở (như ngày hiện tại).
+                    ->whereDate('departure_date', '>=', $dateString)
             )
             : $this->summarize(
                 $assignedPhysicalQuery()->where('status', BookingRoom::STATUS_CHECKED_IN)
@@ -229,7 +222,23 @@ class RoomOccupancyStatisticsService
             true
         );
 
-        $occupiedProjected = min($saleableRooms, $projected['rooms']);
+        // Dòng 150 (note 27/11): Phòng ở (dự kiến cuối ngày) = phòng đang ở - phòng còn lại chưa out + phòng còn lại chưa in.
+        $occupiedProjected = min($saleableRooms, max(0,
+            $occupiedCurrent['rooms'] - $pendingDepartures['rooms'] + $expectedArrivals['rooms']));
+        $occupiedProjectedPax = max(0,
+            $occupiedCurrent['pax'] - $pendingDepartures['pax'] + $expectedArrivals['pax']);
+        // Phòng ở (ko b/g COMP,HU) = Phòng ở - COMP - HU; Phòng ở (ko b/g HU) = Phòng ở - HU.
+        $rate = fn (int $rooms) => $occupancyBaseRooms > 0 ? round($rooms / $occupancyBaseRooms * 100, 2) : 0;
+        $compRooms = (int) $forecastBreakdown['forecast_comp_rooms'];
+        $huRooms = (int) $forecastBreakdown['forecast_hu_rooms'];
+        $compPax = (int) $forecastBreakdown['forecast_comp_pax'];
+        $huPax = (int) $forecastBreakdown['forecast_hu_pax'];
+        $forecastBreakdown['forecast_chargeable_rooms'] = max(0, $occupiedProjected - $compRooms - $huRooms);
+        $forecastBreakdown['forecast_chargeable_pax'] = max(0, $occupiedProjectedPax - $compPax - $huPax);
+        $forecastBreakdown['forecast_chargeable_rate'] = $rate($forecastBreakdown['forecast_chargeable_rooms']);
+        $forecastBreakdown['forecast_without_hu_rooms'] = max(0, $occupiedProjected - $huRooms);
+        $forecastBreakdown['forecast_without_hu_pax'] = max(0, $occupiedProjectedPax - $huPax);
+        $forecastBreakdown['forecast_without_hu_rate'] = $rate($forecastBreakdown['forecast_without_hu_rooms']);
 
         return [
             'total_rooms' => $totalRooms,
@@ -240,7 +249,7 @@ class RoomOccupancyStatisticsService
             'occupied_current' => $occupiedCurrent['rooms'],
             'occupied_current_pax' => $occupiedCurrent['pax'],
             'occupied_projected' => $occupiedProjected,
-            'occupied_projected_pax' => $projected['pax'],
+            'occupied_projected_pax' => $occupiedProjectedPax,
             'vacant_projected' => max(0, $saleableRooms - $occupiedProjected),
             'occupancy_rate' => $occupancyBaseRooms > 0
                 ? round(($occupiedProjected / $occupancyBaseRooms) * 100, 2)
@@ -260,6 +269,7 @@ class RoomOccupancyStatisticsService
             'departures_total' => $departuresCheckedOut['rooms'] + $pendingDepartures['rooms'],
             'departures_total_pax' => $departuresCheckedOut['pax'] + $pendingDepartures['pax'],
             'early_departures' => $earlyDepartures['rooms'],
+            'early_departures_pax' => $earlyDepartures['pax'],
             'extended_stays' => $extendedStays['rooms'],
             'day_rooms' => $dayRooms['rooms'],
             'day_rooms_pax' => $dayRooms['pax'],
@@ -309,16 +319,16 @@ class RoomOccupancyStatisticsService
             ->unique(fn ($room) => $room->room_number ? 'room:'.$room->room_number : 'booking-room:'.$room->id)
             ->values();
         $code = fn ($room) => strtoupper(trim((string) $room->rate_code));
-        $isComp = fn ($room) => (float) $room->rate == 0.0 && str_contains($code($room), 'FOC');
+        // Dòng 150 (note 27/11): phòng COMP = giá 0đ (hoặc mã giá COMP và giá 0); phòng nội bộ = phòng có mã giá HU.
         $isHu = fn ($room) => (bool) preg_match('/(^|[^A-Z])HU([^A-Z]|$)|HOUSE\s*USE/', $code($room));
-        $isInternal = fn ($room) => (bool) preg_match('/NOI\s*BO|INTERNAL/', $code($room));
+        $isComp = fn ($room) => (float) $room->rate == 0.0 && !$isHu($room);
         $pax = fn ($list) => (int) $list->sum(fn ($room) => (int) $room->adults + (int) $room->children_qty + (int) $room->babies);
         $rate = fn (int $rooms) => $occupancyBaseRooms > 0 ? round($rooms / $occupancyBaseRooms * 100, 2) : 0;
 
         $comp = $rows->filter($isComp);
         $hu = $rows->filter(fn ($room) => !$isComp($room) && $isHu($room));
-        $internal = $rows->filter(fn ($room) => !$isComp($room) && !$isHu($room) && $isInternal($room));
-        $chargeable = $rows->reject(fn ($room) => $isComp($room) || $isHu($room) || $isInternal($room));
+        $internal = $hu; // Dòng 150: dòng "Phòng nội bộ" = phòng mã giá HU.
+        $chargeable = $rows->reject(fn ($room) => $isComp($room) || $isHu($room));
         $revenue = (float) $chargeable->sum(fn ($room) => (float) $room->rate);
 
         return [

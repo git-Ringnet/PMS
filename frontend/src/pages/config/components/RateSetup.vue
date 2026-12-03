@@ -1213,8 +1213,10 @@ const deleteServicePackage = async () => {
       <!-- ================= TAB 1: MÃ GIÁ PHÒNG ================= -->
       <div v-if="isTabActive('Mã Giá Phòng')" class="flex-1 flex flex-col gap-2.5 min-h-0">
 
-        <!-- Top Half: Table on left (42%), form on right (58%) - Compact height to leave room for bottom panel -->
-        <div class="flex flex-col lg:flex-row gap-2.5 h-[225px] shrink-0">
+        <!-- Top Half: Table on left (42%), form on right (58%).
+             Dòng 526 (note 03/12): tăng độ cao để danh sách mã giá và chi tiết thiết lập giá hiện đủ, không cần thanh lăn;
+             phần chi tiết giá bên dưới thấp xuống tương ứng. -->
+        <div class="flex flex-col lg:flex-row gap-2.5 h-[305px] shrink-0">
 
           <!-- Left Table (42%) -->
           <div

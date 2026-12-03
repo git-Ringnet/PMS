@@ -813,22 +813,7 @@ function showExportToast() {
             </td>
           </tr>
 
-          <!-- 5. Series -->
-          <tr class="group border-b border-slate-200 h-8 text-gray-900 hover:bg-slate-50 text-[12px]">
-            <td colspan="2" class="p-2 border-b border-slate-200 sticky left-0 bg-white group-hover:bg-slate-50 shadow-[inset_-1px_0_0_#e2e8f0] pl-4 font-semibold text-gray-900">Series</td>
-            <td colspan="2" class="p-2 border-b border-slate-200 text-center sticky left-[250px] bg-white group-hover:bg-slate-50 shadow-[inset_-1px_0_0_#e2e8f0] font-bold text-gray-900">
-              {{ dates.reduce((sum, d) => sum + (statistics[d]?.series ?? 0), 0) }}
-            </td>
-            <td 
-              v-for="day in days" 
-              :key="day.fullDateStr" 
-              :colspan="activeSubColumns.length"
-              class="p-2 border-b border-slate-200 text-center font-normal text-gray-900"
-              :class="[day.isWeekend ? 'bg-[#8cc4fb] group-hover:bg-[#72b5f7]' : 'group-hover:bg-slate-50']"
-            >
-              {{ statistics[day.fullDateStr]?.series ?? 0 }}
-            </td>
-          </tr>
+          <!-- 5. Series: dòng 352 (note 03/12) - hệ thống chưa có Series nên ẩn dòng này, làm sau -->
 
           <!-- 6. Allotment -->
           <tr class="group border-b border-slate-200 h-8 text-gray-900 hover:bg-slate-50 text-[12px]">

@@ -52,6 +52,20 @@ export function mergeColumnLayout(defaults, saved) {
   return result
 }
 
+/**
+ * Dòng 476 (note 03/12): cấu hình cột lưu theo user trên server (settings.checkout_columns[section]),
+ * vì localStorage bị xóa hết khóa pms_* khi phiên trả 401. Chưa có trên server thì dùng bản trên máy, rồi mặc định.
+ */
+export function savedColumnLayout(userSettings, section, localRaw, defaults) {
+  const fromServer = userSettings?.checkout_columns?.[section]
+  if (Array.isArray(fromServer) && fromServer.length) return mergeColumnLayout(defaults, fromServer)
+  try {
+    return mergeColumnLayout(defaults, JSON.parse(localRaw || 'null'))
+  } catch {
+    return mergeColumnLayout(defaults, null)
+  }
+}
+
 export function moveColumn(layout, key, offset) {
   const list = [...layout]
   const index = list.findIndex(item => item.key === key)
