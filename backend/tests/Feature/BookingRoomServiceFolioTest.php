@@ -133,6 +133,21 @@ class BookingRoomServiceFolioTest extends TestCase
         ])->assertSuccessful();
     }
 
+    /** Task 566 (note server 02/12): bill chính chưa thanh toán nhưng bản sao buồng phòng bị ghi "đã thanh toán" nhầm vẫn chuyển được. */
+    public function test_unpaid_bill_with_stale_paid_housekeeping_copy_can_be_transferred(): void
+    {
+        [$user, , $bookingB, $roomA1, , $roomB, $bill] = $this->pastDateTransferScenario();
+        \App\Models\HotelConfig::updateOrCreate(['name' => 'RoleUserAllowTransBillPastDateToAnotherBK'], ['value' => '']);
+        $bill->update(['Date' => '2026-09-29 00:00:00']);
+        $hk = HousekeepingServiceBill::create(['BillServiceId' => $bill->Ma, 'Status' => 2, 'BillEdit' => 0, 'Outlet' => 'MB', 'Department' => 'FO', 'Currency' => 'VND']);
+
+        $this->actingAs($user)->patchJson("/api/booking-rooms/{$roomA1->id}/services/folio", [
+            'service_bill_ids' => [$bill->Ma], 'target_booking_id' => $bookingB->id, 'target_room_id' => $roomB->id,
+        ])->assertSuccessful();
+
+        $this->assertDatabaseHas('service_bills', ['RentalRoomId2' => $roomB->id, 'Status' => 1, 'Edit' => 0]);
+    }
+
     public function test_note_2711_role_param_alone_allows_past_date_deposit_to_another_booking(): void
     {
         [$user, $bookingA, $bookingB] = $this->pastDateTransferScenario();

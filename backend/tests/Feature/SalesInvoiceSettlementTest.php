@@ -545,4 +545,39 @@ class SalesInvoiceSettlementTest extends TestCase
         $this->assertNull($invoice->payment_code);
         $this->assertNull($invoice->amount);
     }
+
+    /** Task 566 (note server 02/12): thanh toán Folio 2 không được đánh dấu đã thanh toán cho bill buồng phòng của Folio 1. */
+    public function test_settlement_only_marks_housekeeping_bills_of_the_paid_service_bills(): void
+    {
+        $makeBill = function (string $folio): array {
+            $bill = ServiceBill::create([
+                'Guest' => 'Nguyễn Văn Test', 'DepartmentId' => 'FO', 'ServiceId' => 'MB',
+                'Username' => $this->user->username, 'Date' => '2026-09-16', 'OpenTime' => '08:00:00',
+                'Amount' => 0, 'Exchange' => 1, 'Edit' => 0, 'Status' => 1, 'Folio' => $folio,
+                'RegisterId1' => (string) $this->booking->id, 'RentalRoomId1' => (string) $this->room->id,
+                'RegisterID2' => (string) $this->booking->id, 'RentalRoomId2' => (string) $this->room->id,
+            ]);
+            $hk = \App\Models\HousekeepingServiceBill::create([
+                'BookingId' => $this->booking->id, 'GuestId' => $this->guest->id, 'RoomNo' => '102', 'Date' => '2026-09-16',
+                'Department' => 'FO', 'Outlet' => 'MB', 'BillServiceId' => $bill->Ma, 'BillEdit' => 0, 'Status' => 1,
+            ]);
+
+            return [$bill, $hk];
+        };
+        [$folio1Bill, $folio1Hk] = $makeBill('1');
+        [$folio2Bill, $folio2Hk] = $makeBill('2');
+
+        $this->postJson("/api/bookings/{$this->booking->id}/settle-payment", [
+            'folio_id' => '2', 'booking_room_id' => $this->room->id,
+            'payments' => [['payment_method_id' => 'CA', 'amount' => 0]],
+            'service_bill_ids' => [$folio2Bill->Ma], 'department_id' => 'FO',
+            'date' => '2026-09-16', 'open_time' => '10:00', 'shift_id' => '1',
+            'zero_balance_close' => true,
+        ])->assertOk()->assertJsonPath('success', true);
+
+        $this->assertSame(2, (int) $folio2Bill->fresh()->Status);
+        $this->assertSame(2, (int) $folio2Hk->fresh()->Status, 'Bill buồng phòng của Folio 2 đã thanh toán');
+        $this->assertSame(1, (int) $folio1Bill->fresh()->Status);
+        $this->assertSame(1, (int) $folio1Hk->fresh()->Status, 'Bill buồng phòng của Folio 1 chưa thanh toán phải giữ Status 1');
+    }
 }

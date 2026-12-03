@@ -2142,6 +2142,8 @@ class PaymentController extends Controller
             if ($isFolioA) {
                 $updateServiceBillData['Folio'] = 3;
             }
+            // Task 566: chỉ bill buồng phòng gắn với các bill vừa thanh toán mới được đóng (không theo số phòng/khách).
+            $paidServiceBillIds = (clone $serviceBillQuery)->pluck('Ma')->all();
             $serviceBillQuery->update($updateServiceBillData);
 
             // 3b. Cập nhật các bill Buồng phòng (HousekeepingServiceBill) liên quan thành Đã thanh toán (Status = 2)
@@ -2160,6 +2162,9 @@ class PaymentController extends Controller
             if ($reqGuestId) {
                 $housekeepingQuery->where('GuestId', $reqGuestId);
             }
+            $housekeepingQuery->where(function ($q) use ($paidServiceBillIds) {
+                $q->whereIn('BillServiceId', $paidServiceBillIds)->orWhereNull('BillServiceId');
+            });
             $housekeepingQuery->where('BillEdit', 0)->update(['Status' => 2]);
 
             // 4. Cập nhật dịch vụ BookingRoomService thuộc Folio này thành Đã thanh toán và chuyển về Folio 3 nếu là Folio A
