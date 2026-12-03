@@ -2118,6 +2118,22 @@ everb và pusher với SafePusherBroadcaster trong AppServiceProvider.php. Cấu
 
 ## Current Status
 
+- 2026-12-03: Đã sửa `db:reset-all` lỗi MySQL `1050` khi DB có bảng cũ nhưng thiếu lịch sử migration. MySQL tạm chạy thành công reset và seed System (13 migration) và chi nhánh (292 migration). Kiểm thử chặn kết nối sai đích và bảo toàn DB đối chứng đều đạt.
+
+- 2026-12-03: Đã sửa lỗi PHP trong migration `2026_11_27_105000` làm `db:reset-all --seed-all` dừng ở DB chi nhánh. MySQL tạm chạy qua 13 migration System, 292 migration chi nhánh và seed System, RBAC, chi nhánh. Kiểm cú pháp 305/305 file đạt.
+
+- 2026-12-03: Sửa riêng bố cục, PDF và SQL của 25 báo cáo theo UAT. Sandbox xác nhận 28 mã mẫu, kiểm `195` tổ hợp bố cục và xuất 390 PDF mẫu. Các migration chưa áp trên DB chi nhánh. Chi tiết `.codex/docs/reports/report_layout_uat_fixes_2026_12_03.md`.
+
+- 2026-12-03: Sửa cột Ngày Đi trong chi tiết Hủy đăng ký. Kiểm thử MySQL trên schema tạm khớp 549/549 và 277/277 ngày đi. Migration chưa áp dụng lên DB chi nhánh. Chi tiết `.codex/docs/reports/cancelled_bookings.md`.
+
+- 2026-12-03: Hủy đăng ký có mẫu Designer V2 với hai chế độ, tiêu đề nhóm, tổng BK/phòng và format Giá. Source-order opt-in đã được duyệt và chỉ bật ở bảng chi tiết của mẫu này. Migration chưa áp trên DB chi nhánh; UI vẫn cần UAT. Chi tiết `.codex/docs/reports/cancelled_bookings.md`.
+
+- 2026-12-02: User duyệt đợt giữ trạng thái Báo cáo/HK. ReportsPage chỉ ghi workspace có owner sau hydrate/restore, chặn save tab tạm rỗng khi đổi chi nhánh và response catalogue cũ; HousekeepingInvoiceFilters phát đúng key schema, giữ hidden/toggle được khai báo. Regression 24/24, build riêng 3.147 module/8,06s đạt. Không sửa MainLayout/store/auth/DB/template/migration hoặc public bundle. Chi tiết `.codex/docs/reports/report_workspace_hk_fixes_2026_12_02.md`; chưa UAT browser sau patch.
+
+- 2026-12-02: Sau khi user duyệt shared-file diff, sửa Designer điều kiện `visibleWhen` object boolean và font descendant override opt-in (canvas/HTML); Word export XML-safe, label riêng với row key và khôi phục escaping; hai vùng chữ ReportsPage về 12px, giữ timeout cũ. FE 17/17, backend 28/28 (211 assertions), build riêng 3.147 module/7,01s đạt. Không migrate/import/sửa DB hoặc bundle phục vụ. Chi tiết `.codex/docs/reports/report_shared_fixes_2026_12_02.md`; chưa UAT runtime/parity 32 báo cáo.
+
+- 2026-12-01: Đã áp dụng timeout riêng `120000 ms` cho request execute trong `ReportsPage.vue` sau khi người dùng duyệt diff; mọi báo cáo dùng component này được chờ quá 15 giây. HTTP chung vẫn `15000 ms`; không đổi API payload, SQL, Designer, DB hoặc import. Frontend build vào thư mục tạm riêng đạt (3.147 module, 5,97 giây), không ghi đè bundle đang phục vụ. Chi tiết `.codex/docs/reports/report_workspace_state.md`; chưa tái hiện runtime `REVENUE_ARMY` sau sửa.
+
 - 2026-11-30: Report parity sửa cô lập: tối ưu XLSX bằng cache DOM/selector/style theo workbook và áp style theo lô; Designer bổ sung A3. PDF chuyển chia bảng từ regex sang DOM để tránh PCRE backtrack limit, giữ rowspan/header/tổng; timeout request export và PDF lớn 120 giây, không đổi timeout HTTP chung. Bốn migration mới `2026_11_30_160000..163000` bổ sung menu HK, Revenue khách quay lại, sort sp_125 và JOIN sp_046. MySQL sandbox giả lập `pms_codex_reports_20261130_175608_c83482`: 37 kiểm tra đạt; backend 25 test/161 assertions đạt. Chưa chạy các migration mới lên DB chi nhánh vận hành; chưa nghiệm thu 32/32 legacy. Chi tiết `.codex/docs/reports/report_parity_fixes_2026_11_30.md`.
 
 - 2026-11-27: Gemini nghiệm thu lại trên fixture v2 có ngày vận hành đúng: 2/21 PASS, 16/21 FAIL, 3/21 BLOCKED (trước migration 097000). `INHOUSE_GUESTS` vẫn lệch 84 vs 19. Codex thêm migration 097000 chỉ cập nhật HTML biên dịch từ `format=number` của 5 mẫu chuẩn để XLSX nhận ô tiền là số; thử trên DB parity gốc, chưa chạy lại golden v2 hoặc DB vận hành.
@@ -2250,6 +2266,22 @@ everb và pusher với SafePusherBroadcaster trong AppServiceProvider.php. Cấu
 
 
 ## Recent Changes
+
+- 2026-12-03: `ResetMultiDbCommand::resetSingleDb()` xác minh tên database trên kết nối ghi. Khi schema đã có bảng và thiếu bảng lịch sử migration, lệnh dọn bảng trên chính kết nối đã chọn trước khi gọi `migrate:fresh`.
+
+- 2026-12-03: Bỏ ba dòng thừa trong migration `2026_11_27_105000` gồm phép gán danh sách mẫu lặp, nhánh `if` chưa đóng và khóa `css` trùng. Luồng đồng bộ mẫu, marker số và checkbox báo cáo được giữ lại.
+
+- 2026-12-03: Migration `2026_12_03_170000` sửa nguồn dự phòng ngày nghiệp vụ báo cáo tuần, `171000` chỉnh CSS Designer theo từng mẫu lỗi và `172000` sửa CSS chú giải PDF Tổng doanh thu. Kiểm tra fingerprint và liên kết báo cáo trước khi ghi mẫu. Chạy lại, rollback, bảo vệ mẫu tùy chỉnh và đối chiếu mẫu ngoài phạm vi đạt trên sandbox.
+
+- 2026-12-03: Migration `2026_12_03_151000` tính `RoomDepartureDate` từ ngày đến và `NumOfDays` trong riêng `rpt_cancelled_bookings`. Kiểm thử cả hai chế độ, kỳ rỗng, ngày dự phòng, chạy lại và rollback đạt. PHP 27/27, 166 assertions.
+
+- 2026-12-03: Thêm `CANCELLED_BOOKINGS_DESIGNER_V2` và migration `2026_12_03_140000` có guard dấu vân tay mẫu chuẩn, chuyển mặc định riêng cho báo cáo Hủy đăng ký và giữ mẫu cũ để rollback. Không đổi procedure, API, dữ liệu, import hay bundle phục vụ. PHP 26/26, frontend build cô lập và Designer round-trip đạt. Dataset tổng hợp 66 dòng, chi tiết 549 dòng giữ thứ tự mẫu gốc.
+
+- 2026-12-02: Sửa hai file đã duyệt (`ReportsPage.vue`, `HousekeepingInvoiceFilters.vue`); giữ guard snapshot và các sửa timeout/12px có sẵn. Thêm regression setup/watchers thực với network/timer/lifecycle giả lập và test filter schema/hidden; kiểm pagination/HK contract. Cập nhật workspace docs và phạm vi duyệt, giữ các thay đổi khác trong working tree.
+
+- 2026-12-02: `TemplateEditorModal.vue` chuẩn hóa boolean object về `parameters.<name>` + truthy/falsy, giữ string/no-condition; chỉ ép font con khi có marker tường minh. `ReportExportService::word()` lọc XML 1.0, escaping trong callback với finally restore, dùng label header mà giữ name đọc rows; PDF/XLSX không đổi. `ReportsPage.vue` chỉ đổi hai vị trí chữ 10px thành text-xs. Thêm regression FE compiler→PHP renderer và DOCX XML/text/Settings; cập nhật tài liệu Designer. Hai test regex FE cũ fail đã tái lập trên HEAD, không sửa ngoài phạm vi.
+
+- 2026-12-01: User duyệt sửa timeout execute và cập nhật docs/memory. `POST /api/report-definitions/{id}/execute` thêm Axios config `{ timeout: 120000 }`, đồng bộ thời gian chờ browser với export; giữ nguyên xử lý response/loading/lỗi. Phạm vi source chỉ `frontend/src/pages/reports/ReportsPage.vue`; không tăng timeout HTTP toàn cục.
 
 - 2026-11-30: User duyệt bổ sung `ReportExportService.php` và chỉ timeout export trong `ReportsPage.vue` sau khi đã xem phạm vi ảnh hưởng. Regex cũ bỏ chunk khi HTML 2.56 MB vượt PCRE backtrack limit 1,000,000. Helper DOM mới bảo toàn hash nội dung 1,747 hàng tbody/tfoot, chia 2 thành 13 bảng; prototype xuất PDF hợp lệ 633,531 bytes, ~46 giây/600 MB. Năm ca XLSX lớn ghi file hợp lệ; đối chiếu đầy đủ 709 ô OOO giữ giá trị/kiểu/style/page settings, build 16.29 giây → 0.17 giây. HKT1 kiểm tra read-only: năm procedure chỉ được report tương ứng tham chiếu; 0/14 migration Nov27 đã áp dụng. Không migrate HKT1.
 
@@ -2741,6 +2773,22 @@ everb và pusher với SafePusherBroadcaster trong AppServiceProvider.php. Cấu
 
 
 ## Known Risks
+
+- 2026-12-03: Lần reset do người dùng chạy đã hoàn tất System và DB Codex đầu tiên. DB `pms_codex_reports_20261130_175608_c83482` còn 17 bảng, gồm `hotel_settings` cũ và bảng `migrations` rỗng được tạo ở lần chạy lỗi. Đợt sửa lệnh reset chỉ chạy kiểm thử trên các DB tạm.
+
+- 2026-12-03: Trên DB chi nhánh tạo mới và seed, bản sửa bố cục áp được 23/28 mã mẫu. Chưa thấy marker bản sửa ở ba mẫu `EXPECTED_BREAKFAST` và hai mẫu `OOO_LOCK_HISTORY_STANDARD`, `OOS_LOCK_HISTORY_STANDARD`. Lần reset do người dùng chạy trước bản sửa đã hoàn thành System DB và để DB Codex đầu tiên chỉ còn bảng `migrations` rỗng. Kiểm thử bản sửa chỉ chạy trên schema tạm.
+
+- 2026-12-03: Đợt sửa bố cục 25 báo cáo còn chờ viewer có phiên đăng nhập và áp ba migration lên DB đích được duyệt. Fingerprint khác bộ mẫu đã xác minh sẽ được bỏ qua để bảo vệ mẫu theo chi nhánh.
+
+- 2026-12-03: Hủy đăng ký còn chờ UAT viewer legacy và dữ liệu tên người hủy từ Master `SP1321`. Bằng chứng hiện tại thiếu ca khôi phục rồi hủy lại và phòng nội bộ. Fingerprint Army/Navy vẫn nằm ngoài danh sách mẫu chuẩn của migration Designer V2.
+
+- 2026-12-03: Mẫu Hủy đăng ký V2 chưa UAT trình duyệt hoặc áp migration lên HKT1–HKT4. Migration bỏ qua khi mẫu mặc định đã tùy chỉnh. Test FE viền lựa chọn Designer vẫn lỗi baseline. OOO/OOS còn thiếu ánh xạ ngày giờ thao tác khóa từ `Date/OpenTime`; chưa dùng ngày bắt đầu hiệu lực làm fallback.
+
+- 2026-12-02: Bản sửa race workspace/HK đã qua test/build nhưng chưa UAT IndexedDB thật, vòng chi nhánh trên runtime mới hoặc hai user cùng quyền. Snapshot HK cũ chứa key thừa cần chạy lại báo cáo; không nới guard/backfill cache. Không rollout public bundle; JSON CANCELLED_BOOKINGS, font COMPANY_DEBT và ParseError migration chưa sửa. Parity Gemini gần nhất vẫn 0/32 PASS; không coi test key user tổng hợp là nghiệm thu đa user.
+
+- 2026-12-02: Sửa shared reports đã qua regression/build nhưng chưa UAT browser hoặc nghiệm thu 32 report. Template cũ có `style.fontSize` không marker cần kiểm trước lưu hàng loạt; block font không còn mặc định ép mọi descendant. HTML template DB chưa tự biên dịch lại, không rollout bundle phục vụ. Hai test FE baseline (viền selection/paperSizes) còn fail; Pao có thể exit 1 khi discovery warning data provider test quyền dù 28 test scope pass; PHPUnit trực tiếp đúng năm file sạch. Không coi gói Gemini hoặc sửa này là đã khớp dữ liệu legacy 100%.
+
+- 2026-12-01: Timeout execute mới chỉ tránh browser abort tại 15 giây; không khắc phục PHP/proxy timeout, dữ liệu lệch hoặc Designer round-trip. Request chậm có thể giữ loading tối đa 120 giây. Chưa chạy lại UI/API `REVENUE_ARMY` với dữ liệu parity sau sửa; không coi thay đổi này là nghiệm thu 32 báo cáo.
 
 - 2026-11-30: Các sửa mới chưa rollout DB vận hành và không chứng minh parity 32/32. DB parity thiếu HK/snapshot/dữ liệu Navy đầy đủ; Master DB/func_031 và layout legacy còn hạn chế. Actual service đã xuất PDF Navy 633,531 bytes trong 43.13 giây/600 MB; cần UAT trình duyệt/proxy và tài nguyên thực tế, không coi như export dưới 25 giây. Designer round-trip và i18n chưa sửa; bộ Designer 13/15 pass với hai lỗi regex đã có từ baseline. SQL sp_046 tự lặp/SUM tiền header theo detail, vì vậy không phân bổ lại tiền theo nhận định GAP của Gemini. Lỗi MySQL 2002 trong sandbox là quyền mạng; thử nghiệm ngoài sandbox trên DB mới riêng đã thành công. Không migrate HKT1, nơi 14 migration Nov27 vẫn chưa áp dụng; cần review phiên bản routine trước rollout.
 
