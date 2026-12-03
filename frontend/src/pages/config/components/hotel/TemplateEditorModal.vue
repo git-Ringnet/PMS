@@ -324,7 +324,7 @@ const scopedBlockFontCss = computed(() => {
   return allBlocks
     .map(block => {
       const selector = `.template-preview-canvas .${getBlockScopeClass(block)}`
-      const fontSizeCss = block.style?.fontSize
+      const fontSizeCss = block.textStyleOverrides?.fontSize && block.style?.fontSize
         ? `${selector}, ${selector} *:not(button) { font-size: ${block.style.fontSize} !important; }`
         : ''
       const configuredTextCss = block.type === 'text'
@@ -840,9 +840,27 @@ const parseGroupHeader = (html) => {
   return { content: match[2], className: classMatch?.[1] || '' }
 }
 
+const normalizeBlockVisibility = (block) => {
+  const condition = block?.visibleWhen
+  if (!condition || typeof condition === 'string') {
+    // Preserve existing string conditions and blocks without conditions verbatim.
+    return {}
+  }
+  if (typeof condition.parameter !== 'string' || !condition.parameter.trim()
+    || ![true, false, 0, 1].includes(condition.equals)) {
+    throw new Error('Điều kiện hiển thị chưa được hỗ trợ; không thể biên dịch mẫu an toàn.')
+  }
+  const parameter = condition.parameter.trim()
+  return {
+    visibleWhen: parameter.startsWith('parameters.') ? parameter : `parameters.${parameter}`,
+    visibleWhenMode: condition.equals === false || condition.equals === 0 ? 'falsy' : 'truthy',
+  }
+}
+
 const normalizeBlock = (block) => {
   const normalized = {
     ...block,
+    ...normalizeBlockVisibility(block),
     style: {
       ...defaultBlockStyle,
       ...(block?.style || {})
@@ -960,6 +978,7 @@ const normalizeBlock = (block) => {
 
     normalized.groups = sourceGroups.map((group, index) => {
       const parsed = parseGroupHeader(group.header)
+      const sort = String(group.sort || 'ASC').toUpperCase()
       return {
         id: group.id || `group_${index + 1}`,
         field: group.field || '',
@@ -983,7 +1002,7 @@ const normalizeBlock = (block) => {
           autoColspan: Boolean(cell.autoColspan)
         })),
         enabledBy: group.enabledBy || '',
-        sort: String(group.sort || 'ASC').toUpperCase() === 'DESC' ? 'DESC' : 'ASC'
+        sort: sort === 'DESC' || (sort === 'SOURCE' && normalized.allowSourceGroupOrder === true) ? sort : 'ASC'
       }
     })
     normalized.groupBy = normalized.groups[0]?.field || ''
@@ -2588,6 +2607,7 @@ const tableColumnRuntimeAttributes = (block, columnId) => {
 
 const compileBlockToHtml = (b) => {
   if (b.visible === false) return ''
+  b = { ...b, ...normalizeBlockVisibility(b) }
   const compiledStyles = resolveBlockStyles(b)
   
   const styles = Object.entries(compiledStyles)
@@ -2596,7 +2616,7 @@ const compileBlockToHtml = (b) => {
     .join('; ')
   
   const blockScopeClass = getBlockScopeClass(b)
-  const fontSizeOverride = b.style?.fontSize
+  const fontSizeOverride = b.textStyleOverrides?.fontSize && b.style?.fontSize
     ? `<style>.${blockScopeClass}, .${blockScopeClass} * { font-size: ${b.style.fontSize} !important; }</style>\n`
     : ''
   const configuredTextOverride = b.type === 'text'
@@ -5104,6 +5124,7 @@ const selectBand = (band) => {
                       <select v-model="group.sort" @change="updateTableGroups(selectedBlock)" class="rounded-lg border border-slate-200 bg-white p-2 text-[11px]">
                         <option value="ASC">Tăng dần</option>
                         <option value="DESC">Giảm dần</option>
+                        <option v-if="selectedBlock.allowSourceGroupOrder === true" value="SOURCE">Theo thứ tự dữ liệu</option>
                       </select>
                     </div>
 

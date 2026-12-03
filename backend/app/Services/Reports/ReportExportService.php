@@ -141,22 +141,40 @@ class ReportExportService
 
     private function word(Template $template, array $data, string $fileBase): StreamedResponse
     {
+        // Keep XML 1.0 text valid without pre-escaping or altering data keys.
+        $xmlText = static fn ($value): string => preg_replace(
+            '/[^\x{0009}\x{000A}\x{000D}\x{0020}-\x{D7FF}\x{E000}-\x{FFFD}\x{10000}-\x{10FFFF}]/u',
+            '',
+            mb_scrub((string) $value, 'UTF-8')
+        ) ?? '';
         $word = new PhpWord();
         $section = $word->addSection($this->wordPageSettings($template));
-        $section->addText((string) ($data['report']['name'] ?? $template->name), ['bold' => true, 'size' => 14], ['alignment' => 'center']);
-        $section->addText('Ngày xuất: '.($data['report']['generated_at'] ?? ''), ['size' => 9], ['alignment' => 'right']);
+        $section->addText($xmlText($data['report']['name'] ?? $template->name), ['bold' => true, 'size' => 14], ['alignment' => 'center']);
+        $section->addText($xmlText('Ngày xuất: '.($data['report']['generated_at'] ?? '')), ['size' => 9], ['alignment' => 'right']);
 
         $fields = $this->fields($data);
         $table = $section->addTable(['borderSize' => 4, 'borderColor' => '94A3B8', 'cellMargin' => 60]);
         $table->addRow();
-        foreach ($fields as $field) $table->addCell()->addText($field, ['bold' => true, 'size' => 8]);
+        $labels = [];
+        foreach ($data['fields'] ?? [] as $field) {
+            if (is_array($field) && isset($field['name'])) {
+                $labels[$field['name']] = $field['label'] ?? $field['name'];
+            }
+        }
+        foreach ($fields as $field) $table->addCell()->addText($xmlText($labels[$field] ?? $field), ['bold' => true, 'size' => 8]);
         foreach ($data['rows'] ?? [] as $row) {
             $table->addRow();
-            foreach ($fields as $field) $table->addCell()->addText((string) ($row[$field] ?? ''), ['size' => 8]);
+            foreach ($fields as $field) $table->addCell()->addText($xmlText($row[$field] ?? ''), ['size' => 8]);
         }
 
         return response()->streamDownload(function () use ($word) {
-            (new Word2007($word))->save('php://output');
+            $previousEscaping = \PhpOffice\PhpWord\Settings::isOutputEscapingEnabled();
+            try {
+                \PhpOffice\PhpWord\Settings::setOutputEscapingEnabled(true);
+                (new Word2007($word))->save('php://output');
+            } finally {
+                \PhpOffice\PhpWord\Settings::setOutputEscapingEnabled($previousEscaping);
+            }
         }, $fileBase.'.docx', ['Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document']);
     }
 
