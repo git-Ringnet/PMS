@@ -1,0 +1,96 @@
+<div class="report-header-band">
+<div id="cancelled_booking_hotel" class="pms-template-block-cancelled_booking_hotel" style="text-align: left; font-size: 9px; padding-top: 0px; padding-bottom: 0px; padding-left: 0px; padding-right: 0px; margin-top: 0px; margin-bottom: 4px; margin-left: 0px; margin-right: 0px; color: #1e293b; font-weight: normal; white-space: normal; border-style: none; border-width: 0px; border-color: #cbd5e1; border-radius: 0px; box-sizing: border-box">
+  <div class="hotel-header"><div class="hotel-logo">{{hotel.logo}}</div><div class="hotel-information"><div><b>Địa chỉ:</b> {{hotel.address}}</div><div><b>Nhân viên:</b> {{report.generated_by}} <b class="generated-date">Ngày:</b> {{report.generated_at}}</div></div></div>
+</div>
+<div id="cancelled_booking_divider" class="pms-template-block-cancelled_booking_divider" style="text-align: left; font-size: 13px; padding-top: 0px; padding-bottom: 0px; padding-left: 0px; padding-right: 0px; margin-top: 0px; margin-bottom: 5px; margin-left: 0px; margin-right: 0px; color: #1e293b; font-weight: normal; white-space: normal; border-style: none; border-width: 0px; border-color: #cbd5e1; border-radius: 0px; box-sizing: border-box">
+  <hr class="header-divider">
+</div>
+<div id="cancelled_booking_title" class="pms-template-block-cancelled_booking_title" style="text-align: center; font-size: 20px; padding-top: 0px; padding-bottom: 0px; padding-left: 0px; padding-right: 0px; margin-top: 0px; margin-bottom: 5px; margin-left: 0px; margin-right: 0px; color: #1e293b; font-weight: bold; white-space: normal; border-style: none; border-width: 0px; border-color: #cbd5e1; border-radius: 0px; box-sizing: border-box">
+  <h1>BÁO CÁO HỦY ĐĂNG KÝ</h1>
+</div>
+<div id="cancelled_booking_period" class="pms-template-block-cancelled_booking_period" style="text-align: center; font-size: 9px; padding-top: 0px; padding-bottom: 0px; padding-left: 0px; padding-right: 0px; margin-top: 0px; margin-bottom: 10px; margin-left: 0px; margin-right: 0px; color: #1e293b; font-weight: normal; white-space: normal; border-style: none; border-width: 0px; border-color: #cbd5e1; border-radius: 0px; box-sizing: border-box">
+  <p class="report-period"><b>Ngày:</b><span>{{parameters.p_from_date}}</span><b>~</b><span>{{parameters.p_to_date}}</span></p>
+</div>
+</div>
+<div class="report-detail-band">
+<section class="pms-conditional-block" data-condition-id="cancelled_booking_summary_table" data-visible-by="parameters.p_show_room_info" data-visible-when="falsy">
+<div id="cancelled_booking_summary_table" class="pms-template-block-cancelled_booking_summary_table" style="text-align: left; font-size: 8px; padding-top: 0px; padding-bottom: 0px; padding-left: 0px; padding-right: 0px; margin-top: 4px; margin-bottom: 0px; margin-left: 0px; margin-right: 0px; color: #1e293b; font-weight: normal; white-space: normal; border-style: none; border-width: 0px; border-color: #cbd5e1; border-radius: 0px; box-sizing: border-box">
+  <table class="cancel-summary-table" style="width: 100%; border-collapse: collapse; border: none;">
+    <thead>
+      <tr>
+        <th data-pms-column-id="column_1" style="padding: 4px 6px; border: 1px solid #718096; width: 7%; text-align: center !important; font-weight: bold !important;">Mã ĐK</th>
+        <th data-pms-column-id="column_2" style="padding: 4px 6px; border: 1px solid #718096; width: 13%; text-align: left !important; font-weight: bold !important;">Tên ĐK</th>
+        <th data-pms-column-id="column_3" style="padding: 4px 6px; border: 1px solid #718096; width: 10%; text-align: left !important; font-weight: bold !important;">Công Ty</th>
+        <th data-pms-column-id="column_4" style="padding: 4px 6px; border: 1px solid #718096; width: 8%; text-align: center !important; font-weight: bold !important;">Ngày Tạo</th>
+        <th data-pms-column-id="column_5" style="padding: 4px 6px; border: 1px solid #718096; width: 8%; text-align: center !important; font-weight: bold !important;">Ngày Đến</th>
+        <th data-pms-column-id="column_6" style="padding: 4px 6px; border: 1px solid #718096; width: 8%; text-align: center !important; font-weight: bold !important;">Ngày Đi</th>
+        <th data-pms-column-id="column_7" style="padding: 4px 6px; border: 1px solid #718096; width: 8%; text-align: center !important; font-weight: bold !important;">Ngày Hủy</th>
+        <th data-pms-column-id="column_8" style="padding: 4px 6px; border: 1px solid #718096; width: 6%; text-align: center !important; font-weight: bold !important;">Giờ</th>
+        <th data-pms-column-id="column_9" style="padding: 4px 6px; border: 1px solid #718096; width: 9%; text-align: center !important; font-weight: bold !important;">Người Hủy</th>
+        <th data-pms-column-id="column_10" style="padding: 4px 6px; border: 1px solid #718096; width: 16%; text-align: left !important; font-weight: bold !important;">Lý Do</th>
+        <th data-pms-column-id="column_11" style="padding: 4px 6px; border: 1px solid #718096; width: 7%; text-align: center !important; font-weight: bold !important;">Hủy Trước</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr class="pms-detail-row" data-source="rows">
+        <td data-pms-column-id="column_1" style="padding: 4px 6px; border: 1px solid #718096; text-align: center !important;">{{row.BookingCode}}</td>
+        <td data-pms-column-id="column_2" style="padding: 4px 6px; border: 1px solid #718096; text-align: left !important;">{{row.BookingName}}</td>
+        <td data-pms-column-id="column_3" style="padding: 4px 6px; border: 1px solid #718096; text-align: left !important;">{{row.Company}}</td>
+        <td data-pms-column-id="column_4" style="padding: 4px 6px; border: 1px solid #718096; text-align: center !important;">{{row.BookingDate}}</td>
+        <td data-pms-column-id="column_5" style="padding: 4px 6px; border: 1px solid #718096; text-align: center !important;">{{row.BookingArrivalDate}}</td>
+        <td data-pms-column-id="column_6" style="padding: 4px 6px; border: 1px solid #718096; text-align: center !important;">{{row.BookingDepartureDate}}</td>
+        <td data-pms-column-id="column_7" style="padding: 4px 6px; border: 1px solid #718096; text-align: center !important;">{{row.CancelDate}}</td>
+        <td data-pms-column-id="column_8" style="padding: 4px 6px; border: 1px solid #718096; text-align: center !important;">{{row.CancelTime}}</td>
+        <td data-pms-column-id="column_9" style="padding: 4px 6px; border: 1px solid #718096; text-align: center !important;">{{row.CancelledBy}}</td>
+        <td data-pms-column-id="column_10" style="padding: 4px 6px; border: 1px solid #718096; text-align: left !important;">{{row.CancelReason}}</td>
+        <td data-pms-column-id="column_11" style="padding: 4px 6px; border: 1px solid #718096; text-align: center !important;">{{row.DaysCancelBefore}}</td>
+      </tr>
+    </tbody>
+    <tfoot>
+      <tr class="pms-custom-row" data-visible-by="aggregate.rows.count">
+        <td data-pms-column-id="column_1" colspan="1" class="total-label" style="padding: 4px 6px; border: 1px solid #718096; text-align: right !important; font-weight: bold !important;">Tổng BK</td>
+        <td data-pms-column-id="column_2" colspan="1" class="total-value" style="padding: 4px 6px; border: 1px solid #718096; text-align: center !important; font-weight: bold !important;">{{aggregate.rows.count}}</td>
+        <td data-pms-column-id="column_3" colspan="7" style="padding: 4px 6px; border: 1px solid #718096; text-align: left !important; font-weight: bold !important;"></td>
+        <td data-pms-column-id="column_10" colspan="1" class="total-label" style="padding: 4px 6px; border: 1px solid #718096; text-align: right !important; font-weight: bold !important;">Tổng phòng</td>
+        <td data-pms-column-id="column_11" colspan="1" class="total-value" style="padding: 4px 6px; border: 1px solid #718096; text-align: center !important; font-weight: bold !important;">{{aggregate.rows.sum.RoomCount}}</td>
+      </tr>
+    </tfoot>
+  </table>
+</div>
+</section><!--pms-condition-end:cancelled_booking_summary_table-->
+<section class="pms-conditional-block" data-condition-id="cancelled_booking_room_table" data-visible-by="parameters.p_show_room_info" data-visible-when="truthy">
+<div id="cancelled_booking_room_table" class="pms-template-block-cancelled_booking_room_table" style="text-align: left; font-size: 8px; padding-top: 0px; padding-bottom: 0px; padding-left: 0px; padding-right: 0px; margin-top: 4px; margin-bottom: 0px; margin-left: 0px; margin-right: 0px; color: #1e293b; font-weight: normal; white-space: normal; border-style: none; border-width: 0px; border-color: #cbd5e1; border-radius: 0px; box-sizing: border-box">
+  <table class="cancel-room-table" style="width: 100%; border-collapse: collapse; border: none;">
+    <thead>
+      <tr>
+        <th data-pms-column-id="column_1" style="padding: 4px 6px; border: 1px solid #718096; width: 15%; text-align: center !important; font-weight: bold !important;">Phòng</th>
+        <th data-pms-column-id="column_2" style="padding: 4px 6px; border: 1px solid #718096; width: 20%; text-align: center !important; font-weight: bold !important;">Loại Phòng</th>
+        <th data-pms-column-id="column_3" style="padding: 4px 6px; border: 1px solid #718096; width: 20%; text-align: center !important; font-weight: bold !important;">Ngày Đến</th>
+        <th data-pms-column-id="column_4" style="padding: 4px 6px; border: 1px solid #718096; width: 20%; text-align: center !important; font-weight: bold !important;">Ngày Đi</th>
+        <th data-pms-column-id="column_5" style="padding: 4px 6px; border: 1px solid #718096; width: 25%; text-align: right !important; font-weight: bold !important;">Giá</th>
+      </tr>
+    </thead>
+    <tbody class="pms-grouped-rows" data-source="rows" data-group-configured="1" data-group-by="CancellationGroup">
+      <tr class="pms-group-header" data-group-level="0" data-group-field="CancellationGroup" data-group-sort="SOURCE"><td colspan="5" class="booking-group-cell" style="padding: 4px 6px; border: 1px solid #718096; text-align: left !important; font-weight: bold !important;"><div class="booking-grid"><div><b>Mã ĐK</b><span>{{row.BookingCode}}</span></div><div><b>Tên ĐK</b><span>{{row.BookingName}}</span></div><div><b>Công Ty</b><span>{{row.Company}}</span></div><div><b>Ngày Tạo</b><span>{{row.BookingDate}}</span></div><div><b>Ngày Đến</b><span>{{row.BookingArrivalDate}}</span></div><div><b>Ngày Đi</b><span>{{row.BookingDepartureDate}}</span></div><div><b>Ngày Hủy</b><span>{{row.CancelDate}}</span></div><div><b>Giờ</b><span>{{row.CancelTime}}</span></div><div><b>Người Hủy</b><span>{{row.CancelledBy}}</span></div><div><b>Lý Do</b><span>{{row.CancelReason}}</span></div><div><b>Hủy Trước</b><span>{{row.DaysCancelBefore}}</span></div></div></td></tr>
+      <tr class="pms-detail-row">
+        <td data-pms-column-id="column_1" style="padding: 4px 6px; border: 1px solid #718096; text-align: center !important;">{{row.Room}}</td>
+        <td data-pms-column-id="column_2" style="padding: 4px 6px; border: 1px solid #718096; text-align: center !important;">{{row.RoomType}}</td>
+        <td data-pms-column-id="column_3" style="padding: 4px 6px; border: 1px solid #718096; text-align: center !important;">{{row.RoomArrivalDate}}</td>
+        <td data-pms-column-id="column_4" style="padding: 4px 6px; border: 1px solid #718096; text-align: center !important;">{{row.RoomDepartureDate}}</td>
+        <td data-pms-column-id="column_5" style="padding: 4px 6px; border: 1px solid #718096; text-align: right !important;">{{row.Rate|number}}</td>
+      </tr>
+    </tbody>
+    <tfoot>
+      <tr class="pms-custom-row" data-visible-by="aggregate.rows.count">
+        <td data-pms-column-id="column_1" colspan="2" class="total-label" style="padding: 4px 6px; border: 1px solid #718096; text-align: right !important; font-weight: bold !important;">Tổng BK</td>
+        <td data-pms-column-id="column_3" colspan="1" class="total-value" style="padding: 4px 6px; border: 1px solid #718096; text-align: center !important; font-weight: bold !important;">{{aggregate.rows.distinct_count.BookingId}}</td>
+        <td data-pms-column-id="column_4" colspan="1" class="total-label" style="padding: 4px 6px; border: 1px solid #718096; text-align: right !important; font-weight: bold !important;">Tổng phòng</td>
+        <td data-pms-column-id="column_5" colspan="1" class="total-value" style="padding: 4px 6px; border: 1px solid #718096; text-align: center !important; font-weight: bold !important;">{{aggregate.rows.distinct_count.RoomId}}</td>
+      </tr>
+    </tfoot>
+  </table>
+</div>
+</section><!--pms-condition-end:cancelled_booking_room_table-->
+</div>
+<div class="report-footer-band">
+</div>
