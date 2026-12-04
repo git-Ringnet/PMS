@@ -410,7 +410,7 @@ class NightAuditController extends Controller
                         ->get();
 
                     foreach ($extraServices as $service) {
-                        $this->postSetupServiceBill($room, $service, $username);
+                        $this->postSetupServiceBill($room, $service, $username, true);
                     }
                 }
             }
@@ -542,12 +542,12 @@ class NightAuditController extends Controller
                             ->get();
 
                         foreach ($extraServices as $service) {
-                            $this->postSetupServiceBill($room, $service, $username);
+                            $this->postSetupServiceBill($room, $service, $username, true);
                         }
 
                         // Dòng 503: phụ thu ăn sáng trẻ em có phụ phí (lưu theo chi tiết từng đêm) cũng phải tính
                         // khi chọn "tính phí tất cả". Ở chế độ dịch vụ, đêm đã có dòng setup thì hàm tự bỏ qua để không post trùng.
-                        app(\App\Services\ChildBreakfastService::class)->postForDate($room, $nightDate->copy(), $username);
+                        app(\App\Services\ChildBreakfastService::class)->postForDate($room, $nightDate->copy(), $username, true);
                     }
 
                     $nightDate->addDay();
@@ -1567,7 +1567,7 @@ class NightAuditController extends Controller
     /**
      * Helper: Post các dịch vụ tự động đi kèm (Setup trước)
      */
-    private function postSetupServiceBill($room, $service, $user)
+    private function postSetupServiceBill($room, $service, $user, bool $toMaster = false)
     {
         $booking = $room->booking;
         $primaryGuest = $room->guests()->where('is_primary', 1)->with('guest')->first()
@@ -1582,7 +1582,8 @@ class NightAuditController extends Controller
         $rate        = (float)$service->rate;
         $totalAmount = $qty * $rate;
         $description = $this->setupServiceBillDescription($service, $foService, $room->room_number);
-        $isRoomFolio = (int) $service->is_room === 1;
+        // Dòng 503 (note 3/12): noshow / late check-in tính phí tất cả -> dịch vụ post về master (phòng noshow không hiện trên hóa đơn).
+        $isRoomFolio = !$toMaster && (int) $service->is_room === 1;
 
         $bill = ServiceBill::create([
             'Date'               => Carbon::parse($service->service_date)->startOfDay()->toDateTimeString(),
