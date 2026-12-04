@@ -9,6 +9,7 @@ import {
 } from '@/services/company-service'
 import { useUiStore } from '@/stores/ui-store'
 import { useAuthStore } from '@/stores/auth-store'
+import { employeeDeleteToast } from '@/utils/employee-delete'
 
 const uiStore = useUiStore()
 const authStore = useAuthStore()
@@ -735,12 +736,14 @@ const handleDelete = async (item) => {
 
   loading.value = true
   try {
-    await deleteUser(item.id)
-    uiStore.showToast('Xóa nhân viên thành công!', 'success')
+    const res = await deleteUser(item.id)
+    // Task 573: báo theo kết quả thật (xóa hẳn / đã có phát sinh nên chỉ ngừng sử dụng)
+    const toast = employeeDeleteToast(res.data)
+    uiStore.showToast(toast.message, toast.type, toast.type === 'warning' ? 7000 : undefined)
     loadData()
   } catch (err) {
     console.error(err)
-    uiStore.showToast('Không thể xóa nhân viên này.', 'error')
+    uiStore.showToast(err.response?.data?.message || 'Không thể xóa nhân viên này.', 'error')
   } finally {
     loading.value = false
   }
