@@ -225,16 +225,7 @@
 
                           <!-- Nationality dropdown (mã quốc tịch - nationality_name) -->
                           <template v-else-if="col.key === 'nationality_code'">
-                            <div class="relative flex items-center w-full">
-                              <select v-model="guest.nationality_code" class="table-input" :class="guest.nationality_code ? 'has-clear' : ''">
-                                <option value="">-- Chọn --</option>
-                                <option v-for="n in nationalitiesList" :key="n.code" :value="n.code">{{ n.label }}</option>
-                                <option v-if="guest.nationality_code && !nationalitiesList.some(n => n.code === guest.nationality_code)" :value="guest.nationality_code">{{ getNationalityLabel(guest.nationality_code) }}</option>
-                              </select>
-                              <button v-if="guest.nationality_code" type="button" @click.stop="guest.nationality_code = ''" class="absolute right-4 text-slate-400 hover:text-slate-600 cursor-pointer p-0.5 border-none bg-transparent z-10 flex items-center justify-center w-4 h-4" title="Xóa nhanh">
-                                <i class="fa-solid fa-xmark text-[10px]"></i>
-                              </button>
-                            </div>
+                            <SearchSelect v-model="guest.nationality_code" :options="nationalityOptions" />
                           </template>
 
                           <!-- ID type dropdown -->
@@ -281,30 +272,12 @@
 
                           <!-- Entry purpose dropdown -->
                           <template v-else-if="col.key === 'entry_purpose'">
-                            <div class="relative flex items-center w-full">
-                              <select v-model="guest.entry_purpose" class="table-input" :class="guest.entry_purpose ? 'has-clear' : ''">
-                                <option value="">-- Chọn --</option>
-                                <option v-for="ep in entryPurposesList" :key="ep.id" :value="String(ep.id)">{{ ep.name }}</option>
-                                <option v-if="guest.entry_purpose && !entryPurposesList.some(ep => String(ep.id) === String(guest.entry_purpose))" :value="guest.entry_purpose">{{ guest.entry_purpose }}</option>
-                              </select>
-                              <button v-if="guest.entry_purpose" type="button" @click.stop="guest.entry_purpose = ''" class="absolute right-4 text-slate-400 hover:text-slate-600 cursor-pointer p-0.5 border-none bg-transparent z-10 flex items-center justify-center w-4 h-4" title="Xóa nhanh">
-                                <i class="fa-solid fa-xmark text-[10px]"></i>
-                              </button>
-                            </div>
+                            <SearchSelect v-model="guest.entry_purpose" :options="entryPurposeOptions" />
                           </template>
 
                           <!-- Border gate dropdown -->
                           <template v-else-if="col.key === 'border_gate'">
-                            <div class="relative flex items-center w-full">
-                              <select v-model="guest.border_gate" class="table-input" :class="guest.border_gate ? 'has-clear' : ''">
-                                <option value="">-- Chọn --</option>
-                                <option v-for="bg in borderGatesList" :key="bg.id" :value="bg.code">{{ bg.name }}</option>
-                                <option v-if="guest.border_gate && !borderGatesList.some(bg => bg.code === guest.border_gate)" :value="guest.border_gate">{{ guest.border_gate }}</option>
-                              </select>
-                              <button v-if="guest.border_gate" type="button" @click.stop="guest.border_gate = ''" class="absolute right-4 text-slate-400 hover:text-slate-600 cursor-pointer p-0.5 border-none bg-transparent z-10 flex items-center justify-center w-4 h-4" title="Xóa nhanh">
-                                <i class="fa-solid fa-xmark text-[10px]"></i>
-                              </button>
-                            </div>
+                            <SearchSelect v-model="guest.border_gate" :options="borderGateOptions" />
                           </template>
 
                           <!-- Province dropdown -->
@@ -335,15 +308,7 @@
 
                           <!-- Ward dropdown -->
                           <template v-else-if="col.key === 'ward'">
-                            <div class="relative flex items-center w-full">
-                              <select v-model="guest.ward" class="table-input select-geo" :disabled="!guest.district" :class="guest.ward ? 'has-clear' : ''">
-                                <option value="">-- Chọn --</option>
-                                <option v-for="w in (wardsForLine[`g-${guest.id}`] || [])" :key="w.code" :value="w.name">{{ w.name }}</option>
-                              </select>
-                              <button v-if="guest.ward" type="button" @click.stop="guest.ward = ''" class="absolute right-4 text-slate-400 hover:text-slate-600 cursor-pointer p-0.5 border-none bg-transparent z-10 flex items-center justify-center w-4 h-4" title="Xóa nhanh">
-                                <i class="fa-solid fa-xmark text-[10px]"></i>
-                              </button>
-                            </div>
+                            <SearchSelect v-model="guest.ward" :options="wardOptions(`g-${guest.id}`)" :disabled="!guest.district" />
                           </template>
 
                           <!-- Date Fields -->
@@ -499,16 +464,7 @@
 
                           <!-- Nationality dropdown (mã quốc tịch - nationality_name) -->
                           <template v-else-if="col.key === 'nationality_code'">
-                            <div class="relative flex items-center w-full">
-                              <select v-model="child.nationality_code" class="table-input" :class="child.nationality_code ? 'has-clear' : ''">
-                                <option value="">-- Chọn --</option>
-                                <option v-for="n in nationalitiesList" :key="n.code" :value="n.code">{{ n.label }}</option>
-                                <option v-if="child.nationality_code && !nationalitiesList.some(n => n.code === child.nationality_code)" :value="child.nationality_code">{{ getNationalityLabel(child.nationality_code) }}</option>
-                              </select>
-                              <button v-if="child.nationality_code" type="button" @click.stop="child.nationality_code = ''" class="absolute right-4 text-slate-400 hover:text-slate-600 cursor-pointer p-0.5 border-none bg-transparent z-10 flex items-center justify-center w-4 h-4" title="Xóa nhanh">
-                                <i class="fa-solid fa-xmark text-[10px]"></i>
-                              </button>
-                            </div>
+                            <SearchSelect v-model="child.nationality_code" :options="nationalityOptions" />
                           </template>
 
                           <!-- ID type dropdown -->
@@ -555,30 +511,12 @@
 
                           <!-- Entry purpose dropdown -->
                           <template v-else-if="col.key === 'entry_purpose'">
-                            <div class="relative flex items-center w-full">
-                              <select v-model="child.entry_purpose" class="table-input" :class="child.entry_purpose ? 'has-clear' : ''">
-                                <option value="">-- Chọn --</option>
-                                <option v-for="ep in entryPurposesList" :key="ep.id" :value="String(ep.id)">{{ ep.name }}</option>
-                                <option v-if="child.entry_purpose && !entryPurposesList.some(ep => String(ep.id) === String(child.entry_purpose))" :value="child.entry_purpose">{{ child.entry_purpose }}</option>
-                              </select>
-                              <button v-if="child.entry_purpose" type="button" @click.stop="child.entry_purpose = ''" class="absolute right-4 text-slate-400 hover:text-slate-600 cursor-pointer p-0.5 border-none bg-transparent z-10 flex items-center justify-center w-4 h-4" title="Xóa nhanh">
-                                <i class="fa-solid fa-xmark text-[10px]"></i>
-                              </button>
-                            </div>
+                            <SearchSelect v-model="child.entry_purpose" :options="entryPurposeOptions" />
                           </template>
 
                           <!-- Border gate dropdown -->
                           <template v-else-if="col.key === 'border_gate'">
-                            <div class="relative flex items-center w-full">
-                              <select v-model="child.border_gate" class="table-input" :class="child.border_gate ? 'has-clear' : ''">
-                                <option value="">-- Chọn --</option>
-                                <option v-for="bg in borderGatesList" :key="bg.id" :value="bg.code">{{ bg.name }}</option>
-                                <option v-if="child.border_gate && !borderGatesList.some(bg => bg.code === child.border_gate)" :value="child.border_gate">{{ child.border_gate }}</option>
-                              </select>
-                              <button v-if="child.border_gate" type="button" @click.stop="child.border_gate = ''" class="absolute right-4 text-slate-400 hover:text-slate-600 cursor-pointer p-0.5 border-none bg-transparent z-10 flex items-center justify-center w-4 h-4" title="Xóa nhanh">
-                                <i class="fa-solid fa-xmark text-[10px]"></i>
-                              </button>
-                            </div>
+                            <SearchSelect v-model="child.border_gate" :options="borderGateOptions" />
                           </template>
 
                           <!-- Province dropdown -->
@@ -609,15 +547,7 @@
 
                           <!-- Ward dropdown -->
                           <template v-else-if="col.key === 'ward'">
-                            <div class="relative flex items-center w-full">
-                              <select v-model="child.ward" class="table-input select-geo" :disabled="!child.district" :class="child.ward ? 'has-clear' : ''">
-                                <option value="">-- Chọn --</option>
-                                <option v-for="w in (wardsForLine[`c-${child.id}`] || [])" :key="w.code" :value="w.name">{{ w.name }}</option>
-                              </select>
-                              <button v-if="child.ward" type="button" @click.stop="child.ward = ''" class="absolute right-4 text-slate-400 hover:text-slate-600 cursor-pointer p-0.5 border-none bg-transparent z-10 flex items-center justify-center w-4 h-4" title="Xóa nhanh">
-                                <i class="fa-solid fa-xmark text-[10px]"></i>
-                              </button>
-                            </div>
+                            <SearchSelect v-model="child.ward" :options="wardOptions(`c-${child.id}`)" :disabled="!child.district" />
                           </template>
 
                           <!-- Date Fields -->
@@ -863,6 +793,7 @@ import { useUiStore } from '@/stores/ui-store'
 import { useAuthStore } from '@/stores/auth-store'
 import GuestDetailModal from './GuestDetailModal.vue'
 import GuestSuggestInput from '@/components/GuestSuggestInput.vue'
+import SearchSelect from '@/components/SearchSelect.vue'
 import { inheritGuestInfo } from '@/utils/guest-suggestion'
 import { normalizeGuestInfoGroups, isCheckedOutPerson, splitCheckedOutPeople } from '@/utils/guest-info'
 import { maskDateInput, resolveDateInputSegmentSelection, formatDateDisplayYY, normalizeIsoDateOnly } from './room-info-date-utils'
@@ -1219,6 +1150,11 @@ async function loadGuestDefinitions() {
 
 // Nationalities (format: mã quốc tịch - nationality_name)
 const nationalitiesList = ref([])
+// Task 571 (note 03/12): danh sách cho ô chọn có gõ tìm kiếm
+const nationalityOptions = computed(() => nationalitiesList.value.map(n => ({ value: n.code, label: n.label })))
+const entryPurposeOptions = computed(() => entryPurposesList.value.map(ep => ({ value: String(ep.id), label: ep.name })))
+const borderGateOptions = computed(() => borderGatesList.value.map(bg => ({ value: bg.code, label: bg.name })))
+const wardOptions = (key) => (wardsForLine.value[key] || []).map(w => ({ value: w.name, label: w.name }))
 const nationalityMap = ref({})
 
 async function loadNationalities() {
