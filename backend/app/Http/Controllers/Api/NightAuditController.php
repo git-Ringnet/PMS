@@ -1307,7 +1307,8 @@ class NightAuditController extends Controller
         $guestId   = $primaryGuest?->guest_id;
         $guestName = $primaryGuest?->guest?->full_name ?: ($booking?->booking_name ?: 'Khách lẻ');
         $sendRoomRateToMaster = (bool) ($booking?->is_master_room_rate);
-        $currentGuestName = $sendRoomRateToMaster ? ($booking?->booking_name ?: 'Khách lẻ') : $guestName;
+        // Dòng 543 (note 01/12): bill tự động chuyển về master vẫn ghi Guest = tên khách phát sinh của mã phòng thuê 1 (CustomerId1), không lấy tên đăng ký.
+        $currentGuestName = $guestName;
 
         // 1. Xác định giá phòng
         $rate = 0;

@@ -14,9 +14,7 @@ class Booking extends Model
 
     public function getBookingCodeAttribute()
     {
-        $setting = HotelSetting::first();
-        $prefix = strtoupper($setting?->prefix_booking_id ?? 'GAL');
-        return $prefix . $this->id;
+        return HotelSetting::bookingCodePrefix() . $this->id;
     }
 
     protected $hidden = ['registration_status_pk_before_codes'];

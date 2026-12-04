@@ -199,29 +199,35 @@
                 :aria-expanded="isProductSearchOpen"
                 aria-controls="housekeeping-product-suggestions"
                 @focus="isProductSearchOpen = true"
+                @click="isProductSearchOpen = true"
                 @input="onProductSearchInput"
+                @blur="closeProductSearch"
+                @keydown.esc.stop="closeProductSearch"
                 class="w-full h-8 pl-8 pr-8 text-xs border border-slate-300 rounded-lg bg-slate-50 focus:bg-white focus:border-blue-500 text-[#000000D9] outline-none transition-colors"
               />
               <button v-if="productSearchQuery" type="button" title="Xóa tìm kiếm" @click="clearProductSearch" class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500"><X class="h-3.5 w-3.5" /></button>
               <div
-                v-if="isProductSearchOpen && productSearchSuggestions.length"
+                v-if="isProductSearchOpen && productSearchSuggestionGroups.length"
                 id="housekeeping-product-suggestions"
                 role="listbox"
-                class="absolute z-30 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-slate-300 bg-white py-1 shadow-lg"
+                class="absolute z-30 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-slate-300 bg-white pb-1 shadow-lg"
               >
-                <button
-                  v-for="product in productSearchSuggestions"
-                  :key="product.id"
-                  type="button"
-                  role="option"
-                  :aria-selected="product.id === productSearchSelectedId"
-                  @mousedown.prevent="selectProductSearchSuggestion(product)"
-                  class="flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-xs text-[#000000D9] hover:bg-blue-50"
-                >
-                  <span class="truncate">{{ product.name }}</span>
-                  <!-- Dòng 454 (note 28/11): khung tìm kiếm hiện tên và giá sản phẩm, không hiện mã sản phẩm -->
-                  <span class="shrink-0 font-semibold text-[#006bdb]">{{ formatCurrency(product.price) }} đ</span>
-                </button>
+                <!-- Dòng 551 (note 01/12): gợi ý chia theo nhóm sản phẩm, chọn là thêm luôn vào hóa đơn -->
+                <div v-for="group in productSearchSuggestionGroups" :key="group.id" data-testid="hk-product-search-group">
+                  <div class="sticky top-0 px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-white" :style="{ background: 'var(--pms-custom-theme, #006bdb)' }" data-testid="hk-product-search-group-title">{{ group.name }}</div>
+                  <button
+                    v-for="product in group.items"
+                    :key="product.id"
+                    type="button"
+                    role="option"
+                    @mousedown.prevent="selectProductSearchSuggestion(product)"
+                    class="flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-xs text-[#000000D9] hover:bg-blue-50"
+                  >
+                    <span class="truncate">{{ product.name }}</span>
+                    <!-- Dòng 454 (note 28/11): khung tìm kiếm hiện tên và giá sản phẩm, không hiện mã sản phẩm -->
+                    <span class="shrink-0 font-semibold text-[#006bdb]">{{ formatCurrency(product.price) }} đ</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -435,8 +441,10 @@ import { useUiStore } from '@/stores/ui-store'
 import { usePermission } from '@/composables/usePermission'
 import { fetchBookings, fetchSystemDate } from '@/services/booking-service'
 import http from '@/services/http'
+import { notifyBookingsUpdated } from '@/utils/booking-update-broadcast'
 import { fetchHousekeepingOutlets } from '@/services/housekeeping-outlet-service'
 import { productDisplayImage, outletImage } from '@/utils/hk-product-image'
+import { groupProductSuggestions, postableRoomGuests } from '@/utils/hk-product-search'
 // Import LoadingOverlay component của hệ thống
 import LoadingOverlay from '@/components/LoadingOverlay.vue'
 import SingleDatePicker from '@/components/SingleDatePicker.vue'
@@ -695,7 +703,7 @@ const loadBookingRooms = async () => {
             const rawRoomNo = r.room_number || r.room || (r.room && r.room.room_number) || ''
             const roomNoDisplay = String(rawRoomNo).toLowerCase().startsWith('phòng') ? rawRoomNo : `Phòng ${rawRoomNo}`
             
-            const roomGuests = (r.guests || []).map(g => ({
+            const roomGuests = postableRoomGuests(r.guests).map(g => ({
               id: g.guest_id || g.guest?.id || g.id,
               name: g.guest?.full_name || g.full_name || (g.first_name ? `${g.first_name} ${g.last_name || ''}`.trim() : ''),
               isPrimary: Boolean(g.is_primary)
@@ -940,9 +948,7 @@ const filteredProductSubgroups = computed(() => {
   }))
 })
 
-const productSearchSuggestions = computed(() => filteredProductSubgroups.value
-  .flatMap(category => category.items || [])
-)
+const productSearchSuggestionGroups = computed(() => groupProductSuggestions(filteredProductSubgroups.value))
 
 const onProductSearchInput = () => {
   productSearchSelectedId.value = null
@@ -955,10 +961,15 @@ const clearProductSearch = () => {
   isProductSearchOpen.value = false
 }
 
-const selectProductSearchSuggestion = (product) => {
-  productSearchSelectedId.value = product.id
-  productSearchQuery.value = product.name || product.product_code || ''
+const closeProductSearch = () => {
   isProductSearchOpen.value = false
+}
+
+// Dòng 551 (note 01/12 + 02/12): chọn sản phẩm là thêm vào hóa đơn luôn; giữ nguyên từ khóa và danh sách
+// đang mở (ô tìm vẫn giữ focus) để chọn tiếp sản phẩm khác mà không phải bấm ra ngoài rồi bấm lại.
+const selectProductSearchSuggestion = (product) => {
+  addToCart(product)
+  isProductSearchOpen.value = true
 }
 
 const onGlobalChange = (source) => {
@@ -1189,6 +1200,13 @@ const sendToRoom = async () => {
 
     if (res.data?.success) {
       uiStore.showToast('Đã gửi hóa đơn dịch vụ về phòng thành công!', 'success')
+      // Báo màn Hóa đơn đang mở ở tab khác tải lại bill vừa post, không cần F5.
+      if (!notifyBookingsUpdated(selectedOption.value?.bookingId) && typeof BroadcastChannel !== 'undefined') {
+        // Folio phòng ảo không có booking: vẫn báo chung để Hóa đơn tải lại.
+        const bc = new BroadcastChannel('pms-room-updates')
+        bc.postMessage({ type: 'rooms-updated', source: 'housekeeping' })
+        bc.close()
+      }
       emit('success', {
         roomId: form.value.roomId,
         totalAmount: grandTotal.value,

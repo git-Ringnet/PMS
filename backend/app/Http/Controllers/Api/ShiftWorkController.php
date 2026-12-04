@@ -28,8 +28,7 @@ class ShiftWorkController extends Controller
      */
     private function getPrefix(): string
     {
-        $setting = HotelSetting::first();
-        return strtoupper($setting?->prefix_booking_id ?? 'GAL');
+        return HotelSetting::bookingCodePrefix();
     }
 
     /**
@@ -1072,6 +1071,11 @@ class ShiftWorkController extends Controller
         })
         ->whereHas('guest', function ($q) {
             $q->whereNotNull('dob');
+        })
+        // Dòng 553 (note 01/12): bỏ khách đã chuyển phòng (100), đã hủy (3), đã trả phòng (2) ở phòng cũ
+        // để khách chuyển phòng chỉ hiện 1 dòng ở phòng đang ở.
+        ->where(function ($q) {
+            $q->whereNull('status')->orWhereIn('status', [BookingRoomGuest::STATUS_ACTIVE, BookingRoomGuest::STATUS_CHECKED_IN]);
         })
         ->get();
 

@@ -51,7 +51,7 @@ class AlertListController extends Controller
             return response()->json(['success' => false, 'message' => 'Chỉ xem tối đa 366 ngày mỗi lần.'], 422);
         }
 
-        $prefix = strtoupper(HotelSetting::first()?->prefix_booking_id ?? 'GAL');
+        $prefix = HotelSetting::bookingCodePrefix();
 
         $rooms = BookingRoom::with([
                 'booking',

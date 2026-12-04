@@ -45,6 +45,51 @@ class ServiceBill extends Model
                 $bill->Ca = SystemDateRoll::latest('id')->value('shift') ?: '1';
             }
         });
+
+        static::saving(function (ServiceBill $bill) {
+            $bill->fillMissingOwnerLinks();
+        });
+    }
+
+    /**
+     * Dòng 459: mọi màn hình post bill (Sang ngày, Hóa đơn, bill buồng phòng, check out sớm, chuyển bill)
+     * ghi đồng nhất mã đăng ký / khách / công ty. Chỉ điền cột đang trống, không ghi đè giá trị đã có.
+     * - Bill đang ở phòng (RentalRoomId2): RegisterId1/CustomerId1 theo phòng gốc, RegisterID2/CustomerId2 theo
+     *   phòng hiện tại, CompanyId1/CompanyId2 theo booking tương ứng.
+     * - Bill đang ở Master (RentalRoomId2 trống): chỉ bổ sung CompanyId1/CompanyId2; không điền mã đăng ký gốc
+     *   hay khách (khách trống là dấu hiệu bill Master; charge noshow để RegisterId1 = NULL theo legacy).
+     * Phòng ảo không có booking: không có mã đăng ký/công ty để điền.
+     */
+    public function fillMissingOwnerLinks(): void
+    {
+        $blank = static fn ($value): bool => $value === null || trim((string) $value) === '' || (string) $value === '0';
+        $rooms = [];
+        $room = function ($id) use (&$rooms) {
+            $key = (string) $id;
+            return $rooms[$key] ??= BookingRoom::with('booking:id,company_id')->find($key);
+        };
+        $primaryGuestId = static fn (BookingRoom $bookingRoom) => $bookingRoom->guests()
+            ->orderByDesc('is_primary')->orderBy('id')->value('guest_id');
+        $companyOf = static fn ($bookingId) => $bookingId ? Booking::whereKey($bookingId)->value('company_id') : null;
+
+        // Mã đăng ký / khách gốc chỉ bổ sung cho bill đang ở phòng (đúng phạm vi dòng 459). Bill đang ở Master
+        // giữ nguyên theo quy tắc legacy (vd charge noshow: RegisterId1 = NULL, RegisterID2 = mã BK).
+        $isRoomOwned = !$blank($this->RentalRoomId2);
+        if ($isRoomOwned && !$blank($this->RentalRoomId1) && ($origin = $room($this->RentalRoomId1))) {
+            if ($blank($this->RegisterId1) && $origin->booking_id) $this->RegisterId1 = $origin->booking_id;
+            if ($blank($this->CustomerId1)) $this->CustomerId1 = $primaryGuestId($origin) ?: $this->CustomerId1;
+        }
+        if ($blank($this->CompanyId1) && !$blank($this->RegisterId1)) {
+            $this->CompanyId1 = $companyOf($this->RegisterId1) ?: $this->CompanyId1;
+        }
+
+        if (!$blank($this->RentalRoomId2) && ($current = $room($this->RentalRoomId2))) {
+            if ($blank($this->RegisterID2) && $current->booking_id) $this->RegisterID2 = $current->booking_id;
+            if ($blank($this->CustomerId2)) $this->CustomerId2 = $primaryGuestId($current) ?: $this->CustomerId2;
+        }
+        if ($blank($this->CompanyId2) && !$blank($this->RegisterID2)) {
+            $this->CompanyId2 = $companyOf($this->RegisterID2) ?: $this->CompanyId2;
+        }
     }
 
     public function employeeOperator()

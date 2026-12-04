@@ -658,6 +658,9 @@ class NightAuditTest extends TestCase
             'rate' => 600000,
         ]);
         $booking->update(['is_master_room_rate' => true]);
+        // Dòng 543 (note 01/12): bill tự động chuyển về master, Guest = tên khách phát sinh của mã phòng thuê 1.
+        $roomGuest = Guest::create(['full_name' => 'TRAN THI KHACH 103']);
+        BookingRoomGuest::create(['booking_room_id' => $bookingRoom->id, 'guest_id' => $roomGuest->id, 'is_primary' => true, 'status' => BookingRoomGuest::STATUS_CHECKED_IN]);
 
         $department = Department::where('code', 'FO')->firstOrFail();
         HotelService::where('code', 'RM')->update([
@@ -710,6 +713,7 @@ class NightAuditTest extends TestCase
         // Verify tiền phòng đã post
         $this->assertDatabaseHas('service_bills', [
             'RentalRoomId1' => $bookingRoom->id,
+            'Guest' => 'TRAN THI KHACH 103',
             'RegisterID2' => $booking->id,
             'RentalRoomId2' => null,
             'ServiceId' => 'RM',

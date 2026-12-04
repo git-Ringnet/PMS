@@ -1415,6 +1415,54 @@ class BookingBusinessRulesTest extends TestCase
         $this->assertEquals(555000, $room->fresh()->rate);
     }
 
+    /**
+     * Dòng 526 (note 03/12): phòng FAM mã ROH 950k đổi loại phòng về SUPD thì giá tự về 540k -> sai.
+     * Đổi loại phòng (không chọn lại mã giá, màn đăng ký gửi keepAgreedRate) giữ mã giá và giá đã chốt.
+     */
+    public function test_changing_room_class_keeps_the_agreed_rate_code_price(): void
+    {
+        StandardRate::create(['room_class_id' => $this->roomClass->id, 'room_form_id' => $this->roomForm->id, 'room_price' => 900000]);
+        $otherClass = RoomClass::create(['code' => 'SUP', 'name' => 'Superior', 'is_active' => true]);
+        StandardRate::create(['room_class_id' => $otherClass->id, 'room_form_id' => $this->roomForm->id, 'room_price' => 900000]);
+        Room::create(['room_number' => '201', 'room_class_id' => $otherClass->id, 'room_form_id' => $this->roomForm->id, 'floor' => 2, 'status' => 'available']);
+        RoomRateCode::create(['Ma' => 'ROH', 'IsDaily' => false]);
+        RoomRatePlan::create(['RateCode' => 'ROH', 'Code' => 'DEFAULT', 'Period' => [
+            'DEFAULT_STD_Standard Form' => 950000, 'DEFAULT_SUP_Standard Form' => 540000,
+        ]]);
+
+        $payload = fn (array $room = [], ?int $classId = null) => [
+            'booking_name' => 'Agreed rate', 'arrival_date' => '2026-08-09', 'departure_date' => '2026-08-11', 'num_of_days' => 2,
+            'registration_status_id' => $this->regStatus->booking_status_id, 'company_id' => 1, 'market_id' => 1, 'customer_source_id' => 1,
+            'room_allocations' => [[
+                'roomClassId' => $classId ?? $this->roomClass->id, 'quantity' => 1, 'price' => 950000, 'basePrice' => 950000, 'rateCode' => 'ROH',
+                'rooms' => [array_merge([
+                    'arrivalDate' => '2026-08-09', 'departureDate' => '2026-08-11', 'price' => 950000, 'basePrice' => 950000, 'rateCode' => 'ROH',
+                    'dailyRoomPrices' => ['2026-08-09' => 950000, '2026-08-10' => 950000],
+                ], $room)],
+            ]],
+        ];
+
+        $bookingId = $this->postJson('/api/bookings', $payload())->assertSuccessful()->json('data.id');
+        $room = BookingRoom::where('booking_id', $bookingId)->firstOrFail();
+        $this->assertEquals(950000, $room->rate);
+
+        $resp = $this->putJson("/api/bookings/{$bookingId}", $payload(
+            ['bookingRoomId' => $room->id, 'roomNumber' => null, 'keepAgreedRate' => true], $otherClass->id
+        ));
+        $resp->assertSuccessful();
+
+        $room->refresh();
+        $this->assertSame($otherClass->id, (int) $room->room_class_id);
+        $this->assertEquals('ROH', $room->rate_code);
+        $this->assertEquals(950000, $room->rate, 'Đổi loại phòng giữ giá đã chốt, không tự về giá ROH của loại phòng mới');
+        foreach (['2026-08-09', '2026-08-10'] as $date) {
+            $this->assertDatabaseHas('booking_room_services', [
+                'booking_room_id' => $room->id, 'service_code' => BookingRoomService::CODE_ROOM,
+                'service_date' => $date . ' 00:00:00', 'rate' => 950000,
+            ]);
+        }
+    }
+
     public function test_master_room_rate_flag_does_not_move_existing_room_charge_bills(): void
     {
         $booking = $this->createBooking([

@@ -33,6 +33,7 @@ import { isCheckedOutRecord } from '@/utils/checkout-status'
 import { billBelongsToCurrentRoom, isMasterBillRecord, isMasterOwnedBill, serviceBillCurrentGuestId } from '@/utils/service-bill-ownership'
 import { deletedServiceBills, filterServiceItems, normalizeServiceDate } from '@/utils/service-filter'
 import { clearCheckoutSelection, loadCheckoutSelection, saveCheckoutSelection } from '@/utils/checkout-selection-storage'
+import { isFromOtherTab } from '@/utils/broadcast-origin'
 import LoadingOverlay from '@/components/LoadingOverlay.vue'
 import AdjustRoomRateModal from './components/AdjustRoomRateModal.vue'
 import SingleDatePicker from '@/components/SingleDatePicker.vue'
@@ -312,6 +313,9 @@ import PrepaymentModal from './components/PrepaymentModal.vue'
 import PaymentModal from './components/PaymentModal.vue'
 import FilterServiceModal from './components/FilterServiceModal.vue'
 import TransferServiceModal from './components/TransferServiceModal.vue'
+import CheckoutColumnFilter from './components/CheckoutColumnFilter.vue'
+import CheckoutColumnSettings from './components/CheckoutColumnSettings.vue'
+import { applyColumnFilters, columnFilterOptions, hasActiveColumnFilter, mergeColumnLayout, savedColumnLayout } from '@/utils/checkout-column-filters'
 import TransferPaymentModal from './components/TransferPaymentModal.vue'
 import SplitServiceModal from './components/SplitServiceModal.vue'
 import PrintPreviewModal from './components/PrintPreviewModal.vue'
@@ -656,8 +660,8 @@ const checkoutEarlyWithoutCharge = async () => {
   try {
     await checkoutSelectedGuests(selectedRoomItem.value, checkoutGuestIds.value, { skip_remaining_room_charge: true })
     showCheckoutModal.value = false
+    resetCheckoutSelection()
     await refreshCheckoutData()
-    clearCheckoutPanels()
     uiStore.showToast('Checkout sớm thành công.', 'success')
   } catch (err) { checkoutError.value = err?.response?.data?.message || 'Không thể checkout sớm.' }
   finally { isServiceOperationLoading.value = false }
@@ -1333,7 +1337,8 @@ const loadCheckoutBookings = async ({ register = null, assign = true } = {}) => 
   }
 }
 
-const refreshCheckoutData = async () => {
+// notifyOthers=false khi làm mới do nhận tin từ tab/màn khác: không phát lại để các tab Hóa đơn không đẩy tin qua lại vô hạn.
+const refreshCheckoutData = async ({ notifyOthers = true } = {}) => {
   const previousDisplayedKeys = displayedBookingsList.value.map(booking => booking.id)
 
   await loadCheckoutBookings()
@@ -1365,15 +1370,6 @@ const refreshCheckoutData = async () => {
         displayedBookingsList.value = [freshB]
       }
       selectedBooking.value = freshB
-      if (currentBookingId) {
-        // source: 'checkout' để chính màn Hóa đơn bỏ qua tin của mình (tránh tự làm mới lặp lại).
-        window.dispatchEvent(new CustomEvent('booking-updated', { detail: { bookingId: currentBookingId, source: 'checkout' } }))
-        if (typeof BroadcastChannel !== 'undefined') {
-          const bc = new BroadcastChannel('pms-room-updates')
-          bc.postMessage({ type: 'booking-updated', bookingId: currentBookingId, source: 'checkout' })
-          bc.close()
-        }
-      }
       if (currentRoomId) {
         const freshR = freshB.roomItems.find(r => r.roomId === currentRoomId)
         if (freshR) {
@@ -1397,6 +1393,28 @@ const refreshCheckoutData = async () => {
       // Booking không còn thuộc bộ lọc hiện tại -> xóa panel để không hiển thị dữ liệu cũ.
       clearCheckoutPanels()
     }
+  }
+
+  if (notifyOthers) notifyCheckoutDataChanged(currentBookingId)
+}
+
+// Báo cho màn khác trong tab (CustomEvent) và các tab khác (BroadcastChannel) rằng dữ liệu hóa đơn vừa đổi
+// (post/xóa/chuyển/kéo bill, thanh toán...). source: 'checkout' để chính màn Hóa đơn của tab này bỏ qua tin của mình;
+// Hóa đơn ở tab khác vẫn nhận (phân biệt bằng originTabId).
+const notifyCheckoutDataChanged = (bookingId) => {
+  const message = bookingId
+    ? { type: 'booking-updated', bookingId, source: 'checkout' }
+    : { type: 'rooms-updated', source: 'checkout' }
+  if (bookingId) window.dispatchEvent(new CustomEvent('booking-updated', { detail: message }))
+  if (typeof BroadcastChannel === 'undefined') return
+  let bc = null
+  try {
+    bc = new BroadcastChannel('pms-room-updates')
+    bc.postMessage(message)
+  } catch (err) {
+    console.warn('notifyCheckoutDataChanged broadcast error:', err)
+  } finally {
+    try { bc?.close() } catch { /* bỏ qua */ }
   }
 }
 
@@ -2005,7 +2023,7 @@ const toggleServiceGroupSelection = (group, checked) => {
   if (checked) selectedPaymentIds.value = []
 }
 
-const serviceSelectionIds = computed(() => serviceGroups.value
+const serviceSelectionIds = computed(() => displayedServiceGroups.value
   .filter(canMoveServiceGroupFolio)
   .flatMap(group => group.items)
   .map(item => item.id)
@@ -2570,7 +2588,7 @@ const togglePaymentSelection = (payment, checked) => {
     : selectedPaymentIds.value.filter(id => id !== paymentId)
   if (checked) selectedServiceIds.value = []
 }
-const paymentSelectionIds = computed(() => visiblePaymentsList.value
+const paymentSelectionIds = computed(() => displayedPayments.value
   .map(payment => Number(payment.id))
   .filter(id => Number.isInteger(id) && id > 0))
 const areAllPaymentsSelected = computed(() => (
@@ -3350,6 +3368,105 @@ const visiblePaymentsList = computed(() => activeFolioTab.value === 'A'
   : paymentsList.value.filter(payment => String(payment.folio) === String(activeFolioTab.value))
 )
 
+// ===== Dòng 476/479: lọc nhanh trên đầu cột + ẩn hiện / sắp xếp cột bảng Dịch vụ, Thanh toán =====
+const dayPart = value => String(value || '').slice(0, 10)
+const SERVICE_COLUMNS = [
+  { key: 'date', label: 'Ngày/Giờ', filter: 'list', value: group => dayPart(group.dateTime) },
+  { key: 'code', label: 'Dịch Vụ', filter: 'list', value: group => group.code },
+  { key: 'name', label: 'Mô Tả', filter: 'search', value: group => group.name },
+  { key: 'department', label: 'Bộ Phận', filter: 'list', value: group => group.department },
+  { key: 'amount', label: 'Số Tiền', filter: 'list', value: group => formatSummaryMoney(group.totalAmount) },
+  { key: 'quantity', label: 'SL' },
+  { key: 'paymentCode', label: 'Mã TT' },
+  { key: 'folio', label: 'Folio', filter: 'list', value: group => group.folio },
+  { key: 'tax', label: 'Tax' },
+  { key: 'serviceCharge', label: 'Phí Phục Vụ' },
+  { key: 'vatNo', label: 'Số VAT' },
+  { key: 'userName', label: 'Người Dùng' },
+]
+const PAYMENT_COLUMNS = [
+  { key: 'date', label: 'Ngày/Giờ', filter: 'list', value: payment => dayPart(payment.dateTime) },
+  { key: 'department', label: 'Bộ Phận', filter: 'list', value: payment => payment.department },
+  { key: 'description', label: 'Mô Tả', filter: 'search', value: payment => payment.description },
+  { key: 'method', label: 'HTTT' },
+  { key: 'amount', label: 'Số Tiền', filter: 'list', value: payment => formatMoney(payment.amount) },
+  { key: 'folio', label: 'Folio', filter: 'list', value: payment => payment.folio },
+  { key: 'paymentCode', label: 'Mã Thanh Toán' },
+  { key: 'vatNo', label: 'Số VAT' },
+  { key: 'accounting', label: 'Giải Trừ CN' },
+  { key: 'userName', label: 'Người Dùng' },
+]
+const SERVICE_LAYOUT_KEY = 'pms_checkout_service_columns'
+const PAYMENT_LAYOUT_KEY = 'pms_checkout_payment_columns'
+// Dòng 476 (note 03/12): cấu hình cột lưu theo user trên server (settings.checkout_columns) để đăng xuất /
+// đăng nhập lại vẫn giữ; localStorage chỉ là bản dự phòng (bị xóa hết khóa pms_* khi phiên trả 401).
+const readLocalColumnLayout = (storageKey) => {
+  try { return localStorage.getItem(storageKey) } catch { return null }
+}
+const serviceColumnLayout = ref(savedColumnLayout(authStore.settings, 'service', readLocalColumnLayout(SERVICE_LAYOUT_KEY), SERVICE_COLUMNS))
+const paymentColumnLayout = ref(savedColumnLayout(authStore.settings, 'payment', readLocalColumnLayout(PAYMENT_LAYOUT_KEY), PAYMENT_COLUMNS))
+const sameColumnLayout = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null)
+let columnLayoutSaveTimer = null
+// Người dùng đã chỉnh cột trên trang này: không lấy cấu hình server đè lại (phản hồi lưu về chậm
+// mang bản cũ sẽ làm cột vừa tắt tự bật lại khi tắt / bật liên tiếp nhiều cột).
+let columnLayoutTouched = false
+let applyingServerColumnLayout = false
+watch([serviceColumnLayout, paymentColumnLayout], ([service, payment]) => {
+  if (applyingServerColumnLayout) {
+    applyingServerColumnLayout = false
+    return
+  }
+  columnLayoutTouched = true
+  try {
+    localStorage.setItem(SERVICE_LAYOUT_KEY, JSON.stringify(service))
+    localStorage.setItem(PAYMENT_LAYOUT_KEY, JSON.stringify(payment))
+  } catch { /* bỏ qua */ }
+  clearTimeout(columnLayoutSaveTimer)
+  columnLayoutSaveTimer = setTimeout(() => {
+    const saved = authStore.settings?.checkout_columns || {}
+    if (sameColumnLayout(saved.service, service) && sameColumnLayout(saved.payment, payment)) return
+    authStore.updateUserSettings({ checkout_columns: { service, payment } }).catch(() => { /* giữ bản trên máy */ })
+  }, 400)
+}, { deep: true })
+// Thiết lập user có thể nạp xong sau khi trang đã mở: áp dụng cấu hình cột đã lưu trên server
+// (chỉ khi người dùng chưa chỉnh cột trên trang này).
+watch(() => authStore.settings?.checkout_columns, (saved) => {
+  if (columnLayoutTouched || !saved) return
+  const service = saved.service ? savedColumnLayout(authStore.settings, 'service', null, SERVICE_COLUMNS) : serviceColumnLayout.value
+  const payment = saved.payment ? savedColumnLayout(authStore.settings, 'payment', null, PAYMENT_COLUMNS) : paymentColumnLayout.value
+  if (sameColumnLayout(service, serviceColumnLayout.value) && sameColumnLayout(payment, paymentColumnLayout.value)) return
+  applyingServerColumnLayout = true
+  serviceColumnLayout.value = service
+  paymentColumnLayout.value = payment
+}, { deep: true })
+const columnLabels = columns => Object.fromEntries(columns.map(column => [column.key, column.label]))
+const serviceColumnLabels = columnLabels(SERVICE_COLUMNS)
+const paymentColumnLabels = columnLabels(PAYMENT_COLUMNS)
+const visibleColumnsOf = (layout, columns) => layout
+  .filter(item => item.visible)
+  .map(item => columns.find(column => column.key === item.key))
+  .filter(Boolean)
+const serviceVisibleColumns = computed(() => visibleColumnsOf(serviceColumnLayout.value, SERVICE_COLUMNS))
+const paymentVisibleColumns = computed(() => visibleColumnsOf(paymentColumnLayout.value, PAYMENT_COLUMNS))
+
+const serviceColumnFilters = ref({})
+const paymentColumnFilters = ref({})
+const setServiceColumnFilter = (key, value) => { serviceColumnFilters.value = { ...serviceColumnFilters.value, [key]: value } }
+const setPaymentColumnFilter = (key, value) => { paymentColumnFilters.value = { ...paymentColumnFilters.value, [key]: value } }
+const clearServiceColumnFilters = () => { serviceColumnFilters.value = {} }
+const clearPaymentColumnFilters = () => { paymentColumnFilters.value = {} }
+const hasServiceColumnFilter = computed(() => hasActiveColumnFilter(serviceColumnFilters.value))
+const hasPaymentColumnFilter = computed(() => hasActiveColumnFilter(paymentColumnFilters.value))
+const displayedServiceGroups = computed(() => applyColumnFilters(serviceGroups.value, SERVICE_COLUMNS, serviceColumnFilters.value))
+const displayedPayments = computed(() => applyColumnFilters(visiblePaymentsList.value, PAYMENT_COLUMNS, paymentColumnFilters.value))
+const serviceColumnOptions = column => columnFilterOptions(serviceGroups.value, column)
+const paymentColumnOptions = column => columnFilterOptions(visiblePaymentsList.value, column)
+// Chuyển sang đăng ký / phòng khác thì bỏ lọc cột để không ẩn nhầm dữ liệu của dòng mới.
+watch(() => [selectedBooking.value?.id, selectedRoomItem.value?.roomId], () => {
+  clearServiceColumnFilters()
+  clearPaymentColumnFilters()
+})
+
 const frontDeskPrepayments = computed(() => {
   const payments = selectedBooking.value?.rawBooking?.payments || []
   const selectedRoomId = selectedRoomItem.value?.roomId || null
@@ -3875,10 +3992,10 @@ onMounted(async () => {
   if (echo) {
     echo.channel('pms-channel')
       .listen('.room.status.updated', () => {
-        refreshCheckoutData()
+        refreshCheckoutData({ notifyOthers: false })
       })
       .listen('.reservation.updated', () => {
-        refreshCheckoutData()
+        refreshCheckoutData({ notifyOthers: false })
       })
   }
 })
@@ -3897,14 +4014,16 @@ const applyCheckoutRoute = async () => {
 let checkoutDataStale = false
 let externalRefreshTimer = null
 const handleExternalBookingUpdate = (payload) => {
-  if (!payload || typeof payload !== 'object' || payload.source === 'checkout') return
+  if (!payload || typeof payload !== 'object') return
+  // Tin do chính màn Hóa đơn của tab này phát thì bỏ qua; tin từ Hóa đơn ở tab khác vẫn phải tải lại.
+  if (payload.source === 'checkout' && !isFromOtherTab(payload)) return
   if (!['booking-updated', 'rooms-updated', undefined].includes(payload.type)) return
   if (!checkoutPageActive) {
     checkoutDataStale = true
     return
   }
   clearTimeout(externalRefreshTimer)
-  externalRefreshTimer = setTimeout(() => { refreshCheckoutData() }, 300)
+  externalRefreshTimer = setTimeout(() => { refreshCheckoutData({ notifyOthers: false }) }, 300)
 }
 const onWindowBookingUpdated = event => handleExternalBookingUpdate(event?.detail || {})
 const onRoomUpdatesBroadcast = event => handleExternalBookingUpdate(
@@ -3934,7 +4053,7 @@ onActivated(() => {
     applyCheckoutRoute()
   } else if (checkoutDataStale) {
     checkoutDataStale = false
-    refreshCheckoutData()
+    refreshCheckoutData({ notifyOthers: false })
   }
 })
 
@@ -4541,6 +4660,10 @@ onUnmounted(() => {
               <span>Đang lọc: {{ serviceFilterLabel }}</span>
               <button type="button" class="ml-1 text-amber-700 underline hover:text-amber-900" @click="resetServiceFilter">Bỏ lọc</button>
             </span>
+            <button v-if="hasServiceColumnFilter" type="button" class="ml-2 text-[11px] font-semibold text-sky-700 underline hover:text-sky-900" @click="clearServiceColumnFilters">Bỏ lọc cột</button>
+            <span class="ml-auto">
+              <CheckoutColumnSettings v-model="serviceColumnLayout" :labels="serviceColumnLabels" @reset="serviceColumnLayout = mergeColumnLayout(SERVICE_COLUMNS, null)" />
+            </span>
           </div>
           <!-- Table Container -->
           <div class="flex-1 overflow-auto relative">
@@ -4556,23 +4679,23 @@ onUnmounted(() => {
                       class="rounded border-gray-300 disabled:cursor-not-allowed disabled:opacity-50"
                     />
                   </th>
-                  <th class="px-2.5 py-1.5 text-center align-middle border-r border-slate-200 border">Ngày/Giờ</th>
-                  <th class="px-2.5 py-1.5 text-center align-middle border-r border-slate-200 border">Dịch Vụ</th>
-                  <th class="px-2.5 py-1.5 text-center align-middle border-r border-slate-200 border">Mô Tả</th>
-                  <th class="px-2.5 py-1.5 text-center align-middle border-r border-slate-200 border">Bộ Phận</th>
-                  <th class="px-2.5 py-1.5 text-center align-middle border-r border-slate-200 border">Số Tiền</th>
-                  <th class="px-2.5 py-1.5 text-center align-middle border-r border-slate-200 border">SL</th>
-                  <th class="px-2.5 py-1.5 text-center align-middle border-r border-slate-200 border">Mã TT</th>
-                  <th class="px-2.5 py-1.5 text-center align-middle border-r border-slate-200 border">Folio</th>
-                  <th class="px-2.5 py-1.5 text-center align-middle border-r border-slate-200 border">Tax</th>
-                  <th class="px-2.5 py-1.5 text-center align-middle border-r border-slate-200 border">Phí Phục Vụ</th>
-                  <th class="px-2.5 py-1.5 text-center align-middle border-r border-slate-200 border">Số VAT</th>
-                  <th class="px-2.5 py-1.5 text-center align-middle border-r border-slate-200 border">Người Dùng</th>
+                  <!-- Dòng 476/479: cột theo cấu hình ẩn hiện / sắp xếp, lọc nhanh trên đầu cột -->
+                  <th v-for="column in serviceVisibleColumns" :key="column.key" class="px-2.5 py-1.5 text-center align-middle border-r border-slate-200 border">
+                    <CheckoutColumnFilter
+                      v-if="column.filter"
+                      :label="column.label"
+                      :mode="column.filter"
+                      :options="column.filter === 'list' ? serviceColumnOptions(column) : []"
+                      :model-value="serviceColumnFilters[column.key] ?? (column.filter === 'search' ? '' : [])"
+                      @update:model-value="setServiceColumnFilter(column.key, $event)"
+                    />
+                    <template v-else>{{ column.label }}</template>
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 <tr
-                  v-for="group in serviceGroups"
+                  v-for="group in displayedServiceGroups"
                   :key="group.id"
                   :draggable="canMoveServiceGroupFolio(group)"
                   @click="openServiceInvoice(group)"
@@ -4595,42 +4718,44 @@ onUnmounted(() => {
                       class="rounded border-gray-300 disabled:cursor-not-allowed disabled:opacity-50"
                     />
                   </td>
-                  <td class="px-2.5 py-1.5 tabular-nums border-slate-200">{{ group.dateTime }}</td>
-                  <td class="px-2.5 py-1.5 font-bold text-slate-900 border-slate-200">{{ group.code }}</td>
-                  <td class="px-2.5 py-1.5 border-slate-200" @click.stop="startDescriptionEdit('service', group)">
-                    <input
-                      v-if="isDescriptionEditing('service', group.serviceBillId)"
-                      v-autofocus
-                      v-model="descriptionDraft"
-                      maxlength="950"
-                      class="w-full min-w-[120px] rounded border border-sky-400 px-1.5 py-0.5 text-xs focus:outline-none focus:ring-1 focus:ring-sky-500"
-                      :disabled="isDescriptionSaving"
-                      @keydown.enter.prevent="saveDescriptionEdit()"
-                      @blur="saveDescriptionEdit({ fromBlur: true })"
-                      @keydown.esc.prevent="cancelDescriptionEdit"
-                      @click.stop
-                    />
-                    <span v-else class="cursor-text" title="Click để chỉnh sửa mô tả">{{ group.name }}</span>
-                  </td>
-                  <td class="px-2.5 py-1.5 border-slate-200">{{ group.department }}</td>
-                  <td class="px-2.5 py-1.5 text-right tabular-nums font-bold border-slate-200">{{ formatSummaryMoney(group.totalAmount) }}</td>
-                  <td class="px-2.5 py-1.5 text-center tabular-nums border-slate-200">{{ group.quantity }}</td>
-                  <td class="px-2.5 py-1.5 tabular-nums font-bold text-red-600 border-slate-200">{{ group.paymentCode }}</td>
-                  <td class="px-2.5 py-1.5 text-center font-bold border-slate-200">
-                    <span class="px-2 py-0.5 text-xs font-bold inline-block">{{ group.folio }}</span>
-                  </td>
-                  <td class="px-2.5 py-1.5 text-right tabular-nums border-slate-200">{{ group.tax ? formatMoney(group.tax) : '' }}</td>
-                  <td class="px-2.5 py-1.5 text-right tabular-nums border-slate-200">{{ group.serviceCharge ? formatMoney(group.serviceCharge) : '' }}</td>
-                  <td class="px-2.5 py-1.5 border-slate-200">{{ group.items[0]?.vatNo }}</td>
-                  <td class="px-2.5 py-1.5 border-slate-200">{{ group.items[0]?.userName }}</td>
+                  <template v-for="column in serviceVisibleColumns" :key="column.key">
+                    <td v-if="column.key === 'date'" class="px-2.5 py-1.5 tabular-nums border-slate-200">{{ group.dateTime }}</td>
+                    <td v-else-if="column.key === 'code'" class="px-2.5 py-1.5 font-bold text-slate-900 border-slate-200">{{ group.code }}</td>
+                    <td v-else-if="column.key === 'name'" class="px-2.5 py-1.5 border-slate-200" @click.stop="startDescriptionEdit('service', group)">
+                      <input
+                        v-if="isDescriptionEditing('service', group.serviceBillId)"
+                        v-autofocus
+                        v-model="descriptionDraft"
+                        maxlength="950"
+                        class="w-full min-w-[120px] rounded border border-sky-400 px-1.5 py-0.5 text-xs focus:outline-none focus:ring-1 focus:ring-sky-500"
+                        :disabled="isDescriptionSaving"
+                        @keydown.enter.prevent="saveDescriptionEdit()"
+                        @blur="saveDescriptionEdit({ fromBlur: true })"
+                        @keydown.esc.prevent="cancelDescriptionEdit"
+                        @click.stop
+                      />
+                      <span v-else class="cursor-text" title="Click để chỉnh sửa mô tả">{{ group.name }}</span>
+                    </td>
+                    <td v-else-if="column.key === 'department'" class="px-2.5 py-1.5 border-slate-200">{{ group.department }}</td>
+                    <td v-else-if="column.key === 'amount'" class="px-2.5 py-1.5 text-right tabular-nums font-bold border-slate-200">{{ formatSummaryMoney(group.totalAmount) }}</td>
+                    <td v-else-if="column.key === 'quantity'" class="px-2.5 py-1.5 text-center tabular-nums border-slate-200">{{ group.quantity }}</td>
+                    <td v-else-if="column.key === 'paymentCode'" class="px-2.5 py-1.5 tabular-nums font-bold text-red-600 border-slate-200">{{ group.paymentCode }}</td>
+                    <td v-else-if="column.key === 'folio'" class="px-2.5 py-1.5 text-center font-bold border-slate-200">
+                      <span class="px-2 py-0.5 text-xs font-bold inline-block">{{ group.folio }}</span>
+                    </td>
+                    <td v-else-if="column.key === 'tax'" class="px-2.5 py-1.5 text-right tabular-nums border-slate-200">{{ group.tax ? formatMoney(group.tax) : '' }}</td>
+                    <td v-else-if="column.key === 'serviceCharge'" class="px-2.5 py-1.5 text-right tabular-nums border-slate-200">{{ group.serviceCharge ? formatMoney(group.serviceCharge) : '' }}</td>
+                    <td v-else-if="column.key === 'vatNo'" class="px-2.5 py-1.5 border-slate-200">{{ group.items[0]?.vatNo }}</td>
+                    <td v-else-if="column.key === 'userName'" class="px-2.5 py-1.5 border-slate-200">{{ group.items[0]?.userName }}</td>
+                  </template>
                 </tr>
               </tbody>
             </table>
 
             <!-- Empty Data Placeholder -->
-            <div v-if="serviceGroups.length === 0" class="absolute inset-0 flex flex-col items-center justify-center text-gray-400 pt-6">
+            <div v-if="displayedServiceGroups.length === 0" class="absolute inset-0 flex flex-col items-center justify-center text-gray-400 pt-6">
               <Inbox class="w-9 h-9 stroke-1 mb-1 text-gray-300" />
-              <span v-if="serviceFilter && servicesList.length > 0" class="text-xs text-gray-500">Không có dịch vụ phù hợp bộ lọc</span>
+              <span v-if="(serviceFilter || hasServiceColumnFilter) && servicesList.length > 0" class="text-xs text-gray-500">Không có dịch vụ phù hợp bộ lọc</span>
               <span v-else class="text-xs text-gray-400">No data</span>
             </div>
           </div>
@@ -4656,6 +4781,10 @@ onUnmounted(() => {
           <div class="checkout-payment-title flex items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700">
             <i class="fa-solid fa-money-bill-transfer text-slate-900 text-[12px]"></i>
             <span class="text-slate-900">Thanh Toán</span>
+            <button v-if="hasPaymentColumnFilter" type="button" class="ml-2 text-[11px] font-semibold text-sky-700 underline hover:text-sky-900" @click="clearPaymentColumnFilters">Bỏ lọc cột</button>
+            <span class="ml-auto">
+              <CheckoutColumnSettings v-model="paymentColumnLayout" :labels="paymentColumnLabels" @reset="paymentColumnLayout = mergeColumnLayout(PAYMENT_COLUMNS, null)" />
+            </span>
           </div>
           <!-- Table Container -->
           <div class="flex-1 overflow-auto relative">
@@ -4663,21 +4792,23 @@ onUnmounted(() => {
               <thead class="bg-[#f0f2ea] sticky top-0 border-b border-gray-300 text-[#000000D9] font-semibold">
                 <tr>
                   <th class="px-2 py-1.5 w-8 text-center align-middle border-r border-slate-200 border"><input type="checkbox" :checked="areAllPaymentsSelected" :disabled="paymentSelectionIds.length === 0" @change="toggleAllPaymentSelection($event.target.checked)" class="rounded border-gray-300 disabled:cursor-not-allowed disabled:opacity-50" /></th>
-                  <th class="px-2.5 py-1.5 text-center align-middle border-r border-slate-200 border">Ngày/Giờ</th>
-                  <th class="px-2.5 py-1.5 text-center align-middle border-r border-slate-200 border">Bộ Phận</th>
-                  <th class="px-2.5 py-1.5 text-center align-middle border-r border-slate-200 border">Mô Tả</th>
-                  <th class="px-2.5 py-1.5 text-center align-middle border-r border-slate-200 border">HTTT</th>
-                  <th class="px-2.5 py-1.5 text-center align-middle border-r border-slate-200 border">Số Tiền</th>
-                  <th class="px-2.5 py-1.5 text-center align-middle border-r border-slate-200 border">Folio</th>
-                  <th class="px-2.5 py-1.5 text-center align-middle border-r border-slate-200 border">Mã Thanh Toán</th>
-                  <th class="px-2.5 py-1.5 text-center align-middle border-r border-slate-200 border">Số VAT</th>
-                  <th class="px-2.5 py-1.5 text-center align-middle border-r border-slate-200 border">Giải Trừ CN</th>
-                  <th class="px-2.5 py-1.5 text-center align-middle border-r border-slate-200 border">Người Dùng</th>
+                  <!-- Dòng 476/479: cột theo cấu hình ẩn hiện / sắp xếp, lọc nhanh trên đầu cột -->
+                  <th v-for="column in paymentVisibleColumns" :key="column.key" class="px-2.5 py-1.5 text-center align-middle border-r border-slate-200 border">
+                    <CheckoutColumnFilter
+                      v-if="column.filter"
+                      :label="column.label"
+                      :mode="column.filter"
+                      :options="column.filter === 'list' ? paymentColumnOptions(column) : []"
+                      :model-value="paymentColumnFilters[column.key] ?? (column.filter === 'search' ? '' : [])"
+                      @update:model-value="setPaymentColumnFilter(column.key, $event)"
+                    />
+                    <template v-else>{{ column.label }}</template>
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 <tr
-                  v-for="p in visiblePaymentsList"
+                  v-for="p in displayedPayments"
                   :key="p.id"
                   :draggable="canMovePaymentFolio(p)"
                   @dragstart="handlePaymentDragStart(p, $event)"
@@ -4698,38 +4829,41 @@ onUnmounted(() => {
                       class="rounded border-gray-300"
                     />
                   </td>
-                  <td class="px-2.5 py-1.5 tabular-nums border-slate-200">{{ p.dateTime }}</td>
-                  <td class="px-2.5 py-1.5 border-slate-200">{{ p.department }}</td>
-                  <td class="px-2.5 py-1.5 border-slate-200" :class="p.paymentCode ? 'text-red-600 font-medium' : 'text-gray-800'" @click.stop="startDescriptionEdit('payment', p)">
-                    <input
-                      v-if="isDescriptionEditing('payment', p.id)"
-                      v-autofocus
-                      v-model="descriptionDraft"
-                      maxlength="255"
-                      class="w-full min-w-[120px] rounded border border-sky-400 px-1.5 py-0.5 text-xs text-gray-800 focus:outline-none focus:ring-1 focus:ring-sky-500"
-                      :disabled="isDescriptionSaving"
-                      @keydown.enter.prevent="saveDescriptionEdit()"
-                      @blur="saveDescriptionEdit({ fromBlur: true })"
-                      @keydown.esc.prevent="cancelDescriptionEdit"
-                      @click.stop
-                    />
-                    <span v-else class="cursor-text" title="Click để chỉnh sửa mô tả">{{ p.description }}</span>
-                  </td>
-                  <td class="px-2.5 py-1.5 font-medium text-emerald-600 border-slate-200">{{ p.paymentMethod }}</td>
-                  <td class="px-2.5 py-1.5 text-right tabular-nums font-bold text-slate-900 border-slate-200">{{ formatMoney(p.amount) }}</td>
-                  <td class="px-2.5 py-1.5 text-center font-bold border-slate-200"><span class="inline-block px-2 py-0.5 text-xs">{{ p.folio }}</span></td>
-                  <td class="px-2.5 py-1.5 tabular-nums font-bold text-red-600 border-slate-200">{{ p.paymentCode }}</td>
-                  <td class="px-2.5 py-1.5 border-slate-200">{{ p.vatNo }}</td>
-                  <td class="px-2.5 py-1.5 border-slate-200">{{ p.accounting }}</td>
-                  <td class="px-2.5 py-1.5 border-slate-200">{{ p.userName }}</td>
+                  <template v-for="column in paymentVisibleColumns" :key="column.key">
+                    <td v-if="column.key === 'date'" class="px-2.5 py-1.5 tabular-nums border-slate-200">{{ p.dateTime }}</td>
+                    <td v-else-if="column.key === 'department'" class="px-2.5 py-1.5 border-slate-200">{{ p.department }}</td>
+                    <td v-else-if="column.key === 'description'" class="px-2.5 py-1.5 border-slate-200" :class="p.paymentCode ? 'text-red-600 font-medium' : 'text-gray-800'" @click.stop="startDescriptionEdit('payment', p)">
+                      <input
+                        v-if="isDescriptionEditing('payment', p.id)"
+                        v-autofocus
+                        v-model="descriptionDraft"
+                        maxlength="255"
+                        class="w-full min-w-[120px] rounded border border-sky-400 px-1.5 py-0.5 text-xs text-gray-800 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                        :disabled="isDescriptionSaving"
+                        @keydown.enter.prevent="saveDescriptionEdit()"
+                        @blur="saveDescriptionEdit({ fromBlur: true })"
+                        @keydown.esc.prevent="cancelDescriptionEdit"
+                        @click.stop
+                      />
+                      <span v-else class="cursor-text" title="Click để chỉnh sửa mô tả">{{ p.description }}</span>
+                    </td>
+                    <td v-else-if="column.key === 'method'" class="px-2.5 py-1.5 font-medium text-emerald-600 border-slate-200">{{ p.paymentMethod }}</td>
+                    <td v-else-if="column.key === 'amount'" class="px-2.5 py-1.5 text-right tabular-nums font-bold text-slate-900 border-slate-200">{{ formatMoney(p.amount) }}</td>
+                    <td v-else-if="column.key === 'folio'" class="px-2.5 py-1.5 text-center font-bold border-slate-200"><span class="inline-block px-2 py-0.5 text-xs">{{ p.folio }}</span></td>
+                    <td v-else-if="column.key === 'paymentCode'" class="px-2.5 py-1.5 tabular-nums font-bold text-red-600 border-slate-200">{{ p.paymentCode }}</td>
+                    <td v-else-if="column.key === 'vatNo'" class="px-2.5 py-1.5 border-slate-200">{{ p.vatNo }}</td>
+                    <td v-else-if="column.key === 'accounting'" class="px-2.5 py-1.5 border-slate-200">{{ p.accounting }}</td>
+                    <td v-else-if="column.key === 'userName'" class="px-2.5 py-1.5 border-slate-200">{{ p.userName }}</td>
+                  </template>
                 </tr>
               </tbody>
             </table>
 
             <!-- Empty Data Placeholder -->
-            <div v-if="visiblePaymentsList.length === 0" class="absolute inset-0 flex flex-col items-center justify-center text-gray-400 pt-6">
+            <div v-if="displayedPayments.length === 0" class="absolute inset-0 flex flex-col items-center justify-center text-gray-400 pt-6">
               <Inbox class="w-9 h-9 stroke-1 mb-1 text-gray-300" />
-              <span class="text-xs text-gray-400">No data</span>
+              <span v-if="hasPaymentColumnFilter && visiblePaymentsList.length > 0" class="text-xs text-gray-500">Không có thanh toán phù hợp bộ lọc</span>
+              <span v-else class="text-xs text-gray-400">No data</span>
             </div>
           </div>
 

@@ -35,9 +35,13 @@ import GeneralSearchPage from '@/pages/frontdesk/GeneralSearchPage.vue'
 import CheckoutPage from '@/pages/frontdesk/CheckoutPage.vue'
 import ActivityLogTab from '@/pages/system/components/ActivityLogTab.vue'
 import { isRoomMapRouteOwned, moduleContextFromPath, resolveModulePath } from '@/utils/module-route'
+import { useHkStore } from '@/stores/hk-store'
+import { compareRooms } from '@/utils/hk-room-status'
+import { hkPrintRoomFromRoomMap, getEnglishShiftName, buildWorksheetLegend, legendGridHtml, openHkPrintPreview, worksheetPagesHtml, supervisorChecklistHtml, WORKSHEET_PRINT_STYLE, SUPERVISOR_PRINT_STYLE } from '@/utils/hk-print-templates'
 
 const roomStore = useRoomStore()
 const uiStore = useUiStore()
+const hkStore = useHkStore()
 const authStore = useAuthStore()
 const { can } = usePermission()
 const route = useRoute()
@@ -501,17 +505,15 @@ const currentDateStats = computed(() => (
 const checkinStats = computed(() => {
   const stats = currentDateStats.value
   if (stats?.arrivals_total === undefined) return '-'
-  return isFutureView.value
-    ? `${stats.arrivals_assigned}/${stats.arrivals_total}`
-    : `${stats.arrivals_checked_in}/${stats.arrivals_total}`
+  // Dòng 151 (note 01/12): xem tương lai chưa có phòng nào đã đến -> số đầu là số đã đến (0), không phải số đã gán phòng.
+  return `${stats.arrivals_checked_in}/${stats.arrivals_total}`
 })
 
 const checkoutStats = computed(() => {
   const stats = currentDateStats.value
   if (stats?.departures_total === undefined) return '-'
-  return isFutureView.value
-    ? `${stats.departures_pending}/${stats.departures_total}`
-    : `${stats.departures_checked_out}/${stats.departures_total}`
+  // Dòng 151 (note 01/12): xem tương lai chưa có phòng nào đã đi -> số đầu là số đã đi (0).
+  return `${stats.departures_checked_out}/${stats.departures_total}`
 })
 
 const occupiedStats = computed(() => {
@@ -554,10 +556,10 @@ const roomMapStatistics = computed(() => {
   const arrivals = rooms.filter(isArrival)
   const groupRooms = endOfDayStay.filter(room => Boolean(room.is_git))
   const retailRooms = endOfDayStay.filter(room => !room.is_git)
-  // Phòng COMP: giá 0đ và gán mã giá FOC (fallback khi API chưa trả số liệu dự báo).
-  const compRooms = endOfDayStay.filter(room => rate(room) === 0 && hasRateCode(room, /foc/i))
+  // Dòng 150 (note 27/11): phòng COMP = giá 0đ; phòng nội bộ = mã giá HU (fallback khi API chưa trả số liệu dự báo).
   const huRooms = endOfDayStay.filter(room => hasRateCode(room, /(^|[^a-z])hu([^a-z]|$)|house\s*use/i))
-  const internalRooms = endOfDayStay.filter(room => hasRateCode(room, /noi\s*bo|internal/i))
+  const compRooms = endOfDayStay.filter(room => rate(room) === 0 && !huRooms.includes(room))
+  const internalRooms = huRooms
   const chargeableRooms = endOfDayStay.filter(room => !hasRateCode(room, /comp|(^|[^a-z])hu([^a-z]|$)|house\s*use|noi\s*bo|internal/i))
   const projectedRevenue = chargeableRooms.reduce((sum, room) => sum + rate(room), 0)
   const apiStat = (key, fallback = 0) => {
@@ -575,8 +577,10 @@ const roomMapStatistics = computed(() => {
     pendingCheckoutRooms: apiStat('departures_pending', checkout.length),
     pendingCheckoutPax: apiStat('departures_pending_pax', occupiedPax(checkout)),
     checkedOutRooms: Number(roomStore.stats?.departures_checked_out) || 0,
-    arrivalsRooms: apiStat('arrivals_total', arrivals.length),
-    arrivalsPax: apiStat('arrivals_total_pax', occupiedPax(arrivals)),
+    checkedOutPax: apiStat('departures_checked_out_pax'),
+    // Dòng 150 (note 27/11): Phòng đến = tổng phòng sẽ đến - tổng phòng đã đến (phòng còn chờ đến).
+    arrivalsRooms: apiStat('arrivals_pending', arrivals.length),
+    arrivalsPax: apiStat('arrivals_pending_pax', occupiedPax(arrivals)),
     assignedArrivalRooms: apiStat('arrivals_assigned', arrivals.length),
     assignedArrivalPax: apiStat('arrivals_assigned_pax', occupiedPax(arrivals)),
     checkedInRooms: apiStat('arrivals_checked_in', occupied.length),
@@ -584,11 +588,13 @@ const roomMapStatistics = computed(() => {
     occupiedRooms: apiStat('occupied_current', currentStay.length),
     occupiedPax: apiStat('occupied_current_pax', occupiedPax(currentStay)),
     earlyCheckoutRooms: Number(roomStore.stats?.early_departures) || 0,
+    earlyCheckoutPax: apiStat('early_departures_pax'),
     hourlyRooms: apiStat('day_rooms'),
     hourlyPax: apiStat('day_rooms_pax'),
     sameDayBookings: apiStat('same_day_reservations'),
     sameDayPax: apiStat('same_day_reservations_pax'),
     walkInRooms: apiStat('walk_in_rooms'),
+    walkInPax: apiStat('walk_in_pax'),
     // Khách đoàn / lẻ theo công tắc GIT của booking (Tiền phòng gửi Master), trên phòng đang ở + đến; tính ở API.
     retailRooms: apiStat('forecast_retail_rooms', retailRooms.length),
     retailPax: apiStat('forecast_retail_pax', occupiedPax(retailRooms)),
@@ -883,6 +889,8 @@ async function positionTooltip(rect, room) {
 
 function showTooltip(event, room) {
   if (contextMenu.value?.show) return
+  // Dòng 558: chỉ hiện bảng thông tin phòng khi đang ở màn Sơ đồ phòng
+  if (currentTab.value !== 'room-map') return
   const isBooking = room && (room.booking_status === 'occupied' || room.booking_status === 'reserved' || room.booking_status === 'checkout' || isArrivingTomorrow(room) || room.booking_code)
   const isLocked = isLockedRoom(room)
   if (!room || (!isBooking && !isLocked)) return
@@ -922,6 +930,15 @@ function hideTooltip() {
     hoverTooltip.value.show = false
     tooltipTargetElement = null
   }, 250)
+}
+
+function hideRoomTooltipNow() {
+  if (tooltipTimeout) {
+    clearTimeout(tooltipTimeout)
+    tooltipTimeout = null
+  }
+  hoverTooltip.value.show = false
+  tooltipTargetElement = null
 }
 
 function cancelHide() {
@@ -1398,122 +1415,42 @@ async function bulkUpdateRoomStatus() {
   }
 }
 
-function escapePrintHtml(value) {
-  return String(value ?? '').replace(/[&<>"']/g, char => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;',
-  })[char])
-}
-
-function getRoomMapPrintStatus(room) {
-  const statusLabels = {
-    vacant_ready: 'Sẵn sàng',
-    vacant_clean: 'Phòng sạch',
-    vacant_dirty: 'Phòng bẩn',
-    occupied_ready: 'Đang ở - sẵn sàng',
-    occupied_clean: 'Đang ở - sạch',
-    occupied_dirty: 'Đang ở - bẩn',
-    occupied_ooo: 'Đang ở - OOO',
-    ooo: 'OOO',
-    oos: 'OOS',
-    turndown: 'Lau dọn',
-    housekeeping: 'Dịch vụ dọn phòng',
-    dnd: 'Không làm phiền',
-    vacant_priority: 'Ưu tiên dọn',
-  }
-  const code = String(room?.room_status_code || '').toLowerCase()
-  if (statusLabels[code]) return statusLabels[code]
-
-  const legacyStatusLabels = {
-    available: 'Sẵn sàng',
-    occupied: 'Đang ở',
-    dirty: 'Phòng bẩn',
-    maintenance: 'Bảo trì',
-    reserved: 'Đã đặt',
-    checkout: 'Lau dọn',
-  }
-  return legacyStatusLabels[String(room?.status || '').toLowerCase()] || '-'
-}
-
 function getSelectedRoomsForPrint() {
   return roomStore.rooms
     .filter(room => selectedRoomIds.value.includes(room.id))
     .sort((left, right) => String(left.room_number || '').localeCompare(String(right.room_number || ''), 'vi', { numeric: true }))
 }
 
-function openRoomMapPrintPreview(template) {
+// Dòng 515 (note 01/12): in nhanh từ Room map dùng đúng mẫu in của màn Phân công phòng
+// (mẫu nhân viên = Room Attendant Worksheet, mẫu Sup = FL/Supervisor Check List);
+// tình trạng phòng theo thực tế trên Room map, nhân viên phân công để trống.
+async function openRoomMapPrintPreview(template) {
   showRoomMapPrintMenu.value = false
   const rooms = getSelectedRoomsForPrint()
   if (!rooms.length) {
     uiStore.showToast('Vui lòng chọn phòng cần in.', 'warning')
     return
   }
+  if (!hkStore.activeWorksheetCols.length || !hkStore.activeSupervisorCols.length) await hkStore.loadHkConfig()
 
-  const title = template === 'supervisor' ? 'Mẫu Sup - Room Map' : 'Mẫu nhân viên - Room Map'
-  const preview = window.open('', '_blank')
-  if (!preview) {
+  const workDate = String(rawDate.value || systemDate.value || '').split('T')[0].split(' ')[0]
+  const printRooms = rooms
+    .map(room => hkPrintRoomFromRoomMap(room, workDate, hkStore.activeSymbols))
+    .sort(compareRooms)
+  const engShiftName = getEnglishShiftName(null)
+  const dateStr = workDate.split('-').reverse().join('/')
+  const legendHtml = legendGridHtml(buildWorksheetLegend(hkStore.activeSymbols))
+
+  const opened = template === 'supervisor'
+    ? openHkPrintPreview('FL/Supervisor Check List', supervisorChecklistHtml({
+      rooms: printRooms, cols: hkStore.activeSupervisorCols, engShiftName, dateStr, legendHtml,
+    }), SUPERVISOR_PRINT_STYLE)
+    : openHkPrintPreview('Worksheet', worksheetPagesHtml({
+      sheets: [{ staffNames: '', rooms: printRooms }], cols: hkStore.activeWorksheetCols, engShiftName, dateStr, legendHtml,
+    }).join(''), WORKSHEET_PRINT_STYLE)
+  if (!opened) {
     uiStore.showToast('Trình duyệt đang chặn mở tab mới. Vui lòng cho phép pop-up để xem bản in.', 'warning')
-    return
   }
-
-  const date = escapePrintHtml(formatDate(new Date(rawDate.value)))
-  const roomRows = rooms.map((room, index) => {
-    const commonCells = `
-      <td>${index + 1}</td>
-      <td class="room-number">${escapePrintHtml(room.room_number || '-')}</td>
-      <td>${escapePrintHtml(room.room_type || room.room_class?.code || '-')}</td>
-      <td>${escapePrintHtml(getRoomMapPrintStatus(room))}</td>`
-    if (template === 'supervisor') {
-      return `<tr>${commonCells}<td></td><td></td></tr>`
-    }
-    return `<tr>${commonCells}<td></td></tr>`
-  }).join('')
-
-  const isSupervisor = template === 'supervisor'
-  const header = isSupervisor
-    ? '<th>STT</th><th>Phòng</th><th>Loại Phòng</th><th>Tình Trạng Phòng</th><th>Kiểm Tra</th><th>Ghi Chú</th>'
-    : '<th>STT</th><th>Phòng</th><th>Loại Phòng</th><th>Tình Trạng Phòng</th><th>Ghi Chú</th>'
-  const assignmentLabel = isSupervisor ? 'SUPERVISOR' : 'NHÂN VIÊN LÀM PHÒNG'
-  const reportTitle = isSupervisor ? 'PHIẾU KIỂM TRA SUPERVISOR' : 'PHIẾU LÀM PHÒNG'
-
-  preview.document.write(`<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>${title}</title>
-    <style>
-      * { box-sizing: border-box; }
-      body { margin: 0; background: #e2e8f0; color: #000000d9; font-family: Roboto, Arial, sans-serif; font-size: 12px; }
-      .toolbar { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; padding: 8px 16px; background: #006bdb; color: #fff; }
-      .toolbar button { border: 0; border-radius: 6px; padding: 7px 14px; background: #fff; color: #006bdb; cursor: pointer; font: 600 12px Roboto, Arial, sans-serif; }
-      .sheet { max-width: 1040px; min-height: 297mm; margin: 12px auto; padding: 16mm 12mm; background: #fff; box-shadow: 0 1px 4px rgba(15, 23, 42, .18); }
-      h1 { margin: 0; font-size: 18px; text-align: center; }
-      .sub-title { margin: 4px 0 16px; text-align: center; color: #475569; font-weight: 600; }
-      .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 24px; margin-bottom: 16px; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; }
-      .blank { display: inline-block; min-width: 190px; border-bottom: 1px solid #475569; }
-      table { width: 100%; border-collapse: collapse; }
-      th { padding: 8px 6px; border: 1px solid #94a3b8; background: #f1f5f9; text-align: center; font-weight: 600; }
-      td { height: 32px; padding: 6px; border: 1px solid #94a3b8; vertical-align: middle; }
-      td:first-child { width: 46px; text-align: center; }
-      .room-number { text-align: center; font-weight: 600; }
-      .footer { display: flex; justify-content: space-between; gap: 24px; margin-top: 28px; }
-      .signature { width: 220px; text-align: center; padding-top: 52px; border-bottom: 1px solid #475569; font-weight: 600; }
-      @media print { .toolbar { display: none; } body { background: #fff; } .sheet { margin: 0; max-width: none; box-shadow: none; } }
-    </style></head><body>
-    <div class="toolbar"><span>${reportTitle}</span><button type="button" onclick="window.print()">In</button></div>
-    <main class="sheet">
-      <h1>${reportTitle}</h1>
-      <div class="sub-title">ROOM MAP</div>
-      <section class="meta">
-        <div>NGÀY: <strong>${date}</strong></div>
-        <div>TỔNG SỐ PHÒNG: <strong>${rooms.length}</strong></div>
-        <div>${assignmentLabel}: <span class="blank">&nbsp;</span></div>
-        <div>CA: <span class="blank">&nbsp;</span></div>
-      </section>
-      <table><thead><tr>${header}</tr></thead><tbody>${roomRows}</tbody></table>
-      <div class="footer"><div></div><div class="signature">${assignmentLabel}</div></div>
-    </main></body></html>`)
-  preview.document.close()
-  preview.focus()
 }
 
 // Show Warning toast for features under development
@@ -1749,9 +1686,15 @@ function getRoomCardStyle(room, floorIdx, roomIdx) {
   }
 
   if (settings.value.exactPosition && hasValidGridPosition(room)) {
-    baseStyle.gridRow = String(room.grid_row)
-    // Hai cột đầu dành cho nhãn tầng và khoảng cách chuẩn với thẻ phòng.
-    baseStyle.gridColumn = String(Number(room.grid_column) + 2)
+    if (isExactVertical()) {
+      // Dọc: Hàng (grid_row) là cột tầng, Cột (grid_column) là ô thứ mấy từ trên xuống; hàng 1 dành cho nhãn tầng.
+      baseStyle.gridColumn = String(room.grid_row)
+      baseStyle.gridRow = String(Number(room.grid_column) + 1)
+    } else {
+      baseStyle.gridRow = String(room.grid_row)
+      // Hai cột đầu dành cho nhãn tầng và khoảng cách chuẩn với thẻ phòng.
+      baseStyle.gridColumn = String(Number(room.grid_column) + 2)
+    }
   }
 
   if (hasBkColor) {
@@ -1773,9 +1716,25 @@ function hasValidGridPosition(room) {
     && Number.isInteger(Number(room?.grid_column)) && Number(room.grid_column) > 0
 }
 
+// Vị trí chính xác theo Hàng/Cột của Định nghĩa phòng, giữ đúng chiều xếp tầng Ngang/Dọc đang chọn.
+function isExactVertical() {
+  return settings.value.floorOrientation === 'Dọc'
+}
+
 function getExactRoomMapStyle() {
   const positionedRooms = roomStore.filteredRooms.filter(hasValidGridPosition)
   const maxColumn = Math.max(1, ...positionedRooms.map(room => Number(room.grid_column)))
+  if (isExactVertical()) {
+    const maxRow = Math.max(1, ...positionedRooms.map(room => Number(room.grid_row)))
+    return {
+      gridTemplateColumns: `repeat(${maxRow}, ${settings.value.roomWidth}px)`,
+      gridTemplateRows: `auto repeat(${maxColumn}, ${settings.value.roomHeight}px)`,
+      columnGap: '12px',
+      rowGap: '6px',
+      paddingTop: '16px',
+      paddingLeft: '12px',
+    }
+  }
   return {
     // Giữ nguyên tỷ lệ chế độ ngang thường: nhãn tầng 96px, cách thẻ đầu 16px,
     // các thẻ phòng cách nhau 6px.
@@ -1791,6 +1750,10 @@ function getExactFloorPillStyle(floor) {
   const gridRow = positionedRooms.length
     ? Math.min(...positionedRooms.map(room => Number(room.grid_row)))
     : 1
+
+  if (isExactVertical()) {
+    return { ...getFloorPillStyle(), gridRow: '1', gridColumn: String(gridRow) }
+  }
 
   return {
     height: settings.value.roomHeight + 'px',
@@ -1857,8 +1820,11 @@ function isIsolatedConnectingRoom(room, floorRooms, roomIdx) {
 
 function getConnectingDoorStyle(room, nextRoom) {
   if (settings.value.exactPosition && hasValidGridPosition(room) && hasValidGridPosition(nextRoom)) {
-    const rowDelta = Number(nextRoom.grid_row) - Number(room.grid_row)
-    const columnDelta = Number(nextRoom.grid_column) - Number(room.grid_column)
+    const dataRowDelta = Number(nextRoom.grid_row) - Number(room.grid_row)
+    const dataColumnDelta = Number(nextRoom.grid_column) - Number(room.grid_column)
+    // Chiều Dọc đổi trục: Hàng dữ liệu là cột trên màn hình, Cột dữ liệu là hàng trên màn hình.
+    const rowDelta = isExactVertical() ? dataColumnDelta : dataRowDelta
+    const columnDelta = isExactVertical() ? dataRowDelta : dataColumnDelta
     const iconW = Math.max(14, Math.round(16 * cardScale.value))
     const iconH = Math.max(21, Math.round(25 * cardScale.value))
 
@@ -2795,6 +2761,8 @@ onDeactivated(() => {
 
 watch(currentTab, () => {
   syncRoomMapShortcutListener()
+  // Dòng 558 (note 01/12): đổi sang màn khác (tab) thì tắt bảng thông tin phòng đang rê chuột
+  hideRoomTooltipNow()
 })
 
 watch(() => contextMenu.value.show, (newVal) => {
@@ -4589,7 +4557,7 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
       <!-- Hover Tooltip -->
       <Teleport to="body">
         <Transition name="tooltip-fade">
-          <div v-if="hoverTooltip.show && hoverTooltip.room && !contextMenu.show"
+          <div v-if="hoverTooltip.show && hoverTooltip.room && !contextMenu.show && currentTab === 'room-map'"
             ref="hoverTooltipRef"
             class="fixed z-[9990] pointer-events-none w-[320px] text-[11px] leading-relaxed -translate-x-1/2"
             :style="{ top: hoverTooltip.y + 'px', left: hoverTooltip.x + 'px' }" @mouseenter="cancelHide"
@@ -5223,7 +5191,7 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
                   <tr class="h-7.5">
                     <td class="font-normal text-[#000000D9] border-slate-200">Phòng đã trả</td>
                     <td class="text-center font-normal text-red-500 tabular-nums border-slate-200">{{ roomMapStatistics.checkedOutRooms }}</td>
-                    <td class="text-center font-normal text-slate-400 tabular-nums border-slate-200">-</td>
+                    <td class="text-center font-normal text-[#000000D9] tabular-nums border-slate-200">{{ roomMapStatistics.checkedOutPax }}</td>
                   </tr>
                   <tr class="h-7.5">
                     <td class="font-normal text-[#000000D9] border-slate-200">Phòng đến</td>
@@ -5248,7 +5216,7 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
                   <tr class="h-7.5">
                     <td class="font-normal text-[#000000D9] border-slate-200">Trả phòng sớm</td>
                     <td class="text-center font-normal text-[#000000D9] tabular-nums border-slate-200">{{ roomMapStatistics.earlyCheckoutRooms }}</td>
-                    <td class="text-center font-normal text-slate-400 tabular-nums border-slate-200">-</td>
+                    <td class="text-center font-normal text-[#000000D9] tabular-nums border-slate-200">{{ roomMapStatistics.earlyCheckoutPax }}</td>
                   </tr>
                   <tr class="h-7.5">
                     <td class="font-normal text-[#000000D9] border-slate-200">Phòng ở theo giờ</td>
@@ -5263,7 +5231,7 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
                   <tr class="h-7.5">
                     <td class="font-normal text-[#000000D9] border-slate-200">Khách vãng lai</td>
                     <td class="text-center font-normal text-[#000000D9] tabular-nums border-slate-200">{{ roomMapStatistics.walkInRooms }}</td>
-                    <td class="text-center font-normal text-slate-400 tabular-nums border-slate-200">-</td>
+                    <td class="text-center font-normal text-[#000000D9] tabular-nums border-slate-200">{{ roomMapStatistics.walkInPax }}</td>
                   </tr>
                 </tbody>
               </table>

@@ -19,11 +19,23 @@ class RoomStatusPermissionService
             return false;
         }
 
-        if ($module === ModuleCode::HOUSEKEEPING) {
-            return true;
-        }
-
         $user = $request->user();
+
+        if ($module === ModuleCode::HOUSEKEEPING) {
+            // Dòng 559 (note 01/12): ở module Buồng phòng chỉ user có quyền màn Trạng thái phòng
+            // (đổi Clean/Dirty hoặc cập nhật trạng thái phòng) mới được đổi tình trạng phòng.
+            if ($this->isSuperAdminUser($user)) {
+                return true;
+            }
+            $branchId = $request->attributes->get('_branch_id') ?? $this->resolveBranchId($request);
+            foreach (['hk.room_status.add', 'hk.room.status'] as $code) {
+                if ($user && $user->hasPermission($code, $branchId)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
         if ($this->isSuperAdminUser($user)) {
             return true;
         }

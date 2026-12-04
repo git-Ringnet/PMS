@@ -507,7 +507,17 @@ class GuestController extends Controller
         if ($activeAdults === 0) {
             return response()->json(['success' => false, 'message' => 'Phải còn ít nhất một người lớn trong phòng để checkout trẻ em.'], 422);
         }
+        $systemDate = app(\App\Services\RoomAvailabilityService::class)->getSystemDate();
+        $checkoutTime = now()->format('H:i:s');
         $child->update(['child_status' => BookingRoomGuest::STATUS_CHECKED_OUT]);
+        \App\Models\BookingRoomChild::where('booking_room_id', $room->id)
+            ->where('booking_child_id', $child->id)
+            ->update([
+                'status' => BookingRoomGuest::STATUS_CHECKED_OUT,
+                'actual_checkout_date' => $systemDate->toDateString(),
+                'actual_checkout_time' => $checkoutTime,
+                'checkout_by' => Auth::user()?->username ?? 'system',
+            ]);
         // Giảm số trẻ em/em bé đang ở trên booking_rooms theo nhóm tuổi của trẻ vừa checkout.
         $countColumn = $child->age_group === 'baby' ? 'babies' : 'children_qty';
         $room->update([$countColumn => max(0, (int) $room->{$countColumn} - 1)]);
@@ -586,13 +596,8 @@ class GuestController extends Controller
                 return response()->json(['success' => false, 'message' => 'Chỉ được khôi phục checkout của phòng trong ngày hệ thống.'], 422);
             }
 
-            // Ngày đi sau khôi phục: checkout sớm -> trả lại ngày đi dự kiến (planned, lớn hơn ngày đi hiện tại);
-            // phòng đã gia hạn -> giữ ngày đi hiện tại (lớn hơn planned), không được lùi về ngày đặt ban đầu.
-            $currentDeparture = Carbon::parse($room->departure_date)->startOfDay();
-            $plannedDeparture = $room->planned_departure_date ? Carbon::parse($room->planned_departure_date)->startOfDay() : $currentDeparture;
-            $restoredDepartureDate = $plannedDeparture->gt($currentDeparture)
-                ? $plannedDeparture->toDateString()
-                : $currentDeparture->toDateString();
+            // Giữ ngày đi = ngày checkout (không trả về planned_departure_date) để tránh over phòng khi đã có booking mới.
+            $restoredDepartureDate = Carbon::parse($room->CheckoutDate)->toDateString();
 
             if ($room->room_number) {
                 $hasInhouseBooking = BookingRoom::where('room_number', $room->room_number)
@@ -603,12 +608,9 @@ class GuestController extends Controller
                     return response()->json(['success' => false, 'message' => 'Phòng đã được booking khác check-in, không thể khôi phục checkout.'], 422);
                 }
 
-                // Khôi phục trả lại ngày đi dự kiến (checkout sớm), nên phải xét chiếm dụng
-                // trong toàn bộ khoảng lưu trú được mở lại, tối thiểu là ngày hệ thống.
-                $restoredDeparture = Carbon::parse($restoredDepartureDate)->startOfDay();
-                $occupancyEnd = $restoredDeparture->gt($systemDate) ? $restoredDeparture : $systemDate->copy()->addDay();
+                $occupancyEnd = $systemDate->copy()->addDay();
 
-                // Booking khác đã gán phòng này trong khoảng lưu trú được mở lại cũng xem là đang chiếm dụng.
+                // Booking khác đã gán phòng này trong ngày hệ thống cũng xem là đang chiếm dụng.
                 $hasOccupyingReservation = BookingRoom::where('room_number', $room->room_number)
                     ->where('id', '!=', $room->id)
                     ->where('status', BookingRoom::STATUS_BOOKED)
@@ -634,21 +636,18 @@ class GuestController extends Controller
                 return response()->json(['success' => false, 'message' => 'Không tìm thấy khách checkout để khôi phục.'], 422);
             }
 
-            // Dòng 507 (note 28/11): khôi phục check out phòng mở lại tất cả khách đã check out trong ngày hệ thống
-            // (kể cả khách check out lẻ trước đó trong ngày / lệch vài giây), để phòng không còn nằm trong Đăng ký cũ.
-            // Khách đã check out từ ngày trước vẫn giữ trạng thái đã đi.
-            $restoreDate = $systemDate->toDateString();
+            // Chỉ khôi phục nhóm khách thuộc lần checkout cuối cùng; khách đã checkout lẻ trước đó giữ nguyên trạng thái đã đi.
+            $lastCheckout = $checkedOutGuests->sortByDesc(fn ($guest) => sprintf(
+                '%s %s',
+                $guest->actual_checkout_date?->toDateString() ?? '',
+                $guest->actual_checkout_time ?? ''
+            ))->first();
+            $lastCheckoutDate = $lastCheckout->actual_checkout_date?->toDateString();
+            $lastCheckoutTime = $lastCheckout->actual_checkout_time;
             $restoredGuests = $checkedOutGuests->filter(fn ($guest) =>
-                $guest->actual_checkout_date?->toDateString() === $restoreDate
+                $guest->actual_checkout_date?->toDateString() === $lastCheckoutDate
+                && $guest->actual_checkout_time === $lastCheckoutTime
             );
-            if ($restoredGuests->isEmpty()) {
-                // Dữ liệu cũ không lưu ngày check out của khách: mở lại nhóm check out cuối như trước.
-                $lastCheckout = $checkedOutGuests->sortByDesc(fn ($guest) => sprintf('%s %s', $guest->actual_checkout_date?->toDateString() ?? '', $guest->actual_checkout_time ?? ''))->first();
-                $restoredGuests = $checkedOutGuests->filter(fn ($guest) =>
-                    $guest->actual_checkout_date?->toDateString() === $lastCheckout->actual_checkout_date?->toDateString()
-                    && $guest->actual_checkout_time === $lastCheckout->actual_checkout_time
-                );
-            }
 
             BookingRoomGuest::whereIn('id', $restoredGuests->pluck('id'))->update([
                 'status' => BookingRoomGuest::STATUS_CHECKED_IN,
@@ -657,25 +656,76 @@ class GuestController extends Controller
                 'checkout_by' => null,
             ]);
             app(\App\Services\GuestStatusSyncService::class)->syncForGuestIds($restoredGuests->pluck('guest_id'));
-            $room->children()->where('child_status', BookingRoomGuest::STATUS_CHECKED_OUT)->update(['child_status' => BookingRoomGuest::STATUS_CHECKED_IN]);
-            // Số khách đang ở sau khôi phục: không thấp hơn số khách/trẻ thực sự được mở lại
-            // (trẻ checkout lẻ trước đó đã bị trừ khỏi children_qty/babies).
+
+            // Chỉ khôi phục trẻ em checkout cùng lần cuối của phòng (không mở lại trẻ đã checkout lẻ trước đó hoặc đã chuyển phòng).
+            $roomCheckoutTime = $room->CheckoutTime ? substr((string) $room->CheckoutTime, 0, 8) : null;
+            $checkedOutChildAssignments = $room->childAssignments()
+                ->where('status', BookingRoomGuest::STATUS_CHECKED_OUT)
+                ->get();
+            $restoredChildIds = $checkedOutChildAssignments->filter(function ($assignment) use ($restoredDepartureDate, $roomCheckoutTime, $lastCheckoutDate, $lastCheckoutTime) {
+                $childDate = $assignment->actual_checkout_date?->toDateString();
+                $childTime = $assignment->actual_checkout_time ? substr((string) $assignment->actual_checkout_time, 0, 8) : null;
+                if (!$childDate && !$childTime) {
+                    return true;
+                }
+                if ($roomCheckoutTime && $childDate === $restoredDepartureDate && $childTime === $roomCheckoutTime) {
+                    return true;
+                }
+                return $childDate === $lastCheckoutDate && $childTime === ($lastCheckoutTime ? substr((string) $lastCheckoutTime, 0, 8) : null);
+            })->pluck('booking_child_id')->filter()->values();
+
+            if ($restoredChildIds->isNotEmpty()) {
+                $room->children()
+                    ->whereIn('id', $restoredChildIds)
+                    ->where('child_status', BookingRoomGuest::STATUS_CHECKED_OUT)
+                    ->update(['child_status' => BookingRoomGuest::STATUS_CHECKED_IN]);
+                $room->childAssignments()
+                    ->whereIn('booking_child_id', $restoredChildIds)
+                    ->where('status', BookingRoomGuest::STATUS_CHECKED_OUT)
+                    ->update([
+                        'status' => BookingRoomGuest::STATUS_CHECKED_IN,
+                        'actual_checkout_date' => $restoredDepartureDate,
+                        'actual_checkout_time' => \App\Support\StandardStayTimes::checkOut(),
+                        'checkout_by' => null,
+                    ]);
+            } elseif ($checkedOutChildAssignments->isEmpty()) {
+                // Dữ liệu cũ không có bảng booking_room_children
+                $room->children()
+                    ->where('child_status', BookingRoomGuest::STATUS_CHECKED_OUT)
+                    ->update(['child_status' => BookingRoomGuest::STATUS_CHECKED_IN]);
+            }
+
             $activeAdults = $room->guests()->whereNotIn('status', [BookingRoomGuest::STATUS_CHECKED_OUT, BookingRoomGuest::STATUS_CANCELLED, 100])->count();
-            $activeChildren = $room->children()->whereIn('child_status', [0, BookingRoomGuest::STATUS_CHECKED_IN])->get(['age_group']);
+            $activeChildren = $room->children()->whereIn('child_status', [BookingRoomGuest::STATUS_ACTIVE, BookingRoomGuest::STATUS_CHECKED_IN])->get(['age_group']);
+            $hasChildRecords = $room->children()->exists();
+            $restoredNights = $room->is_day_use
+                ? 0
+                : max(0, Carbon::parse($room->arrival_date)->startOfDay()->diffInDays(Carbon::parse($restoredDepartureDate)->startOfDay()));
+
             $room->update([
-                'adults' => max((int) $room->adults, $activeAdults),
-                'children_qty' => max((int) $room->children_qty, $activeChildren->where('age_group', '!=', 'baby')->count()),
-                'babies' => max((int) $room->babies, $activeChildren->where('age_group', 'baby')->count()),
+                'adults' => max(1, $activeAdults),
+                'children_qty' => $hasChildRecords ? $activeChildren->where('age_group', '!=', 'baby')->count() : (int) $room->children_qty,
+                'babies' => $hasChildRecords ? $activeChildren->where('age_group', 'baby')->count() : (int) $room->babies,
                 'status' => BookingRoom::STATUS_CHECKED_IN,
                 'departure_date' => $restoredDepartureDate,
-                'ActutalNumOfDays' => $room->is_day_use
-                    ? 0
-                    : max(0, Carbon::parse($room->arrival_date)->startOfDay()->diffInDays(Carbon::parse($restoredDepartureDate)->startOfDay())),
+                'NumOfDays' => $restoredNights,
+                'ActutalNumOfDays' => $restoredNights,
                 'CheckoutDate' => $restoredDepartureDate,
                 'CheckoutTime' => \App\Support\StandardStayTimes::checkOut(),
                 'check_out_user' => null,
             ]);
-            if ($room->room) $room->room->update(['status' => 'occupied']);
+            // Không ép phòng dơ về occupied_ready (phòng sạch sẵn sàng) khi khôi phục checkout.
+            if ($room->room) {
+                $roomStatusMap = [
+                    'vacant_dirty' => 'occupied_dirty',
+                    'vacant_ready' => 'occupied_ready',
+                    'ooo' => 'occupied_ooo',
+                ];
+                $currentRoomStatusCode = $room->room->room_status_code;
+                if (isset($roomStatusMap[$currentRoomStatusCode])) {
+                    $room->room->update(['room_status_code' => $roomStatusMap[$currentRoomStatusCode]]);
+                }
+            }
             app(BookingStatusSyncService::class)->sync($room->booking_id);
 
             return response()->json([
@@ -752,6 +802,13 @@ class GuestController extends Controller
         });
     }
 
+    private function timeToSeconds($time): int
+    {
+        $parts = array_map('intval', explode(':', (string) $time) + [0, 0, 0]);
+
+        return $parts[0] * 3600 + ($parts[1] ?? 0) * 60 + ($parts[2] ?? 0);
+    }
+
     /** Re checkout Master/phòng chỉ dành cho role cấu hình trong RoleUserReCheckout (để trống sẽ từ chối). */
     private function denyReCheckout(): ?\Illuminate\Http\JsonResponse
     {
@@ -779,15 +836,18 @@ class GuestController extends Controller
             }
             if ($pivots->isEmpty()) throw new \RuntimeException('Phải chọn ít nhất một khách đang lưu trú trong phòng.');
             $systemDate = app(\App\Services\RoomAvailabilityService::class)->getSystemDate();
-            foreach ($pivots as $pivot) $pivot->update(['status' => BookingRoomGuest::STATUS_CHECKED_OUT, 'actual_checkout_date' => $systemDate->toDateString(), 'actual_checkout_time' => now()->format('H:i:s'), 'checkout_by' => Auth::user()?->username ?? 'system']);
+            // Dòng 507: một lần trả phòng dùng chung một giờ check out cho mọi khách và phòng,
+            // để khôi phục nhận đúng cả nhóm khách (ghi now() từng khách có thể lệch giây).
+            $checkoutTime = now()->format('H:i:s');
+            foreach ($pivots as $pivot) $pivot->update(['status' => BookingRoomGuest::STATUS_CHECKED_OUT, 'actual_checkout_date' => $systemDate->toDateString(), 'actual_checkout_time' => $checkoutTime, 'checkout_by' => Auth::user()?->username ?? 'system']);
             $remaining = $room->guests()->whereNotIn('status', [BookingRoomGuest::STATUS_CHECKED_OUT, BookingRoomGuest::STATUS_CANCELLED])->count();
             if ($remaining === 0) {
                 if ($room->children()->exists() && !$fullRoom) throw new \RuntimeException('Không thể checkout hết người lớn để chỉ còn trẻ em trong phòng.');
-                $room->children()->where('child_status', 0)->update(['child_status' => 2]);
+                $room->children()->whereIn('child_status', [BookingRoomGuest::STATUS_ACTIVE, BookingRoomGuest::STATUS_CHECKED_IN])->update(['child_status' => BookingRoomGuest::STATUS_CHECKED_OUT]);
                 $room->update([
                     'status' => BookingRoom::STATUS_CHECKED_OUT,
                     'CheckoutDate' => $systemDate->toDateString(),
-                    'CheckoutTime' => now()->format('H:i:s'),
+                    'CheckoutTime' => $checkoutTime,
                     'departure_date' => $systemDate->toDateString(),
                     'check_out_user' => Auth::user()?->username ?? 'system',
                 ]);
@@ -1628,6 +1688,26 @@ class GuestController extends Controller
 
         if (!$pivot->is_primary) {
             DB::transaction(function () use ($roomId, $pivot) {
+                // Dòng 556 (note 01/12): dịch vụ/bill của phòng chưa ghi rõ khách được coi là của khách chính.
+                // Đổi khách chính thì "đóng dấu" các khoản đã post cho khách chính cũ để khách mới không nhận thêm
+                // (màn Hóa đơn bị nhân đôi doanh thu). Dịch vụ dự kiến chưa post vẫn theo khách chính mới.
+                $previousPrimaryId = BookingRoomGuest::where('booking_room_id', $roomId)
+                    ->where('is_primary', true)
+                    ->where('id', '!=', $pivot->id)
+                    ->value('guest_id');
+                if ($previousPrimaryId) {
+                    \App\Models\BookingRoomService::where('booking_room_id', $roomId)
+                        ->where(fn ($q) => $q->whereNull('guest_id')->orWhere('guest_id', ''))
+                        ->where(fn ($q) => $q->where('is_posted', 1)->orWhereNotNull('service_bill_id'))
+                        ->update(['guest_id' => $previousPrimaryId]);
+
+                    $roomBills = fn () => \App\Models\ServiceBill::where('RentalRoomId2', $roomId)
+                        ->where(fn ($q) => $q->whereNull('CustomerId2')->orWhere('CustomerId2', ''));
+                    // Bill đã ghi khách phát sinh (CustomerId1) thì giữ nguyên chủ đó; bill chưa có chủ thì về khách chính cũ.
+                    $roomBills()->whereNotNull('CustomerId1')->where('CustomerId1', '!=', '')->update(['CustomerId2' => DB::raw('CustomerId1')]);
+                    $roomBills()->update(['CustomerId2' => $previousPrimaryId]);
+                }
+
                 BookingRoomGuest::where('booking_room_id', $roomId)
                     ->where('id', '!=', $pivot->id)
                     ->update(['is_primary' => false]);

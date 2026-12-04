@@ -133,6 +133,21 @@ class BookingRoomServiceFolioTest extends TestCase
         ])->assertSuccessful();
     }
 
+    /** Task 566 (note server 02/12): bill chính chưa thanh toán nhưng bản sao buồng phòng bị ghi "đã thanh toán" nhầm vẫn chuyển được. */
+    public function test_unpaid_bill_with_stale_paid_housekeeping_copy_can_be_transferred(): void
+    {
+        [$user, , $bookingB, $roomA1, , $roomB, $bill] = $this->pastDateTransferScenario();
+        \App\Models\HotelConfig::updateOrCreate(['name' => 'RoleUserAllowTransBillPastDateToAnotherBK'], ['value' => '']);
+        $bill->update(['Date' => '2026-09-29 00:00:00']);
+        $hk = HousekeepingServiceBill::create(['BillServiceId' => $bill->Ma, 'Status' => 2, 'BillEdit' => 0, 'Outlet' => 'MB', 'Department' => 'FO', 'Currency' => 'VND']);
+
+        $this->actingAs($user)->patchJson("/api/booking-rooms/{$roomA1->id}/services/folio", [
+            'service_bill_ids' => [$bill->Ma], 'target_booking_id' => $bookingB->id, 'target_room_id' => $roomB->id,
+        ])->assertSuccessful();
+
+        $this->assertDatabaseHas('service_bills', ['RentalRoomId2' => $roomB->id, 'Status' => 1, 'Edit' => 0]);
+    }
+
     public function test_note_2711_role_param_alone_allows_past_date_deposit_to_another_booking(): void
     {
         [$user, $bookingA, $bookingB] = $this->pastDateTransferScenario();
@@ -1325,6 +1340,9 @@ class BookingRoomServiceFolioTest extends TestCase
             $reservedRoom->update(['room_number' => '102', 'status' => BookingRoom::STATUS_BOOKED, 'rate' => 500000]);
             $unassignedRoom->update(['status' => BookingRoom::STATUS_CHECKED_IN, 'rate' => 500000]);
         });
+        // Dòng 543 (note 01/12): bill tự động chuyển về master, Guest = tên khách phát sinh của mã phòng thuê 1.
+        $roomGuest = Guest::create(['full_name' => 'Khach phong 101']);
+        BookingRoomGuest::create(['booking_room_id' => $inhouseRoom->id, 'guest_id' => $roomGuest->id, 'is_primary' => true, 'status' => BookingRoomGuest::STATUS_CHECKED_IN]);
         $department = Department::firstOrCreate(['code' => 'FO'], ['name' => 'Reception/ Lê Tân']);
         HotelService::create([
             'code' => 'RM', 'name' => 'Dịch vụ phòng nghỉ',
@@ -1345,6 +1363,8 @@ class BookingRoomServiceFolioTest extends TestCase
 
         $this->assertDatabaseHas('service_bills', [
             'RentalRoomId1' => $inhouseRoom->id,
+            'CustomerId1' => $roomGuest->id,
+            'Guest' => 'Khach phong 101',
             'RegisterID2' => $booking->id,
             'RentalRoomId2' => null,
             'CustomerId2' => null,
@@ -2189,6 +2209,249 @@ class BookingRoomServiceFolioTest extends TestCase
         $this->assertEquals(200000, (float) $activeEb()->value('Amount'));
     }
 
+    /**
+     * Dòng 465: phòng có tiền phòng + phụ thu thêm người (EP) cài sẵn; post tiền phòng tự động rồi xóa hết bill,
+     * post lại tiền phòng tự động phải post lại cả EP (không chỉ tiền phòng).
+     */
+    public function test_row465_auto_room_charge_reposts_setup_extra_services_after_bills_are_deleted(): void
+    {
+        $user = $this->createFolioUser();
+        SystemDateRoll::create(['system_date' => '2026-08-06', 'actual_date' => now(), 'shift' => '1', 'username' => $user->username]);
+        $booking = Booking::create([
+            'booking_name' => 'Task 465', 'arrival_date' => '2026-08-06', 'departure_date' => '2026-08-07',
+            'num_of_days' => 1, 'booking_date' => '2026-08-06', 'created_by' => $user->username,
+        ]);
+        $room = $this->makeRoom($booking, 'GAL1-465');
+        $room->forceFill(['status' => BookingRoom::STATUS_CHECKED_IN, 'rate' => 770000])->saveQuietly();
+        $department = Department::firstOrCreate(['code' => 'FO'], ['name' => 'Reception']);
+        $department->hotelServices()->attach(HotelService::create(['code' => 'EP', 'name' => 'Extra Person', 'price' => 350000, 'department_id' => $department->id])->id);
+        $setupRows = [];
+        foreach ([['RM', 770000], ['EP', 350000]] as [$code, $rate]) {
+            $row = BookingRoomService::create([
+                'booking_room_id' => $room->id, 'service_code' => $code, 'service_name' => $code,
+                'service_date' => '2026-08-06', 'quantity' => 1, 'rate' => $rate, 'total_amount' => $rate,
+                'department' => 'FO', 'is_room' => 1, 'folio' => 1, 'is_posted' => 0,
+            ]);
+            // Dòng cài ở màn đăng ký từ trước khi post.
+            $row->forceFill(['created_at' => '2026-08-05 10:00:00'])->saveQuietly();
+            $setupRows[$code] = $row;
+        }
+        $auto = ['booking_room_id' => $room->id, 'mode' => 'auto', 'folio' => 1, 'date_from' => '2026-08-06', 'date_to' => '2026-08-06'];
+        $active = fn (string $code) => ServiceBill::where('RentalRoomId1', $room->id)->where('ServiceId', $code)->where('Status', 1)->where('Edit', 0);
+
+        $first = $this->actingAs($user)->postJson('/api/booking-room-services/post-room-charge', $auto);
+        $this->assertTrue($first->isSuccessful(), 'Post lần đầu: ' . $first->getContent());
+        $this->assertSame(1, $active('EP')->count(), 'Lần post đầu phải có EP');
+
+        // Xóa hết bill (bill ở phòng xóa tại phòng, bill đang ở Master xóa tại Master).
+        $roomBills = ServiceBill::where('RentalRoomId1', $room->id)->where('Status', 1)->where('Edit', 0)->where('RentalRoomId2', $room->id)->pluck('Ma')->all();
+        $masterBills = ServiceBill::where('RentalRoomId1', $room->id)->where('Status', 1)->where('Edit', 0)->whereNull('RentalRoomId2')->pluck('Ma')->all();
+        if ($roomBills) {
+            $cancel = $this->actingAs($user)->postJson("/api/booking-rooms/{$room->id}/services/cancel", ['service_bill_ids' => $roomBills, 'reason' => 'Post lại']);
+            $this->assertTrue($cancel->isSuccessful(), 'Xóa bill phòng: ' . $cancel->getContent());
+        }
+        if ($masterBills) {
+            $cancel = $this->actingAs($user)->postJson("/api/booking-rooms/master-{$booking->id}/services/cancel", ['service_bill_ids' => $masterBills, 'reason' => 'Post lại']);
+            $this->assertTrue($cancel->isSuccessful(), 'Xóa bill Master: ' . $cancel->getContent());
+        }
+        $this->assertSame(0, $active('EP')->count());
+        $this->assertDatabaseHas('booking_room_services', ['id' => $setupRows['EP']->id, 'service_bill_id' => null, 'is_posted' => 0]);
+
+        $this->actingAs($user)->postJson('/api/booking-room-services/post-room-charge', $auto)->assertSuccessful();
+        $this->assertSame(1, $active('RM')->count());
+        $this->assertSame(1, $active('EP')->count(), 'Post lại tự động phải post lại cả EP');
+    }
+
+    /**
+     * Dòng 465 (dữ liệu cũ trước 18/11): dòng cài sẵn EP vẫn trỏ service_bill_id tới bill đã xóa (is_posted = 1)
+     * -> post tiền phòng tự động phải coi như chưa post và post lại EP, gắn mã bill mới.
+     */
+    public function test_row465_setup_row_still_linked_to_a_deleted_bill_is_reposted(): void
+    {
+        $user = $this->createFolioUser();
+        SystemDateRoll::create(['system_date' => '2026-08-06', 'actual_date' => now(), 'shift' => '1', 'username' => $user->username]);
+        $booking = Booking::create([
+            'booking_name' => 'Task 465 legacy', 'arrival_date' => '2026-08-06', 'departure_date' => '2026-08-07',
+            'num_of_days' => 1, 'booking_date' => '2026-08-06', 'created_by' => $user->username,
+        ]);
+        $room = $this->makeRoom($booking, 'GAL1-465L');
+        $room->forceFill(['status' => BookingRoom::STATUS_CHECKED_IN, 'rate' => 770000])->saveQuietly();
+        $department = Department::firstOrCreate(['code' => 'FO'], ['name' => 'Reception']);
+        $department->hotelServices()->attach(HotelService::create(['code' => 'EP', 'name' => 'Extra Person', 'price' => 350000, 'department_id' => $department->id])->id);
+        BookingRoomService::create([
+            'booking_room_id' => $room->id, 'service_code' => 'RM', 'service_name' => 'RM', 'service_date' => '2026-08-06',
+            'quantity' => 1, 'rate' => 770000, 'total_amount' => 770000, 'department' => 'FO', 'is_room' => 1, 'folio' => 1, 'is_posted' => 0,
+        ]);
+        $deletedBill = $this->makeBill('Phụ thu thêm người (Correct : xóa)');
+        $deletedBill->update(['ServiceId' => 'EP', 'Amount' => 350000, 'Edit' => 1, 'Status' => 3, 'RentalRoomId1' => $room->id, 'RentalRoomId2' => $room->id]);
+        $ep = BookingRoomService::create([
+            'booking_room_id' => $room->id, 'service_code' => 'EP', 'service_name' => 'Extra Person', 'service_date' => '2026-08-06',
+            'quantity' => 1, 'rate' => 350000, 'total_amount' => 350000, 'department' => 'FO', 'is_room' => 1, 'folio' => 1,
+            'is_posted' => 1, 'service_bill_id' => $deletedBill->Ma, 'service_bill_detail_no' => 1, 'posted_at' => '2026-08-05 09:00:00',
+        ]);
+
+        $this->actingAs($user)->postJson('/api/booking-room-services/post-room-charge', [
+            'booking_room_id' => $room->id, 'mode' => 'auto', 'folio' => 1, 'date_from' => '2026-08-06', 'date_to' => '2026-08-06',
+        ])->assertSuccessful();
+
+        $newEp = ServiceBill::where('RentalRoomId1', $room->id)->where('ServiceId', 'EP')->where('Status', 1)->where('Edit', 0)->first();
+        $this->assertNotNull($newEp, 'Phải post lại EP');
+        $this->assertEquals(350000, (float) $newEp->Amount);
+        $this->assertSame((int) $newEp->Ma, (int) $ep->fresh()->service_bill_id);
+    }
+
+    /** Dòng 459: các đường post bill ghi đồng nhất mã đăng ký / phòng / khách / công ty (1 và 2). */
+    public function test_row459_every_posting_path_fills_registration_guest_and_company_links(): void
+    {
+        $user = $this->createFolioUser();
+        SystemDateRoll::create(['system_date' => '2026-08-06', 'actual_date' => now(), 'shift' => '1', 'username' => $user->username]);
+        $company = \App\Models\Company::create(['name' => 'Cong ty 459']);
+        $booking = Booking::create([
+            'booking_name' => 'Task 459', 'arrival_date' => '2026-08-06', 'departure_date' => '2026-08-07', 'company_id' => $company->id,
+            'num_of_days' => 1, 'booking_date' => '2026-08-06', 'created_by' => $user->username,
+        ]);
+        $room = $this->makeRoom($booking, 'GAL459-101');
+        $room->forceFill(['status' => BookingRoom::STATUS_CHECKED_IN, 'rate' => 500000])->saveQuietly();
+        $guest = Guest::create(['full_name' => 'Khach 459']);
+        BookingRoomGuest::create(['booking_room_id' => $room->id, 'guest_id' => $guest->id, 'is_primary' => true, 'status' => BookingRoomGuest::STATUS_CHECKED_IN]);
+        $department = Department::firstOrCreate(['code' => 'FO'], ['name' => 'Reception']);
+        foreach ([['MS', 'Dịch vụ khác'], ['EP', 'Extra Person']] as [$code, $name]) {
+            $department->hotelServices()->attach(HotelService::create(['code' => $code, 'name' => $name, 'price' => 100000, 'department_id' => $department->id])->id);
+        }
+        HousekeepingOutlet::firstOrCreate(['code' => 'MB'], ['name' => 'Minibar', 'service_code' => 'MB', 'is_active' => true, 'show_in_add_service' => true]);
+        $product = Product::create(['product_category_id' => ProductCategory::create(['name' => 'Minibar', 'outlet' => 'MB'])->id, 'name' => 'Pepsi', 'price' => 20000]);
+        BookingRoomService::create([
+            'booking_room_id' => $room->id, 'service_code' => 'EP', 'service_name' => 'Extra Person', 'service_date' => '2026-08-06',
+            'quantity' => 1, 'rate' => 100000, 'total_amount' => 100000, 'department' => 'FO', 'is_room' => 1, 'folio' => 1, 'is_posted' => 0,
+        ]);
+
+        // Hóa đơn: thêm dịch vụ FO, bill buồng phòng, tiền phòng tự động (kèm EP cài sẵn).
+        $this->actingAs($user)->postJson('/api/booking-room-services/post-fo-service-bill', [
+            'booking_room_id' => $room->id, 'date_from' => '2026-08-06', 'date_to' => '2026-08-06',
+            'service_code' => 'MS', 'quantity' => 1, 'rate' => 100000, 'folio' => 1, 'currency' => 'VND',
+        ])->assertSuccessful();
+        $this->actingAs($user)->postJson('/api/booking-room-services/post-housekeeping-bill', [
+            'booking_room_id' => $room->id, 'posting_source' => 'FO', 'service_date' => '2026-08-06', 'folio' => 1,
+            'bills' => [['group' => 'MB', 'items' => [[
+                'id' => $product->id, 'name' => 'Pepsi', 'qty' => 1, 'price' => 20000, 'original_rate' => 20000,
+                'net_price' => 20000, 'total_amount' => 20000, 'service_charge' => 0, 'special_tax' => 0, 'tax' => 0,
+            ]]]],
+        ])->assertSuccessful();
+        $this->actingAs($user)->postJson('/api/booking-room-services/post-room-charge', [
+            'booking_room_id' => $room->id, 'mode' => 'auto', 'folio' => 1, 'date_from' => '2026-08-06', 'date_to' => '2026-08-06',
+        ])->assertSuccessful();
+
+        $roomBills = ServiceBill::where('RentalRoomId2', $room->id)->where('Edit', 0)->get();
+        $this->assertGreaterThanOrEqual(3, $roomBills->count());
+        foreach ($roomBills as $bill) {
+            $label = "Bill {$bill->ServiceId} (Ma {$bill->Ma})";
+            $this->assertSame((string) $booking->id, (string) $bill->RegisterId1, "$label thiếu RegisterId1");
+            $this->assertSame((string) $booking->id, (string) $bill->RegisterID2, "$label thiếu RegisterID2");
+            $this->assertSame((string) $room->id, (string) $bill->RentalRoomId1, "$label thiếu RentalRoomId1");
+            $this->assertSame((string) $guest->id, (string) $bill->CustomerId1, "$label thiếu CustomerId1");
+            $this->assertSame((string) $guest->id, (string) $bill->CustomerId2, "$label thiếu CustomerId2");
+            $this->assertSame((string) $company->id, (string) $bill->CompanyId1, "$label thiếu CompanyId1");
+            $this->assertSame((string) $company->id, (string) $bill->CompanyId2, "$label thiếu CompanyId2");
+        }
+    }
+
+    /** Dòng 459: bill đang ở Master chỉ được bổ sung công ty, không gắn khách (vẫn là bill Master). */
+    public function test_row459_master_bill_keeps_no_current_room_or_guest(): void
+    {
+        $company = \App\Models\Company::create(['name' => 'Cong ty 459M']);
+        $booking = Booking::create([
+            'booking_name' => 'Task 459M', 'arrival_date' => '2026-08-06', 'departure_date' => '2026-08-07', 'company_id' => $company->id,
+            'num_of_days' => 1, 'booking_date' => '2026-08-06', 'created_by' => 'test',
+        ]);
+        $room = $this->makeRoom($booking, 'GAL459-M');
+        BookingRoomGuest::create(['booking_room_id' => $room->id, 'guest_id' => Guest::create(['full_name' => 'Khach M'])->id, 'is_primary' => true, 'status' => BookingRoomGuest::STATUS_CHECKED_IN]);
+        $bill = $this->makeBill('Dịch vụ phòng nghỉ (R_101=>BK)');
+        $bill->update(['RegisterId1' => $booking->id, 'RentalRoomId1' => $room->id, 'RegisterID2' => $booking->id, 'RentalRoomId2' => null, 'CustomerId2' => null]);
+
+        $fresh = $bill->fresh();
+        $this->assertNull($fresh->RentalRoomId2);
+        $this->assertNull($fresh->CustomerId2);
+        $this->assertSame((string) $company->id, (string) $fresh->CompanyId2);
+        $this->assertSame((string) $company->id, (string) $fresh->CompanyId1);
+    }
+
+    /**
+     * Dòng 459: kéo chuyển bill RM chỉ nối thêm phần chuyển, giữ nguyên mô tả gốc
+     * (vd "Dịch vụ phòng nghỉ 505 (R_505=>R_102) (R_102=>R_103)"); chạy lại tiền phòng của phòng gốc
+     * không được ghi đè mô tả/số tiền của bill RM đã chuyển đi.
+     */
+    public function test_row459_transferred_room_charge_keeps_original_description(): void
+    {
+        $user = $this->createFolioUser();
+        SystemDateRoll::create(['system_date' => '2026-08-06', 'actual_date' => now(), 'shift' => '1', 'username' => $user->username]);
+        $booking = Booking::create([
+            'booking_name' => 'Task 459 RM', 'arrival_date' => '2026-08-06', 'departure_date' => '2026-08-07', 'status' => Booking::STATUS_CHECKIN, 'is_master_room_rate' => 0,
+            'num_of_days' => 1, 'booking_date' => '2026-08-06', 'created_by' => $user->username,
+        ]);
+        $rooms = [];
+        $form = RoomForm::firstOrCreate(['name' => 'Test Form']);
+        foreach (['505', '102', '103'] as $number) {
+            $r = $this->makeRoom($booking, "GAL459-{$number}");
+            Room::create(['room_number' => $number, 'room_form_id' => $form->id, 'room_class_id' => $r->room_class_id, 'floor' => '1']);
+            $r->forceFill(['room_number' => $number, 'status' => BookingRoom::STATUS_CHECKED_IN, 'rate' => 500000])->saveQuietly();
+            $rooms[$number] = $r;
+        }
+        $auto = fn (BookingRoom $r) => ['booking_room_id' => $r->id, 'mode' => 'auto', 'folio' => 1, 'date_from' => '2026-08-06', 'date_to' => '2026-08-06'];
+        $this->actingAs($user)->postJson('/api/booking-room-services/post-room-charge', $auto($rooms['505']))->assertSuccessful();
+        $rm = ServiceBill::where('RentalRoomId1', $rooms['505']->id)->where('ServiceId', 'RM')->where('Edit', 0)->firstOrFail();
+        $original = $rm->DescriptionServive;
+        $this->assertStringContainsString('505', $original);
+
+        $move = function (BookingRoom $from, BookingRoom $to) use ($user, $booking) {
+            $bill = ServiceBill::where('RentalRoomId2', $from->id)->where('ServiceId', 'RM')->where('Edit', 0)->firstOrFail();
+            $this->actingAs($user)->patchJson("/api/booking-rooms/{$from->id}/services/folio", [
+                'service_bill_ids' => [$bill->Ma], 'target_booking_id' => $booking->id, 'target_room_id' => $to->id,
+            ])->assertSuccessful();
+        };
+        $move($rooms['505'], $rooms['102']);
+        $move($rooms['102'], $rooms['103']);
+
+        $moved = ServiceBill::where('RentalRoomId2', $rooms['103']->id)->where('ServiceId', 'RM')->where('Edit', 0)->firstOrFail();
+        $this->assertSame("{$original} (R_505=>R_102) (R_102=>R_103)", $moved->DescriptionServive);
+
+        // Chạy lại tiền phòng phòng 505 cùng ngày: không ghi đè bill RM đã chuyển sang 103.
+        $this->actingAs($user)->postJson('/api/booking-room-services/post-room-charge', $auto($rooms['505']))->assertSuccessful();
+        $this->assertSame("{$original} (R_505=>R_102) (R_102=>R_103)", $moved->fresh()->DescriptionServive);
+        $this->assertSame((string) $rooms['103']->id, (string) $moved->fresh()->RentalRoomId2);
+    }
+
+    /** Dòng 459: bill RM đang ở Master (GIT) kéo xuống phòng 102 giữ mô tả gốc của phòng 505, chỉ nối thêm (BK=>R). */
+    public function test_row459_master_room_charge_moved_to_room_keeps_original_description(): void
+    {
+        $user = $this->createFolioUser();
+        SystemDateRoll::create(['system_date' => '2026-08-06', 'actual_date' => now(), 'shift' => '1', 'username' => $user->username]);
+        $booking = Booking::create([
+            'booking_name' => 'Task 459 GIT', 'arrival_date' => '2026-08-06', 'departure_date' => '2026-08-07', 'status' => Booking::STATUS_CHECKIN, 'is_master_room_rate' => 1,
+            'num_of_days' => 1, 'booking_date' => '2026-08-06', 'created_by' => $user->username,
+        ]);
+        $form = RoomForm::firstOrCreate(['name' => 'Test Form']);
+        $rooms = [];
+        foreach (['505', '102'] as $number) {
+            $r = $this->makeRoom($booking, "GALGIT-{$number}");
+            Room::create(['room_number' => $number, 'room_form_id' => $form->id, 'room_class_id' => $r->room_class_id, 'floor' => '1']);
+            $r->forceFill(['room_number' => $number, 'status' => BookingRoom::STATUS_CHECKED_IN, 'rate' => 500000])->saveQuietly();
+            $rooms[$number] = $r;
+        }
+        $this->actingAs($user)->postJson('/api/booking-room-services/post-room-charge', [
+            'booking_room_id' => $rooms['505']->id, 'mode' => 'auto', 'folio' => 1, 'date_from' => '2026-08-06', 'date_to' => '2026-08-06',
+        ])->assertSuccessful();
+        $masterRm = ServiceBill::where('RentalRoomId1', $rooms['505']->id)->where('ServiceId', 'RM')->where('Edit', 0)->whereNull('RentalRoomId2')->firstOrFail();
+        $original = $masterRm->DescriptionServive;
+        $this->assertStringContainsString('505', $original);
+
+        // Đứng ở phòng 102, tập hợp/kéo bill RM của Master về phòng.
+        $this->actingAs($user)->postJson("/api/booking-rooms/{$rooms['102']->id}/services/quick-transfer", ['bill_ids' => [$masterRm->Ma]])
+            ->assertSuccessful();
+
+        $moved = ServiceBill::where('RentalRoomId2', $rooms['102']->id)->where('ServiceId', 'RM')->where('Edit', 0)->firstOrFail();
+        $this->assertSame("{$original} (BK_{$booking->id}=>R_102)", $moved->DescriptionServive);
+    }
+
     public function test_master_room_charge_does_not_post_after_a_room_specific_departure(): void
     {
         $user = $this->createFolioUser();
@@ -2408,6 +2671,56 @@ class BookingRoomServiceFolioTest extends TestCase
         $roomForm = RoomForm::firstOrCreate(['name' => 'Test Form']);
         Room::create(['room_number' => $number, 'room_form_id' => $roomForm->id, 'room_class_id' => $room->room_class_id, 'floor' => '1']);
         $room->update(['room_number' => $number]);
+    }
+
+    public function test_cancelling_room_charge_bill_deletes_matching_room_night_bill_row(): void
+    {
+        $user = $this->createFolioUser();
+        $booking = Booking::create([
+            'booking_name' => 'Cancel RM deletes room_night_bills', 'arrival_date' => '2026-08-06', 'departure_date' => '2026-08-08',
+            'num_of_days' => 2, 'booking_date' => '2026-08-06', 'is_master_room_rate' => false, 'created_by' => $user->username,
+        ]);
+        $room = $this->makeRoom($booking, 'GAL1-CAN-RNB');
+        BookingRoom::withoutEvents(fn () => $room->update([
+            'arrival_date' => '2026-08-06', 'departure_date' => '2026-08-08',
+            'rate' => 500000, 'status' => BookingRoom::STATUS_CHECKED_IN,
+        ]));
+
+        $this->actingAs($user)
+            ->postJson('/api/booking-room-services/post-room-charge', [
+                'booking_room_id' => $room->id,
+                'date_from' => '2026-08-06', 'date_to' => '2026-08-06',
+                'mode' => 'update', 'rate' => 500000, 'folio' => 1,
+            ])
+            ->assertSuccessful();
+
+        $roomBill = ServiceBill::where('RentalRoomId1', $room->id)->where('ServiceId', 'RM')->sole();
+        $this->assertDatabaseHas('room_night_bills', ['bill_id' => $roomBill->Ma]);
+
+        $masterBill = $roomBill->replicate();
+        $masterBill->RentalRoomId1 = null;
+        $masterBill->RentalRoomId2 = null;
+        $masterBill->RegisterID2 = $booking->id;
+        $masterBill->save();
+        \App\Models\RoomNightBill::create([
+            'bill_id' => $masterBill->Ma, 'date' => '2026-08-06', 'rate' => 500000, 'is_room_night' => 1,
+        ]);
+
+        $cancelRoom = $this->actingAs($user)
+            ->postJson("/api/booking-rooms/{$room->id}/services/cancel", [
+                'service_bill_ids' => [$roomBill->Ma],
+                'reason' => 'Xóa tiền phòng',
+            ]);
+        $this->assertTrue($cancelRoom->isSuccessful(), 'Cancel room failed: ' . $cancelRoom->getContent());
+        $this->assertDatabaseMissing('room_night_bills', ['bill_id' => $roomBill->Ma]);
+
+        $cancelMaster = $this->actingAs($user)
+            ->postJson("/api/booking-rooms/master-{$booking->id}/services/cancel", [
+                'service_bill_ids' => [$masterBill->Ma],
+                'reason' => 'Xóa tiền phòng Master',
+            ]);
+        $this->assertTrue($cancelMaster->isSuccessful(), 'Cancel master failed: ' . $cancelMaster->getContent());
+        $this->assertDatabaseMissing('room_night_bills', ['bill_id' => $masterBill->Ma]);
     }
 
     private function makeRoom(Booking $booking, string $id): BookingRoom

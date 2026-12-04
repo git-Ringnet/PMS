@@ -744,6 +744,7 @@ class BookingRoomServiceController extends Controller
                     $bill->Edit = 1; $bill->Status = 3; $bill->Pack1 = (string) $negative->Ma; $bill->UpdatedDate = now(); $bill->save();
                     $this->reverseHousekeepingBills($bill, $negative, trim($validated['reason']));
                     ServiceBillDetail::where('BillServiceId', $bill->Ma)->delete();
+                    RoomNightBill::where('bill_id', $bill->Ma)->delete();
                     $this->releaseSetupServicesOfCancelledBill(
                         $bill,
                         BookingRoomService::where('service_bill_id', $bill->Ma)->lockForUpdate()->get()
@@ -857,6 +858,7 @@ class BookingRoomServiceController extends Controller
                 $this->reverseHousekeepingBills($bill, $negative, trim($validated['reason']));
 
                 ServiceBillDetail::where('BillServiceId', $bill->Ma)->delete();
+                RoomNightBill::where('bill_id', $bill->Ma)->delete();
                 $released = $this->releaseSetupServicesOfCancelledBill($bill, $allBillServices);
                 $allBillServices->reject(fn (BookingRoomService $service) => $released->contains($service->id))->each->delete();
             }
@@ -1449,11 +1451,10 @@ class BookingRoomServiceController extends Controller
                     abort(403, 'Không có quyền chuyển bill ngày cũ sang Booking khác.');
                 }
                 if ($bill->PaymentId !== null || (int) $bill->Status !== 1 || (int) $bill->Edit === 1) abort(422, 'Chỉ được chuyển dịch vụ chưa thanh toán.');
+                // Task 566: bill chính đã được kiểm tra chưa thanh toán ở trên; bản sao buồng phòng chỉ chặn khi đã hủy/sửa (BillEdit),
+                // không dựa vào Status vì có thể bị ghi lệch.
                 $hasPaidHousekeepingBill = HousekeepingServiceBill::where('BillServiceId', $bill->Ma)
-                    ->where(function ($query) {
-                        $query->where('Status', '!=', 1)
-                            ->orWhere('BillEdit', 1);
-                    })
+                    ->where('BillEdit', 1)
                     ->exists();
                 if ($hasPaidHousekeepingBill) abort(422, 'Cannot transfer a paid service.');
 
@@ -1631,10 +1632,7 @@ class BookingRoomServiceController extends Controller
                 }
 
                 $hasPaidHousekeepingBill = HousekeepingServiceBill::where('BillServiceId', $bill->Ma)
-                    ->where(function ($query) {
-                        $query->where('Status', '!=', 1)
-                            ->orWhere('BillEdit', 1);
-                    })
+                    ->where('BillEdit', 1)
                     ->exists();
                 if ($hasPaidHousekeepingBill) {
                     abort(422, 'Không thể chuyển dịch vụ đã thanh toán, hủy hoặc đã chỉnh sửa.');
@@ -2237,8 +2235,11 @@ class BookingRoomServiceController extends Controller
                         'department_id' => $department, 'outlet' => $meta['outlet'], 'status' => Payment::STATUS_PAID,
                         'edit_flag' => 0, 'shift' => '1', 'created_by' => $user,
                     ]);
-                    $payment->update(['payment_id' => $payment->id]);
-                    $serviceBill->update(['Folio' => '3', 'PaymentId' => $payment->id, 'Status' => 2]);
+                    // Mã thanh toán lấy lũy tiến từ bảng mã thanh toán (payment_sequences) như thanh toán thường,
+                    // không dùng id tự tăng của bảng payments (trùng với mã đã cấp cho phòng khác).
+                    $settlementCode = app(\App\Services\PaymentSettlementCodeService::class)->next();
+                    $payment->update(['payment_id' => $settlementCode]);
+                    $serviceBill->update(['Folio' => '3', 'PaymentId' => $settlementCode, 'Status' => 2]);
                     $bill->update(['Status' => 2]);
                 }
 
@@ -2895,7 +2896,7 @@ class BookingRoomServiceController extends Controller
             $baseDescription = $roomService
                 ? $roomService->billDescription($room->room_number ?: $room->id, 'FO')
                 : HotelService::describeForRoom('Dịch vụ phòng nghỉ', $room->room_number ?: $room->id);
-            $bill = ServiceBill::create(['Date' => $date->toDateTimeString(), 'OpenTime' => now()->format('H:i'), 'Guest' => $atMaster ? $booking->booking_name : ($guest?->guest?->full_name ?: $booking->booking_name), 'DepartmentId' => 'FO', 'ServiceId' => 'RM', 'DescriptionServive' => $baseDescription, 'Quantity' => 1, 'Amount' => $rate, 'ServiceCharge' => $roomTaxProfile['service_charge'], 'SpecialTax' => $roomTaxProfile['special_tax'], 'Tax' => $roomTaxProfile['tax'], 'Currency' => $original?->Currency ?: 'VND', 'Exchange' => 1, 'Edit' => 0, 'Folio' => $original?->Folio ?: '1', 'RegisterId1' => $booking->id, 'RentalRoomId1' => $room->id, 'CustomerId1' => $guest?->guest_id, 'CompanyId1' => $booking->company_id, 'RegisterID2' => $booking->id, 'RentalRoomId2' => $atMaster ? null : $room->id, 'CustomerId2' => $atMaster ? null : $guest?->guest_id, 'CompanyId2' => $booking->company_id, 'Username' => $user, 'Status' => 1, 'Outlet' => 'FO', 'Year' => $date->year, 'Month' => $date->month, 'Day' => $date->day, 'CreatedUser' => $user, 'CreatedDate' => now(), 'CreatedHour' => now()->format('H:i'), 'AdjustmentBillId' => $original?->Ma, 'IsAdjustment' => true]);
+            $bill = ServiceBill::create(['Date' => $date->toDateTimeString(), 'OpenTime' => now()->format('H:i'), 'Guest' => $guest?->guest?->full_name ?: $booking->booking_name, /* Dòng 543 (01/12): master vẫn lấy tên khách phòng */ 'DepartmentId' => 'FO', 'ServiceId' => 'RM', 'DescriptionServive' => $baseDescription, 'Quantity' => 1, 'Amount' => $rate, 'ServiceCharge' => $roomTaxProfile['service_charge'], 'SpecialTax' => $roomTaxProfile['special_tax'], 'Tax' => $roomTaxProfile['tax'], 'Currency' => $original?->Currency ?: 'VND', 'Exchange' => 1, 'Edit' => 0, 'Folio' => $original?->Folio ?: '1', 'RegisterId1' => $booking->id, 'RentalRoomId1' => $room->id, 'CustomerId1' => $guest?->guest_id, 'CompanyId1' => $booking->company_id, 'RegisterID2' => $booking->id, 'RentalRoomId2' => $atMaster ? null : $room->id, 'CustomerId2' => $atMaster ? null : $guest?->guest_id, 'CompanyId2' => $booking->company_id, 'Username' => $user, 'Status' => 1, 'Outlet' => 'FO', 'Year' => $date->year, 'Month' => $date->month, 'Day' => $date->day, 'CreatedUser' => $user, 'CreatedDate' => now(), 'CreatedHour' => now()->format('H:i'), 'AdjustmentBillId' => $original?->Ma, 'IsAdjustment' => true]);
             $adults = max(1, (int) $room->adults);
             $breakfastRate = (float) (HotelSetting::first()?->breakfast_adult_rate ?? 0);
             $breakfastAmount = $room->breakfast ? round($breakfastRate * $adults, 2) : 0;
@@ -3129,9 +3130,8 @@ class BookingRoomServiceController extends Controller
                 $guestId   = $billGuest?->guest_id;
                 $guestName = $billGuest?->guest?->full_name ?: ($booking?->booking_name ?: 'Khách lẻ');
                 $sendRoomRateToMaster = (bool) ($booking?->is_master_room_rate);
-                $currentGuestName = $sendRoomRateToMaster
-                    ? ($booking?->booking_name ?: 'Khách lẻ')
-                    : $guestName;
+                // Dòng 543 (note 01/12): bill tự động chuyển về master vẫn ghi Guest = tên khách phát sinh của mã phòng thuê 1 (CustomerId1), không lấy tên đăng ký.
+                $currentGuestName = $guestName;
                 $currentRentalRoomId = $sendRoomRateToMaster ? null : $targetRoom->id;
                 $currentGuestId = $sendRoomRateToMaster ? null : $guestId;
 
@@ -3586,13 +3586,33 @@ class BookingRoomServiceController extends Controller
         $childBreakfastBillIds = app(\App\Services\ChildBreakfastService::class)
             ->postForDate($room, $serviceDate, $user);
 
+        // Dòng 465: dữ liệu cũ (trước khi có releaseSetupServicesOfCancelledBill) còn dòng cài sẵn trỏ tới bill
+        // đã xóa (Status 3, Edit 1) và is_posted = 1 -> coi như chưa post để post lại. Mirror thật của bill
+        // đã xóa bị xóa mềm khi hủy nên không lọt vào đây; bỏ dòng buồng phòng và phụ thu ăn sáng trẻ em (xử lý riêng).
+        $childBreakfast = app(\App\Services\ChildBreakfastService::class);
         $services = BookingRoomService::where('booking_room_id', $room->id)
             ->whereDate('service_date', $serviceDate->toDateString())
             ->where('service_code', '!=', BookingRoomService::CODE_ROOM)
-            ->where('is_posted', 0)
-            ->whereNull('service_bill_id')
+            ->where(function ($query) {
+                $query->where(function ($pending) {
+                    $pending->where('is_posted', 0)->whereNull('service_bill_id');
+                })->orWhere(function ($stale) {
+                    $stale->whereNull('housekeeping_service_bill_id')
+                        ->whereIn('service_bill_id', ServiceBill::query()->select('Ma')->where('Status', 3)->where('Edit', 1));
+                });
+            })
             ->lockForUpdate()
-            ->get();
+            ->get()
+            ->reject(fn (BookingRoomService $service) => $service->service_bill_id !== null
+                && $childBreakfast->isChildBreakfastCode((string) $service->service_code))
+            ->values();
+        // Cùng mã dịch vụ đã có dòng chờ post (vd dòng kế hoạch giá mới - dòng 351) thì bỏ dòng cũ trỏ bill đã xóa,
+        // tránh post trùng.
+        $pendingCodes = $services->whereNull('service_bill_id')
+            ->map(fn (BookingRoomService $service) => strtoupper((string) $service->service_code))
+            ->unique();
+        $services = $services->reject(fn (BookingRoomService $service) => $service->service_bill_id !== null
+            && $pendingCodes->contains(strtoupper((string) $service->service_code)))->values();
 
         if ($services->isEmpty()) {
             return $childBreakfastBillIds;

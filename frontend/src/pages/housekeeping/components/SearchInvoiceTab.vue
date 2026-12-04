@@ -470,7 +470,8 @@
     <!-- Drawer Chi Tiết Hóa Đơn -->
     <Transition name="hk-drawer">
       <div v-if="detailTarget" class="fixed inset-0 z-[110] bg-slate-900/25 backdrop-blur-xs" @click.self="closeInvoiceDetail">
-        <div class="fixed right-0 top-0 flex h-full w-full max-w-[560px] flex-col overflow-hidden bg-white shadow-2xl">
+        <!-- Dòng 550 (note 01/12): kéo rộng màn chi tiết để thấy hết thông tin bill -->
+        <div class="fixed right-0 top-0 flex h-full w-full max-w-[960px] flex-col overflow-hidden bg-white shadow-2xl">
           <!-- Header with Theme Color -->
           <div 
             class="flex items-center justify-between px-5 py-3 text-white" 
@@ -513,9 +514,6 @@
                     <th class="border border-slate-200 px-3 py-2 text-center align-middle font-semibold">Đơn Giá</th>
                     <th class="border border-slate-200 px-3 py-2 text-center align-middle font-semibold">Giảm Giá</th>
                     <th class="border border-slate-200 px-3 py-2 text-center align-middle font-semibold">Tăng Giá</th>
-                    <th class="border border-slate-200 px-3 py-2 text-center align-middle font-semibold">Phí DV</th>
-                    <th class="border border-slate-200 px-3 py-2 text-center align-middle font-semibold">Thuế ĐB</th>
-                    <th class="border border-slate-200 px-3 py-2 text-center align-middle font-semibold">VAT</th>
                     <th class="border border-slate-200 px-3 py-2 text-center align-middle font-semibold">Số Tiền</th>
                   </tr>
                 </thead>
@@ -527,19 +525,16 @@
                     <td class="px-3 py-2 text-right border-b border-slate-100">{{ formatCurrency(item.rate || 0) }}</td>
                     <td class="px-3 py-2 text-right border-b border-slate-100">{{ formatAdjustment(item.discountAmount, item.discount) }}</td>
                     <td class="px-3 py-2 text-right border-b border-slate-100">{{ formatAdjustment(item.increaseAmount, item.increase) }}</td>
-                    <td class="px-3 py-2 text-right border-b border-slate-100">{{ formatAdjustment(item.serviceChargeAmount, item.serviceCharge) }}</td>
-                    <td class="px-3 py-2 text-right border-b border-slate-100">{{ formatAdjustment(item.specialTaxAmount, item.specialTax) }}</td>
-                    <td class="px-3 py-2 text-right border-b border-slate-100">{{ formatAdjustment(item.taxAmount, item.tax) }}</td>
                     <td class="px-3 py-2 text-right border-b border-slate-100">{{ formatCurrency(item.amount || 0) }}</td>
                   </tr>
                   <tr v-if="detailTarget.isDetailLoading">
-                    <td colspan="10" class="px-3 py-6 text-center text-[#A8B0BF] border-b border-slate-100">Đang tải chi tiết hóa đơn...</td>
+                    <td colspan="7" class="px-3 py-6 text-center text-[#A8B0BF] border-b border-slate-100">Đang tải chi tiết hóa đơn...</td>
                   </tr>
                   <tr v-if="!detailTarget.products.length">
-                    <td colspan="10" class="px-3 py-6 text-center text-[#A8B0BF] border-b border-slate-100">Không có chi tiết sản phẩm</td>
+                    <td colspan="7" class="px-3 py-6 text-center text-[#A8B0BF] border-b border-slate-100">Không có chi tiết sản phẩm</td>
                   </tr>
                   <tr class="border-t border-slate-200 font-semibold bg-slate-50">
-                    <td colspan="9" class="px-3 py-2 text-left text-[#000000D9]">Tổng tiền</td>
+                    <td colspan="6" class="px-3 py-2 text-left text-[#000000D9]">Tổng tiền</td>
                     <td class="px-3 py-2 text-right text-blue-600">{{ formatCurrency(detailTarget.price) }}</td>
                   </tr>
                 </tbody>
@@ -657,7 +652,7 @@ import { useUiStore } from '@/stores/ui-store'
 import { useAuthStore } from '@/stores/auth-store'
 import { usePermission } from '@/composables/usePermission'
 import SingleDatePicker from '@/components/SingleDatePicker.vue'
-
+import { hkInvoiceDetailRows } from '@/utils/hk-invoice-detail'
 const route = useRoute()
 const uiStore = useUiStore()
 const authStore = useAuthStore()
@@ -1033,22 +1028,8 @@ const openInvoiceDetail = async (invoice) => {
       ...detailTarget.value,
       isFree: data.is_free === true,
       isDetailLoading: false,
-      products: (data.data || []).map(item => ({
-        name: item.DescriptionServive || item.Product || '',
-        quantity: Number(item.Quantity || 0),
-        rate: Number(item.OriginalRate || 0),
-        discount: Number(item.Discount || 0),
-        discountAmount: Number(item.DiscountAmount || 0),
-        increase: Number(item.Increase || 0),
-        increaseAmount: Number(item.IncreaseAmount || 0),
-        serviceCharge: Number(item.ServiceCharge || 0),
-        serviceChargeAmount: Number(item.ServiceChargeAmount || 0),
-        specialTax: Number(item.SpecialTax || 0),
-        specialTaxAmount: Number(item.SpecialTaxAmount || 0),
-        tax: Number(item.Tax || 0),
-        taxAmount: Number(item.TaxAmount || 0),
-        amount: Number(item.Amount || 0),
-      })),
+      // Dòng 550 (note 01/12): đơn giá = giá bán sau thuế, Số tiền = đơn giá x SL - giảm giá
+      products: hkInvoiceDetailRows(data.data, { isFree: data.is_free === true }),
     }
   } catch (error) {
     if (requestId === detailRequestId && detailTarget.value) {

@@ -525,10 +525,11 @@ class VirtualRoomFolioTest extends TestCase
         $booking = $this->makeBooking();
         $stayRoom = $this->makeBookingRoom($booking, 'VFT-LEGACY-401', 'VFT401', BookingRoom::STATUS_CHECKED_IN);
         $virtualFolioId = $this->postJson('/api/rooms/0VF-LEGACY/service-folio')->assertSuccessful()->json('data.booking_room_id');
-        $makeBill = fn (array $links) => ServiceBill::create($links + [
+        // Dữ liệu legacy (chưa có mã đăng ký) dựng không qua sự kiện model, vì ServiceBill tự bổ sung mã khi lưu (dòng 459).
+        $makeBill = fn (array $links) => ServiceBill::withoutEvents(fn () => ServiceBill::create($links + [
             'Guest' => 'Legacy', 'DepartmentId' => 'FO', 'ServiceId' => 'MS', 'Username' => 'legacy', 'OpenTime' => '08:00:00',
             'Date' => now(), 'Amount' => 50000, 'Exchange' => 1, 'Edit' => 0, 'Status' => 1, 'Folio' => '1',
-        ]);
+        ]));
         // Bill phòng kiểu phần mềm cũ: RegisterID1,2 = NULL, chỉ có RentalRoomId.
         $legacyRoomBill = $makeBill(['RentalRoomId1' => $stayRoom->id, 'RentalRoomId2' => $stayRoom->id]);
         $virtualBill = $makeBill(['RentalRoomId1' => $virtualFolioId, 'RentalRoomId2' => $virtualFolioId]);

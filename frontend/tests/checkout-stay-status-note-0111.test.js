@@ -32,6 +32,7 @@ test('Thông tin đăng ký không còn ghi cứng In-House; đứng tại phòn
 test('Hóa đơn tải lại khi màn khác báo booking đã cập nhật, bỏ qua tin của chính nó', () => {
   const src = readFileSync(new URL('../src/pages/frontdesk/CheckoutPage.vue', import.meta.url), 'utf8')
   assert.match(src, /checkoutUpdatesChannel = new BroadcastChannel\('pms-room-updates'\)/)
-  assert.match(src, /payload\.source === 'checkout'\) return/)
-  assert.match(src, /bc\.postMessage\(\{ type: 'booking-updated', bookingId: currentBookingId, source: 'checkout' \}\)/)
+  // Chỉ bỏ qua tin của Hóa đơn trong chính tab này; Hóa đơn ở tab khác vẫn tải lại (load realtime 2 tab).
+  assert.match(src, /payload\.source === 'checkout' && !isFromOtherTab\(payload\)\) return/)
+  assert.match(src, /\{ type: 'booking-updated', bookingId, source: 'checkout' \}/)
 })

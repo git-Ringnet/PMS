@@ -363,8 +363,7 @@ class BookingController extends Controller
                 }
 
                 // Nếu chuỗi tìm kiếm khớp tiền tố mã booking (ví dụ GAL, gal)
-                $setting = \App\Models\HotelSetting::first();
-                $prefix = strtoupper($setting?->prefix_booking_id ?? 'GAL');
+                $prefix = \App\Models\HotelSetting::bookingCodePrefix();
                 $searchUpper = strtoupper($search);
                 if ($searchUpper === $prefix || (strlen($searchUpper) >= 2 && stripos($prefix, $searchUpper) === 0)) {
                     $q->orWhereNotNull('id');
@@ -3510,8 +3509,7 @@ class BookingController extends Controller
      */
     private function generateBookingCode(): string
     {
-        $setting = HotelSetting::first();
-        $prefix  = strtoupper($setting?->prefix_booking_id ?? 'BK');
+        $prefix  = HotelSetting::bookingCodePrefix();
 
         // Tìm số thứ tự tiếp theo (kể cả soft deleted)
         $lastBooking = Booking::withTrashed()
@@ -4873,9 +4871,12 @@ class BookingController extends Controller
         // Mã giá phòng: sửa bảng giá của mã giá không được đổi giá booking đã tạo. Phòng đã có và
         // giữ nguyên mã giá và loại phòng thì giữ giá phòng và giá các đêm đã lưu; chỉ đêm mới thêm
         // (hoặc đổi mã giá / loại phòng) mới lấy theo bảng giá hiện tại.
+        // Dòng 526 (note 03/12): đổi loại phòng mà không chọn lại mã giá (màn đăng ký gửi keepAgreedRate)
+        // thì giữ mã giá và giá đã chốt, không tự lấy giá của mã giá theo loại phòng mới.
+        $keepAgreedRate = !empty($detail['keepAgreedRate']);
         if ($existingRoom
             && (string) $existingRoom->rate_code === $rateCode
-            && (string) $existingRoom->room_class_id === (string) $roomClassId) {
+            && ($keepAgreedRate || (string) $existingRoom->room_class_id === (string) $roomClassId)) {
             $storedNightRates = \App\Models\BookingRoomService::where('booking_room_id', $existingRoom->id)
                 ->where('service_code', \App\Models\BookingRoomService::CODE_ROOM)
                 ->get(['service_date', 'rate'])
