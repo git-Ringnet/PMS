@@ -178,11 +178,39 @@ class UserController extends Controller
             ], 400);
         }
 
-        // Giữ nguyên user để bảo toàn lịch sử giao dịch, chỉ khóa quyền truy cập.
-        $user->update(['is_active_user' => false]);
-        $user->tokens()->delete();
+        $logOptions = ['screen' => \App\Support\SystemLogText::SCREEN_EMPLOYEE, 'target_type' => 'User', 'target_id' => $user->id, 'target_label' => $user->name];
 
-        return response()->json(['success' => true, 'message' => 'Đã ngừng sử dụng tài khoản nhân viên.']);
+        // Task 573 (note 03/12): đã có phát sinh thao tác thì giữ user để bảo toàn lịch sử, chỉ ngừng sử dụng.
+        if (\App\Services\UserActivityFootprint::exists($user)) {
+            $user->update(['is_active_user' => false]);
+            $user->tokens()->delete();
+            \App\Services\ActivityLogService::record('Modify',
+                "* Ngừng sử dụng nhân viên '{$user->name}' (Tên đăng nhập: {$user->username}) - đã có phát sinh thao tác nên không xóa",
+                $logOptions, $request);
+
+            return response()->json([
+                'success' => true,
+                'deleted' => false,
+                'message' => "Nhân viên '{$user->name}' đã có phát sinh thao tác trên hệ thống nên không xóa được, đã chuyển sang ngừng sử dụng.",
+            ]);
+        }
+
+        // Chưa có phát sinh: xóa hẳn nhân viên cùng chi nhánh, vai trò, vị trí, cài đặt, quyền kho đã gán.
+        DB::connection($user->getConnectionName())->transaction(function () use ($user) {
+            $user->tokens()->delete();
+            $connection = DB::connection($user->getConnectionName());
+            foreach (['user_branches', 'user_branch_positions', 'user_roles', 'user_settings', 'user_warehouse_permissions'] as $table) {
+                if (\Illuminate\Support\Facades\Schema::connection($user->getConnectionName())->hasTable($table)) {
+                    $connection->table($table)->where('user_id', $user->id)->delete();
+                }
+            }
+            $user->delete();
+        });
+        \App\Services\ActivityLogService::record('Delete',
+            "* Xóa nhân viên '{$user->name}' (Tên đăng nhập: {$user->username})",
+            $logOptions, $request);
+
+        return response()->json(['success' => true, 'deleted' => true, 'message' => 'Đã xóa nhân viên.']);
     }
 
     public function uploadSignature(Request $request, $id)

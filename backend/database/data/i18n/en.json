@@ -6672,5 +6672,10 @@
  "Không thể xuất file mẫu in.": "Could not export the print template file.",
  "Xuất file {0}": "Export {0} file",
  "Mở tab mới": "Open in new tab",
- "Bật để tự nhập tiền phòng 1 đêm, áp cho từng đêm của các phòng đã chọn": "Turn on to enter the room rate for one night, applied to each night of the selected rooms"
+ "Bật để tự nhập tiền phòng 1 đêm, áp cho từng đêm của các phòng đã chọn": "Turn on to enter the room rate for one night, applied to each night of the selected rooms",
+ "Đã xóa nhân viên.": "Employee deleted.",
+ "Gõ để tìm...": "Type to search...",
+ "Không tìm thấy": "Not found",
+ "Theo mẫu đã chọn: {0}": "Using selected template: {0}",
+ "Nhân viên đã có phát sinh thao tác nên không xóa được, đã chuyển sang ngừng sử dụng.": "This employee already has activity in the system, so they cannot be deleted and have been deactivated instead."
 }

@@ -399,7 +399,7 @@ class ChildBreakfastService
      *
      * @return list<int> created bill ids
      */
-    public function postForDate(BookingRoom $room, Carbon|string $date, string $user): array
+    public function postForDate(BookingRoom $room, Carbon|string $date, string $user, bool $toMaster = false): array
     {
         $date = Carbon::parse($date)->startOfDay();
         $code = $this->configCode();
@@ -471,7 +471,8 @@ class ChildBreakfastService
                 continue;
             }
 
-            $isRoomFolio = (bool) $detail->is_room;
+            // Dòng 503 (note 3/12): noshow tính phí tất cả -> phòng tình trạng 4 không hiện, bill về master.
+            $isRoomFolio = !$toMaster && (bool) $detail->is_room;
             $bill = ServiceBill::create([
                 'Date' => $date->copy()->toDateTimeString(),
                 'OpenTime' => now()->format('H:i'),

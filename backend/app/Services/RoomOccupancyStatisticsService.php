@@ -140,8 +140,10 @@ class RoomOccupancyStatisticsService
             true
         );
 
+        // Note khách (ô Đã đi 2/9, đúng 2/10): phòng đặt trong ngày chưa gán số phòng vẫn là phòng chưa trả,
+        // như danh sách Phòng chưa trả -> dùng cùng tập phòng với ô Đến (gồm phòng chưa gán).
         $pendingDepartures = $this->summarize(
-            $assignedPhysicalQuery()
+            $forecastQuery()
                 ->where(function ($query) use ($dateString, $isFutureView) {
                     $query->where(function ($checkedIn) use ($dateString, $isFutureView) {
                         // Ngày hệ thống: phòng đang ở đến/quá hạn ngày đi là phòng chưa trả.
