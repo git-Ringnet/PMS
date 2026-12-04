@@ -37,6 +37,7 @@ import ActivityLogTab from '@/pages/system/components/ActivityLogTab.vue'
 import { isRoomMapRouteOwned, moduleContextFromPath, resolveModulePath } from '@/utils/module-route'
 import { useHkStore } from '@/stores/hk-store'
 import { compareRooms } from '@/utils/hk-room-status'
+import { EXACT_POSITION_VERSION, resolveExactPosition, useExactLayout } from '@/utils/room-map-exact'
 import { hkPrintRoomFromRoomMap, getEnglishShiftName, buildWorksheetLegend, legendGridHtml, openHkPrintPreview, worksheetPagesHtml, supervisorChecklistHtml, WORKSHEET_PRINT_STYLE, SUPERVISOR_PRINT_STYLE } from '@/utils/hk-print-templates'
 
 const roomStore = useRoomStore()
@@ -171,7 +172,7 @@ const settings = ref({
     roomType: 10,
     guestName: 11,
   },
-  exactPosition: false,
+  exactPosition: true,
   floorOrientation: 'Ngang',
   roomWidth: 200,
   roomHeight: 110
@@ -218,9 +219,8 @@ function applyRoomMapSettings(source) {
       guestName: parseInt(source.textSizes?.guestName ?? 11),
     }
   }
-  if (source.exactPosition !== undefined) {
-    settings.value.exactPosition = source.exactPosition === true || source.exactPosition === 'true'
-  }
+  // Task 569 (note 03/12): mặc định bật Vị trí chính xác (cài đặt cũ chưa có phiên bản -> bật)
+  settings.value.exactPosition = resolveExactPosition(source)
   if (source.floorOrientation) {
     settings.value.floorOrientation = source.floorOrientation
   }
@@ -282,6 +282,7 @@ function saveSettings() {
       guestName: settings.value.textSizes.guestName,
     },
     exactPosition: settings.value.exactPosition,
+    exactPositionVersion: EXACT_POSITION_VERSION,
     floorOrientation: settings.value.floorOrientation,
     roomWidth: settings.value.roomWidth,
     roomHeight: settings.value.roomHeight,
@@ -327,7 +328,7 @@ function resetToDefaultSettings() {
   const defaultRoomMap = {
     iconSizes: { group1: 20, group2: 20, group3: 10, group4: 16, group5: 20 },
     textSizes: { roomNumber: 18, roomType: 10, guestName: 11 },
-    exactPosition: false,
+    exactPosition: true,
     floorOrientation: 'Ngang',
     roomWidth: 200,
     roomHeight: 110
@@ -1685,7 +1686,7 @@ function getRoomCardStyle(room, floorIdx, roomIdx) {
     ...(hasBridge ? { zIndex: 25 } : {})
   }
 
-  if (settings.value.exactPosition && hasValidGridPosition(room)) {
+  if (exactLayout.value && hasValidGridPosition(room)) {
     baseStyle.gridRow = String(room.grid_row)
     // Hai cột đầu dành cho nhãn tầng và khoảng cách chuẩn với thẻ phòng.
     baseStyle.gridColumn = String(Number(room.grid_column) + 2)
@@ -1704,6 +1705,9 @@ function getRoomCardStyle(room, floorIdx, roomIdx) {
 
   return baseStyle
 }
+
+// Task 569: xếp theo Hàng/Cột khi bật Vị trí chính xác và có phòng đã nhập Hàng/Cột
+const exactLayout = computed(() => useExactLayout(settings.value.exactPosition, roomStore.filteredRooms))
 
 function hasValidGridPosition(room) {
   return Number.isInteger(Number(room?.grid_row)) && Number(room.grid_row) > 0
@@ -1766,7 +1770,7 @@ function hasConnectingDoorWithNext(room, floorRooms, roomIdx) {
   const r2Conn = String(nextRoom.connecting_room || '').trim()
 
   const isConnected = (r1Conn !== '' && r1Conn === r2Num) || (r2Conn !== '' && r2Conn === r1Num)
-  if (!isConnected || !settings.value.exactPosition) return isConnected
+  if (!isConnected || !exactLayout.value) return isConnected
 
   if (!hasValidGridPosition(room) || !hasValidGridPosition(nextRoom)) return false
   const rowDistance = Math.abs(Number(room.grid_row) - Number(nextRoom.grid_row))
@@ -1793,7 +1797,7 @@ function isIsolatedConnectingRoom(room, floorRooms, roomIdx) {
 }
 
 function getConnectingDoorStyle(room, nextRoom) {
-  if (settings.value.exactPosition && hasValidGridPosition(room) && hasValidGridPosition(nextRoom)) {
+  if (exactLayout.value && hasValidGridPosition(room) && hasValidGridPosition(nextRoom)) {
     const rowDelta = Number(nextRoom.grid_row) - Number(room.grid_row)
     const columnDelta = Number(nextRoom.grid_column) - Number(room.grid_column)
     const iconW = Math.max(14, Math.round(16 * cardScale.value))
@@ -3710,19 +3714,19 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
                 <!-- Room Grid view (Lưới sơ đồ) -->
                 <div v-else-if="isGridMode" ref="roomGridRef"
                    class="flex-1 overflow-auto pt-2.5 pr-2.5 pb-4 scrollbar-thin animate-room-grid"
-                   :class="settings.exactPosition ? 'grid gap-1.5 items-start' : (settings.floorOrientation === 'Ngang' ? 'flex flex-col gap-1' : 'flex flex-row gap-3 items-start')"
-                   :style="settings.exactPosition ? getExactRoomMapStyle() : (settings.floorOrientation === 'Dọc' ? { paddingTop: '16px', paddingLeft: '12px' } : {})">
+                   :class="exactLayout ? 'grid gap-1.5 items-start' : (settings.floorOrientation === 'Ngang' ? 'flex flex-col gap-1' : 'flex flex-row gap-3 items-start')"
+                   :style="exactLayout ? getExactRoomMapStyle() : (settings.floorOrientation === 'Dọc' ? { paddingTop: '16px', paddingLeft: '12px' } : {})">
                   <div v-for="(floor, floorIdx) in sortedFloors" :key="floor" :class="[
-                    settings.exactPosition ? 'contents' : (settings.floorOrientation === 'Ngang' ? 'flex gap-4 items-center' : 'flex flex-col gap-2'),
+                    exactLayout ? 'contents' : (settings.floorOrientation === 'Ngang' ? 'flex gap-4 items-center' : 'flex flex-col gap-2'),
                     isInitialLoad ? 'floor-row-animate' : ''
                   ]" :style="isInitialLoad ? { animationDelay: `${floorIdx * 65}ms` } : {}">
                     <!-- Vertical Floor Pill shape on the left - Sticky to keep floor numbers visible -->
-                    <div class="floor-pill cursor-pointer" :style="settings.exactPosition ? getExactFloorPillStyle(floor) : getFloorPillStyle()">
+                    <div class="floor-pill cursor-pointer" :style="exactLayout ? getExactFloorPillStyle(floor) : getFloorPillStyle()">
                       <span :style="getFloorTitleStyle()">{{ floor }}</span>
                     </div>
 
                     <!-- Rooms horizontal/vertical flex container inside this floor -->
-                    <div :class="settings.exactPosition ? 'contents' : (settings.floorOrientation === 'Ngang' ? 'flex gap-1.5' : 'flex flex-col gap-1.5')">
+                    <div :class="exactLayout ? 'contents' : (settings.floorOrientation === 'Ngang' ? 'flex gap-1.5' : 'flex flex-col gap-1.5')">
                       <div v-for="(room, roomIdx) in roomStore.roomsByFloor[floor]" :key="room.id" class="room-card"
                         :class="[
                           isInitialLoad ? 'room-card-animate' : '',
