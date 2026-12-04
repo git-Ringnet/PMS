@@ -25,3 +25,15 @@ export function roomNumbersClearedByStatusChange(statuses, oldStatusId, newStatu
     .filter(Boolean)
   return [...new Set(numbers)]
 }
+
+/**
+ * Dòng 549 (note 30/11): tạo booking mới trên Kế hoạch phòng có gán số phòng nên chỉ cho chọn các tình trạng
+ * đăng ký giữ phòng; tình trạng không ảnh hưởng phòng (is_availability = 0: Noshow, Cancelled, Waiting...)
+ * không cho gán phòng nên không hiển thị. Bỏ luôn tình trạng bị ẩn hoặc chưa có mã nghiệp vụ.
+ */
+export function statusesSelectableForRoomAssignment(statuses) {
+  const holdsNoRoom = flag => flag === false || (flag !== null && flag !== undefined && flag !== '' && Number(flag) === 0)
+  return (Array.isArray(statuses) ? statuses : []).filter(status => (
+    !status.is_hidden && status.booking_status_id != null && !holdsNoRoom(status.is_availability)
+  ))
+}

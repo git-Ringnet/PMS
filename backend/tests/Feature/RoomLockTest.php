@@ -754,6 +754,13 @@ class RoomLockTest extends TestCase
             'password' => bcrypt('password'),
             'is_active_user' => true,
         ]);
+        // Dòng 559: user buồng phòng phải có quyền đổi trạng thái phòng thì mới tới bước kiểm tra Role mở khóa.
+        $hkRole = \App\Models\Role::create(['code' => 'hk_room_status_559', 'name' => 'HK room status', 'is_active' => true]);
+        $hkRole->permissions()->attach(\App\Models\Permission::firstOrCreate(
+            ['code' => 'hk.room_status.add'],
+            ['name' => 'Đổi trạng thái Clean/Dirty', 'module' => 'HK', 'application_code' => 'PMS']
+        )->id);
+        $unauthorizedUser->roles()->attach($hkRole->id);
 
         // Tạo lock trên phòng 101 từ 2026-06-01 đến 2026-06-05
         $lock = RoomLock::create([

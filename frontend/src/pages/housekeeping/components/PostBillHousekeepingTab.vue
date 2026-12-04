@@ -199,6 +199,7 @@
                 :aria-expanded="isProductSearchOpen"
                 aria-controls="housekeeping-product-suggestions"
                 @focus="isProductSearchOpen = true"
+                @click="isProductSearchOpen = true"
                 @input="onProductSearchInput"
                 @blur="closeProductSearch"
                 @keydown.esc.stop="closeProductSearch"
@@ -213,7 +214,7 @@
               >
                 <!-- Dòng 551 (note 01/12): gợi ý chia theo nhóm sản phẩm, chọn là thêm luôn vào hóa đơn -->
                 <div v-for="group in productSearchSuggestionGroups" :key="group.id" data-testid="hk-product-search-group">
-                  <div class="sticky top-0 bg-slate-100 px-3 py-1 text-xs font-semibold uppercase text-[#000000D9]">{{ group.name }}</div>
+                  <div class="sticky top-0 px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-white" :style="{ background: 'var(--pms-custom-theme, #006bdb)' }" data-testid="hk-product-search-group-title">{{ group.name }}</div>
                   <button
                     v-for="product in group.items"
                     :key="product.id"
@@ -443,7 +444,7 @@ import http from '@/services/http'
 import { notifyBookingsUpdated } from '@/utils/booking-update-broadcast'
 import { fetchHousekeepingOutlets } from '@/services/housekeeping-outlet-service'
 import { productDisplayImage, outletImage } from '@/utils/hk-product-image'
-import { groupProductSuggestions } from '@/utils/hk-product-search'
+import { groupProductSuggestions, postableRoomGuests } from '@/utils/hk-product-search'
 // Import LoadingOverlay component của hệ thống
 import LoadingOverlay from '@/components/LoadingOverlay.vue'
 import SingleDatePicker from '@/components/SingleDatePicker.vue'
@@ -702,7 +703,7 @@ const loadBookingRooms = async () => {
             const rawRoomNo = r.room_number || r.room || (r.room && r.room.room_number) || ''
             const roomNoDisplay = String(rawRoomNo).toLowerCase().startsWith('phòng') ? rawRoomNo : `Phòng ${rawRoomNo}`
             
-            const roomGuests = (r.guests || []).map(g => ({
+            const roomGuests = postableRoomGuests(r.guests).map(g => ({
               id: g.guest_id || g.guest?.id || g.id,
               name: g.guest?.full_name || g.full_name || (g.first_name ? `${g.first_name} ${g.last_name || ''}`.trim() : ''),
               isPrimary: Boolean(g.is_primary)
@@ -964,10 +965,11 @@ const closeProductSearch = () => {
   isProductSearchOpen.value = false
 }
 
-// Dòng 551 (note 01/12): chọn sản phẩm trong ô tìm kiếm là thêm vào hóa đơn luôn (1 thao tác)
+// Dòng 551 (note 01/12 + 02/12): chọn sản phẩm là thêm vào hóa đơn luôn; giữ nguyên từ khóa và danh sách
+// đang mở (ô tìm vẫn giữ focus) để chọn tiếp sản phẩm khác mà không phải bấm ra ngoài rồi bấm lại.
 const selectProductSearchSuggestion = (product) => {
   addToCart(product)
-  clearProductSearch()
+  isProductSearchOpen.value = true
 }
 
 const onGlobalChange = (source) => {

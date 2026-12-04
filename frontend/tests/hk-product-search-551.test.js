@@ -28,8 +28,17 @@ test('row 551: the search list closes when focus leaves the input or on Esc', ()
 test('row 551: picking a suggestion adds the product to the bill right away', () => {
   const fn = source.match(/const selectProductSearchSuggestion = \(product\) => \{[\s\S]*?\n\}/)?.[0] || ''
   assert.match(fn, /addToCart\(product\)/)
-  assert.match(fn, /clearProductSearch\(\)/)
+  assert.doesNotMatch(fn, /clearProductSearch\(\)/, 'Giữ từ khóa + danh sách để chọn tiếp (note 02/12)')
+  assert.match(fn, /isProductSearchOpen\.value = true/)
   assert.doesNotMatch(fn, /productSearchSelectedId\.value = product\.id/)
+})
+
+test('row 551 (02/12): clicking the already-focused search box reopens the list, group titles stand out', () => {
+  const input = source.match(/<input[^>]*placeholder="Tìm sản phẩm\.\.\."[\s\S]*?\/>/)?.[0] || ''
+  assert.match(input, /@click="isProductSearchOpen = true"/)
+  const title = source.match(/<div[^>]*data-testid="hk-product-search-group-title"[^>]*>/)?.[0] || ''
+  assert.match(title, /text-white/)
+  assert.match(title, /--pms-custom-theme/)
 })
 
 test('row 551: the suggestion list renders a header per category', () => {

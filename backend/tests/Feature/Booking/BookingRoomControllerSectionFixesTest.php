@@ -275,4 +275,27 @@ class BookingRoomControllerSectionFixesTest extends TestCase
             'created_by' => $this->user->username,
         ], $attributes));
     }
+
+    // Dòng 565 (note 02/12): module Sale không cho phép giao phòng (check in); Lễ tân vẫn check in bình thường.
+    public function test_row_565_sale_module_cannot_check_in_but_frontdesk_can(): void
+    {
+        Room::create(['room_number' => '101', 'room_form_id' => $this->roomForm->id, 'room_class_id' => $this->roomClass->id, 'floor' => '1']);
+        $booking = $this->makeBooking();
+        $room = BookingRoom::create([
+            'booking_id' => $booking->id, 'room_number' => '101', 'room_class_id' => $this->roomClass->id,
+            'arrival_date' => '2026-08-07', 'departure_date' => '2026-08-08', 'status' => BookingRoom::STATUS_BOOKED,
+        ]);
+        $url = "/api/bookings/{$booking->id}/rooms/{$room->id}/check-in";
+
+        $this->withHeader('X-Module', 'reservation')->patchJson($url)
+            ->assertStatus(403)
+            ->assertJsonPath('success', false);
+        $this->assertDatabaseHas('booking_rooms', ['id' => $room->id, 'status' => BookingRoom::STATUS_BOOKED]);
+
+        $this->patchJson($url, ['current_module' => 'SALE'])->assertStatus(403);
+        $this->assertDatabaseHas('booking_rooms', ['id' => $room->id, 'status' => BookingRoom::STATUS_BOOKED]);
+
+        $this->withHeader('X-Module', 'frontdesk')->patchJson($url)->assertSuccessful();
+        $this->assertDatabaseHas('booking_rooms', ['id' => $room->id, 'status' => BookingRoom::STATUS_CHECKED_IN]);
+    }
 }

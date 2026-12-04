@@ -50,7 +50,7 @@ class GeneralSearchController extends Controller
     public function suggestions(Request $request)
     {
         $term = trim((string) $request->validate(['q' => 'required|string|min:1|max:100'])['q']);
-        $prefix = strtoupper(HotelSetting::query()->value('prefix_booking_id') ?: 'GAL');
+        $prefix = HotelSetting::bookingCodePrefix();
         $upperTerm = strtoupper($term);
         $query = Booking::query()->select(['id', 'booking_name', 'external_booking_code', 'arrival_date'])
             ->orderByDesc('id');

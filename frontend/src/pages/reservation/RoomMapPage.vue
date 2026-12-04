@@ -505,17 +505,15 @@ const currentDateStats = computed(() => (
 const checkinStats = computed(() => {
   const stats = currentDateStats.value
   if (stats?.arrivals_total === undefined) return '-'
-  return isFutureView.value
-    ? `${stats.arrivals_assigned}/${stats.arrivals_total}`
-    : `${stats.arrivals_checked_in}/${stats.arrivals_total}`
+  // Dòng 151 (note 01/12): xem tương lai chưa có phòng nào đã đến -> số đầu là số đã đến (0), không phải số đã gán phòng.
+  return `${stats.arrivals_checked_in}/${stats.arrivals_total}`
 })
 
 const checkoutStats = computed(() => {
   const stats = currentDateStats.value
   if (stats?.departures_total === undefined) return '-'
-  return isFutureView.value
-    ? `${stats.departures_pending}/${stats.departures_total}`
-    : `${stats.departures_checked_out}/${stats.departures_total}`
+  // Dòng 151 (note 01/12): xem tương lai chưa có phòng nào đã đi -> số đầu là số đã đi (0).
+  return `${stats.departures_checked_out}/${stats.departures_total}`
 })
 
 const occupiedStats = computed(() => {
@@ -558,10 +556,10 @@ const roomMapStatistics = computed(() => {
   const arrivals = rooms.filter(isArrival)
   const groupRooms = endOfDayStay.filter(room => Boolean(room.is_git))
   const retailRooms = endOfDayStay.filter(room => !room.is_git)
-  // Phòng COMP: giá 0đ và gán mã giá FOC (fallback khi API chưa trả số liệu dự báo).
-  const compRooms = endOfDayStay.filter(room => rate(room) === 0 && hasRateCode(room, /foc/i))
+  // Dòng 150 (note 27/11): phòng COMP = giá 0đ; phòng nội bộ = mã giá HU (fallback khi API chưa trả số liệu dự báo).
   const huRooms = endOfDayStay.filter(room => hasRateCode(room, /(^|[^a-z])hu([^a-z]|$)|house\s*use/i))
-  const internalRooms = endOfDayStay.filter(room => hasRateCode(room, /noi\s*bo|internal/i))
+  const compRooms = endOfDayStay.filter(room => rate(room) === 0 && !huRooms.includes(room))
+  const internalRooms = huRooms
   const chargeableRooms = endOfDayStay.filter(room => !hasRateCode(room, /comp|(^|[^a-z])hu([^a-z]|$)|house\s*use|noi\s*bo|internal/i))
   const projectedRevenue = chargeableRooms.reduce((sum, room) => sum + rate(room), 0)
   const apiStat = (key, fallback = 0) => {
@@ -579,8 +577,10 @@ const roomMapStatistics = computed(() => {
     pendingCheckoutRooms: apiStat('departures_pending', checkout.length),
     pendingCheckoutPax: apiStat('departures_pending_pax', occupiedPax(checkout)),
     checkedOutRooms: Number(roomStore.stats?.departures_checked_out) || 0,
-    arrivalsRooms: apiStat('arrivals_total', arrivals.length),
-    arrivalsPax: apiStat('arrivals_total_pax', occupiedPax(arrivals)),
+    checkedOutPax: apiStat('departures_checked_out_pax'),
+    // Dòng 150 (note 27/11): Phòng đến = tổng phòng sẽ đến - tổng phòng đã đến (phòng còn chờ đến).
+    arrivalsRooms: apiStat('arrivals_pending', arrivals.length),
+    arrivalsPax: apiStat('arrivals_pending_pax', occupiedPax(arrivals)),
     assignedArrivalRooms: apiStat('arrivals_assigned', arrivals.length),
     assignedArrivalPax: apiStat('arrivals_assigned_pax', occupiedPax(arrivals)),
     checkedInRooms: apiStat('arrivals_checked_in', occupied.length),
@@ -588,11 +588,13 @@ const roomMapStatistics = computed(() => {
     occupiedRooms: apiStat('occupied_current', currentStay.length),
     occupiedPax: apiStat('occupied_current_pax', occupiedPax(currentStay)),
     earlyCheckoutRooms: Number(roomStore.stats?.early_departures) || 0,
+    earlyCheckoutPax: apiStat('early_departures_pax'),
     hourlyRooms: apiStat('day_rooms'),
     hourlyPax: apiStat('day_rooms_pax'),
     sameDayBookings: apiStat('same_day_reservations'),
     sameDayPax: apiStat('same_day_reservations_pax'),
     walkInRooms: apiStat('walk_in_rooms'),
+    walkInPax: apiStat('walk_in_pax'),
     // Khách đoàn / lẻ theo công tắc GIT của booking (Tiền phòng gửi Master), trên phòng đang ở + đến; tính ở API.
     retailRooms: apiStat('forecast_retail_rooms', retailRooms.length),
     retailPax: apiStat('forecast_retail_pax', occupiedPax(retailRooms)),
@@ -5189,7 +5191,7 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
                   <tr class="h-7.5">
                     <td class="font-normal text-[#000000D9] border-slate-200">Phòng đã trả</td>
                     <td class="text-center font-normal text-red-500 tabular-nums border-slate-200">{{ roomMapStatistics.checkedOutRooms }}</td>
-                    <td class="text-center font-normal text-slate-400 tabular-nums border-slate-200">-</td>
+                    <td class="text-center font-normal text-[#000000D9] tabular-nums border-slate-200">{{ roomMapStatistics.checkedOutPax }}</td>
                   </tr>
                   <tr class="h-7.5">
                     <td class="font-normal text-[#000000D9] border-slate-200">Phòng đến</td>
@@ -5214,7 +5216,7 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
                   <tr class="h-7.5">
                     <td class="font-normal text-[#000000D9] border-slate-200">Trả phòng sớm</td>
                     <td class="text-center font-normal text-[#000000D9] tabular-nums border-slate-200">{{ roomMapStatistics.earlyCheckoutRooms }}</td>
-                    <td class="text-center font-normal text-slate-400 tabular-nums border-slate-200">-</td>
+                    <td class="text-center font-normal text-[#000000D9] tabular-nums border-slate-200">{{ roomMapStatistics.earlyCheckoutPax }}</td>
                   </tr>
                   <tr class="h-7.5">
                     <td class="font-normal text-[#000000D9] border-slate-200">Phòng ở theo giờ</td>
@@ -5229,7 +5231,7 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
                   <tr class="h-7.5">
                     <td class="font-normal text-[#000000D9] border-slate-200">Khách vãng lai</td>
                     <td class="text-center font-normal text-[#000000D9] tabular-nums border-slate-200">{{ roomMapStatistics.walkInRooms }}</td>
-                    <td class="text-center font-normal text-slate-400 tabular-nums border-slate-200">-</td>
+                    <td class="text-center font-normal text-[#000000D9] tabular-nums border-slate-200">{{ roomMapStatistics.walkInPax }}</td>
                   </tr>
                 </tbody>
               </table>

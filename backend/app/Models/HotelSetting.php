@@ -7,6 +7,27 @@ use Illuminate\Database\Eloquent\Model;
 
 class HotelSetting extends Model
 {
+    /**
+     * Dòng 561 (note 01/12): tiền tố mã đăng ký lấy đúng theo Cấu hình khách sạn.
+     * Chỉ dùng mặc định "GAL" khi khách sạn chưa có cấu hình nào; đã có cấu hình mà để trống/xóa tiền tố
+     * thì mã đăng ký không có tiền tố (không quay về GAL).
+     */
+    /**
+     * Dòng 561: xóa tiền tố thì lưu chuỗi rỗng (không phải NULL) để các báo cáo SQL ghép mã đăng ký
+     * (CONCAT / COALESCE(..., 'GAL')) cũng không quay về tiền tố mặc định.
+     */
+    public function setPrefixBookingIdAttribute($value): void
+    {
+        $this->attributes['prefix_booking_id'] = trim((string) $value);
+    }
+
+    public static function bookingCodePrefix(): string
+    {
+        $setting = static::query()->first();
+
+        return $setting ? strtoupper(trim((string) $setting->prefix_booking_id)) : 'GAL';
+    }
+
     use HasFactory;
 
     protected $fillable = [

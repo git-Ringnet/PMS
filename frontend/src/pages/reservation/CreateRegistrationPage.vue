@@ -129,6 +129,7 @@ const uiStore = useUiStore()
 import { useAuthStore } from '@/stores/auth-store'
 import { useRoomStore } from '@/stores/room-store'
 import { saveWithOverConfirm } from '@/utils/booking-over-confirm'
+import { bookingCodePlaceholder } from '@/utils/booking-prefix'
 const authStore = useAuthStore()
 const roomStore = useRoomStore()
 
@@ -2875,6 +2876,8 @@ function syncRoomsToAllocations(tab) {
       dailyRoomPrices: r.dailyRoomPrices || null,
       // Dòng 397: giá sửa tay ở dòng phòng được giữ, không tính lại theo mã giá.
       manualRateOverride: !!r._manualRate,
+      // Dòng 526 (note 03/12): đổi loại phòng mà chưa chọn lại mã giá -> giữ mã giá và giá đã chốt.
+      keepAgreedRate: !!r._preserveAgreedRate,
       dailyExtraBeds: (r.dailyExtraBeds || []).map(d => ({
         ...d,
         dateStr: parseApiDate(d.dateStr || d.date || ''),
@@ -4633,19 +4636,14 @@ function getRateCodePrice(rateCodeMa, roomClassCode, dateStr, roomClassId, roomF
   })
 }
 
-// GAL39: Rate Code cố định cho phép đổi giá thì giá từng đêm đã lưu (sửa tay)
-// được giữ, khớp với quy tắc lưu ở BookingController::applyConfiguredRateCodePricing.
-function rateCodeKeepsSavedNightRates(rateCodeMa) {
-  const rcObj = roomRateCodes.value.find(rc => String(rc.Ma || '').trim() === String(rateCodeMa || '').trim())
-  if (!rcObj) return false
-  const flag = value => value === true || value === 1 || value === '1'
-  return !flag(rcObj.IsDaily) && flag(rcObj.AllowChangeRate)
-}
-
 // keepSavedRates: dùng khi nạp booking từ server, không ghi đè giá đêm đã lưu.
+// Dòng 526 (note 03/12): booking tạo trước khi đổi bảng giá của mã giá giữ nguyên giá đã chốt
+// (giá từng đêm và giá phòng) với mọi loại mã giá; chỉ đêm chưa có giá lưu mới lấy bảng giá hiện tại.
+// Đổi mã giá / loại phòng / ngày (không truyền keepSavedRates) vẫn tính lại theo bảng giá.
 function applyRateCodeDailyPricesToRoom(room, { keepSavedRates = false } = {}) {
   if (!room?.rateCode || room.rateCode === 'Vui lòng chọn giá phòng') return false
-  const keepSaved = keepSavedRates && rateCodeKeepsSavedNightRates(room.rateCode)
+  const keepSaved = keepSavedRates
+  const savedRoomPrice = Number(room.price) || 0
 
   const roomClass = roomClasses.value.find(item => item.id === Number(room.roomClassId))
   const configuredPrices = buildRateCodeDailyPrices(roomRateCodes.value, {
@@ -4687,8 +4685,10 @@ function applyRateCodeDailyPricesToRoom(room, { keepSavedRates = false } = {}) {
 
   room.dailyRoomPrices = dailyPrices
   const representativeDate = dates.find(date => isServiceRateEditable(date)) || dates[0]
-  // Giá phòng giữ theo Rate Code, không theo giá sửa tay của một đêm (dòng 397).
-  room.price = Number((keepSaved ? configuredPrices : dailyPrices)[representativeDate]) || 0
+  // Nạp booking: giữ giá phòng đã lưu (dòng 526). Giá phòng không theo giá sửa tay của một đêm (dòng 397).
+  room.price = keepSaved && savedRoomPrice > 0
+    ? savedRoomPrice
+    : Number(dailyPrices[representativeDate]) || 0
   room.basePrice = room.price
   room.total = calculateRoomTotal(room)
   return true
@@ -6407,6 +6407,10 @@ async function triggerAction(actionName) {
   } else if (actionName === 'Nhân bản') {
     openCopyModal()
   } else if (actionName === 'GIAO PHÒNG') {
+    if (currentBookingModule.value === 'SALE') {
+      uiStore.showToast('Module Sale không cho phép giao phòng (check in). Vui lòng thực hiện tại module Lễ tân.', 'warning')
+      return
+    }
     if (isCheckInDisabled.value) {
       uiStore.showToast('Tất cả phòng được chọn đã được giao phòng!', 'warning')
       return
@@ -9438,12 +9442,15 @@ defineExpose({
             </div>
           </div>
 
+          <!-- Dòng 565 (note 02/12): module Sale không cho phép giao phòng (check in) -> nút xám, không bấm được -->
           <div class="dock-group">
             <div class="dock-group-label">Giao phòng</div>
-            <div 
-              class="dock-item" 
-              :class="{ 'opacity-50 pointer-events-none cursor-not-allowed': isCheckInDisabled }" 
-              @click="!isCheckInDisabled && triggerAction('GIAO PHÒNG')"
+            <div
+              class="dock-item"
+              :class="{ 'opacity-50 pointer-events-none cursor-not-allowed': isCheckInDisabled || currentBookingModule === 'SALE' }"
+              :title="currentBookingModule === 'SALE' ? 'Module Sale không cho phép giao phòng (check in)' : ''"
+              :aria-disabled="isCheckInDisabled || currentBookingModule === 'SALE'"
+              @click="!isCheckInDisabled && currentBookingModule !== 'SALE' && triggerAction('GIAO PHÒNG')"
             >
               <span class="di">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="17" height="17"><rect x="5" y="11" width="14" height="9" rx="1"/><path d="M8 11V7a4 4 0 118 0v4"/></svg>
@@ -9690,7 +9697,7 @@ defineExpose({
                 <span class="text-xs font-semibold text-[#000000D9] mb-1">Mã booking</span>
                 <div class="h-[34px] px-3 bg-slate-100 border border-slate-200 rounded-lg flex items-center font-bold text-xs text-slate-700 tracking-wide select-all cursor-default shadow-2xs" title="Mã booking hệ thống">
                   <span class="w-1.5 h-1.5 rounded-full bg-slate-400 mr-1.5"></span>
-                  {{ modalForm.bookingCode || ((hotelSettings?.prefix_booking_id || 'GAL') + ' (Tự động)') }}
+                  {{ modalForm.bookingCode || bookingCodePlaceholder(hotelSettings) }}
                 </div>
               </div>
 

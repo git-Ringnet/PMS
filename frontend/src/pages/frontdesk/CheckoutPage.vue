@@ -315,7 +315,7 @@ import FilterServiceModal from './components/FilterServiceModal.vue'
 import TransferServiceModal from './components/TransferServiceModal.vue'
 import CheckoutColumnFilter from './components/CheckoutColumnFilter.vue'
 import CheckoutColumnSettings from './components/CheckoutColumnSettings.vue'
-import { applyColumnFilters, columnFilterOptions, hasActiveColumnFilter, mergeColumnLayout } from '@/utils/checkout-column-filters'
+import { applyColumnFilters, columnFilterOptions, hasActiveColumnFilter, mergeColumnLayout, savedColumnLayout } from '@/utils/checkout-column-filters'
 import TransferPaymentModal from './components/TransferPaymentModal.vue'
 import SplitServiceModal from './components/SplitServiceModal.vue'
 import PrintPreviewModal from './components/PrintPreviewModal.vue'
@@ -3398,18 +3398,47 @@ const PAYMENT_COLUMNS = [
 ]
 const SERVICE_LAYOUT_KEY = 'pms_checkout_service_columns'
 const PAYMENT_LAYOUT_KEY = 'pms_checkout_payment_columns'
-// Cấu hình cột chỉ là tiện ích trên máy người dùng: lỗi đọc/ghi localStorage thì dùng mặc định.
-const readColumnLayout = (storageKey, defaults) => {
-  try {
-    return mergeColumnLayout(defaults, JSON.parse(localStorage.getItem(storageKey) || 'null'))
-  } catch {
-    return mergeColumnLayout(defaults, null)
-  }
+// Dòng 476 (note 03/12): cấu hình cột lưu theo user trên server (settings.checkout_columns) để đăng xuất /
+// đăng nhập lại vẫn giữ; localStorage chỉ là bản dự phòng (bị xóa hết khóa pms_* khi phiên trả 401).
+const readLocalColumnLayout = (storageKey) => {
+  try { return localStorage.getItem(storageKey) } catch { return null }
 }
-const serviceColumnLayout = ref(readColumnLayout(SERVICE_LAYOUT_KEY, SERVICE_COLUMNS))
-const paymentColumnLayout = ref(readColumnLayout(PAYMENT_LAYOUT_KEY, PAYMENT_COLUMNS))
-watch(serviceColumnLayout, layout => { try { localStorage.setItem(SERVICE_LAYOUT_KEY, JSON.stringify(layout)) } catch { /* bỏ qua */ } }, { deep: true })
-watch(paymentColumnLayout, layout => { try { localStorage.setItem(PAYMENT_LAYOUT_KEY, JSON.stringify(layout)) } catch { /* bỏ qua */ } }, { deep: true })
+const serviceColumnLayout = ref(savedColumnLayout(authStore.settings, 'service', readLocalColumnLayout(SERVICE_LAYOUT_KEY), SERVICE_COLUMNS))
+const paymentColumnLayout = ref(savedColumnLayout(authStore.settings, 'payment', readLocalColumnLayout(PAYMENT_LAYOUT_KEY), PAYMENT_COLUMNS))
+const sameColumnLayout = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null)
+let columnLayoutSaveTimer = null
+// Người dùng đã chỉnh cột trên trang này: không lấy cấu hình server đè lại (phản hồi lưu về chậm
+// mang bản cũ sẽ làm cột vừa tắt tự bật lại khi tắt / bật liên tiếp nhiều cột).
+let columnLayoutTouched = false
+let applyingServerColumnLayout = false
+watch([serviceColumnLayout, paymentColumnLayout], ([service, payment]) => {
+  if (applyingServerColumnLayout) {
+    applyingServerColumnLayout = false
+    return
+  }
+  columnLayoutTouched = true
+  try {
+    localStorage.setItem(SERVICE_LAYOUT_KEY, JSON.stringify(service))
+    localStorage.setItem(PAYMENT_LAYOUT_KEY, JSON.stringify(payment))
+  } catch { /* bỏ qua */ }
+  clearTimeout(columnLayoutSaveTimer)
+  columnLayoutSaveTimer = setTimeout(() => {
+    const saved = authStore.settings?.checkout_columns || {}
+    if (sameColumnLayout(saved.service, service) && sameColumnLayout(saved.payment, payment)) return
+    authStore.updateUserSettings({ checkout_columns: { service, payment } }).catch(() => { /* giữ bản trên máy */ })
+  }, 400)
+}, { deep: true })
+// Thiết lập user có thể nạp xong sau khi trang đã mở: áp dụng cấu hình cột đã lưu trên server
+// (chỉ khi người dùng chưa chỉnh cột trên trang này).
+watch(() => authStore.settings?.checkout_columns, (saved) => {
+  if (columnLayoutTouched || !saved) return
+  const service = saved.service ? savedColumnLayout(authStore.settings, 'service', null, SERVICE_COLUMNS) : serviceColumnLayout.value
+  const payment = saved.payment ? savedColumnLayout(authStore.settings, 'payment', null, PAYMENT_COLUMNS) : paymentColumnLayout.value
+  if (sameColumnLayout(service, serviceColumnLayout.value) && sameColumnLayout(payment, paymentColumnLayout.value)) return
+  applyingServerColumnLayout = true
+  serviceColumnLayout.value = service
+  paymentColumnLayout.value = payment
+}, { deep: true })
 const columnLabels = columns => Object.fromEntries(columns.map(column => [column.key, column.label]))
 const serviceColumnLabels = columnLabels(SERVICE_COLUMNS)
 const paymentColumnLabels = columnLabels(PAYMENT_COLUMNS)

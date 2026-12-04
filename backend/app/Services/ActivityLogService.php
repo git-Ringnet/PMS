@@ -357,7 +357,7 @@ class ActivityLogService
     /** Tiền tố mã đăng ký theo cấu hình khách sạn (vd NV, GAL); mặc định GAL. */
     public static function bookingPrefix(): string
     {
-        return self::$bookingPrefix ??= strtoupper((string) (\App\Models\HotelSetting::query()->value('prefix_booking_id') ?: 'GAL'));
+        return self::$bookingPrefix ??= \App\Models\HotelSetting::bookingCodePrefix();
     }
 
     public static function forgetBookingPrefix(): void

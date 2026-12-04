@@ -926,6 +926,14 @@ class BookingRoomController extends Controller
             'check_in_time'              => 'nullable|date_format:H:i',
         ]);
 
+        // Dòng 565 (note 02/12): module Sale không cho phép giao phòng (check in), chỉ Lễ tân thực hiện.
+        if (\App\Support\ModuleCode::fromRequest($request) === \App\Support\ModuleCode::RESERVATION) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Module Sale không cho phép giao phòng (check in). Vui lòng thực hiện tại module Lễ tân.',
+            ], 403);
+        }
+
         $bookingRoom = BookingRoom::where('booking_id', $bookingId)->with('booking')->findOrFail($roomId);
         $booking     = $bookingRoom->booking;
         $systemDate  = $this->avService->getSystemDate();
@@ -2442,6 +2450,8 @@ class BookingRoomController extends Controller
                 'full_name'  => $gPivot->guest?->full_name ?? '',
                 'is_primary' => (bool)$gPivot->is_primary,
                 'is_child'   => false,
+                // Dòng 555 (note 02/12): màn chọn khách chuyển ẩn khách đã check out sớm (status 2).
+                'status'     => (int) $gPivot->status,
             ];
         });
 
@@ -2598,6 +2608,34 @@ class BookingRoomController extends Controller
                 : \App\Models\BookingChild::where('booking_room_id', $room->id)->where('child_status', 0)->get();
         };
 
+        // Dòng 555 (note 01/12): khách đã check out trước (status 2) khi chuyển phòng giữ nguyên status 2,
+        // ngày giờ đến/đi thực tế ở phòng mới; không bị kéo về đang ở và không tính vào số khách thực tế.
+        $isEarlyCheckedOut = fn ($pivot) => (int) $pivot->status === BookingRoomGuest::STATUS_CHECKED_OUT;
+        // Dòng 555 (note 02/12): màn chọn khách không hiện khách đã check out sớm. Khi mọi khách đang ở đều được chọn
+        // thì khách đã check out đi theo (giữ status 2 ở phòng mới), để phòng cũ không còn sót khách.
+        $withEarlyCheckedOutGuests = function ($guests, array $selected) use ($isEarlyCheckedOut): array {
+            if (empty($selected)) {
+                return $selected;
+            }
+            $selectedKeys = array_map('strval', $selected);
+            $staying = $guests->reject($isEarlyCheckedOut)->pluck('guest_id')->map(fn ($id) => (string) $id);
+            if ($staying->isEmpty() || $staying->diff($selectedKeys)->isNotEmpty()) {
+                return $selected;
+            }
+
+            return array_values(array_unique(array_merge($selected, $guests->filter($isEarlyCheckedOut)->pluck('guest_id')->all())));
+        };
+        $earlyCheckedOutAttributes = fn ($pivot, string $sysDateStr, string $timeStr, string $currentUser) => [
+            'status'               => BookingRoomGuest::STATUS_CHECKED_OUT,
+            'actual_arrival_date'  => $pivot->actual_arrival_date?->toDateString() ?: $sysDateStr,
+            'actual_arrival_time'  => $pivot->actual_arrival_time ?: $timeStr,
+            'checkin_by'           => $pivot->checkin_by ?: $currentUser,
+            'actual_checkout_date' => $pivot->actual_checkout_date?->toDateString() ?: $sysDateStr,
+            'actual_checkout_time' => $pivot->actual_checkout_time ?: $timeStr,
+            'checkout_by'          => $pivot->checkout_by ?: $currentUser,
+            'breakfast'            => $pivot->breakfast,
+        ];
+
         $currentUser = Auth::user()?->username ?? 'system';
         $systemDate = $this->avService->getSystemDate();
 
@@ -2686,6 +2724,7 @@ class BookingRoomController extends Controller
                 $activeChildren = $getActiveChildren($bookingRoom);
                 $childrenToMove = $activeChildren->whereIn('id', $selectedChildIds);
                 $allGuestsCount = $allGuests->count();
+                $selectedGuestIds = $withEarlyCheckedOutGuests($allGuests, (array) $selectedGuestIds);
                 $movedGuestPivots = empty($selectedGuestIds)
                     ? $allGuests
                     : $allGuests->whereIn('guest_id', $selectedGuestIds);
@@ -2693,7 +2732,7 @@ class BookingRoomController extends Controller
                 $isAllGuestsMoved = $movedGuestPivots->count() === $allGuestsCount && $childrenToMove->count() === $activeChildren->count();
 
 
-                    $movedAdultsCount = $movedGuestPivots->count(); // Count of moved adults
+                    $movedAdultsCount = $movedGuestPivots->reject($isEarlyCheckedOut)->count(); // Số khách đang ở được chuyển (không tính khách đã check out - dòng 555)
                     $movedChildrenCount = $childrenToMove->count();
             $movedBabiesCount = $childrenToMove->where('age_group', 'baby')->count();
             $movedRegularChildrenCount = $movedChildrenCount - $movedBabiesCount;
@@ -2832,6 +2871,14 @@ class BookingRoomController extends Controller
 
                     // --- 3. INSERT GUESTS INTO NEW ROOM (Sp2200) ---
                     foreach ($movedGuestPivots as $gPivot) {
+                        if ($isEarlyCheckedOut($gPivot)) {
+                            \App\Models\BookingRoomGuest::create([
+                                'booking_room_id' => $newRoom->id,
+                                'guest_id'        => $gPivot->guest_id,
+                                'is_primary'      => false,
+                            ] + $earlyCheckedOutAttributes($gPivot, $sysDateStr, $timeStr, $currentUser));
+                            continue;
+                        }
                         \App\Models\BookingRoomGuest::create([
                             'booking_room_id'      => $newRoom->id,
                             'guest_id'             => $gPivot->guest_id,
@@ -2845,6 +2892,9 @@ class BookingRoomController extends Controller
                             'breakfast'           => $gPivot->breakfast,
                         ]);
                     }
+
+                    // guests.guest_status tính lại theo trạng thái ở phòng mới (khách đã check out giữ 2).
+                    app(\App\Services\GuestStatusSyncService::class)->syncForGuestIds($movedGuestIds);
 
                     if ($childrenToMove->isNotEmpty()) {
                         $syncMovedChildren($bookingRoom, $newRoom, $childrenToMove, $sysDateStr, $timeStr, $currentUser);
@@ -2960,21 +3010,25 @@ class BookingRoomController extends Controller
             $activeChildren = $getActiveChildren($bookingRoom);
             $childrenToMove = $activeChildren->whereIn('id', $selectedChildIds);
 
+            $selectedGuestIds = $withEarlyCheckedOutGuests($activeGuests, (array) $selectedGuestIds);
             $guestsToMove = empty($selectedGuestIds)
                 ? $activeGuests
                 : $activeGuests->whereIn('guest_id', $selectedGuestIds);
             $movedGuestIds = $guestsToMove->pluck('guest_id')->toArray();
-            $movedAdultsCount = count($movedGuestIds);
+            $movedPivotCount = count($movedGuestIds);
+            // Dòng 555: khách đã check out không tính vào số khách thực tế đang ở.
+            $movedAdultsCount = $guestsToMove->reject($isEarlyCheckedOut)->count();
+            $activeAdultsCount = $activeGuests->reject($isEarlyCheckedOut)->count();
             $movedChildrenCount = $childrenToMove->count();
             $movedBabiesCount = $childrenToMove->where('age_group', 'baby')->count();
             $movedRegularChildrenCount = $movedChildrenCount - $movedBabiesCount;
-            $isAllGuestsMoved = $movedAdultsCount === $totalAdultsCount && $movedChildrenCount === $activeChildren->count();
+            $isAllGuestsMoved = $movedPivotCount === $totalAdultsCount && $movedChildrenCount === $activeChildren->count();
 
-            if ($activeChildren->isNotEmpty() && $movedAdultsCount === $totalAdultsCount && $movedChildrenCount < $activeChildren->count()) {
+            if ($activeChildren->isNotEmpty() && $movedPivotCount === $totalAdultsCount && $movedChildrenCount < $activeChildren->count()) {
                 return response()->json(['success' => false, 'message' => 'Không thể chuyển toàn bộ người lớn mà để trẻ em ở lại phòng cũ.'], 422);
             }
 
-            if ($movedAdultsCount === 0) {
+            if ($movedPivotCount === 0) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Vui lòng chọn ít nhất 1 khách để chuyển sang phòng gộp.',
@@ -3024,6 +3078,13 @@ class BookingRoomController extends Controller
 
                 // --- 2. INSERT GUESTS INTO TARGET INHOUSE ROOM (Sp2200) -> Status = 1 ---
                 foreach ($guestsToMove as $gPivot) {
+                    if ($isEarlyCheckedOut($gPivot)) {
+                        \App\Models\BookingRoomGuest::updateOrCreate([
+                            'booking_room_id' => $targetBookingRoom->id,
+                            'guest_id'        => $gPivot->guest_id,
+                        ], ['is_primary' => false] + $earlyCheckedOutAttributes($gPivot, $sysDateStr, $timeStr, $currentUser));
+                        continue;
+                    }
                     $existingTargetGuest = \App\Models\BookingRoomGuest::where('booking_room_id', $targetBookingRoom->id)
                         ->where('guest_id', $gPivot->guest_id)
                         ->first();
@@ -3152,7 +3213,7 @@ class BookingRoomController extends Controller
 
                     \App\Models\Room::where('room_number', $bookingRoom->room_number)->update(['room_status_code' => 'vacant_dirty']);
                 } else {
-                    $remainingAdults = max(1, $totalAdultsCount - $movedAdultsCount);
+                    $remainingAdults = max(1, $activeAdultsCount - $movedAdultsCount);
                     $bookingRoom->update([
                         'adults'     => $remainingAdults,
                         'children_qty' => max(0, (int) ($bookingRoom->children_qty ?? 0) - $movedRegularChildrenCount),
