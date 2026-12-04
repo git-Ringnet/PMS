@@ -9,7 +9,7 @@ import { filterMenuByPermission } from '@/utils/screen-permissions'
 import { languages } from '@/utils/i18n-dictionary'
 import { isEditMode as isTranslationMode, toggleEditMode as toggleTranslationMode, setTranslationEditAllowed, registerMenu } from '@/utils/translator'
 import { fetchOutlets } from '@/services/outlet-service'
-import { menuNewTabLocation } from '@/utils/menu-new-tab'
+import { menuNewTabLocation, pinHoverMenus } from '@/utils/menu-new-tab'
 import ActivityLogTab from '@/pages/system/components/ActivityLogTab.vue'
 import SystemSearchModal from '@/pages/reservation/components/SystemSearchModal.vue'
 import HeaderAlertList from '@/components/HeaderAlertList.vue'
@@ -950,20 +950,29 @@ async function navigateTo(menuRoute) {
 
 // Dòng 499: chuột phải vào mục trên thanh menu -> nút "Mở tab mới" ngay tại vị trí chuột
 const menuNewTab = ref(null)
+let unpinMenus = null
 function openMenuNewTab(event, kind, item) {
   const location = menuNewTabLocation(kind, item, route.path)
   if (!location) return
   event.preventDefault()
+  closeMenuNewTab()
+  // Task 499 (note 03/12): giữ menu (báo cáo) đang mở khi hiện nút Mở tab mới
+  unpinMenus = pinHoverMenus(event.target)
   const x = Math.min(event.clientX, window.innerWidth - 140)
   const y = Math.min(event.clientY, window.innerHeight - 44)
   menuNewTab.value = { x, y, href: router.resolve(location).href }
 }
 function closeMenuNewTab() {
+  if (unpinMenus) { unpinMenus(); unpinMenus = null }
   menuNewTab.value = null
 }
 function confirmMenuNewTab() {
   if (!menuNewTab.value) return
   window.open(menuNewTab.value.href, '_blank', 'noopener')
+  closeMenuNewTab()
+}
+function handleMenuNewTabOutside(event) {
+  if (event.target?.closest?.('[data-testid="menu-open-new-tab"]')) return
   closeMenuNewTab()
 }
 function handleMenuNewTabKeydown(event) {
@@ -972,10 +981,12 @@ function handleMenuNewTabKeydown(event) {
 watch(menuNewTab, (open) => {
   if (open) {
     window.addEventListener('keydown', handleMenuNewTabKeydown)
+    document.addEventListener('mousedown', handleMenuNewTabOutside, true)
     window.addEventListener('scroll', closeMenuNewTab, true)
     window.addEventListener('resize', closeMenuNewTab)
   } else {
     window.removeEventListener('keydown', handleMenuNewTabKeydown)
+    document.removeEventListener('mousedown', handleMenuNewTabOutside, true)
     window.removeEventListener('scroll', closeMenuNewTab, true)
     window.removeEventListener('resize', closeMenuNewTab)
   }
@@ -1732,7 +1743,6 @@ function handleHeaderBookingSelected(booking) {
     </div>
     <!-- Dòng 499: chuột phải vào mục menu -> Mở tab mới -->
     <Teleport to="body">
-      <div v-if="menuNewTab" class="fixed inset-0 z-[9998]" @click="closeMenuNewTab" @contextmenu.prevent="closeMenuNewTab"></div>
       <button
         v-if="menuNewTab"
         type="button"
