@@ -1684,9 +1684,15 @@ function getRoomCardStyle(room, floorIdx, roomIdx) {
   }
 
   if (settings.value.exactPosition && hasValidGridPosition(room)) {
-    baseStyle.gridRow = String(room.grid_row)
-    // Hai cột đầu dành cho nhãn tầng và khoảng cách chuẩn với thẻ phòng.
-    baseStyle.gridColumn = String(Number(room.grid_column) + 2)
+    if (isExactVertical()) {
+      // Dọc: Hàng (grid_row) là cột tầng, Cột (grid_column) là ô thứ mấy từ trên xuống; hàng 1 dành cho nhãn tầng.
+      baseStyle.gridColumn = String(room.grid_row)
+      baseStyle.gridRow = String(Number(room.grid_column) + 1)
+    } else {
+      baseStyle.gridRow = String(room.grid_row)
+      // Hai cột đầu dành cho nhãn tầng và khoảng cách chuẩn với thẻ phòng.
+      baseStyle.gridColumn = String(Number(room.grid_column) + 2)
+    }
   }
 
   if (hasBkColor) {
@@ -1708,9 +1714,25 @@ function hasValidGridPosition(room) {
     && Number.isInteger(Number(room?.grid_column)) && Number(room.grid_column) > 0
 }
 
+// Vị trí chính xác theo Hàng/Cột của Định nghĩa phòng, giữ đúng chiều xếp tầng Ngang/Dọc đang chọn.
+function isExactVertical() {
+  return settings.value.floorOrientation === 'Dọc'
+}
+
 function getExactRoomMapStyle() {
   const positionedRooms = roomStore.filteredRooms.filter(hasValidGridPosition)
   const maxColumn = Math.max(1, ...positionedRooms.map(room => Number(room.grid_column)))
+  if (isExactVertical()) {
+    const maxRow = Math.max(1, ...positionedRooms.map(room => Number(room.grid_row)))
+    return {
+      gridTemplateColumns: `repeat(${maxRow}, ${settings.value.roomWidth}px)`,
+      gridTemplateRows: `auto repeat(${maxColumn}, ${settings.value.roomHeight}px)`,
+      columnGap: '12px',
+      rowGap: '6px',
+      paddingTop: '16px',
+      paddingLeft: '12px',
+    }
+  }
   return {
     // Giữ nguyên tỷ lệ chế độ ngang thường: nhãn tầng 96px, cách thẻ đầu 16px,
     // các thẻ phòng cách nhau 6px.
@@ -1726,6 +1748,10 @@ function getExactFloorPillStyle(floor) {
   const gridRow = positionedRooms.length
     ? Math.min(...positionedRooms.map(room => Number(room.grid_row)))
     : 1
+
+  if (isExactVertical()) {
+    return { ...getFloorPillStyle(), gridRow: '1', gridColumn: String(gridRow) }
+  }
 
   return {
     height: settings.value.roomHeight + 'px',
@@ -1792,8 +1818,11 @@ function isIsolatedConnectingRoom(room, floorRooms, roomIdx) {
 
 function getConnectingDoorStyle(room, nextRoom) {
   if (settings.value.exactPosition && hasValidGridPosition(room) && hasValidGridPosition(nextRoom)) {
-    const rowDelta = Number(nextRoom.grid_row) - Number(room.grid_row)
-    const columnDelta = Number(nextRoom.grid_column) - Number(room.grid_column)
+    const dataRowDelta = Number(nextRoom.grid_row) - Number(room.grid_row)
+    const dataColumnDelta = Number(nextRoom.grid_column) - Number(room.grid_column)
+    // Chiều Dọc đổi trục: Hàng dữ liệu là cột trên màn hình, Cột dữ liệu là hàng trên màn hình.
+    const rowDelta = isExactVertical() ? dataColumnDelta : dataRowDelta
+    const columnDelta = isExactVertical() ? dataRowDelta : dataColumnDelta
     const iconW = Math.max(14, Math.round(16 * cardScale.value))
     const iconH = Math.max(21, Math.round(25 * cardScale.value))
 

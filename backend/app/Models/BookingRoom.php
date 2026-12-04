@@ -243,18 +243,12 @@ class BookingRoom extends Model
                     'actual_checkout_time' => \App\Support\StandardStayTimes::checkOut(),
                 ]);
 
-            $childAssignments = $model->childAssignments();
-            if ($restoredToActive) {
-                $childAssignments->where('status', BookingRoomGuest::STATUS_CHECKED_OUT);
-            } else {
-                $childAssignments->whereIn('status', [BookingRoomGuest::STATUS_ACTIVE, BookingRoomGuest::STATUS_CHECKED_IN]);
-            }
-            $childAssignments->update([
-                'status' => (int) $model->status,
-                'actual_checkout_date' => $departureDate,
-                'actual_checkout_time' => \App\Support\StandardStayTimes::checkOut(),
-                'checkout_by' => null,
-            ]);
+            $model->childAssignments()
+                ->whereIn('status', [BookingRoomGuest::STATUS_ACTIVE, BookingRoomGuest::STATUS_CHECKED_IN])
+                ->update([
+                    'actual_checkout_date' => $departureDate,
+                    'actual_checkout_time' => \App\Support\StandardStayTimes::checkOut(),
+                ]);
         });
 
         static::saving(function ($model) {

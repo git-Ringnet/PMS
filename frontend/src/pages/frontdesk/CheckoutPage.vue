@@ -33,6 +33,7 @@ import { isCheckedOutRecord } from '@/utils/checkout-status'
 import { billBelongsToCurrentRoom, isMasterBillRecord, isMasterOwnedBill, serviceBillCurrentGuestId } from '@/utils/service-bill-ownership'
 import { deletedServiceBills, filterServiceItems, normalizeServiceDate } from '@/utils/service-filter'
 import { clearCheckoutSelection, loadCheckoutSelection, saveCheckoutSelection } from '@/utils/checkout-selection-storage'
+import { isFromOtherTab } from '@/utils/broadcast-origin'
 import LoadingOverlay from '@/components/LoadingOverlay.vue'
 import AdjustRoomRateModal from './components/AdjustRoomRateModal.vue'
 import SingleDatePicker from '@/components/SingleDatePicker.vue'
@@ -659,8 +660,8 @@ const checkoutEarlyWithoutCharge = async () => {
   try {
     await checkoutSelectedGuests(selectedRoomItem.value, checkoutGuestIds.value, { skip_remaining_room_charge: true })
     showCheckoutModal.value = false
+    resetCheckoutSelection()
     await refreshCheckoutData()
-    clearCheckoutPanels()
     uiStore.showToast('Checkout sớm thành công.', 'success')
   } catch (err) { checkoutError.value = err?.response?.data?.message || 'Không thể checkout sớm.' }
   finally { isServiceOperationLoading.value = false }
@@ -1336,7 +1337,8 @@ const loadCheckoutBookings = async ({ register = null, assign = true } = {}) => 
   }
 }
 
-const refreshCheckoutData = async () => {
+// notifyOthers=false khi làm mới do nhận tin từ tab/màn khác: không phát lại để các tab Hóa đơn không đẩy tin qua lại vô hạn.
+const refreshCheckoutData = async ({ notifyOthers = true } = {}) => {
   const previousDisplayedKeys = displayedBookingsList.value.map(booking => booking.id)
 
   await loadCheckoutBookings()
@@ -1368,15 +1370,6 @@ const refreshCheckoutData = async () => {
         displayedBookingsList.value = [freshB]
       }
       selectedBooking.value = freshB
-      if (currentBookingId) {
-        // source: 'checkout' để chính màn Hóa đơn bỏ qua tin của mình (tránh tự làm mới lặp lại).
-        window.dispatchEvent(new CustomEvent('booking-updated', { detail: { bookingId: currentBookingId, source: 'checkout' } }))
-        if (typeof BroadcastChannel !== 'undefined') {
-          const bc = new BroadcastChannel('pms-room-updates')
-          bc.postMessage({ type: 'booking-updated', bookingId: currentBookingId, source: 'checkout' })
-          bc.close()
-        }
-      }
       if (currentRoomId) {
         const freshR = freshB.roomItems.find(r => r.roomId === currentRoomId)
         if (freshR) {
@@ -1400,6 +1393,28 @@ const refreshCheckoutData = async () => {
       // Booking không còn thuộc bộ lọc hiện tại -> xóa panel để không hiển thị dữ liệu cũ.
       clearCheckoutPanels()
     }
+  }
+
+  if (notifyOthers) notifyCheckoutDataChanged(currentBookingId)
+}
+
+// Báo cho màn khác trong tab (CustomEvent) và các tab khác (BroadcastChannel) rằng dữ liệu hóa đơn vừa đổi
+// (post/xóa/chuyển/kéo bill, thanh toán...). source: 'checkout' để chính màn Hóa đơn của tab này bỏ qua tin của mình;
+// Hóa đơn ở tab khác vẫn nhận (phân biệt bằng originTabId).
+const notifyCheckoutDataChanged = (bookingId) => {
+  const message = bookingId
+    ? { type: 'booking-updated', bookingId, source: 'checkout' }
+    : { type: 'rooms-updated', source: 'checkout' }
+  if (bookingId) window.dispatchEvent(new CustomEvent('booking-updated', { detail: message }))
+  if (typeof BroadcastChannel === 'undefined') return
+  let bc = null
+  try {
+    bc = new BroadcastChannel('pms-room-updates')
+    bc.postMessage(message)
+  } catch (err) {
+    console.warn('notifyCheckoutDataChanged broadcast error:', err)
+  } finally {
+    try { bc?.close() } catch { /* bỏ qua */ }
   }
 }
 
@@ -3948,10 +3963,10 @@ onMounted(async () => {
   if (echo) {
     echo.channel('pms-channel')
       .listen('.room.status.updated', () => {
-        refreshCheckoutData()
+        refreshCheckoutData({ notifyOthers: false })
       })
       .listen('.reservation.updated', () => {
-        refreshCheckoutData()
+        refreshCheckoutData({ notifyOthers: false })
       })
   }
 })
@@ -3970,14 +3985,16 @@ const applyCheckoutRoute = async () => {
 let checkoutDataStale = false
 let externalRefreshTimer = null
 const handleExternalBookingUpdate = (payload) => {
-  if (!payload || typeof payload !== 'object' || payload.source === 'checkout') return
+  if (!payload || typeof payload !== 'object') return
+  // Tin do chính màn Hóa đơn của tab này phát thì bỏ qua; tin từ Hóa đơn ở tab khác vẫn phải tải lại.
+  if (payload.source === 'checkout' && !isFromOtherTab(payload)) return
   if (!['booking-updated', 'rooms-updated', undefined].includes(payload.type)) return
   if (!checkoutPageActive) {
     checkoutDataStale = true
     return
   }
   clearTimeout(externalRefreshTimer)
-  externalRefreshTimer = setTimeout(() => { refreshCheckoutData() }, 300)
+  externalRefreshTimer = setTimeout(() => { refreshCheckoutData({ notifyOthers: false }) }, 300)
 }
 const onWindowBookingUpdated = event => handleExternalBookingUpdate(event?.detail || {})
 const onRoomUpdatesBroadcast = event => handleExternalBookingUpdate(
@@ -4007,7 +4024,7 @@ onActivated(() => {
     applyCheckoutRoute()
   } else if (checkoutDataStale) {
     checkoutDataStale = false
-    refreshCheckoutData()
+    refreshCheckoutData({ notifyOthers: false })
   }
 })
 
