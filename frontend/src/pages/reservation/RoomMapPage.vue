@@ -38,6 +38,7 @@ import { isRoomMapRouteOwned, moduleContextFromPath, resolveModulePath } from '@
 import { useHkStore } from '@/stores/hk-store'
 import { compareRooms } from '@/utils/hk-room-status'
 import { EXACT_POSITION_VERSION, resolveExactPosition, useExactLayout } from '@/utils/room-map-exact'
+import { applyHousekeepingFlags } from '@/utils/room-housekeeping-flags'
 import { hkPrintRoomFromRoomMap, getEnglishShiftName, buildWorksheetLegend, legendGridHtml, openHkPrintPreview, worksheetPagesHtml, supervisorChecklistHtml, WORKSHEET_PRINT_STYLE, SUPERVISOR_PRINT_STYLE } from '@/utils/hk-print-templates'
 
 const roomStore = useRoomStore()
@@ -1381,7 +1382,9 @@ async function bulkUpdateRoomStatus() {
         { [bulkRoomStatus.value]: enabled },
         moduleContext.value,
       )
-      await roomStore.fetchRooms({ date: rawDate.value })
+      // Task 363: cập nhật cờ tại chỗ rồi tải lại ngầm, không xóa trắng sơ đồ trong lúc chờ
+      selectedRooms.forEach(room => applyHousekeepingFlags(room, { [bulkRoomStatus.value]: enabled }))
+      await roomStore.fetchRooms({ date: rawDate.value, silent: true })
       await roomStore.fetchStats(rawDate.value)
     } else if (['ooo', 'oos'].includes(bulkRoomStatus.value)) {
       const now = new Date()
