@@ -2673,6 +2673,56 @@ class BookingRoomServiceFolioTest extends TestCase
         $room->update(['room_number' => $number]);
     }
 
+    public function test_cancelling_room_charge_bill_deletes_matching_room_night_bill_row(): void
+    {
+        $user = $this->createFolioUser();
+        $booking = Booking::create([
+            'booking_name' => 'Cancel RM deletes room_night_bills', 'arrival_date' => '2026-08-06', 'departure_date' => '2026-08-08',
+            'num_of_days' => 2, 'booking_date' => '2026-08-06', 'is_master_room_rate' => false, 'created_by' => $user->username,
+        ]);
+        $room = $this->makeRoom($booking, 'GAL1-CAN-RNB');
+        BookingRoom::withoutEvents(fn () => $room->update([
+            'arrival_date' => '2026-08-06', 'departure_date' => '2026-08-08',
+            'rate' => 500000, 'status' => BookingRoom::STATUS_CHECKED_IN,
+        ]));
+
+        $this->actingAs($user)
+            ->postJson('/api/booking-room-services/post-room-charge', [
+                'booking_room_id' => $room->id,
+                'date_from' => '2026-08-06', 'date_to' => '2026-08-06',
+                'mode' => 'update', 'rate' => 500000, 'folio' => 1,
+            ])
+            ->assertSuccessful();
+
+        $roomBill = ServiceBill::where('RentalRoomId1', $room->id)->where('ServiceId', 'RM')->sole();
+        $this->assertDatabaseHas('room_night_bills', ['bill_id' => $roomBill->Ma]);
+
+        $masterBill = $roomBill->replicate();
+        $masterBill->RentalRoomId1 = null;
+        $masterBill->RentalRoomId2 = null;
+        $masterBill->RegisterID2 = $booking->id;
+        $masterBill->save();
+        \App\Models\RoomNightBill::create([
+            'bill_id' => $masterBill->Ma, 'date' => '2026-08-06', 'rate' => 500000, 'is_room_night' => 1,
+        ]);
+
+        $cancelRoom = $this->actingAs($user)
+            ->postJson("/api/booking-rooms/{$room->id}/services/cancel", [
+                'service_bill_ids' => [$roomBill->Ma],
+                'reason' => 'Xóa tiền phòng',
+            ]);
+        $this->assertTrue($cancelRoom->isSuccessful(), 'Cancel room failed: ' . $cancelRoom->getContent());
+        $this->assertDatabaseMissing('room_night_bills', ['bill_id' => $roomBill->Ma]);
+
+        $cancelMaster = $this->actingAs($user)
+            ->postJson("/api/booking-rooms/master-{$booking->id}/services/cancel", [
+                'service_bill_ids' => [$masterBill->Ma],
+                'reason' => 'Xóa tiền phòng Master',
+            ]);
+        $this->assertTrue($cancelMaster->isSuccessful(), 'Cancel master failed: ' . $cancelMaster->getContent());
+        $this->assertDatabaseMissing('room_night_bills', ['bill_id' => $masterBill->Ma]);
+    }
+
     private function makeRoom(Booking $booking, string $id): BookingRoom
     {
         $roomClass = RoomClass::firstOrCreate(['code' => 'TEST'], ['name' => 'Test Room']);

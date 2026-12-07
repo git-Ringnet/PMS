@@ -441,6 +441,7 @@ import { useUiStore } from '@/stores/ui-store'
 import { usePermission } from '@/composables/usePermission'
 import { fetchBookings, fetchSystemDate } from '@/services/booking-service'
 import http from '@/services/http'
+import { notifyBookingsUpdated } from '@/utils/booking-update-broadcast'
 import { fetchHousekeepingOutlets } from '@/services/housekeeping-outlet-service'
 import { productDisplayImage, outletImage } from '@/utils/hk-product-image'
 import { groupProductSuggestions, postableRoomGuests } from '@/utils/hk-product-search'
@@ -1199,6 +1200,13 @@ const sendToRoom = async () => {
 
     if (res.data?.success) {
       uiStore.showToast('Đã gửi hóa đơn dịch vụ về phòng thành công!', 'success')
+      // Báo màn Hóa đơn đang mở ở tab khác tải lại bill vừa post, không cần F5.
+      if (!notifyBookingsUpdated(selectedOption.value?.bookingId) && typeof BroadcastChannel !== 'undefined') {
+        // Folio phòng ảo không có booking: vẫn báo chung để Hóa đơn tải lại.
+        const bc = new BroadcastChannel('pms-room-updates')
+        bc.postMessage({ type: 'rooms-updated', source: 'housekeeping' })
+        bc.close()
+      }
       emit('success', {
         roomId: form.value.roomId,
         totalAmount: grandTotal.value,

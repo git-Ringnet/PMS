@@ -9,6 +9,24 @@
 - **Ngày ghi**: `YYYY-MM-DD`
 - **Module / Nghiệp vụ**: Tên module (Housekeeping, Booking, Thu ngân, Cài đặt,...)
 
+## [2026-12-04] - Hóa đơn load realtime, mã thanh toán bill miễn phí, Room map vị trí chính xác chiều Dọc (task 434, 567, 569, 570)
+
+- **Hóa đơn load realtime 2 tab (`CheckoutPage.vue`, `PostBillHousekeepingTab.vue`)**: màn Hóa đơn trước đây bỏ qua mọi tin `source: 'checkout'`, kể cả từ tab khác → chỉ bỏ qua tin của chính tab (`isFromOtherTab`). Tách `notifyCheckoutDataChanged` phát sau mỗi thao tác (post/xóa/chuyển/kéo bill, thanh toán, checkout); làm mới do nhận tin ngoài (`notifyOthers: false`) không phát lại để tránh 2 tab đẩy tin vô hạn. Post bill HK báo `notifyBookingsUpdated` (folio phòng ảo gửi `rooms-updated`).
+- **Mã thanh toán bill miễn phí CL (`BookingRoomServiceController::postHousekeepingBill`, `PaymentSettlementCodeService`)**: bill check miễn phí lấy mã lũy tiến từ `payment_sequences` (settlement) thay vì `payments.id` → hết trùng mã với thanh toán thường. Dữ liệu cũ đã trùng không sửa tự động.
+- **Room map vị trí chính xác chiều Dọc (`RoomMapPage.vue`)**: trước đây bật Vị trí chính xác luôn xếp Ngang; chiều Dọc nay đổi trục (Hàng = cột tầng, Cột = ô từ trên xuống, nhãn tầng ở hàng đầu, icon cửa thông theo trục mới). Ghi chú: ảnh khách còn nhãn "Tầng 1 (12 phòng)" đã gỡ từ 27/10 → máy khách chạy bản cũ, cần deploy. User 5 đang lưu `exactPosition: false` nên 112 (Hàng 2, Cột 14) chưa đổi chỗ khi chưa bật/lưu tùy chọn.
+- **Kèm theo phần checkout sớm / khôi phục checkout ngày 03/12** (mục dưới).
+- **Kiểm thử**: FE `node --test` checkout/realtime/roommap đạt; BE `HousekeepingFreeBillPaymentCodeTest` (fail với code cũ, pass sau sửa) + các test thanh toán/folio/HK 127/127; `CheckoutRestoreTest|Row474|CheckoutBusinessRules|BookingRoomServiceFolio` 132/132; `vite build` đạt.
+
+## [2026-12-03] - Hóa đơn: Checkout sớm & Khôi phục checkout phòng
+
+- **Checkout sớm không tính tiền bị trắng màn hình (`CheckoutPage.vue`)**: Bỏ `clearCheckoutPanels()` sau `refreshCheckoutData()` trong `checkoutEarlyWithoutCharge`, thay bằng `resetCheckoutSelection()` trước `refreshCheckoutData()` giống luồng checkout thường.
+- **Khôi phục checkout phòng (`GuestController::restoreRoomCheckout`, `checkoutChild`, `checkoutScope`, `BookingRoom.php`)**:
+  - Không tự đổi phòng đang dơ (`vacant_dirty`) thành sạch sẵn sàng (`occupied_ready`): ánh xạ `vacant_dirty -> occupied_dirty`, `vacant_ready -> occupied_ready`, `ooo -> occupied_ooo`.
+  - Không trả `departure_date` về `planned_departure_date` để tránh over phòng: giữ `departure_date = CheckoutDate`, cập nhật đồng bộ `NumOfDays`, `ActutalNumOfDays`, `booking_room_guests`.
+  - Chỉ khôi phục nhóm khách và trẻ em thuộc lần checkout cuối cùng; khách và trẻ em đã checkout lẻ trước đó giữ nguyên trạng thái đã đi (cập nhật cả `checkoutChild`, `checkoutScope`, và `BookingRoom::updated` không tự mở lại toàn bộ `childAssignments`).
+- **Xóa dịch vụ tiền phòng xóa luôn dòng `room_night_bills` (`BookingRoomServiceController::cancel`)**: Bổ sung `RoomNightBill::where('bill_id', $bill->Ma)->delete()` ở cả nhánh Master và nhánh phòng (khớp hành vi `SP3004` trên SQL Server `ProVistaDTXHotel`). Test `test_cancelling_room_charge_bill_deletes_matching_room_night_bill_row` đạt.
+- **Kiểm thử**: `php artisan test --filter="CheckoutRestoreTest|Row474CheckedOutGuestTest|CheckoutBusinessRulesTest"` (54/54 passed, 235 assertions); `npm run build` đạt.
+
 ## [2026-12-01] - Dòng 476(b)/479, 465, 459, 507 (phản hồi khách 27-28/11)
 
 - 507 (khôi phục check out, note 28/11 "phòng đã khôi phục vẫn nằm trong danh sách đã check out"): `checkoutScope` ghi giờ check out từng khách bằng now() trong vòng lặp -> các khách cùng lần trả phòng lệch giây; `restoreRoomCheckout` chỉ mở khách trùng khít giờ cuối -> sót khách status 2, phòng còn ở Đăng ký cũ (dạng check out lẻ). Sửa: một lần trả phòng dùng chung một giờ; khôi phục nhận khách cùng ngày, cách lần cuối <= 60 giây (sửa cả dữ liệu cũ). Lỗi ngày đi 01/09 đã có test từ trước.

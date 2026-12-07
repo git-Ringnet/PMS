@@ -744,6 +744,7 @@ class BookingRoomServiceController extends Controller
                     $bill->Edit = 1; $bill->Status = 3; $bill->Pack1 = (string) $negative->Ma; $bill->UpdatedDate = now(); $bill->save();
                     $this->reverseHousekeepingBills($bill, $negative, trim($validated['reason']));
                     ServiceBillDetail::where('BillServiceId', $bill->Ma)->delete();
+                    RoomNightBill::where('bill_id', $bill->Ma)->delete();
                     $this->releaseSetupServicesOfCancelledBill(
                         $bill,
                         BookingRoomService::where('service_bill_id', $bill->Ma)->lockForUpdate()->get()
@@ -857,6 +858,7 @@ class BookingRoomServiceController extends Controller
                 $this->reverseHousekeepingBills($bill, $negative, trim($validated['reason']));
 
                 ServiceBillDetail::where('BillServiceId', $bill->Ma)->delete();
+                RoomNightBill::where('bill_id', $bill->Ma)->delete();
                 $released = $this->releaseSetupServicesOfCancelledBill($bill, $allBillServices);
                 $allBillServices->reject(fn (BookingRoomService $service) => $released->contains($service->id))->each->delete();
             }
@@ -2233,8 +2235,11 @@ class BookingRoomServiceController extends Controller
                         'department_id' => $department, 'outlet' => $meta['outlet'], 'status' => Payment::STATUS_PAID,
                         'edit_flag' => 0, 'shift' => '1', 'created_by' => $user,
                     ]);
-                    $payment->update(['payment_id' => $payment->id]);
-                    $serviceBill->update(['Folio' => '3', 'PaymentId' => $payment->id, 'Status' => 2]);
+                    // Mã thanh toán lấy lũy tiến từ bảng mã thanh toán (payment_sequences) như thanh toán thường,
+                    // không dùng id tự tăng của bảng payments (trùng với mã đã cấp cho phòng khác).
+                    $settlementCode = app(\App\Services\PaymentSettlementCodeService::class)->next();
+                    $payment->update(['payment_id' => $settlementCode]);
+                    $serviceBill->update(['Folio' => '3', 'PaymentId' => $settlementCode, 'Status' => 2]);
                     $bill->update(['Status' => 2]);
                 }
 
