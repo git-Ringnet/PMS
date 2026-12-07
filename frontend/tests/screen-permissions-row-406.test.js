@@ -12,7 +12,7 @@ import {
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
 const user = (permissions, extra = {}) => ({ isSuperAdmin: false, isAdmin: false, permissions, ...extra })
 
-const receptionist = user(['fo.booking.view', 'fo.booking.create', 'fo.frontdesk.view', 'fo.checkin', 'fo.checkout', 'fo.payment.view'])
+const receptionist = user(['fo.booking.view', 'fo.booking.create', 'fo.frontdesk.view', 'fo.checkin', 'fo.checkout', 'fo.payment.view', 'fo.bill.view', 'fo.room_map.view', 'fo.room_availability.view', 'fo.room_plan.view', 'fo.general_search.view'])
 
 const pmsTiles = [
   { name: 'Đặt Phòng', route: '/reservation' },

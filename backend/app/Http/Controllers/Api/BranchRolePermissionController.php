@@ -137,11 +137,108 @@ class BranchRolePermissionController extends Controller
                     'action' => $action,
                     'screen_type' => $validated['screen_type'],
                     'sort_order' => (int) Permission::max('sort_order') + 1,
+                    'is_custom' => true,
                 ]
             );
         }
 
         return response()->json(['success' => true, 'data' => $created], 201);
+    }
+
+    /** Task 574: danh sách màn hình phân quyền (xem lại màn hình đã có, có bao nhiêu vai trò đang dùng). */
+    public function screens(Request $request)
+    {
+        $applicationCode = $request->filled('application_code') ? strtoupper($request->input('application_code')) : null;
+        $permissions = Permission::query()
+            ->whereNotNull('screen_code')
+            ->when($applicationCode, fn ($query) => $query->where('application_code', $applicationCode))
+            ->orderBy('module')->orderBy('sort_order')
+            ->get();
+
+        $roleCounts = BranchRolePermission::query()
+            ->whereIn('permission_id', $permissions->pluck('id'))
+            ->get(['role_id', 'permission_id'])
+            ->groupBy('permission_id');
+
+        $data = $permissions->groupBy('screen_code')->map(function ($rows, $screenCode) use ($roleCounts) {
+            $first = $rows->first();
+            $roleIds = $rows->flatMap(fn ($row) => ($roleCounts[$row->id] ?? collect())->pluck('role_id'))->unique();
+
+            return [
+                'screen_code' => $screenCode,
+                'screen_name' => $first->screen_name,
+                'module' => $first->module,
+                'application_code' => $first->application_code,
+                'path' => $first->path,
+                'screen_type' => $first->screen_type,
+                'actions' => $rows->pluck('action')->unique()->values()->all(),
+                'role_count' => $roleIds->count(),
+                'is_custom' => $rows->contains(fn ($row) => (bool) $row->is_custom),
+            ];
+        })->values();
+
+        return response()->json(['success' => true, 'data' => $data]);
+    }
+
+    public function updateScreen(Request $request, string $screenCode)
+    {
+        $validated = $request->validate([
+            'screen_name' => 'required|string|max:120',
+            'path' => 'nullable|string|max:150',
+            'screen_type' => 'nullable|in:screen,report,feature',
+        ]);
+        $rows = Permission::where('screen_code', $screenCode)->get();
+        abort_if($rows->isEmpty(), 404, 'Không tìm thấy màn hình.');
+
+        $before = $rows->first();
+        foreach ($rows as $row) {
+            $row->update([
+                'screen_name' => $validated['screen_name'],
+                'path' => $validated['path'] ?? null,
+                'screen_type' => $validated['screen_type'] ?? $row->screen_type,
+            ]);
+        }
+
+        \App\Services\ActivityLogService::record('Modify', "* Sửa màn hình phân quyền \"{$screenCode}\": \"{$before->screen_name}\" → \"{$validated['screen_name']}\"",
+            ['screen' => \App\Support\SystemLogText::SCREEN_ROLES, 'target_type' => 'Permission', 'target_id' => $before->id, 'target_label' => $validated['screen_name']], $request);
+
+        return response()->json(['success' => true, 'message' => 'Đã cập nhật màn hình.']);
+    }
+
+    public function destroyScreen(Request $request, string $screenCode)
+    {
+        $rows = Permission::where('screen_code', $screenCode)->get();
+        abort_if($rows->isEmpty(), 404, 'Không tìm thấy màn hình.');
+
+        if (! $rows->contains(fn ($row) => (bool) $row->is_custom)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Màn hình mặc định của hệ thống đang được dùng để kiểm tra quyền nên không xóa được. Có thể sửa tên hoặc bỏ tích quyền ở từng vai trò.',
+            ], 403);
+        }
+
+        $ids = $rows->pluck('id');
+        $roleCount = BranchRolePermission::whereIn('permission_id', $ids)->distinct()->count('role_id');
+        if ($roleCount > 0 && ! $request->boolean('force')) {
+            return response()->json([
+                'success' => false,
+                'message' => "Màn hình đang được cấp cho {$roleCount} vai trò. Xóa sẽ gỡ quyền này khỏi các vai trò đó.",
+                'role_count' => $roleCount,
+            ], 422);
+        }
+
+        $system = config('database_domains.system_connection', 'mysql_system');
+        $screenName = $rows->first()->screen_name;
+        DB::connection($system)->transaction(function () use ($ids) {
+            BranchRolePermission::whereIn('permission_id', $ids)->delete();
+            DB::connection(config('database_domains.system_connection', 'mysql_system'))->table('role_permissions')->whereIn('permission_id', $ids)->delete();
+            Permission::whereIn('id', $ids)->delete();
+        });
+
+        \App\Services\ActivityLogService::record('Delete', "* Xóa màn hình phân quyền \"{$screenCode}\" ({$screenName})",
+            ['screen' => \App\Support\SystemLogText::SCREEN_ROLES, 'target_type' => 'Permission', 'target_id' => $ids->first(), 'target_label' => $screenName], $request);
+
+        return response()->json(['success' => true, 'message' => 'Đã xóa màn hình.']);
     }
 
     public function copyRole(Request $request, Role $sourceRole)

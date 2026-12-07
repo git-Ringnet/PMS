@@ -89,7 +89,7 @@ class RbacMatrixSeeder extends Seeder
             [
                 'module' => 'FO',
                 'screen_code' => 'fo.guest',
-                'screen_name' => 'Tìm kiếm & Hồ sơ khách (Guest Profile)',
+                'screen_name' => 'Thông tin khách hàng (Hồ sơ khách)',
                 'app' => 'PMS',
                 'actions' => [
                     'view'   => ['code' => 'fo.guest.view',   'name' => 'Xem thông tin khách hàng'],
@@ -101,7 +101,7 @@ class RbacMatrixSeeder extends Seeder
             [
                 'module' => 'FO',
                 'screen_code' => 'fo.frontdesk',
-                'screen_name' => 'Sơ đồ phòng (Room Rack / FrontDesk)',
+                'screen_name' => 'Lễ tân - vào module (Front Desk)',
                 'app' => 'PMS',
                 'actions' => [
                     'view'   => ['code' => 'fo.frontdesk.view',   'name' => 'Xem sơ đồ phòng FrontDesk'],
@@ -283,6 +283,32 @@ class RbacMatrixSeeder extends Seeder
                 ],
             ],
 
+            // Task 574: các màn hình chính dùng chung của Lễ tân / Đặt phòng - chỉ có quyền Xem.
+            [
+                'module' => 'FO', 'screen_code' => 'fo.room_map', 'screen_name' => 'Sơ đồ phòng', 'app' => 'PMS',
+                'actions' => ['view' => ['code' => 'fo.room_map.view', 'name' => 'Xem sơ đồ phòng']],
+            ],
+            [
+                'module' => 'FO', 'screen_code' => 'fo.room_availability', 'screen_name' => 'Phòng trống (Thống kê phòng trống)', 'app' => 'PMS',
+                'actions' => ['view' => ['code' => 'fo.room_availability.view', 'name' => 'Xem phòng trống']],
+            ],
+            [
+                'module' => 'FO', 'screen_code' => 'fo.room_plan', 'screen_name' => 'Kế hoạch phòng', 'app' => 'PMS',
+                'actions' => ['view' => ['code' => 'fo.room_plan.view', 'name' => 'Xem kế hoạch phòng']],
+            ],
+            [
+                'module' => 'FO', 'screen_code' => 'fo.general_search', 'screen_name' => 'Tìm kiếm chung', 'app' => 'PMS',
+                'actions' => ['view' => ['code' => 'fo.general_search.view', 'name' => 'Xem tìm kiếm chung']],
+            ],
+            [
+                'module' => 'FO', 'screen_code' => 'fo.room_manage', 'screen_name' => 'Quản lý phòng', 'app' => 'PMS',
+                'actions' => ['view' => ['code' => 'fo.room_manage.view', 'name' => 'Xem quản lý phòng']],
+            ],
+            [
+                'module' => 'FO', 'screen_code' => 'fo.shift_work', 'screen_name' => 'D.S công việc (Công việc theo ca)', 'app' => 'PMS',
+                'actions' => ['view' => ['code' => 'fo.shift_work.view', 'name' => 'Xem danh sách công việc']],
+            ],
+
             // ==========================================
             // FB - NHÀ HÀNG & F&B
             // ==========================================
@@ -290,7 +316,7 @@ class RbacMatrixSeeder extends Seeder
                 'module' => 'FB',
                 'screen_code' => 'fb.overview',
                 'screen_name' => 'Tổng quan Nhà Hàng (Outlets)',
-                'app' => 'PMS',
+                'app' => 'POS',
                 'actions' => [
                     'view'   => ['code' => 'fb.view',            'name' => 'Xem tổng quan nhà hàng'],
                     'add'    => ['code' => 'fb.overview.add',    'name' => 'Thêm cơ sở outlet'],
@@ -302,7 +328,7 @@ class RbacMatrixSeeder extends Seeder
                 'module' => 'FB',
                 'screen_code' => 'fb.order',
                 'screen_name' => 'Quản lý Order & Gọi món',
-                'app' => 'PMS',
+                'app' => 'POS',
                 'actions' => [
                     'view'   => ['code' => 'fb.order.view',   'name' => 'Xem danh sách order'],
                     'add'    => ['code' => 'fb.order.create', 'name' => 'Tạo order / gọi món'],
@@ -314,7 +340,7 @@ class RbacMatrixSeeder extends Seeder
                 'module' => 'FB',
                 'screen_code' => 'fb.payment',
                 'screen_name' => 'Thanh toán F&B (Cashier)',
-                'app' => 'PMS',
+                'app' => 'POS',
                 'actions' => [
                     'view'   => ['code' => 'fb.payment.view',   'name' => 'Xem thanh toán F&B'],
                     'add'    => ['code' => 'fb.payment',        'name' => 'Thanh toán hóa đơn F&B'],
@@ -326,7 +352,7 @@ class RbacMatrixSeeder extends Seeder
                 'module' => 'FB',
                 'screen_code' => 'fb.menu',
                 'screen_name' => 'Menu & Sản phẩm (Products)',
-                'app' => 'PMS',
+                'app' => 'POS',
                 'actions' => [
                     'view'   => ['code' => 'fb.menu.view',   'name' => 'Xem danh mục thực đơn'],
                     'add'    => ['code' => 'fb.menu.create', 'name' => 'Thêm món ăn / sản phẩm'],
@@ -338,7 +364,7 @@ class RbacMatrixSeeder extends Seeder
                 'module' => 'FB',
                 'screen_code' => 'fb.party',
                 'screen_name' => 'Tiệc & Sự kiện (Events & Parties)',
-                'app' => 'PMS',
+                'app' => 'POS',
                 'actions' => [
                     'view'   => ['code' => 'fb.party.view',   'name' => 'Xem danh sách tiệc'],
                     'add'    => ['code' => 'fb.party.create', 'name' => 'Đặt tiệc / sự kiện mới'],
@@ -656,6 +682,9 @@ class RbacMatrixSeeder extends Seeder
 
         foreach ($screenDefinitions as $screen) {
             foreach (['view', 'add', 'delete', 'edit'] as $action) {
+                if (!isset($screen['actions'][$action])) {
+                    continue; // màn hình chỉ có quyền Xem
+                }
                 $actInfo = $screen['actions'][$action];
                 $perm = Permission::on($system)->updateOrCreate(
                     ['code' => $actInfo['code']],
@@ -826,6 +855,14 @@ class RbacMatrixSeeder extends Seeder
             ],
         ];
 
+        // Task 574: vai trò đang vào được Lễ tân / Đặt phòng thì giữ quyền Xem các màn hình chính dùng chung.
+        $sharedViewCodes = ['fo.room_map.view', 'fo.room_availability.view', 'fo.room_plan.view', 'fo.general_search.view', 'fo.room_manage.view', 'fo.shift_work.view'];
+        foreach ($roleMappings as $roleCode => $perms) {
+            if (is_array($perms) && !(isset($perms[0]) && is_int($perms[0])) && array_intersect(['fo.frontdesk.view', 'fo.booking.view'], $perms)) {
+                $roleMappings[$roleCode] = array_values(array_unique(array_merge($perms, $sharedViewCodes)));
+            }
+        }
+
         // ── 3. Đồng bộ role_permissions (bảng gốc) ──
         $roles = Role::on($system)->get()->keyBy('code');
         foreach ($roleMappings as $roleCode => $perms) {
@@ -908,18 +945,27 @@ class RbacMatrixSeeder extends Seeder
             $role = $roles->get($dp['role']);
             if (!$role) continue;
 
+            // Task 471: quyền F&B thuộc ứng dụng POS; Super Admin vào được cả PMS và POS, vị trí còn lại theo ứng dụng của mình.
+            $applications = match ($dp['role']) {
+                'super_admin' => ['PMS', 'POS'],
+                'fb_manager', 'fb_staff' => ['POS'],
+                default => ['PMS'],
+            };
+
             foreach ($branches as $branch) {
-                PositionBranchRole::on($system)->firstOrCreate(
-                    [
-                        'position_id' => $pos->id,
-                        'system_branch_id' => $branch->id,
-                        'application_code' => 'PMS',
-                    ],
-                    [
-                        'role_id' => $role->id,
-                        'is_active' => true,
-                    ]
-                );
+                foreach ($applications as $applicationCode) {
+                    PositionBranchRole::on($system)->firstOrCreate(
+                        [
+                            'position_id' => $pos->id,
+                            'system_branch_id' => $branch->id,
+                            'application_code' => $applicationCode,
+                        ],
+                        [
+                            'role_id' => $role->id,
+                            'is_active' => true,
+                        ]
+                    );
+                }
             }
         }
 
@@ -934,16 +980,18 @@ class RbacMatrixSeeder extends Seeder
 
             foreach ($superUsers as $u) {
                 foreach ($branches as $branch) {
-                    UserBranchPosition::on($system)->firstOrCreate(
-                        [
-                            'user_id' => $u->id,
-                            'system_branch_id' => $branch->id,
-                            'application_code' => 'PMS',
-                        ],
-                        [
-                            'position_id' => $superPos?->id ?? 1,
-                        ]
-                    );
+                    foreach (['PMS', 'POS'] as $applicationCode) {
+                        UserBranchPosition::on($system)->firstOrCreate(
+                            [
+                                'user_id' => $u->id,
+                                'system_branch_id' => $branch->id,
+                                'application_code' => $applicationCode,
+                            ],
+                            [
+                                'position_id' => $superPos?->id ?? 1,
+                            ]
+                        );
+                    }
                 }
             }
         }

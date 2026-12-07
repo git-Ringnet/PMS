@@ -28,7 +28,7 @@ test('dòng 21: bỏ tích phân hệ = không còn vào phân hệ (bỏ cả q
 })
 
 test('dòng 21: mọi phân hệ trong ma trận quyền đều có ô chọn truy cập phân hệ', () => {
-  const vue = readFileSync(new URL('../src/pages/system/components/RoleManageTab.vue', import.meta.url), 'utf8')
+  const vue = readFileSync(new URL('../src/pages/system/components/PermissionMatrix.vue', import.meta.url), 'utf8')
   assert.doesNotMatch(vue, /<label v-if="module === 'REPORT'"/)
   assert.match(vue, /data-testid="module-access-toggle"/)
 })

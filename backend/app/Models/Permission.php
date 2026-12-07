@@ -12,8 +12,13 @@ class Permission extends Model
 
     protected $fillable = [
         'code', 'name', 'module', 'description', 'application_code', 'screen_code',
-        'screen_name', 'path', 'action', 'screen_type', 'sort_order',
+        'screen_name', 'path', 'action', 'screen_type', 'sort_order', 'is_custom',
     ];
+
+    protected function casts(): array
+    {
+        return ['is_custom' => 'boolean'];
+    }
 
     public function roles(): BelongsToMany
     {

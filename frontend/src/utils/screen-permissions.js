@@ -51,17 +51,24 @@ ROUTE_PERMISSIONS['/fnb'] = unionOf(FNB_MODULE_ROUTES)
 
 // Tab dùng chung của Đặt phòng / Lễ tân (cùng RoomMapPage). Tab không khai báo dùng quyền của module.
 const FO_TAB_PERMISSIONS = {
+  // Task 574 / 579: các màn hình chính có quyền riêng để vai trò bỏ tích thì không vào được.
+  'room-map': ['fo.room_map.view'],
+  available: ['fo.room_availability.view'],
+  'room-plan': ['fo.room_plan.view'],
+  'manage-rooms': ['fo.room_manage.view'],
+  'shift-work': ['fo.shift_work.view'],
   'create-res': ['fo.booking.view'],
   allotment: ['fo.allotment.view'],
   'allotment-detail': ['fo.allotment.view'],
   'allotment-report': ['fo.allotment.view'],
   'lock-room': ['fo.room_lock.view'],
   company: ['fo.company.view'],
-  search: ['fo.guest.view'],
+  search: ['fo.general_search.view'],
   customers: ['fo.guest.view'],
   'residence-declaration': ['fo.guest.view'],
   checkin: ['fo.checkin'],
-  checkout: ['fo.payment.view', 'fo.bill.view', 'fo.checkout'],
+  // Task 473 (note 4/12): màn Hóa đơn chỉ hiện khi vai trò được check View "Hóa đơn phòng"; quyền thanh toán / trả phòng không thay thế.
+  checkout: ['fo.bill.view'],
   'day-close': ['fo.night_audit'],
   'split-old-services': ['fo.night_audit'],
   history: ['mgmt.activity_log'],
@@ -90,9 +97,12 @@ export const TAB_PERMISSIONS = {
 }
 
 /** Danh sách quyền cần cho 1 màn hình (path + tab/view). Trả về [] nếu màn hình không giới hạn. */
+// Vào module không chọn tab thì hiển thị tab mặc định (Sơ đồ phòng) nên cũng cần quyền của tab đó.
+const DEFAULT_TABS = { '/reservation': 'room-map', '/frontdesk': 'room-map' }
+
 export function screenPermissions(path, query = {}) {
   const codes = [...(ROUTE_PERMISSIONS[path] || [])]
-  const tabCodes = TAB_PERMISSIONS[path]?.[query.tab]
+  const tabCodes = TAB_PERMISSIONS[path]?.[query.tab || DEFAULT_TABS[path]]
   if (path === '/config' && query.view && CONFIG_VIEW_PERMISSIONS[query.view]) {
     return { route: codes, screen: CONFIG_VIEW_PERMISSIONS[query.view] }
   }
@@ -106,10 +116,12 @@ export function requiredApplication(path = '') {
   return null
 }
 
-/** auth: { isSuperAdmin, applications } - applications null = user cũ chưa gán vị trí, không giới hạn. */
+/**
+ * auth: { applications } - applications null = user cũ chưa gán vị trí, không giới hạn.
+ * Task 471 (note 4/12): Super Admin đã gán vị trí cũng chỉ vào ứng dụng được gán (backend trả đủ ứng dụng cho Super Admin chưa gán vị trí).
+ */
 export function hasApplication(auth, code) {
   if (!code) return true
-  if (auth.isSuperAdmin) return true
   if (!Array.isArray(auth.applications)) return true
   return auth.applications.map(item => String(item).toUpperCase()).includes(String(code).toUpperCase())
 }

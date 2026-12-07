@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 const src = readFileSync(new URL('../src/pages/reservation/RoomMapPage.vue', import.meta.url), 'utf8')
 
 test('Room map vị trí chính xác: Ngang đặt phòng tại Hàng/Cột của Định nghĩa phòng', () => {
-  assert.match(src, /baseStyle\.gridRow = String\(room\.grid_row\)\n\s*\/\/[^\n]*\n\s*baseStyle\.gridColumn = String\(Number\(room\.grid_column\) \+ 2\)/)
+  assert.match(src, /baseStyle\.gridRow = String\(room\.grid_row\)\r?\n\s*\/\/[^\r\n]*\r?\n\s*baseStyle\.gridColumn = String\(Number\(room\.grid_column\) \+ 2\)/)
 })
 
 test('Room map vị trí chính xác: Dọc đổi trục - Hàng là cột tầng, Cột là ô thứ mấy (vd 1602 -> dòng tầng 16, ô 2)', () => {

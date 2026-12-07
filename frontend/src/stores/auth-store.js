@@ -53,7 +53,7 @@ export const useAuthStore = defineStore('auth', {
 
     /** Task 471: user chỉ vào ứng dụng đã được gán trong Cơ cấu tổ chức */
     hasApplication: (state) => (code) => {
-      if (!code || state.roles.some(r => r.role_code === 'super_admin')) return true
+      if (!code) return true
       if (!Array.isArray(state.applications)) return true
       return state.applications.map(item => String(item).toUpperCase()).includes(String(code).toUpperCase())
     },

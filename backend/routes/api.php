@@ -344,7 +344,10 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\EnforceAccessRestriction
     Route::get('roles/{role}/branch-permissions', [\App\Http\Controllers\Api\BranchRolePermissionController::class, 'matrix'])->middleware('permission:system.user.view');
     Route::post('roles/{role}/branch-permissions/sync', [\App\Http\Controllers\Api\BranchRolePermissionController::class, 'sync'])->middleware('permission:system.user.manage');
     Route::post('roles/{sourceRole}/copy', [\App\Http\Controllers\Api\BranchRolePermissionController::class, 'copyRole'])->middleware('permission:system.user.manage');
+    Route::get('permission-screens', [\App\Http\Controllers\Api\BranchRolePermissionController::class, 'screens'])->middleware('permission:system.user.view');
     Route::post('permission-screens', [\App\Http\Controllers\Api\BranchRolePermissionController::class, 'storeScreen'])->middleware('permission:system.user.manage');
+    Route::put('permission-screens/{screenCode}', [\App\Http\Controllers\Api\BranchRolePermissionController::class, 'updateScreen'])->middleware('permission:system.user.manage');
+    Route::delete('permission-screens/{screenCode}', [\App\Http\Controllers\Api\BranchRolePermissionController::class, 'destroyScreen'])->middleware('permission:system.user.manage');
     Route::apiResource('product-categories', \App\Http\Controllers\Api\ProductCategoryController::class)->middleware($canWrite('config.housekeeping.*', 'hk.warehouse.manage'));
     Route::post('/housekeeping/outlets/reorder', [\App\Http\Controllers\Api\HousekeepingOutletController::class, 'reorder'])->middleware($canWrite('config.housekeeping.*'));
     Route::delete('/housekeeping/outlets/{housekeepingOutlet}/force', [\App\Http\Controllers\Api\HousekeepingOutletController::class, 'forceDestroy'])->name('housekeeping.outlets.force-destroy')->middleware($canWrite('config.housekeeping.*'));
