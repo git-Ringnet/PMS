@@ -8175,3 +8175,26 @@
 - Sửa `RoomOccupancyStatisticsService`: saleable = tổng - OOO (= mẫu số công suất); `guestTypeBreakdown` tách lẻ/đoàn trên các lượt có khách trong ngày (đang ở kể cả chưa trả + đến), đếm theo lượt; Khách đoàn = booking bật GIT (`is_master_room_rate`, dòng 19: GIT = tiền phòng gửi Master), bỏ cách theo mã giá (cột IsGIT giữ, gỡ ô tick ở Thiết lập giá). Tiền dự báo lấy `rpt_room_forecast`.
 - Cập nhật test cũ `test_all_room_map_statistics_follow_business_rules` (saleable 4 -> 5, vacant 1 -> 2 do không trừ OOS). Full backend so với code gốc không có ca lỗi mới; frontend 449/454; build đạt.
 - Chưa giải thích: "DT bình quân / Tổng phòng có thể bán" ảnh cũ = 65.177.000/130 (tổng - OOS); đang theo sp_136 (chia tổng - OOO).
+
+## 07/12/2026 — Nhóm phân quyền (473, 471)
+- 473-b: tab Hóa đơn (`/frontdesk?tab=checkout`, `/reservation?tab=checkout`) chỉ cần `fo.bill.view` (trước đó quyền thanh toán/trả phòng cũng vào được) — `screen-permissions.js`.
+- 473-a/c: tách component dùng chung `PermissionMatrix.vue` + `utils/permission-matrix.js` cho "Vai trò & Phân quyền" và "Sửa ứng dụng → Cấu hình" (tách Đặt phòng/Lễ tân, ô Được truy cập phân hệ, ô tìm, dòng mô tả ô Thêm/Xóa/Sửa).
+- 471: quyền module FB chuyển sang ứng dụng POS (seeder + migration `2026_12_07_100000_move_fb_permissions_to_pos_application`); Super Admin đã gán vị trí chỉ vào ứng dụng được gán (+SYS); HomePage/auth-store/hasApplication không còn bỏ qua cho Super Admin. Seeder gán PMS+POS cho Super Admin, POS cho vị trí FB.
+- Test: FE `tests/invoice-screen-view-permission-row-473`, `permission-matrix-row-473`, `application-access-row-471`; BE `Row471FbApplicationTest`. FE 6 test lỗi sẵn từ trước; BE 21 lỗi sẵn từ trước (báo cáo/legacy).
+- 579: chưa tái hiện được (role bỏ hết nhóm Sales: /reservation Forbidden, menu Lễ tân không có đặt phòng) — cần khách mô tả thêm.
+- Còn lại: 574, 575 (cần plan), 534.
+- 574/579 (07/12): thêm 6 màn hình chính (Sơ đồ phòng, Phòng trống, Kế hoạch phòng, Tìm kiếm chung, Quản lý phòng, D.S công việc) vào danh mục quyền, chỉ có quyền Xem; tab tương ứng ở Lễ tân/Đặt phòng kiểm theo quyền mới (vào module không chọn tab = tab Sơ đồ phòng). API `GET/PUT/DELETE /permission-screens`, cột `permissions.is_custom` (chỉ xóa được màn tự thêm), nút "Quản lý màn hình" ở Vai trò & Phân quyền. Migration `2026_12_07_110000_*` cấp sẵn quyền Xem mới cho vai trò đang vào Lễ tân/Đặt phòng. Đổi tên màn `fo.frontdesk` thành "Lễ tân - vào module".
+- 579: test thực tế role bỏ hết Sales: module Sales chặn đúng; chỗ lọt là các tab dùng chung (Phòng trống, Kế hoạch phòng, Quản lý phòng) chưa có quyền -> đã xử lý bằng 574.
+- 534: upload ảnh outlet Minibar trên local hiển thị đúng ở Cấu hình, sau F5, Tạo menu, Thêm dịch vụ buồng. Ảnh sản phẩm /storage/products/* 403 do file không có trên local (data ảo).
+- Test seed: users t579, t579f, t473 (PmsPass@123), role t579_role/t473_fos (seed_579.php, seed_579b.php, seed_473.php, có `clean`).
+
+## 07/12 - Task 575 (cấu hình menu module, chỉ xem chặn cả API)
+- Backend: bảng module_menu_items (migration 2026_12_07_120000), ModuleMenuItemController, middleware RejectViewOnlyScreenWrites (header X-Screen-Mode: view-only → 403 VIEW_ONLY_SCREEN), test Row575ModuleMenuTest.
+- Frontend: utils/module-menu.js, ModuleMenuConfig.vue (Cấu hình → Cấu hình menu), canOpenScreen, MainLayout (menu + banner chỉ xem), http.js (header + toast), HousekeepingPage mượn tab available/search.
+- i18n en.json đã bổ sung. FE test 11 mới pass; build OK; BE 21 fail cũ.
+
+## 07/12 - Task 404 (mất trạng thái khi về / hoặc /system)
+- App.vue: MainLayout giữ sống (v-show) sau lần vào đầu, KeepAlive không bị hủy khi ghé trang noLayout; về trang đăng nhập thì hủy. Playwright t404c: 6 ca đều giữ nguyên bộ lọc/tick/ngày.
+
+## 07/12 - Test nghiệm thu TC_HT_03/04, TC_LT_22, TC_DP_16
+- Seed tcfom (Lễ tân, CN1, không hóa đơn/đặt cọc/trả phòng/đặt phòng), tcsale (Đặt phòng, CN1+CN2). Script pw/tc_api.py (14/14 đạt), pw/tc_ui.py (7/7 đạt), ảnh 0712/tc_*.
