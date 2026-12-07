@@ -6,7 +6,7 @@ import ConfirmModal from '@/components/ConfirmModal.vue'
 import AlertModal from '@/components/AlertModal.vue'
 import NightAuditProgressModal from '@/components/NightAuditProgressModal.vue'
 import AuthPasswordModal from '@/components/AuthPasswordModal.vue'
-import { computed, onMounted, onUnmounted, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import echo from '@/services/echo'
 import { useNightAuditStore } from '@/stores/night-audit-store'
 
@@ -15,6 +15,14 @@ const nightAuditStore = useNightAuditStore()
 
 // Trang không dùng layout (như Home, Login). Nếu route chưa load xong (!route.name), mặc định không render layout để tránh gọi API thừa.
 const noLayout = computed(() => !route.name || !!route.meta.noLayout)
+
+// Dòng 404: sau khi đã vào layout, giữ MainLayout (và KeepAlive bên trong) sống khi ghé Trang chủ (/) hoặc /system,
+// chỉ ẩn đi để quay lại module vẫn còn nguyên bộ lọc/tick/dữ liệu. Về trang đăng nhập (đổi tài khoản) thì hủy hẳn.
+const layoutKept = ref(false)
+watch(() => [route.name, route.meta.noLayout, route.meta.guest], () => {
+  if (!noLayout.value) layoutKept.value = true
+  else if (route.meta.guest) layoutKept.value = false
+}, { immediate: true })
 
 onMounted(async () => {
   // Lắng nghe qua Echo cho tất cả các tài khoản đang đăng nhập
@@ -57,17 +65,17 @@ onUnmounted(() => {
   <div v-if="noLayout">
     <router-view />
   </div>
-  <MainLayout v-else>
+  <MainLayout v-if="layoutKept" v-show="!noLayout">
     <router-view v-slot="{ Component, route: activeRoute }">
       <KeepAlive :max="3">
         <component
           :is="Component"
-          v-if="activeRoute.meta.keepAlive"
+          v-if="!noLayout && activeRoute.meta.keepAlive"
           :key="activeRoute.name"
         />
       </KeepAlive>
       <component
-        v-if="!activeRoute.meta.keepAlive"
+        v-if="!noLayout && !activeRoute.meta.keepAlive"
         :is="Component"
         :key="activeRoute.fullPath"
       />

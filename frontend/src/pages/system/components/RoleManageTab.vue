@@ -5,8 +5,9 @@ import {
   fetchBranchRoleMatrix, syncBranchRoleMatrix, copyRole, createPermissionScreen,
 } from '@/services/company-service'
 import { useUiStore } from '@/stores/ui-store'
-import { PERMISSION_MODULE_LABELS, splitFrontOfficeModules } from '@/utils/screen-permissions'
-import { moduleAccessState, setModuleAccess } from '@/utils/role-module-access.js'
+import { splitFrontOfficeModules } from '@/utils/screen-permissions'
+import PermissionMatrix from './PermissionMatrix.vue'
+import PermissionScreensModal from './PermissionScreensModal.vue'
 
 const uiStore = useUiStore()
 const roles = ref([])
@@ -21,26 +22,12 @@ const createModal = ref(false)
 const editingRoleId = ref(null)
 const copyModal = ref(false)
 const screenModal = ref(false)
+const screensListModal = ref(false)
 const roleForm = ref({ code: '', name: '', level: 3, department_scope: '', description: '', allow_historical_date_actions: false })
 const copyForm = ref({ code: '', name: '', description: '' })
 const screenForm = ref({ module: 'FO', screen_code: '', screen_name: '', path: '', screen_type: 'screen' })
 
-const screens = computed(() => Object.values(groups.value).flat().reduce((result, permission) => {
-  const key = `${permission.module}|${permission.screen_code || permission.code}`
-  result[key] ||= { key, module: permission.module, name: permission.screen_name || permission.name, path: permission.path, actions: {} }
-  result[key].actions[permission.action || 'view'] = permission
-  return result
-}, {}))
-const screenRows = computed(() => Object.values(screens.value))
 const selectedCount = computed(() => Object.values(groups.value).flat().filter(item => item.granted).length)
-// Dòng 328: phân hệ REPORT gồm quyền xem từng báo cáo trong Danh mục báo cáo
-const MODULE_LABELS = { REPORT: 'REPORT - Xem báo cáo (theo Danh mục báo cáo)', ...PERMISSION_MODULE_LABELS }
-// Checklist TC_HT_04 dòng 21 / task 473: mọi phân hệ có ô chọn để cho vai trò được vào phân hệ đó.
-const moduleAccess = (module) => moduleAccessState(groups.value[module])
-function toggleModuleAccess(module, checked) {
-  setModuleAccess(groups.value[module], checked)
-}
-
 async function loadBase() {
   loading.value = true
   try {
@@ -69,13 +56,6 @@ onMounted(loadBase)
 watch([selectedBranchId, applicationCode], loadMatrix)
 
 function chooseRole(role) { selectedRole.value = role; loadMatrix() }
-function toggle(row, action, checked) {
-  const permission = row.actions[action]
-  if (!permission) return
-  permission.granted = checked
-  if (checked && action !== 'view' && row.actions.view) row.actions.view.granted = true
-  if (!checked && action === 'view') Object.values(row.actions).forEach(item => { item.granted = false })
-}
 async function saveMatrix() {
   await syncBranchRoleMatrix(selectedRole.value.id, {
     system_branch_id: Number(selectedBranchId.value),
@@ -273,6 +253,13 @@ async function saveScreen() {
             Thêm màn hình
           </button>
           <button
+            class="px-3 py-1.5 border border-slate-300 hover:bg-slate-100 text-slate-700 rounded-md text-xs font-semibold cursor-pointer bg-white transition-colors"
+            data-testid="manage-screens-btn"
+            @click="screensListModal = true"
+          >
+            Quản lý màn hình
+          </button>
+          <button
             class="px-5 py-1.5 bg-[#72c6e6] hover:bg-[#5db3d4] text-white rounded-md font-bold text-xs border-none cursor-pointer shadow-xs transition-colors"
             :disabled="!selectedRole"
             @click="saveMatrix"
@@ -293,78 +280,7 @@ async function saveScreen() {
         Đang tải ma trận quyền...
       </div>
       <div v-else class="flex-1 overflow-auto p-4 space-y-4">
-        <!-- Group by module matching image3.png -->
-        <section
-          v-for="(permissions, module) in groups"
-          :key="module"
-          class="border border-slate-200 rounded-md overflow-hidden bg-white shadow-2xs"
-        >
-          <!-- Module Header Bar matching image3.png: [-] [x] ModuleName + [Thêm] -->
-          <div class="flex items-center gap-2.5 px-3 py-2 bg-slate-100/90 border-b border-slate-200">
-            <span class="w-3.5 h-3.5 rounded-xs bg-[#72c6e6] text-white flex items-center justify-center font-black text-[10px] shrink-0 leading-none">
-              -
-            </span>
-            <span class="font-bold text-slate-800 text-xs uppercase tracking-wide">
-              {{ MODULE_LABELS[module] || module }}
-            </span>
-            <label class="ml-auto flex items-center gap-1.5 text-xs font-semibold text-[#000000D9] cursor-pointer" :title="module === 'REPORT' ? 'Cho xem tất cả báo cáo' : 'Tích: vai trò được vào phân hệ này (xem tất cả màn hình). Bỏ tích: không được vào phân hệ.'">
-              <input
-                type="checkbox"
-                data-testid="module-access-toggle"
-                class="w-3.5 h-3.5 accent-sky-500"
-                :checked="moduleAccess(module) === 'all'"
-                :indeterminate.prop="moduleAccess(module) === 'some'"
-                @change="toggleModuleAccess(module, $event.target.checked)"
-              />
-              <span v-if="module === 'REPORT'">Cho xem tất cả báo cáo</span>
-              <span v-else>Được truy cập phân hệ</span>
-            </label>
-          </div>
-
-          <!-- Screen Rows with Columns matching image3.png: Màn hình | View | Add | Delete | Edit -->
-          <table class="w-full border-collapse text-xs">
-            <thead>
-              <tr class="bg-slate-50 text-slate-600 font-bold border-b border-slate-100">
-                <th class="text-center p-2.5 pl-6 align-middle border-r border-slate-200 border">Màn Hình</th>
-                <th class="w-20 text-center p-2.5 align-middle border-r border-slate-200 border">View</th>
-                <th class="w-20 text-center p-2.5 align-middle border-r border-slate-200 border">Add</th>
-                <th class="w-20 text-center p-2.5 align-middle border-r border-slate-200 border">Delete</th>
-                <th class="w-20 text-center p-2.5 align-middle border-r border-slate-200 border">Edit</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-              <tr
-                v-for="row in screenRows.filter(r => r.module === module)"
-                :key="row.key"
-                class="hover:bg-slate-50/80 transition-colors"
-              >
-                <td class="p-2.5 pl-6 border-slate-200">
-                  <span class="font-semibold text-slate-800">{{ row.name }}</span>
-                  <small v-if="row.path" class="block text-slate-400 text-[10px]">{{ row.path }}</small>
-                </td>
-                <td v-for="action in ['view', 'add', 'delete', 'edit']" :key="action" class="text-center p-2.5 border-slate-200">
-                  <input
-                    v-if="row.actions[action]"
-                    type="checkbox"
-                    :checked="row.actions[action].granted"
-                    @change="toggle(row, action, $event.target.checked)"
-                    class="w-4 h-4 rounded border-slate-300 text-sky-500 accent-sky-500 cursor-pointer"
-                  />
-                  <span v-else class="text-slate-200 text-xs">—</span>
-                </td>
-              </tr>
-              <tr v-if="!screenRows.filter(r => r.module === module).length">
-                <td colspan="5" class="p-4 text-center text-slate-400 text-xs italic border-slate-200">
-                  Chưa có màn hình nào trong phân hệ này
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </section>
-
-        <div v-if="!Object.keys(groups).length" class="p-12 text-center text-slate-400 font-medium">
-          Ứng dụng chưa có phân hệ hoặc màn hình nào được cấu hình
-        </div>
+        <PermissionMatrix :groups="groups" />
       </div>
     </main>
 
@@ -435,6 +351,8 @@ async function saveScreen() {
           </footer>
         </div>
       </div>
+
+      <PermissionScreensModal v-if="screensListModal" :application-code="applicationCode" @close="screensListModal = false" @changed="loadMatrix" />
 
       <!-- Modal: Thêm màn hình -->
       <div v-if="screenModal" class="fixed inset-0 z-[100] bg-black/50 grid place-items-center p-4">

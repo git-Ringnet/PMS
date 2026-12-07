@@ -8,6 +8,7 @@ import RateSetup from './components/RateSetup.vue'
 import DesignTemplate from './components/DesignTemplateTab.vue'
 import HousekeepingMenuDefinition from './components/HousekeepingMenuDefinition.vue'
 import DatabaseBackupTab from './components/DatabaseBackupTab.vue'
+import ModuleMenuConfig from './components/ModuleMenuConfig.vue'
 import { useAuthStore } from '@/stores/auth-store'
 import { CONFIG_VIEW_PERMISSIONS, hasAccess } from '@/utils/screen-permissions'
 
@@ -110,6 +111,7 @@ function handleBack() {
               currentView === 'system' ? 'Định nghĩa hệ thống' : 
               currentView === 'rate' ? 'Thiết lập giá' :
               currentView === 'housekeeping-menu' ? 'Định nghĩa buồng phòng' : 
+              currentView === 'module-menu' ? 'Cấu hình menu' :
               currentView === 'database-backup' ? 'Sao lưu & Khôi phục Database' : 'Trung tâm mẫu & báo cáo'
             }}
           </span>
@@ -193,6 +195,21 @@ function handleBack() {
             <span class="text-sm font-bold text-slate-700 text-center tracking-wide px-2">Định nghĩa buồng phòng</span>
           </div>
 
+          <!-- Card: Cấu hình menu module (Task 575) -->
+          <div
+            v-if="canView('module-menu')"
+            @click="currentView = 'module-menu'"
+            data-testid="config-card-module-menu"
+            class="w-48 h-48 bg-white border border-slate-100 rounded-2xl flex flex-col items-center justify-center gap-4 cursor-pointer shadow-xs hover:shadow-lg hover:-translate-y-1 hover:border-slate-200 transition-all duration-300 group"
+          >
+            <div class="w-16 h-16 rounded-xl bg-slate-50 flex items-center justify-center group-hover:scale-105 transition-transform">
+              <svg class="w-10 h-10 text-slate-700" fill="none" stroke="currentColor" stroke-width="1.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10" />
+              </svg>
+            </div>
+            <span class="text-sm font-bold text-slate-700 text-center tracking-wide px-2">Cấu hình menu</span>
+          </div>
+
           <!-- Card 6: Trung tâm mẫu & báo cáo -->
           <div 
             v-if="canView('design-template')"
@@ -260,6 +277,7 @@ function handleBack() {
           v-else-if="currentView === 'design-template'" 
         />
         <HousekeepingMenuDefinition v-else-if="currentView === 'housekeeping-menu'" />
+        <ModuleMenuConfig v-else-if="currentView === 'module-menu'" />
         <DatabaseBackupTab v-else-if="currentView === 'database-backup'" />
       </div>
     </template>

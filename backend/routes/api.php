@@ -241,6 +241,10 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\EnforceAccessRestriction
     Route::patch('report-definitions/{reportDefinition}/parameter-ui-schema', [\App\Http\Controllers\Api\ReportDefinitionController::class, 'updateParameterUiSchema'])
         ->middleware($canWrite('config.template.*'));
     // Dòng 327, 328: cấu hình menu báo cáo theo module và quyền xem từng báo cáo
+    Route::get('module-menu-items', [\App\Http\Controllers\Api\ModuleMenuItemController::class, 'index']);
+    Route::post('module-menu-items', [\App\Http\Controllers\Api\ModuleMenuItemController::class, 'store'])->middleware('permission:admin,system.setting,config.hotel.edit');
+    Route::put('module-menu-items/{moduleMenuItem}', [\App\Http\Controllers\Api\ModuleMenuItemController::class, 'update'])->middleware('permission:admin,system.setting,config.hotel.edit');
+    Route::delete('module-menu-items/{moduleMenuItem}', [\App\Http\Controllers\Api\ModuleMenuItemController::class, 'destroy'])->middleware('permission:admin,system.setting,config.hotel.edit');
     Route::get('report-menu/navigation', [\App\Http\Controllers\Api\ReportMenuController::class, 'navigation']);
     Route::get('report-menu', [\App\Http\Controllers\Api\ReportMenuController::class, 'index'])->middleware('permission:admin,system.setting,config.hotel.edit');
     Route::put('report-menu/{location}', [\App\Http\Controllers\Api\ReportMenuController::class, 'update'])->middleware('permission:admin,system.setting,config.hotel.edit');
@@ -344,7 +348,10 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\EnforceAccessRestriction
     Route::get('roles/{role}/branch-permissions', [\App\Http\Controllers\Api\BranchRolePermissionController::class, 'matrix'])->middleware('permission:system.user.view');
     Route::post('roles/{role}/branch-permissions/sync', [\App\Http\Controllers\Api\BranchRolePermissionController::class, 'sync'])->middleware('permission:system.user.manage');
     Route::post('roles/{sourceRole}/copy', [\App\Http\Controllers\Api\BranchRolePermissionController::class, 'copyRole'])->middleware('permission:system.user.manage');
+    Route::get('permission-screens', [\App\Http\Controllers\Api\BranchRolePermissionController::class, 'screens'])->middleware('permission:system.user.view');
     Route::post('permission-screens', [\App\Http\Controllers\Api\BranchRolePermissionController::class, 'storeScreen'])->middleware('permission:system.user.manage');
+    Route::put('permission-screens/{screenCode}', [\App\Http\Controllers\Api\BranchRolePermissionController::class, 'updateScreen'])->middleware('permission:system.user.manage');
+    Route::delete('permission-screens/{screenCode}', [\App\Http\Controllers\Api\BranchRolePermissionController::class, 'destroyScreen'])->middleware('permission:system.user.manage');
     Route::apiResource('product-categories', \App\Http\Controllers\Api\ProductCategoryController::class)->middleware($canWrite('config.housekeeping.*', 'hk.warehouse.manage'));
     Route::post('/housekeeping/outlets/reorder', [\App\Http\Controllers\Api\HousekeepingOutletController::class, 'reorder'])->middleware($canWrite('config.housekeeping.*'));
     Route::delete('/housekeeping/outlets/{housekeepingOutlet}/force', [\App\Http\Controllers\Api\HousekeepingOutletController::class, 'forceDestroy'])->name('housekeeping.outlets.force-destroy')->middleware($canWrite('config.housekeeping.*'));

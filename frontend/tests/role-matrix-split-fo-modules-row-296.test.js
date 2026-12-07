@@ -32,7 +32,8 @@ test('không có khối FO hoặc không có màn Sales thì giữ nguyên', () 
 test('màn Vai trò & Phân quyền dùng hàm tách và nhãn module mới', () => {
   const source = readFileSync(new URL('../src/pages/system/components/RoleManageTab.vue', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   assert.match(source, /groups\.value = splitFrontOfficeModules\(/)
-  assert.match(source, /\.\.\.PERMISSION_MODULE_LABELS/)
+  const matrix = readFileSync(new URL('../src/pages/system/components/PermissionMatrix.vue', import.meta.url), 'utf8')
+  assert.match(matrix, /\.\.\.PERMISSION_MODULE_LABELS/)
 })
 
 test('TC_LT_22 dòng 298 (task 471): ma trận quyền chỉ nhận kết quả của lần nạp mới nhất', () => {

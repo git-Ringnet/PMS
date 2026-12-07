@@ -17,6 +17,8 @@ import {
 } from '@/services/company-service'
 import { useUiStore } from '@/stores/ui-store'
 import { applicationChoices } from '@/utils/position-applications.js'
+import { splitFrontOfficeModules } from '@/utils/screen-permissions'
+import PermissionMatrix from './PermissionMatrix.vue'
 
 const uiStore = useUiStore()
 const loading = ref(false)
@@ -305,38 +307,11 @@ const openPermission = async (assignment) => {
       system_branch_id: assignment.system_branch_id,
       application_code: assignment.application_code,
     })
-    permissionGroups.value = response.data.data.permissions || {}
+    permissionGroups.value = splitFrontOfficeModules(response.data.data.permissions || {})
   } catch (error) {
     uiStore.showToast('Không thể tải ma trận quyền', 'error')
   } finally {
     permissionLoading.value = false
-  }
-}
-
-const screensForModule = permissions => {
-  const map = {}
-  for (const permission of permissions || []) {
-    const key = permission.screen_code || permission.code
-    if (!map[key]) {
-      map[key] = {
-        code: key,
-        name: permission.screen_name || permission.name,
-        path: permission.path,
-        actions: {},
-      }
-    }
-    map[key].actions[permission.action || 'view'] = permission
-  }
-  return Object.values(map)
-}
-
-const togglePermission = (screen, action, checked) => {
-  const permission = screen.actions[action]
-  if (!permission) return
-  permission.granted = checked
-  if (checked && action !== 'view' && screen.actions.view) screen.actions.view.granted = true
-  if (!checked && action === 'view') {
-    for (const item of Object.values(screen.actions)) item.granted = false
   }
 }
 
@@ -684,57 +659,7 @@ const savePermissionMatrix = async () => {
             Đang tải ma trận quyền...
           </div>
           <div v-else class="flex-1 overflow-auto p-4 space-y-4">
-            <section
-              v-for="(permissions, module) in permissionGroups"
-              :key="module"
-              class="border border-slate-200 rounded-md overflow-hidden bg-white shadow-2xs"
-            >
-              <!-- Module Header Bar matching image3.png: [-] [x] ModuleName + [Thêm] -->
-              <div class="flex items-center gap-2.5 px-3 py-2 bg-slate-100/90 border-b border-slate-200">
-                <span class="w-3.5 h-3.5 rounded-xs bg-[#72c6e6] text-white flex items-center justify-center font-black text-[10px] shrink-0 leading-none">
-                  -
-                </span>
-                <span class="font-bold text-slate-800 text-xs uppercase tracking-wide">
-                  {{ module }}
-                </span>
-              </div>
-
-              <!-- Screens table matching image3.png columns: Màn hình | View | Add | Delete | Edit -->
-              <table class="w-full border-collapse text-xs">
-                <thead>
-                  <tr class="bg-slate-50 text-slate-600 font-bold border-b border-slate-100">
-                    <th class="text-center p-2.5 pl-6 align-middle border-r border-slate-200 border">Màn Hình</th>
-                    <th class="w-20 text-center p-2.5 align-middle border-r border-slate-200 border">View</th>
-                    <th class="w-20 text-center p-2.5 align-middle border-r border-slate-200 border">Add</th>
-                    <th class="w-20 text-center p-2.5 align-middle border-r border-slate-200 border">Delete</th>
-                    <th class="w-20 text-center p-2.5 align-middle border-r border-slate-200 border">Edit</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                  <tr
-                    v-for="screen in screensForModule(permissions)"
-                    :key="screen.code"
-                    class="hover:bg-slate-50/80 transition-colors"
-                  >
-                    <td class="p-2.5 pl-6 border-slate-200">
-                      <span class="font-semibold text-slate-800">{{ screen.name }}</span>
-                      <small v-if="screen.path" class="block text-slate-400 text-[10px]">{{ screen.path }}</small>
-                    </td>
-                    <!-- Checkbox cells in order: View, Add, Delete, Edit -->
-                    <td v-for="action in ['view', 'add', 'delete', 'edit']" :key="action" class="text-center p-2.5 border-slate-200">
-                      <input
-                        v-if="screen.actions[action]"
-                        type="checkbox"
-                        :checked="screen.actions[action].granted"
-                        @change="togglePermission(screen, action, $event.target.checked)"
-                        class="w-4 h-4 rounded border-slate-300 text-sky-500 accent-sky-500 cursor-pointer"
-                      />
-                      <span v-else class="text-slate-200 text-xs">—</span>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </section>
+            <PermissionMatrix :groups="permissionGroups" />
           </div>
 
           <!-- Footer -->

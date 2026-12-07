@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import http from '@/services/http'
+import { setModuleMenuItems } from '@/utils/module-menu'
 
 const cleanOldLocalConfigs = () => {
   const oldKeys = [
@@ -33,6 +34,8 @@ export const useAuthStore = defineStore('auth', {
     // Ứng dụng (PMS/POS/SYS) được gán theo vị trí; null = không giới hạn (user cũ)
     applications: JSON.parse(localStorage.getItem('pms_applications') || 'null'),
     systemDate: localStorage.getItem('pms_system_date') || '',
+    // Task 575: cấu hình menu module (màn hình mở thêm / chế độ chỉ xem)
+    moduleMenuItems: JSON.parse(localStorage.getItem('pms_module_menu') || '[]'),
   }),
 
   getters: {
@@ -53,7 +56,7 @@ export const useAuthStore = defineStore('auth', {
 
     /** Task 471: user chỉ vào ứng dụng đã được gán trong Cơ cấu tổ chức */
     hasApplication: (state) => (code) => {
-      if (!code || state.roles.some(r => r.role_code === 'super_admin')) return true
+      if (!code) return true
       if (!Array.isArray(state.applications)) return true
       return state.applications.map(item => String(item).toUpperCase()).includes(String(code).toUpperCase())
     },
@@ -88,6 +91,7 @@ export const useAuthStore = defineStore('auth', {
             localStorage.setItem('pms_roles', JSON.stringify(this.roles))
           }
           cleanOldLocalConfigs()
+          await this.loadModuleMenu()
           // Ngày hệ thống và màu giao diện không phải điều kiện xác thực.
           // Tải ngầm để router không bị giữ tối đa theo timeout của API khi refresh trang.
           void Promise.allSettled([this.fetchSystemDate(), this.fetchSystemTheme()])
@@ -105,6 +109,16 @@ export const useAuthStore = defineStore('auth', {
         this.systemDate = String(date).split('T')[0].split(' ')[0]
         localStorage.setItem('pms_system_date', this.systemDate)
       }
+    },
+
+    /** Task 575: tải cấu hình menu module (màn hình mở thêm, chế độ chỉ xem); lỗi mạng thì giữ bản đã lưu. */
+    async loadModuleMenu() {
+      try {
+        const response = await http.get('/module-menu-items')
+        this.moduleMenuItems = Array.isArray(response.data?.data) ? response.data.data : []
+        localStorage.setItem('pms_module_menu', JSON.stringify(this.moduleMenuItems))
+      } catch (_) { /* giữ bản đã lưu */ }
+      setModuleMenuItems(this.moduleMenuItems)
     },
 
     async fetchSystemDate() {
@@ -148,6 +162,7 @@ export const useAuthStore = defineStore('auth', {
 
         this.settings = sanitizeUserSettings(user.setting?.settings)
         cleanOldLocalConfigs()
+        await this.loadModuleMenu()
         await this.fetchSystemTheme()
 
         // Kiểm tra ngay xem hệ thống có đang trong tiến trình Sang ngày hay không
@@ -207,6 +222,9 @@ export const useAuthStore = defineStore('auth', {
         this.activeBranch = null
         this.roles = []
         this.applications = null
+        this.moduleMenuItems = []
+        setModuleMenuItems([])
+        localStorage.removeItem('pms_module_menu')
         localStorage.removeItem('pms_applications')
         localStorage.removeItem('pms_token')
         localStorage.removeItem('pms_permissions')
