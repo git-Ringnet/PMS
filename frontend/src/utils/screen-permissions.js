@@ -1,3 +1,5 @@
+import { MODULE_MENU_SCREENS, findModuleMenuItem, isBorrowOnlyScreen } from './module-menu.js'
+
 // Dòng 406: nguồn duy nhất ánh xạ module / tab / màn hình cấu hình -> mã quyền.
 // Router guard, menu trên cùng, menu phụ và các trang chủ module đều đọc từ đây
 // để user không có quyền thì không thấy và không vào được màn hình.
@@ -15,6 +17,8 @@ export const CONFIG_VIEW_PERMISSIONS = {
   'design-template': withSetting(['config.template.view']),
   // Sao lưu & khôi phục database: chỉ tài khoản quản trị
   'database-backup': ['admin'],
+  // Task 575: Cấu hình menu module - chỉ quản trị
+  'module-menu': ['admin', 'system.setting'],
 }
 
 export const CONFIG_ACCESS = [...new Set(Object.values(CONFIG_VIEW_PERMISSIONS).flat())]
@@ -137,6 +141,12 @@ export function hasAccess(auth, codes) {
 }
 
 export function canOpenScreen(auth, path, query = {}) {
+  // Task 575: màn hình được cấu hình mở trong module -> cần quyền vào module + quyền Xem của chính màn hình đó.
+  const tab = query.tab || DEFAULT_TABS[path]
+  if (findModuleMenuItem(auth.moduleMenuItems, path, tab)) {
+    return hasAccess(auth, ROUTE_PERMISSIONS[path]) && hasAccess(auth, MODULE_MENU_SCREENS[tab]?.permissions)
+  }
+  if (isBorrowOnlyScreen(path, tab)) return false
   const { route, screen } = screenPermissions(path, query)
   return hasAccess(auth, route) && hasAccess(auth, screen)
 }

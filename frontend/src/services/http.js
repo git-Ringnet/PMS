@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { currentScreenIsViewOnly } from '@/utils/module-menu'
 
 const http = axios.create({
   baseURL: '/api',
@@ -28,7 +29,9 @@ http.interceptors.request.use(
       if (tab && !config.headers['X-Screen']) {
         config.headers['X-Screen'] = tab
       }
-      // Phân hệ đang mở (frontdesk / reservation / housekeeping...) để ghi bộ phận thao tác
+      // Task 575: màn hình mở ở chế độ chỉ xem -> API từ chối mọi thao tác thay đổi dữ liệu
+    if (currentScreenIsViewOnly()) config.headers['X-Screen-Mode'] = 'view-only'
+    // Phân hệ đang mở (frontdesk / reservation / housekeeping...) để ghi bộ phận thao tác
       const moduleSegment = (window.location.pathname || '').split('/').filter(Boolean)[0]
       if (moduleSegment && !config.headers['X-Module']) {
         config.headers['X-Module'] = moduleSegment
@@ -110,6 +113,10 @@ http.interceptors.response.use(
 
         // Reset flag sau 3 giây để tránh lock vĩnh viễn
         setTimeout(() => { _isRedirectingToLogin = false }, 3000)
+      } else if (status === 403 && error.response.data?.code === 'VIEW_ONLY_SCREEN') {
+        import('@/stores/ui-store')
+          .then(({ useUiStore }) => useUiStore().showToast(error.response.data.message || 'Màn hình này chỉ cho xem, không thao tác được.', 'warning'))
+          .catch(() => {})
       } else if (status === 403) {
         console.error('Không có quyền truy cập')
       } else if (status === 500) {

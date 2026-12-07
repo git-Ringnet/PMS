@@ -21,11 +21,14 @@ import ActivityLogTab from '@/pages/system/components/ActivityLogTab.vue'
 const RoomMapPage = defineAsyncComponent(() => import('@/pages/reservation/RoomMapPage.vue'))
 const RoomPlanPage = defineAsyncComponent(() => import('@/pages/reservation/RoomPlanPage.vue'))
 const LockRoomPage = defineAsyncComponent(() => import('@/pages/reservation/LockRoomPage.vue'))
+const AvailableRoomsPage = defineAsyncComponent(() => import('@/pages/reservation/AvailableRoomsPage.vue'))
+const GeneralSearchPage = defineAsyncComponent(() => import('@/pages/frontdesk/GeneralSearchPage.vue'))
 const ReportsPage = defineAsyncComponent(() => import('@/pages/reports/ReportsPage.vue'))
 import LoadingOverlay from '@/components/LoadingOverlay.vue'
 import { t } from '@/utils/i18n'
 import { useAuthStore } from '@/stores/auth-store'
 import { canOpenScreen } from '@/utils/screen-permissions'
+import { MODULE_MENU_SCREENS } from '@/utils/module-menu'
 
 const route = useRoute()
 const router = useRouter()
@@ -58,6 +61,9 @@ const allTabs = computed(() => [
   { key: 'lost-found', label: t('submenu.lostFound'), icon: PackageSearch, component: LostAndFound, group: 'other' },
   { key: 'history', label: t('submenu.actionHistory'), icon: History, component: ActivityLogTab, group: 'other' },
   { key: 'reports', label: t('submenu.reports'), icon: BarChart3, component: ReportsPage, group: 'report' },
+  // Task 575: màn hình mượn từ module khác, chỉ có khi được cấu hình trong Cấu hình menu
+  { key: 'available', label: MODULE_MENU_SCREENS.available.label, icon: LayoutGrid, component: AvailableRoomsPage, group: 'phong', moduleMenuItems: true },
+  { key: 'search', label: MODULE_MENU_SCREENS.search.label, icon: FileSearch, component: GeneralSearchPage, group: 'other', moduleMenuItems: true },
 ])
 
 // Dòng 406: chỉ hiện tab buồng phòng user có quyền xem

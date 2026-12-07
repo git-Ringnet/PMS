@@ -6,6 +6,7 @@ import { fetchSystemBranches } from '@/services/company-service'
 import http from '@/services/http'
 import { t, currentLang } from '@/utils/i18n'
 import { filterMenuByPermission } from '@/utils/screen-permissions'
+import { extraModuleMenuEntries, viewOnlyForLocation } from '@/utils/module-menu'
 import { languages } from '@/utils/i18n-dictionary'
 import { isEditMode as isTranslationMode, toggleEditMode as toggleTranslationMode, setTranslationEditAllowed, registerMenu } from '@/utils/translator'
 import { fetchOutlets } from '@/services/outlet-service'
@@ -446,6 +447,7 @@ function toggleDarkMode() {
 let timeInterval = null
 
 onMounted(() => {
+  authStore.loadModuleMenu()
   window.addEventListener('click', closeDropdown)
   window.addEventListener('keydown', handleGlobalKeydown)
   
@@ -763,6 +765,8 @@ const getQueryParam = (name) => {
   return params.get(name)
 }
 
+const isViewOnlyScreen = computed(() => viewOnlyForLocation(authStore.moduleMenuItems, route.path, route.fullPath.includes('?') ? route.fullPath.slice(route.fullPath.indexOf('?')) : ''))
+
 const rawSubMenuItems = computed(() => {
   const currentTab = route.path.startsWith('/reports')
     ? (route.query.tab || getQueryParam('tab') || 'overview')
@@ -801,7 +805,7 @@ const rawSubMenuItems = computed(() => {
   }
   
   if (route.path.startsWith('/housekeeping')) {
-    return [
+    const housekeepingItems = [
       { name: t('submenu.roomMap'), icon: 'grid', tab: 'room-map', active: currentTab === 'room-map' },
       { name: t('submenu.roomPlan'), icon: 'calendar-range', tab: 'room-plan', active: currentTab === 'room-plan' },
       { name: t('submenu.printRoomAssign'), icon: 'printer', tab: 'print-tasks', active: currentTab === 'print-tasks' },
@@ -814,6 +818,10 @@ const rawSubMenuItems = computed(() => {
       { name: t('submenu.actionHistory'), icon: 'clock', tab: 'history', active: currentTab === 'history' },
       { name: t('submenu.reports'), icon: 'bar-chart', tab: 'reports', active: currentTab === 'reports' },
     ]
+    // Task 575: màn hình mượn từ module khác theo Cấu hình menu
+    const borrowed = extraModuleMenuEntries(authStore.moduleMenuItems, '/housekeeping', housekeepingItems.map(item => item.tab))
+      .map(entry => ({ name: entry.name, icon: entry.icon, tab: entry.tab, active: currentTab === entry.tab }))
+    return [...housekeepingItems, ...borrowed]
   }
   
   if (route.path.startsWith('/reports')) {
@@ -1630,6 +1638,9 @@ function handleHeaderBookingSelected(booking) {
 
     <!-- Main Content Area -->
     <main class="flex-1 min-h-0 min-w-0 overflow-hidden flex flex-col bg-white">
+      <div v-if="isViewOnlyScreen" data-testid="view-only-banner" class="shrink-0 px-4 py-1.5 bg-amber-50 border-b border-amber-200 text-xs font-semibold text-amber-800">
+        Màn hình này đang ở chế độ chỉ xem, không thao tác thay đổi dữ liệu được.
+      </div>
       <ActivityLogTab v-if="route.query.tab === 'history' && !usesOwnActivityLog" />
       <slot v-else />
     </main>
