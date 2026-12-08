@@ -45,3 +45,24 @@ test('Task 571: 4 cột ở Thông tin khách dùng ô chọn có tìm kiếm (c
     }
   }
 })
+
+test('Task 571 (note 07/12): loại giấy tờ, tỉnh thành, quận huyện, tạm trú, loại khách cũng dùng ô chọn có tìm kiếm', () => {
+  const src = readFileSync(new URL('../src/pages/reservation/components/GuestInfoModal.vue', import.meta.url), 'utf8')
+  for (const field of ['id_type', 'province', 'district', 'residence_type', 'guest_type']) {
+    for (const row of ['guest', 'child']) {
+      assert.ok(src.includes(`<SearchSelect v-model="${row}.${field}"`), `${row}.${field}`)
+      assert.ok(!src.includes(`<select v-model="${row}.${field}"`), `${row}.${field} vẫn là select thường`)
+    }
+  }
+  // Đổi tỉnh / quận vẫn nạp lại danh sách quận / phường như trước.
+  assert.match(src, /<SearchSelect v-model="guest\.province"[^>]*@change="handleProvinceChange\(`g-\$\{guest\.id\}`, guest, \$event\)"/)
+  assert.match(src, /<SearchSelect v-model="child\.district"[^>]*@change="handleDistrictChange\(`c-\$\{child\.id\}`, child, \$event\)"/)
+})
+
+test('Task 571 (note 07/12): ô Họ và tên / Số giấy tờ có cùng viền với các ô khác', () => {
+  const src = readFileSync(new URL('../src/pages/reservation/components/GuestInfoModal.vue', import.meta.url), 'utf8')
+  // GuestSuggestInput có root là fragment nên CSS scoped .table-input của modal không gắn vào thẻ input -> phải dùng :deep.
+  assert.match(src, /class="relative flex items-center w-full suggest-cell"/)
+  assert.match(src, /\.suggest-cell :deep\(\.table-input\)/)
+  assert.match(src, /\.suggest-cell :deep\(\.table-input:focus\)/)
+})

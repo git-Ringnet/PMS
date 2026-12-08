@@ -8218,3 +8218,8 @@
 - Late check-in "Tính phí tất cả" chưa post phụ thu ăn sáng trẻ em: `lateCheckIn` không gọi `ChildBreakfastService::postForDate`, và hàm này còn chặn đêm ngoài khoảng lưu trú (ngày đến đã dời sang hôm sau).
 - Sửa: `postForDate(..., $toMaster, $ignoreStayWindow)`; `lateCheckIn` all_charged gọi với (true, true) → bill BD đêm noshow về master.
 - Test: NightAuditTest 33/33 (thêm 2 test row_503 note 8/12). Playwright `t503b.py` (seed `seed_503b.php`, NV35 phòng 203): master có RM 500k + EB 200k + BD 90k. Chưa commit.
+
+### 08/12/2026 – Task 571 note 07/12 (Thông tin khách)
+- Loại giấy tờ, tạm trú, loại khách, tỉnh thành, quận huyện (khách lớn + trẻ em) đổi `<select>` → `SearchSelect` (gõ tìm không dấu). Đổi tỉnh/quận vẫn nạp lại quận/phường qua `@change`.
+- Ô Họ tên / Số giấy tờ không viền: `GuestSuggestInput` root là fragment nên CSS scoped `.table-input` không gắn vào input → thêm `.suggest-cell :deep(.table-input)`.
+- Test: search-select-571 8/8, FE 642/648 (6 lỗi cũ), build OK. Playwright `t571d.py` (NV14): gõ tìm 6 cột OK, chuỗi tỉnh→quận→phường OK. Chưa commit.
