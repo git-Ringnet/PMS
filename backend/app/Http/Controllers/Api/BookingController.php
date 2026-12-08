@@ -4940,6 +4940,7 @@ class BookingController extends Controller
         Carbon $date
     ): float {
         $plan = null;
+        $mapping = null;
 
         if ($rateCode->IsDaily) {
             $mapping = $rateCode->dailyMappings->first(
@@ -4956,7 +4957,9 @@ class BookingController extends Controller
             return 0;
         }
 
-        $period = is_string($plan->Period) ? json_decode($plan->Period, true) : $plan->Period;
+        // Ngày trước lần điều chỉnh bảng giá giữ giá cũ đã lưu trên ngày đó.
+        $period = $mapping && $mapping->Period !== null ? $mapping->Period : $plan->Period;
+        $period = is_string($period) ? json_decode($period, true) : $period;
         if (!is_array($period)) {
             return 0;
         }

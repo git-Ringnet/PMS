@@ -88,12 +88,26 @@ class RoomRateCodeController extends Controller
         $data['Code'] = $request->Code;
 
         // Use updateOrCreate manually since we have composite keys
-        $plan = RoomRatePlan::where('RateCode', $ma)->where('Code', $request->Code)->first();
-        if ($plan) {
+        $plan = DB::transaction(function () use ($ma, $request, $data) {
+            $plan = RoomRatePlan::where('RateCode', $ma)->where('Code', $request->Code)->lockForUpdate()->first();
+            if (!$plan) {
+                return RoomRatePlan::create($data);
+            }
+
+            // Giá thay đổi: các ngày trước ngày điều chỉnh (ngày hệ thống) đang dùng loại giá này giữ giá cũ.
+            $oldPeriod = is_array($plan->Period) ? $plan->Period : [];
+            $newPeriod = is_array($data['Period'] ?? null) ? $data['Period'] : [];
+            if (array_key_exists('Period', $data) && $oldPeriod != $newPeriod) {
+                RoomRateDailyMapping::where('RateCode', $ma)
+                    ->where('Code', $plan->Code)
+                    ->where('Date', '<', app(\App\Services\RoomAvailabilityService::class)->getSystemDate()->toDateString())
+                    ->whereNull('Period')
+                    ->update(['Period' => json_encode($oldPeriod)]);
+            }
+
             $plan->update($data);
-        } else {
-            $plan = RoomRatePlan::create($data);
-        }
+            return $plan;
+        });
 
         return response()->json(['message' => 'Rate Plan saved', 'data' => $plan]);
     }
@@ -146,6 +160,13 @@ class RoomRateCodeController extends Controller
                 ]);
             }
 
+            // Giá cũ đã giữ của từng ngày: chỉ còn hiệu lực khi ngày đó vẫn giữ đúng loại giá cũ.
+            $keptPeriods = DB::table('room_rate_daily_mappings')
+                ->where('RateCode', $ma)
+                ->whereNotNull('Period')
+                ->get(['Date', 'Code', 'Period'])
+                ->keyBy(fn ($row) => \Carbon\Carbon::parse($row->Date)->toDateString());
+
             if ($mode === 'replace') {
                 RoomRateDailyMapping::where('RateCode', $ma)->delete();
             } elseif ($deleteDates->isNotEmpty()) {
@@ -157,7 +178,12 @@ class RoomRateCodeController extends Controller
             foreach ($mappings as $mapping) {
                 DB::table('room_rate_daily_mappings')->updateOrInsert(
                     ['RateCode' => $ma, 'Date' => $mapping['Date']],
-                    ['Code' => $mapping['Code']]
+                    [
+                        'Code' => $mapping['Code'],
+                        'Period' => ($kept = $keptPeriods->get($mapping['Date'])) && $kept->Code === $mapping['Code']
+                            ? $kept->Period
+                            : null,
+                    ]
                 );
             }
 

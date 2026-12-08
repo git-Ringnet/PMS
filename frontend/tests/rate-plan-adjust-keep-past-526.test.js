@@ -1,0 +1,32 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+
+import { resolveRateCodePrice } from '../src/utils/rate-code-pricing.js'
+
+// Dòng 526 (note 04/12): sửa giá loại giá CT chỉ áp dụng từ ngày điều chỉnh;
+// ngày trước đó giữ giá cũ đã lưu trên lịch giá theo ngày (mapping.Period).
+const rateCodes = [{
+  Ma: 'ROH',
+  IsDaily: true,
+  rate_plans: [
+    { Code: 'TT', Period: { TT_SUPT_Twin: 540000 } },
+    { Code: 'CT', Period: { CT_SUPT_Twin: 750000 } },
+  ],
+  daily_mappings: [
+    { Date: '2026-09-05', Code: 'CT', Period: { CT_SUPT_Twin: 800000 } },
+    { Date: '2026-09-12', Code: 'CT', Period: null },
+  ],
+}]
+
+test('row 526 note 04/12: dates before the adjustment keep the old plan price', () => {
+  const price = date => resolveRateCodePrice(rateCodes, { rateCode: 'ROH', roomClassCode: 'SUPT', roomForm: 'Twin', date })
+  assert.equal(price('2026-09-05'), 800000)
+  assert.equal(price('2026-09-12'), 750000)
+})
+
+test('row 526 note 04/12: rate setup grid reads the kept price of each date', () => {
+  const source = readFileSync(new URL('../src/pages/config/components/RateSetup.vue', import.meta.url), 'utf8')
+  assert.match(source, /getDailyCellPrice\(mapping, rt\.code, occ\)/)
+  assert.match(source, /dailyMappingsList\.value = JSON\.parse\(JSON\.stringify\(updatedCode\.daily_mappings/)
+})

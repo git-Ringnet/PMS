@@ -17,10 +17,12 @@ class RoomRateDailyMapping extends Model
         'RateCode',
         'Date',
         'Code',
+        'Period', // Giá cũ giữ lại khi điều chỉnh bảng giá (null = lấy theo loại giá)
     ];
 
     protected $casts = [
         'Date' => 'date:Y-m-d',
+        'Period' => 'array',
     ];
 
     protected function setKeysForSaveQuery($query)

@@ -462,6 +462,10 @@ const saveModalPlan = async () => {
         loadRateMatrixFromPlans(selectedRateCode.value.Ma, updatedCode.rate_plans);
         const plans = updatedCode.rate_plans || [];
         modalRatePlans.value = JSON.parse(JSON.stringify(plans.filter(p => p.Code !== 'DEFAULT')));
+        // Lấy lại lịch giá theo ngày: các ngày trước ngày điều chỉnh đã được giữ giá cũ.
+        selectedRateCode.value.daily_mappings = updatedCode.daily_mappings;
+        dailyMappingsList.value = JSON.parse(JSON.stringify(updatedCode.daily_mappings || []));
+        markDailyMappingsPersisted();
 
         // Update state string after save
         initialModalStateString.value = JSON.stringify({ form: modalFormState, matrix: modalRateMatrix });
@@ -549,6 +553,18 @@ const loadRateMatrixFromPlans = (rateCodeMa, plans) => {
       }
     } catch (e) { }
   });
+}
+
+// Giá của một ngày trên bảng chi tiết: ngày trước lần điều chỉnh bảng giá giữ giá cũ đã lưu trên ngày đó.
+const getDailyCellPrice = (mapping, roomCode, occupancy) => {
+  const key = `${mapping.Code}_${roomCode}_${occupancy}`
+  if (mapping.Period) {
+    try {
+      const kept = typeof mapping.Period === 'string' ? JSON.parse(mapping.Period) : mapping.Period
+      if (kept && typeof kept === 'object') return kept[key]
+    } catch (e) { }
+  }
+  return rateMatrix[key]
 }
 
 const getDayLabel = (dayOfWeek) => {
@@ -1537,7 +1553,7 @@ const deleteServicePackage = async () => {
                       class="p-0.5 border border-slate-100">
                       <span class="block text-center text-[11px] py-1"
                         :class="[getDayOfWeekFromDate(mapping.Date) === 0 || getDayOfWeekFromDate(mapping.Date) === 6 ? 'text-red-600 font-normal' : 'text-[#000000D9] font-normal']">
-                        {{ mapping.Code !== '-' ? (formatCurrencyInput(rateMatrix[`${mapping.Code}_${rt.code}_${occ}`],
+                        {{ mapping.Code !== '-' ? (formatCurrencyInput(getDailyCellPrice(mapping, rt.code, occ),
                           rateFormState.Currency) || '-') : '-' }}
                       </span>
                     </td>
