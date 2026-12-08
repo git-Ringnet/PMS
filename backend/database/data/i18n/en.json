@@ -6732,5 +6732,7 @@
  "Tiêu đề nhóm cấp {0}": "Level {0} group header",
  "Chọn trường dữ liệu": "Select a data field",
  "Hoặc bấm một trường ở mục \"Trường Dữ Liệu Của Dòng (Store)\" bên trái.": "Or click a field in the \"Row Data Fields (Store)\" section on the left.",
- "Trường Dữ Liệu Của Dòng (Store)": "Row Data Fields (Store)"
+ "Trường Dữ Liệu Của Dòng (Store)": "Row Data Fields (Store)",
+ "Ngày giải trừ không được lớn hơn ngày hệ thống.": "Settlement date cannot be later than the system date.",
+ "Vui lòng nhập ngày giải trừ.": "Please enter the settlement date."
 }

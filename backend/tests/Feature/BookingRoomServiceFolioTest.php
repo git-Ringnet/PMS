@@ -2723,6 +2723,39 @@ class BookingRoomServiceFolioTest extends TestCase
         $this->assertDatabaseMissing('room_night_bills', ['bill_id' => $masterBill->Ma]);
     }
 
+    /** Kéo chuyển bill sang khách khác trong cùng phòng: bill mới cùng phòng, thuộc khách nhận. */
+    public function test_transfer_bill_to_another_guest_in_the_same_room(): void
+    {
+        $user = $this->createFolioUser();
+        $booking = Booking::create([
+            'booking_name' => 'GAL1', 'arrival_date' => '2026-08-06', 'departure_date' => '2026-08-07',
+            'num_of_days' => 1, 'booking_date' => '2026-08-06', 'created_by' => $user->username,
+        ]);
+        $room = $this->makeRoom($booking, 'GAL1-609');
+        $guest1 = Guest::create(['full_name' => 'Guest 1']);
+        $guest2 = Guest::create(['full_name' => 'Guest 2']);
+        BookingRoomGuest::create(['booking_room_id' => $room->id, 'guest_id' => $guest1->id, 'is_primary' => true, 'status' => BookingRoomGuest::STATUS_CHECKED_IN]);
+        BookingRoomGuest::create(['booking_room_id' => $room->id, 'guest_id' => $guest2->id, 'is_primary' => false, 'status' => BookingRoomGuest::STATUS_CHECKED_IN]);
+        $bill = $this->makeBill('Minibar');
+        $bill->update(['RentalRoomId1' => $room->id, 'RentalRoomId2' => $room->id, 'CustomerId1' => $guest1->id, 'CustomerId2' => $guest1->id, 'Amount' => 20000, 'Status' => 1, 'Edit' => 0]);
+        $this->makeService($room, $bill->Ma)->update(['guest_id' => $guest1->id, 'is_posted' => 1]);
+
+        $this->actingAs($user)
+            ->patchJson("/api/booking-rooms/{$room->id}/services/folio", [
+                'service_bill_ids' => [$bill->Ma],
+                'target_booking_id' => $booking->id,
+                'target_room_id' => $room->id,
+                'target_guest_id' => $guest2->id,
+            ])
+            ->assertSuccessful();
+
+        $this->assertSame(4, (int) $bill->fresh()->Status);
+        $positive = ServiceBill::where('RentalRoomId2', $room->id)->where('Edit', 0)->where('Status', 1)->firstOrFail();
+        $this->assertSame((string) $guest2->id, (string) $positive->CustomerId2);
+        $this->assertSame('Guest 2', $positive->Guest);
+        $this->assertDatabaseHas('booking_room_services', ['booking_room_id' => $room->id, 'service_bill_id' => $positive->Ma, 'guest_id' => $guest2->id]);
+    }
+
     private function makeRoom(Booking $booking, string $id): BookingRoom
     {
         $roomClass = RoomClass::firstOrCreate(['code' => 'TEST'], ['name' => 'Test Room']);

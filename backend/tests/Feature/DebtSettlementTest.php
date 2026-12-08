@@ -143,4 +143,16 @@ class DebtSettlementTest extends TestCase
             'amount' => 100000,
         ])->assertStatus(422);
     }
+
+    public function test_rejects_settlement_date_after_system_date(): void
+    {
+        $this->postJson("/api/payments/{$this->debtPayment->id}/debt-settlements", [
+            'payment_date' => '2026-08-06',
+            'payment_time' => '10:53',
+            'payment_method_id' => 'CA',
+            'amount' => 100000,
+        ])->assertStatus(422)->assertJsonPath('message', 'Ngày giải trừ không được lớn hơn ngày hệ thống.');
+
+        $this->assertDatabaseMissing('payment_debt_settlements', ['payment_id' => $this->debtPayment->id]);
+    }
 }

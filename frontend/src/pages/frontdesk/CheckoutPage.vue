@@ -3152,12 +3152,19 @@ const handleRoomDrop = async (booking, room, guest = null) => {
   }
   draggedOverRoom.value = null
 
+  // Kéo chuyển bill / cọc / thanh toán trước được sang khách khác trong cùng phòng;
+  // chỉ bỏ qua khi thả lại đúng khách đang xem.
+  const sourceGuestId = selectedGuestId.value || selectedRoomItem.value?.primaryGuestId || null
+  const isSameRoomGuest = room
+    && String(destination.roomId) === String(selectedRoomItem.value?.roomId || '')
+    && String(destination.guestId || '') === String(sourceGuestId || '')
+
   // Folio phòng ảo không có booking: chỉ nhận thả vào đúng dòng phòng (không có Master).
   const isVirtualFolioTarget = Boolean(booking?.virtualRoomId)
   if ((!destination.bookingId && !(isVirtualFolioTarget && destination.roomId))
     || (room && !destination.roomId)
     || (!room && isVirtualFolioTarget)
-    || (room && String(destination.roomId) === String(selectedRoomItem.value?.roomId || ''))
+    || isSameRoomGuest
     || (!room && !selectedRoomItem.value && String(destination.bookingId) === String(selectedBooking.value?.bookingId))) {
     handleServiceDragEnd()
     return

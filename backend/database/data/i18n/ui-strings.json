@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-08T07:56:27.442Z",
- "count": 6339,
+ "generated_at": "2026-12-08T09:27:06.710Z",
+ "count": 6341,
  "items": [
   {
    "source": "- Bảo mật nâng cao",
@@ -43639,6 +43639,16 @@
    ]
   },
   {
+   "source": "Ngày giải trừ không được lớn hơn ngày hệ thống.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Lễ tân › DebtSettlementModal",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Ngày giờ",
    "is_pattern": false,
    "locations": [
@@ -69019,6 +69029,16 @@
     {
      "area": "Đặt phòng › DepositModal",
      "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Vui lòng nhập ngày giải trừ.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Lễ tân › DebtSettlementModal",
+     "route": "/frontdesk"
     }
    ]
   },

@@ -432,6 +432,12 @@ class PaymentController extends Controller
         ]);
 
         $systemDate = $this->getSystemDate();
+        if (Carbon::parse($validated['payment_date'])->toDateString() > $systemDate) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Ngày giải trừ không được lớn hơn ngày hệ thống.',
+            ], 422);
+        }
         if (Carbon::parse($validated['payment_date'])->toDateString() < $systemDate && !$this->canOperateOldDay()) {
             return response()->json([
                 'success' => false,

@@ -9,6 +9,13 @@
 - **Ngày ghi**: `YYYY-MM-DD`
 - **Module / Nghiệp vụ**: Tên module (Housekeeping, Booking, Thu ngân, Cài đặt,...)
 
+## [2026-12-08] - Hóa đơn: Thanh toán công nợ (cỡ chữ, ô Ngày) + kiểm tra 494, xóa tiền phòng SP3004
+
+- Thanh toán công nợ (`DebtSettlementModal.vue`): chữ 11px -> 12px (`text-xs`), ô cao 32px; ô Ngày dùng `SingleDatePicker` (icon lịch, dd/mm/yyyy, trường bắt buộc), chỉ chọn / nhập ngày <= ngày hệ thống (nhập lớn hơn báo lỗi, giữ ngày cũ). Backend `storeDebtSettlement` trả 422 khi ngày > ngày hệ thống (+1 test `DebtSettlementTest`).
+- Kéo chuyển bill / cọc / thanh toán trước sang khách khác trong cùng phòng: `handleRoomDrop` trước đây bỏ qua mọi lần thả vào cùng phòng -> chỉ bỏ qua khi thả đúng khách đang xem (backend đã hỗ trợ sẵn target_guest_id). +1 test backend (chuyển bill cùng phòng sang Guest 2), +1 test frontend.
+- 494: lọc dịch vụ vẫn hoạt động; note sắp xếp cột / giữ sau đăng xuất đã sửa 03/12 (de4b86dc, task 476).
+- Xóa dịch vụ tiền phòng xóa luôn `room_night_bills` (SP3004): đã sửa 04/12 (f37583ed). DB local còn 27 dòng SP3004 của bill đã xóa trước bản sửa (chưa dọn).
+
 ## [2026-12-04] - Hóa đơn load realtime, mã thanh toán bill miễn phí, Room map vị trí chính xác chiều Dọc (task 434, 567, 569, 570)
 
 - **Hóa đơn load realtime 2 tab (`CheckoutPage.vue`, `PostBillHousekeepingTab.vue`)**: màn Hóa đơn trước đây bỏ qua mọi tin `source: 'checkout'`, kể cả từ tab khác → chỉ bỏ qua tin của chính tab (`isFromOtherTab`). Tách `notifyCheckoutDataChanged` phát sau mỗi thao tác (post/xóa/chuyển/kéo bill, thanh toán, checkout); làm mới do nhận tin ngoài (`notifyOthers: false`) không phát lại để tránh 2 tab đẩy tin vô hạn. Post bill HK báo `notifyBookingsUpdated` (folio phòng ảo gửi `rooms-updated`).
