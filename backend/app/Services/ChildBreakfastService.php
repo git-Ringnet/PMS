@@ -399,7 +399,7 @@ class ChildBreakfastService
      *
      * @return list<int> created bill ids
      */
-    public function postForDate(BookingRoom $room, Carbon|string $date, string $user, bool $toMaster = false): array
+    public function postForDate(BookingRoom $room, Carbon|string $date, string $user, bool $toMaster = false, bool $ignoreStayWindow = false): array
     {
         $date = Carbon::parse($date)->startOfDay();
         $code = $this->configCode();
@@ -411,7 +411,9 @@ class ChildBreakfastService
         $arrival = Carbon::parse($room->arrival_date)->startOfDay();
         $departure = Carbon::parse($room->departure_date)->startOfDay();
         $inStay = $date->gte($arrival) && ($date->lt($departure) || ($room->is_day_use && $date->eq($arrival)));
-        if (!$inStay) {
+        // Dòng 503 (note 8/12): late check-in đã dời ngày đến sang hôm sau trước khi tính phí đêm noshow,
+        // nên đêm noshow nằm ngoài khoảng lưu trú mới nhưng vẫn phải post.
+        if (!$inStay && !$ignoreStayWindow) {
             return [];
         }
 

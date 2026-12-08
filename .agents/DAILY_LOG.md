@@ -8198,3 +8198,8 @@
 
 ## 07/12 - Test nghiệm thu TC_HT_03/04, TC_LT_22, TC_DP_16
 - Seed tcfom (Lễ tân, CN1, không hóa đơn/đặt cọc/trả phòng/đặt phòng), tcsale (Đặt phòng, CN1+CN2). Script pw/tc_api.py (14/14 đạt), pw/tc_ui.py (7/7 đạt), ảnh 0712/tc_*.
+
+### 08/12/2026 – Task 503 note 8/12 (Sang ngày, late check-in tính phí tất cả)
+- Late check-in "Tính phí tất cả" chưa post phụ thu ăn sáng trẻ em: `lateCheckIn` không gọi `ChildBreakfastService::postForDate`, và hàm này còn chặn đêm ngoài khoảng lưu trú (ngày đến đã dời sang hôm sau).
+- Sửa: `postForDate(..., $toMaster, $ignoreStayWindow)`; `lateCheckIn` all_charged gọi với (true, true) → bill BD đêm noshow về master.
+- Test: NightAuditTest 33/33 (thêm 2 test row_503 note 8/12). Playwright `t503b.py` (seed `seed_503b.php`, NV35 phòng 203): master có RM 500k + EB 200k + BD 90k. Chưa commit.

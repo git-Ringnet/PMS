@@ -412,6 +412,11 @@ class NightAuditController extends Controller
                     foreach ($extraServices as $service) {
                         $this->postSetupServiceBill($room, $service, $username, true);
                     }
+
+                    // Dòng 503 (note 8/12): phụ thu ăn sáng trẻ em có phụ phí của đêm noshow cũng post về master,
+                    // giống noshow tính phí tất cả. Ngày đến đã dời sang hôm sau nên bỏ qua kiểm tra khoảng lưu trú.
+                    app(\App\Services\ChildBreakfastService::class)
+                        ->postForDate($room, $systemDate->copy(), $username, true, true);
                 }
             }
         });
