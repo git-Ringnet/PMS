@@ -62,6 +62,8 @@ import { isFromOtherTab } from '@/utils/broadcast-origin.js'
 import BookingNotificationsModal from './components/BookingNotificationsModal.vue'
 import BookingPrintPreviewModal from './components/BookingPrintPreviewModal.vue'
 import PrintServiceSelectModal from './components/PrintServiceSelectModal.vue'
+import BookerQuickAddModal from './components/BookerQuickAddModal.vue'
+import { applyBookerToContact, upsertBooker } from '@/utils/booker-contact'
 import { resolvePostedServicePlan } from './extraServiceRows.js'
 import {
   fetchMarkets,
@@ -4831,6 +4833,15 @@ async function openEditModal() {
   modalSubTab.value = 'info'
   isModalOpen.value = true
 }
+// Task 580 (07/12): icon cạnh ô Người đặt phòng -> thêm mới người đặt, lưu xong tự chọn và điền thông tin liên hệ.
+const showBookerQuickAdd = ref(false)
+function handleBookerQuickAdded(booker) {
+  showBookerQuickAdd.value = false
+  if (!booker || booker.id == null) return
+  bookers.value = upsertBooker(bookers.value, booker)
+  applyBookerToContact(modalForm.value, booker)
+}
+
 function handleBookerChange() {
   const selected = bookers.value.find(b => b.id === Number(modalForm.value.bookerId))
   if (selected) {
@@ -9597,6 +9608,9 @@ defineExpose({
       />
     </Teleport>
 
+    <!-- Task 580: thêm nhanh người đặt phòng -->
+    <BookerQuickAddModal :show="showBookerQuickAdd" @close="showBookerQuickAdd = false" @saved="handleBookerQuickAdded" />
+
     <!-- MOCKUP CREATE REGISTRATION MODAL (Image 2 Match) -->
     <Teleport to="body">
       <div 
@@ -10087,7 +10101,7 @@ defineExpose({
                             <i class="fa-solid fa-xmark"></i>
                           </button>
                         </div>
-                        <button type="button" class="bg-slate-100 border border-slate-300 px-3 rounded-lg text-slate-600 hover:bg-slate-200 transition cursor-pointer flex-shrink-0 flex items-center gap-1 text-xs font-bold shadow-2xs" title="Thêm người đặt mới">
+                        <button type="button" @click="showBookerQuickAdd = true" data-testid="booker-quick-add-btn" class="bg-slate-100 border border-slate-300 px-3 rounded-lg text-slate-600 hover:bg-slate-200 transition cursor-pointer flex-shrink-0 flex items-center gap-1 text-xs font-bold shadow-2xs" title="Thêm người đặt mới">
                           <i class="fa-solid fa-user-plus text-xs"></i>
                         </button>
                       </div>

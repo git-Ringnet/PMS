@@ -8223,3 +8223,9 @@
 - Loại giấy tờ, tạm trú, loại khách, tỉnh thành, quận huyện (khách lớn + trẻ em) đổi `<select>` → `SearchSelect` (gõ tìm không dấu). Đổi tỉnh/quận vẫn nạp lại quận/phường qua `@change`.
 - Ô Họ tên / Số giấy tờ không viền: `GuestSuggestInput` root là fragment nên CSS scoped `.table-input` không gắn vào input → thêm `.suggest-cell :deep(.table-input)`.
 - Test: search-select-571 8/8, FE 642/648 (6 lỗi cũ), build OK. Playwright `t571d.py` (NV14): gõ tìm 6 cột OK, chuỗi tỉnh→quận→phường OK. Chưa commit.
+
+### 08/12/2026 – Task 580 (Đăng ký – Thông tin người đặt phòng)
+- Icon cạnh ô Người đặt phòng (trước đây không có @click) mở `BookerQuickAddModal.vue` (giống modal Cấu hình › Người đặt phòng); lưu xong thêm vào danh sách, tự chọn và điền SĐT/email liên hệ (`utils/booker-contact.js`).
+- `BookerController@update`: sửa người đặt → cập nhật `bookings.contact_name/email/phone` của booking gắn người đó (chỉ ô còn giữ giá trị cũ hoặc trống; ô lễ tân sửa riêng giữ nguyên).
+- Lưu màn đăng ký vốn đã ghi `contact_*` (test xác nhận, không đổi).
+- Test: Row580BookerContactTest 4/4, FE booker-quick-add-580 4/4, build OK. Playwright `t580.py` NV14: POST bookers 201 → ô liên hệ tự điền → PUT bookings 200 → DB contact_* đúng; PUT bookers → contact_* đổi theo. Đã trả NV14 về như cũ, xóa booker TEST580. Chưa commit.
