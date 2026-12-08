@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-07T04:09:36.974Z",
- "count": 6331,
+ "generated_at": "2026-12-08T07:56:27.442Z",
+ "count": 6339,
  "items": [
   {
    "source": "- Bảo mật nâng cao",
@@ -11459,6 +11459,16 @@
    ]
   },
   {
+   "source": "Chọn trường dữ liệu",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Chọn từ hai ô liền kề để gộp",
    "is_pattern": false,
    "locations": [
@@ -11859,6 +11869,26 @@
     {
      "area": "Lễ tân › CheckoutPage",
      "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Chuyển cột sang phải",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Chuyển cột sang trái",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
     }
    ]
   },
@@ -17679,6 +17709,16 @@
     {
      "area": "Dùng chung › RoomDetailModal",
      "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Đã đổi vị trí cột. Các hàng có ô gộp cần kiểm tra lại: {0}",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
     }
    ]
   },
@@ -26313,6 +26353,10 @@
     {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
+    },
+    {
+     "area": "Thông báo hệ thống › report-table-columns",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -26363,6 +26407,16 @@
     {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Hàng tùy chỉnh {0}",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › report-table-columns",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -27567,6 +27621,16 @@
     {
      "area": "F&B › ManagementTab",
      "route": "/fnb"
+    }
+   ]
+  },
+  {
+   "source": "Hoặc bấm một trường ở mục \"Trường Dữ Liệu Của Dòng (Store)\" bên trái.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
     }
    ]
   },
@@ -62205,6 +62269,16 @@
    ]
   },
   {
+   "source": "Tiêu đề nhóm cấp {0}",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › report-table-columns",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Tiêu đề phụ dòng 2:",
    "is_pattern": false,
    "locations": [
@@ -65615,6 +65689,16 @@
     {
      "area": "F&B › LogDetailModal",
      "route": "/fnb"
+    }
+   ]
+  },
+  {
+   "source": "Trường Dữ Liệu Của Dòng (Store)",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
     }
    ]
   },
