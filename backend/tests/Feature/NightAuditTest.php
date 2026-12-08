@@ -421,6 +421,35 @@ class NightAuditTest extends TestCase
         $this->assertSame([], $bills->whereNotNull('RentalRoomId2')->pluck('ServiceId')->values()->all(), 'mọi bill phải về master');
     }
 
+    /** Dòng 503 (note 8/12): late check-in tính phí tất cả phải post phụ thu ăn sáng trẻ em của đêm noshow về master, như noshow. */
+    public function test_row_503_full_charge_late_check_in_posts_child_breakfast_surcharge_to_master()
+    {
+        [$bookingRoom, $sysDateStr] = $this->makeRow503Room('G5030004', 'BC5034', '114');
+
+        $this->actingAs($this->user)->postJson('/api/night-audit/late-check-in', [
+            'booking_room_id' => $bookingRoom->id, 'charge_option' => 'all_charged', 'reason' => 'Late full charge',
+        ])->assertSuccessful();
+
+        $childBills = ServiceBill::where('RentalRoomId1', $bookingRoom->id)->where('ServiceId', 'BD')->get();
+        $this->assertCount(1, $childBills, 'chỉ đêm noshow (ngày hệ thống) được tính');
+        $this->assertSame($sysDateStr, Carbon::parse($childBills->first()->Date)->toDateString());
+        $this->assertEquals(90000, (float) $childBills->first()->Amount);
+        $this->assertNull($childBills->first()->RentalRoomId2, 'phụ thu ăn sáng trẻ em về master như tiền phòng');
+        $this->assertNull(ServiceBill::where('RentalRoomId1', $bookingRoom->id)->where('ServiceId', 'RM')->first()->RentalRoomId2);
+    }
+
+    /** Dòng 503 (note 8/12): late check-in chỉ tính phòng / không tính phí thì không post phụ thu ăn sáng trẻ em. */
+    public function test_row_503_room_only_late_check_in_does_not_post_child_breakfast_surcharge()
+    {
+        [$bookingRoom] = $this->makeRow503Room('G5030005', 'BC5035', '115');
+
+        $this->actingAs($this->user)->postJson('/api/night-audit/late-check-in', [
+            'booking_room_id' => $bookingRoom->id, 'charge_option' => 'room_only', 'reason' => 'Late room only',
+        ])->assertSuccessful();
+
+        $this->assertSame(0, ServiceBill::where('RentalRoomId1', $bookingRoom->id)->where('ServiceId', 'BD')->count());
+    }
+
     private function makeRow503Room(string $id, string $childId, string $roomNumber): array
     {
         $sysDateStr = Carbon::parse(SystemDateRoll::latest('id')->first()->system_date)->toDateString();
