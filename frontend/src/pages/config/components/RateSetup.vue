@@ -4,7 +4,7 @@ import http from '@/services/http'
 import { useUiStore } from '@/stores/ui-store'
 import { useAuthStore } from '@/stores/auth-store'
 import SingleDatePicker from '@/components/SingleDatePicker.vue'
-import { normalizeRateMatrix } from '@/utils/rate-matrix'
+import { normalizeRateMatrix, buildSnapshotMatrices, dailyMappingCellPrice } from '@/utils/rate-matrix'
 
 const uiStore = useUiStore()
 const authStore = useAuthStore()
@@ -460,6 +460,10 @@ const saveModalPlan = async () => {
       if (updatedCode) {
         selectedRateCode.value.rate_plans = updatedCode.rate_plans;
         loadRateMatrixFromPlans(selectedRateCode.value.Ma, updatedCode.rate_plans);
+        // Task 526 (Th note 4/12): nạp lại lịch ngày để thấy giá đã chụp của các ngày trước ngày điều chỉnh.
+        selectedRateCode.value.daily_mappings = updatedCode.daily_mappings;
+        dailyMappingsList.value = JSON.parse(JSON.stringify(updatedCode.daily_mappings || []));
+        markDailyMappingsPersisted();
         const plans = updatedCode.rate_plans || [];
         modalRatePlans.value = JSON.parse(JSON.stringify(plans.filter(p => p.Code !== 'DEFAULT')));
 
@@ -744,6 +748,9 @@ const displayedDailyMappings = computed(() => {
   }
   return list;
 });
+
+// Task 526 (Th note 4/12): giá đã chụp của các ngày trước lần điều chỉnh giá.
+const dailySnapshotMatrices = computed(() => buildSnapshotMatrices(dailyMappingsList.value, roomTypes.value, occupanciesList.value));
 
 const dailyPagination = reactive({
   page: 1,
@@ -1537,7 +1544,7 @@ const deleteServicePackage = async () => {
                       class="p-0.5 border border-slate-100">
                       <span class="block text-center text-[11px] py-1"
                         :class="[getDayOfWeekFromDate(mapping.Date) === 0 || getDayOfWeekFromDate(mapping.Date) === 6 ? 'text-red-600 font-normal' : 'text-[#000000D9] font-normal']">
-                        {{ mapping.Code !== '-' ? (formatCurrencyInput(rateMatrix[`${mapping.Code}_${rt.code}_${occ}`],
+                        {{ mapping.Code !== '-' ? (formatCurrencyInput(dailyMappingCellPrice(mapping, rateMatrix, dailySnapshotMatrices, rt.code, occ),
                           rateFormState.Currency) || '-') : '-' }}
                       </span>
                     </td>

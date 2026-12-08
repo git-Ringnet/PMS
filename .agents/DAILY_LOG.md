@@ -8214,3 +8214,8 @@
 - `BookerController@update`: sửa người đặt → cập nhật `bookings.contact_name/email/phone` của booking gắn người đó (chỉ ô còn giữ giá trị cũ hoặc trống; ô lễ tân sửa riêng giữ nguyên).
 - Lưu màn đăng ký vốn đã ghi `contact_*` (test xác nhận, không đổi).
 - Test: Row580BookerContactTest 4/4, FE booker-quick-add-580 4/4, build OK. Playwright `t580.py` NV14: POST bookers 201 → ô liên hệ tự điền → PUT bookings 200 → DB contact_* đúng; PUT bookers → contact_* đổi theo. Đã trả NV14 về như cũ, xóa booker TEST580. Chưa commit.
+
+### 08/12/2026 – Task 526 Th note 4/12 (Mã giá phòng – sửa giá loại giá CT)
+- Giá 1 ngày = giá hiện tại của loại giá gán ngày đó (không có lịch sử) → sửa CT thì mọi ngày CT, kể cả trước ngày điều chỉnh, đổi theo.
+- Sửa: migration `2026_12_09_120000_add_period_to_room_rate_daily_mappings` (cột `Period` giá chụp theo ngày). `saveRatePlan` đổi giá → chụp giá cũ vào các ngày dùng loại giá đó < ngày hệ thống (chưa có giá chụp). `saveDailyMappings` giữ giá chụp nếu ngày giữ loại giá, đổi loại giá thì bỏ. Đọc giá ưu tiên giá chụp: `RoomRateDailyMapping::effectivePeriod`, BookingController, BookingRoomStayChargeService, FE `rate-code-pricing.js`, lưới RateSetup (`rate-matrix.js` buildSnapshotMatrices/dailyMappingCellPrice); lưu loại giá xong nạp lại lịch ngày.
+- Test: Row526RatePlanEffectiveDateTest 5/5, FE rate-code-snapshot-526 3/3; liên quan 178 pass; full BE 21F+28E = baseline; FE 649/655 (6 lỗi cũ); build OK. Playwright `t526d.py`: 02/09 (CT, quá khứ) giữ 750k, 05-06/09 lên 760k, TT không đổi; đã trả ROH về như cũ. Migration đã chạy riêng trên pms_hkt1 (--path). Chưa commit.
