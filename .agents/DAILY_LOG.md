@@ -8213,3 +8213,8 @@
 - Test: `frontend/tests/report-table-column-move.test.js` 5/5; 2 ca `TemplateEditorModal*.test.js` rớt sẵn trước khi sửa. Chưa UAT trình duyệt.
 - Bổ sung (cùng ngày): thêm cột bị co về 0 (tiêu đề không hiện, dữ liệu lệch) do tổng độ rộng % các cột cũ đã 100% còn cột mới `auto`. Thêm `appendTableColumn`: thu nhỏ các cột % theo tỉ lệ nhường chỗ cho cột mới; hàng tùy chỉnh đủ cột → thêm ô trống cho cột mới; tiêu đề nhóm (không tự gộp) đủ cột → nới ô cuối thêm 1 cột. Test 7/7, build đạt.
 - Bổ sung 2: ô "Biến dữ liệu ánh xạ" của ô dữ liệu đang chọn đổi từ ô gõ tay sang danh sách trường Store; panel trái thêm nhóm "Trường Dữ Liệu Của Dòng (Store)", bấm trường khi đang chọn ô bảng lặp → gán cho cột (ô hàng tùy chỉnh: binding/trường cộng/chèn nội dung). Test 8/8, build đạt.
+
+### 08/12/2026 – Task 503 note 8/12 (Sang ngày, late check-in tính phí tất cả)
+- Late check-in "Tính phí tất cả" chưa post phụ thu ăn sáng trẻ em: `lateCheckIn` không gọi `ChildBreakfastService::postForDate`, và hàm này còn chặn đêm ngoài khoảng lưu trú (ngày đến đã dời sang hôm sau).
+- Sửa: `postForDate(..., $toMaster, $ignoreStayWindow)`; `lateCheckIn` all_charged gọi với (true, true) → bill BD đêm noshow về master.
+- Test: NightAuditTest 33/33 (thêm 2 test row_503 note 8/12). Playwright `t503b.py` (seed `seed_503b.php`, NV35 phòng 203): master có RM 500k + EB 200k + BD 90k. Chưa commit.
