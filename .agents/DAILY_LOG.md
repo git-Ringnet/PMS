@@ -8199,6 +8199,20 @@
 ## 07/12 - Test nghiệm thu TC_HT_03/04, TC_LT_22, TC_DP_16
 - Seed tcfom (Lễ tân, CN1, không hóa đơn/đặt cọc/trả phòng/đặt phòng), tcsale (Đặt phòng, CN1+CN2). Script pw/tc_api.py (14/14 đạt), pw/tc_ui.py (7/7 đạt), ảnh 0712/tc_*.
 
+## [2026-12-07] - Cấu hình hệ thống › Mã giá phòng: sửa giá loại giá chỉ áp dụng từ ngày điều chỉnh (task 526 note 04/12)
+
+- Trước: loại giá (TT/CT) chỉ có một bảng giá, lịch giá theo ngày chỉ ghi ngày → mã, nên sửa giá CT là mọi ngày dùng CT (kể cả ngày đã qua) đổi theo.
+- Sửa: thêm cột `room_rate_daily_mappings.Period` (migration `2026_12_07_100000`). Lưu loại giá có đổi giá → các ngày < ngày hệ thống đang dùng loại giá đó (chưa giữ giá) lưu giá cũ vào `Period`. Tra giá (màn Thiết lập giá, `rate-code-pricing.js`, `BookingController::resolvePersistedRateCodePrice`, `BookingRoomStayChargeService::resolveRateCodePrice`) ưu tiên `Period` của ngày. Đổi mã của ngày → bỏ giá đã giữ; lưu lại đúng mã cũ (kể cả replace) giữ nguyên.
+- Test: backend `RoomRateDailyMappingTest` + nhóm booking/rate 144 đạt; frontend 597/602 (5 ca rớt sẵn trên main). Chưa UAT trình duyệt.
+
+## [2026-12-08] - Mẫu & Báo cáo › Trình thiết kế: nút đổi vị trí cột bảng lặp
+
+- Trước: cột chỉ thêm được ở cuối, không đổi chỗ được; muốn sắp lại phải gõ lại tiêu đề + biến từng cột.
+- Thêm `frontend/src/utils/report-table-columns.js` (`moveTableColumn`): đổi chỗ cột kéo theo hàng đánh số cột, ô hàng tùy chỉnh (Tổng) và ô tiêu đề nhóm (theo vị trí + colspan); hàng ngắn hơn số cột tự chèn ô trống; ô gộp bị cắt ngang → giữ nguyên hàng, báo toast cần kiểm tra; ô "Tự gộp theo số cột" bỏ qua.
+- `TemplateEditorModal.vue`: nút ◀ ▶ khi rê chuột lên tiêu đề cột (3 band) + nút ↑ ↓ ở danh sách "Cột của bảng" bên phải.
+- Test: `frontend/tests/report-table-column-move.test.js` 5/5; 2 ca `TemplateEditorModal*.test.js` rớt sẵn trước khi sửa. Chưa UAT trình duyệt.
+- Bổ sung (cùng ngày): thêm cột bị co về 0 (tiêu đề không hiện, dữ liệu lệch) do tổng độ rộng % các cột cũ đã 100% còn cột mới `auto`. Thêm `appendTableColumn`: thu nhỏ các cột % theo tỉ lệ nhường chỗ cho cột mới; hàng tùy chỉnh đủ cột → thêm ô trống cho cột mới; tiêu đề nhóm (không tự gộp) đủ cột → nới ô cuối thêm 1 cột. Test 7/7, build đạt.
+- Bổ sung 2: ô "Biến dữ liệu ánh xạ" của ô dữ liệu đang chọn đổi từ ô gõ tay sang danh sách trường Store; panel trái thêm nhóm "Trường Dữ Liệu Của Dòng (Store)", bấm trường khi đang chọn ô bảng lặp → gán cho cột (ô hàng tùy chỉnh: binding/trường cộng/chèn nội dung). Test 8/8, build đạt.
 ## 08/12/2026 – Phân quyền màn hình (sau call khách)
 - Bỏ form "Thêm màn hình" nhập mã/đường dẫn; nút "Quản lý màn hình" → "Danh mục màn hình" (chỉ Đổi tên + checkbox Đang dùng = ẩn thay xóa; Xóa chỉ cho màn tự thêm).
 - Nhãn module tiếng Việt (MGMT = Báo cáo quản lý, HK, CONFIG, PMS, SYSTEM, FB).

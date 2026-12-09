@@ -6724,6 +6724,15 @@
  "Tên hiển thị (tùy chọn)": "Display name (optional)",
  "Mở thêm màn hình cho một module (ví dụ mở Phòng trống ở Buồng phòng). Chế độ \"Chỉ xem\": xem được dữ liệu nhưng mọi thao tác thay đổi dữ liệu từ màn hình đó đều bị chặn ở máy chủ.\nNgười dùng cần có quyền Xem của màn hình đó (Vai trò & Phân quyền) mới thấy mục menu.": "Open extra screens in a module (for example Vacant rooms in Housekeeping). In \"View only\" mode the data can be viewed but every change made from that screen is blocked on the server. Users need the View permission of that screen (Roles & Permissions) to see the menu item.",
  "Mở thêm màn hình cho một module (ví dụ mở Phòng trống ở Buồng phòng). Chế độ \"Chỉ xem\": xem được dữ liệu nhưng mọi thao tác thay đổi dữ liệu từ màn hình đó đều bị chặn ở máy chủ. Người dùng cần có quyền Xem của màn hình đó (Vai trò & Phân quyền) mới thấy mục menu.": "Open extra screens in a module (for example Vacant rooms in Housekeeping). In \"View only\" mode the data can be viewed but every change made from that screen is blocked on the server. Users need the View permission of that screen (Roles & Permissions) to see the menu item.",
+ "Chuyển cột sang trái": "Move column left",
+ "Chuyển cột sang phải": "Move column right",
+ "Đã đổi vị trí cột. Các hàng có ô gộp cần kiểm tra lại: {0}": "Column moved. Rows with merged cells need checking: {0}",
+ "Hàng đánh số cột": "Column number row",
+ "Hàng tùy chỉnh {0}": "Custom row {0}",
+ "Tiêu đề nhóm cấp {0}": "Level {0} group header",
+ "Chọn trường dữ liệu": "Select a data field",
+ "Hoặc bấm một trường ở mục \"Trường Dữ Liệu Của Dòng (Store)\" bên trái.": "Or click a field in the \"Row Data Fields (Store)\" section on the left.",
+ "Trường Dữ Liệu Của Dòng (Store)": "Row Data Fields (Store)",
  "(đang ẩn)": "(hidden)",
  "{0} + {1} chức năng": "{0} + {1} functions",
  "Bạn không có quyền: {0}": "You do not have permission: {0}",
@@ -6903,5 +6912,6 @@
  "Chỉ xem, không thao tác": "View only, no actions",
  "Thêm màn hình của phân hệ khác vào phân hệ này": "Add a screen from another module to this module",
  "Đã tự động lưu phân quyền": "Permissions saved automatically",
- "Không thể tự động lưu phân quyền, vui lòng bấm Lưu.": "Unable to save permissions automatically, please click Save."
+ "Không thể tự động lưu phân quyền, vui lòng bấm Lưu.": "Unable to save permissions automatically, please click Save.",
+ "Vai trò Super Admin luôn có toàn quyền trên mọi màn hình và chức năng, các ô tick bên dưới không có tác dụng. Muốn kiểm tra phân quyền, hãy đăng nhập bằng tài khoản thuộc vai trò khác.": "The Super Admin role always has full access to every screen and function, so the checkboxes below have no effect. To test permissions, sign in with an account of another role."
 }

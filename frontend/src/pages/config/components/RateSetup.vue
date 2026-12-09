@@ -466,6 +466,10 @@ const saveModalPlan = async () => {
         markDailyMappingsPersisted();
         const plans = updatedCode.rate_plans || [];
         modalRatePlans.value = JSON.parse(JSON.stringify(plans.filter(p => p.Code !== 'DEFAULT')));
+        // Lấy lại lịch giá theo ngày: các ngày trước ngày điều chỉnh đã được giữ giá cũ.
+        selectedRateCode.value.daily_mappings = updatedCode.daily_mappings;
+        dailyMappingsList.value = JSON.parse(JSON.stringify(updatedCode.daily_mappings || []));
+        markDailyMappingsPersisted();
 
         // Update state string after save
         initialModalStateString.value = JSON.stringify({ form: modalFormState, matrix: modalRateMatrix });

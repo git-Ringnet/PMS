@@ -16,6 +16,7 @@ import {
   parseDesignerSnapshot,
   pushDesignerSnapshot,
 } from '@/utils/report-designer-history'
+import { appendTableColumn, moveTableColumn } from '@/utils/report-table-columns'
 import { 
   X, Save, Play, RefreshCw, FileText, Layers, History, Settings,
   Plus, Trash2, ArrowUp, ArrowDown, ChevronRight, Check, RotateCcw,
@@ -98,6 +99,7 @@ const openCategories = ref({
   payment: true,
   registration: true,
   lists: true,
+  rowFields: true,
   parameters: true,
   summary: true
 })
@@ -1214,7 +1216,12 @@ const fieldList = computed(() => {
     ],
     lists: [
       { label: `Dữ liệu ${selectedDataSource.value.name}`, value: 'rows', isList: true }
-    ]
+    ],
+    // Từng trường của một dòng dữ liệu Store: chọn ô dữ liệu của bảng rồi bấm để gán cho cột.
+    rowFields: normalizeSchemaFields(selectedDataSource.value.field_schema).map(field => ({
+      label: field.name,
+      value: `row.${field.name}`
+    }))
   }
 })
 
@@ -2128,7 +2135,32 @@ const formatText = (command, value = null) => {
 }
 
 // Insert dynamic variable at cursor position or append to content
+// Gán biến cho ô bảng lặp đang chọn: ô dữ liệu -> đổi trường của cột;
+// ô hàng tùy chỉnh -> binding / trường cộng tổng / chèn vào nội dung.
+const assignVariableToSelectedTableCell = (value) => {
+  if (selectedDetailCellTargets.value.length !== 1) return false
+  const target = selectedDetailCellTargets.value[0]
+  if (target.kind === 'detail' && target.col) {
+    target.col.value = value
+  } else if (target.kind === 'header' && target.col) {
+    return false
+  } else if (target.cell) {
+    if (target.cell.type === 'binding') {
+      target.cell.binding = value
+    } else if (['sum', 'distinct_count'].includes(target.cell.type)) {
+      target.cell.aggregateField = String(value).replace(/^row\./, '')
+    } else {
+      target.cell.content = `${target.cell.content || ''}{{${value}}}`
+    }
+  } else {
+    return false
+  }
+  compileHtml()
+  return true
+}
+
 const insertVariable = (value) => {
+  if (assignVariableToSelectedTableCell(value)) return
   const block = selectedBlock.value
   if (!block) {
     uiStore.showToast('Vui lòng chọn một khối văn bản hoặc bảng trước khi chèn biến', 'warning')
@@ -2458,11 +2490,23 @@ const addTableColumn = (block) => {
     headerStyle: normalizeElementTextStyle(),
     cellStyle: normalizeElementTextStyle()
   }
-  block.columns.push(column)
+  appendTableColumn(block, column)
   if (Array.isArray(block.topHeader) && block.topHeader.length) {
     block.topHeader.push({ id: `top_header_${Date.now()}`, columnId: column.id, content: String(block.columns.length), align: 'center' })
   }
   compileHtml()
+}
+
+const shiftTableColumn = (block, colIdx, direction) => {
+  const target = colIdx + direction
+  const { moved, skippedRows } = moveTableColumn(block, colIdx, target)
+  if (!moved) return
+  selectedDetailCellKeys.value = []
+  selectedDetailCellTargets.value = []
+  compileHtml()
+  if (skippedRows.length) {
+    uiStore.showToast(`Đã đổi vị trí cột. Các hàng có ô gộp cần kiểm tra lại: ${skippedRows.join(', ')}`, 'warning')
+  }
 }
 
 const deleteTableColumn = (block, colIdx) => {
@@ -3566,7 +3610,7 @@ const selectBand = (band) => {
               <div v-for="(fields, key) in fieldList" :key="key" class="border border-slate-200 rounded-lg bg-white overflow-hidden shadow-3xs">
                 <button @click="openCategories[key] = !openCategories[key]" class="w-full flex justify-between items-center px-3 py-2 bg-slate-50/75 border-none font-bold text-xs text-slate-700 hover:bg-slate-50 cursor-pointer">
                   <span class="flex items-center gap-1.5 capitalize">
-                    📁 {{ key === 'hotel' ? 'Khách Sạn' : key === 'customer' ? 'Khách Hàng' : key === 'booking' ? 'Đặt Phòng' : key === 'room' ? 'Hạng & Số Phòng' : key === 'payment' ? 'Thanh Toán' : key === 'registration' ? 'Phiếu Đăng Ký' : key === 'parameters' ? 'Tham Số Store' : key === 'summary' ? 'Tổng Hợp' : 'Bảng Dữ Liệu Lặp' }}
+                    📁 {{ key === 'hotel' ? 'Khách Sạn' : key === 'customer' ? 'Khách Hàng' : key === 'booking' ? 'Đặt Phòng' : key === 'room' ? 'Hạng & Số Phòng' : key === 'payment' ? 'Thanh Toán' : key === 'registration' ? 'Phiếu Đăng Ký' : key === 'parameters' ? 'Tham Số Store' : key === 'summary' ? 'Tổng Hợp' : key === 'rowFields' ? 'Trường Dữ Liệu Của Dòng (Store)' : 'Bảng Dữ Liệu Lặp' }}
                   </span>
                   <ChevronRight class="w-3.5 h-3.5 transition-transform" :class="openCategories[key] ? 'rotate-90' : ''" />
                 </button>
@@ -3842,6 +3886,10 @@ const selectBand = (band) => {
                               <th v-for="(col, colIdx) in b.columns" :key="colIdx" @click.stop="selectDetailCell($event, b, 'header', { col, colIdx })" class="relative group/th" :class="{ 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'header', colIdx)) }" :style="getTableHeaderStyle(b, col)">
                                 <input type="text" v-model="col.header" :style="styleObjectToCss(mergeConfiguredStyles({ textAlign: col.align || 'left', fontWeight: 'bold' }, col.headerStyle), true)" class="w-full bg-transparent border-none text-slate-800 focus:ring-1 focus:ring-sky-500 rounded px-1 py-0.5" />
                                 <button @click.stop="deleteTableColumn(b, colIdx)" class="absolute top-1.5 right-1 hidden group-hover/th:flex w-4 h-4 bg-red-100 hover:bg-red-200 text-red-600 rounded text-[9px] border-none cursor-pointer items-center justify-center font-bold">×</button>
+                                <div class="absolute bottom-0.5 left-1/2 -translate-x-1/2 hidden group-hover/th:flex gap-0.5">
+                                  <button type="button" @click.stop="shiftTableColumn(b, colIdx, -1)" :disabled="colIdx === 0" class="w-4 h-4 bg-sky-100 hover:bg-sky-200 text-sky-700 rounded text-[9px] border-none cursor-pointer flex items-center justify-center font-bold disabled:opacity-30 disabled:cursor-not-allowed" title="Chuyển cột sang trái">◀</button>
+                                  <button type="button" @click.stop="shiftTableColumn(b, colIdx, 1)" :disabled="colIdx === b.columns.length - 1" class="w-4 h-4 bg-sky-100 hover:bg-sky-200 text-sky-700 rounded text-[9px] border-none cursor-pointer flex items-center justify-center font-bold disabled:opacity-30 disabled:cursor-not-allowed" title="Chuyển cột sang phải">▶</button>
+                                </div>
                               </th>
                               <th class="p-1 text-center w-8 bg-slate-100 select-none" style="border-bottom: 2px solid #cbd5e1;">
                                 <button @click.stop="addTableColumn(b)" class="w-5 h-5 bg-sky-100 hover:bg-sky-200 text-sky-700 rounded border-none cursor-pointer text-xs font-bold flex items-center justify-center">+</button>
@@ -4146,6 +4194,10 @@ const selectBand = (band) => {
                               <th v-for="(col, colIdx) in b.columns" :key="colIdx" @click.stop="selectDetailCell($event, b, 'header', { col, colIdx })" class="relative group/th" :class="{ 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'header', colIdx)) }" :style="getTableHeaderStyle(b, col)">
                                 <input type="text" v-model="col.header" :style="styleObjectToCss(mergeConfiguredStyles({ textAlign: col.align || 'left', fontWeight: 'bold' }, col.headerStyle), true)" class="w-full bg-transparent border-none text-slate-800 focus:ring-1 focus:ring-sky-500 rounded px-1 py-0.5" />
                                 <button @click.stop="deleteTableColumn(b, colIdx)" class="absolute top-1.5 right-1 hidden group-hover/th:flex w-4 h-4 bg-red-100 hover:bg-red-200 text-red-600 rounded text-[9px] border-none cursor-pointer items-center justify-center font-bold">×</button>
+                                <div class="absolute bottom-0.5 left-1/2 -translate-x-1/2 hidden group-hover/th:flex gap-0.5">
+                                  <button type="button" @click.stop="shiftTableColumn(b, colIdx, -1)" :disabled="colIdx === 0" class="w-4 h-4 bg-sky-100 hover:bg-sky-200 text-sky-700 rounded text-[9px] border-none cursor-pointer flex items-center justify-center font-bold disabled:opacity-30 disabled:cursor-not-allowed" title="Chuyển cột sang trái">◀</button>
+                                  <button type="button" @click.stop="shiftTableColumn(b, colIdx, 1)" :disabled="colIdx === b.columns.length - 1" class="w-4 h-4 bg-sky-100 hover:bg-sky-200 text-sky-700 rounded text-[9px] border-none cursor-pointer flex items-center justify-center font-bold disabled:opacity-30 disabled:cursor-not-allowed" title="Chuyển cột sang phải">▶</button>
+                                </div>
                               </th>
                               <th class="p-1 text-center w-8 bg-slate-100 select-none" style="border-bottom: 2px solid #cbd5e1;">
                                 <button @click.stop="addTableColumn(b)" class="w-5 h-5 bg-sky-100 hover:bg-sky-200 text-sky-700 rounded border-none cursor-pointer text-xs font-bold flex items-center justify-center">+</button>
@@ -4474,6 +4526,10 @@ const selectBand = (band) => {
                               <th v-for="(col, colIdx) in b.columns" :key="colIdx" @click.stop="selectDetailCell($event, b, 'header', { col, colIdx })" class="relative group/th" :class="{ 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'header', colIdx)) }" :style="getTableHeaderStyle(b, col)">
                                 <input type="text" v-model="col.header" :style="styleObjectToCss(mergeConfiguredStyles({ textAlign: col.align || 'left', fontWeight: 'bold' }, col.headerStyle), true)" class="w-full bg-transparent border-none text-slate-800 focus:ring-1 focus:ring-sky-500 rounded px-1 py-0.5" />
                                 <button @click.stop="deleteTableColumn(b, colIdx)" class="absolute top-1.5 right-1 hidden group-hover/th:flex w-4 h-4 bg-red-100 hover:bg-red-200 text-red-600 rounded text-[9px] border-none cursor-pointer items-center justify-center font-bold">×</button>
+                                <div class="absolute bottom-0.5 left-1/2 -translate-x-1/2 hidden group-hover/th:flex gap-0.5">
+                                  <button type="button" @click.stop="shiftTableColumn(b, colIdx, -1)" :disabled="colIdx === 0" class="w-4 h-4 bg-sky-100 hover:bg-sky-200 text-sky-700 rounded text-[9px] border-none cursor-pointer flex items-center justify-center font-bold disabled:opacity-30 disabled:cursor-not-allowed" title="Chuyển cột sang trái">◀</button>
+                                  <button type="button" @click.stop="shiftTableColumn(b, colIdx, 1)" :disabled="colIdx === b.columns.length - 1" class="w-4 h-4 bg-sky-100 hover:bg-sky-200 text-sky-700 rounded text-[9px] border-none cursor-pointer flex items-center justify-center font-bold disabled:opacity-30 disabled:cursor-not-allowed" title="Chuyển cột sang phải">▶</button>
+                                </div>
                               </th>
                               <th class="p-1 text-center w-8 bg-slate-100 select-none" style="border-bottom: 2px solid #cbd5e1;">
                                 <button @click.stop="addTableColumn(b)" class="w-5 h-5 bg-sky-100 hover:bg-sky-200 text-sky-700 rounded border-none cursor-pointer text-xs font-bold flex items-center justify-center">+</button>
@@ -4749,7 +4805,12 @@ const selectBand = (band) => {
                 </div>
                 <div v-else-if="selectedDetailCellTargets.length === 1 && selectedDetailCellTargets[0].kind === 'detail' && selectedDetailCellTargets[0].col" class="flex flex-col gap-1">
                   <span class="text-[10px] font-bold text-slate-500">Biến dữ liệu ánh xạ:</span>
-                  <input type="text" :value="selectedDetailCellTargets[0].col.value" @input="updateDetailContent($event.target.value)" class="w-full text-xs border border-slate-200 rounded-lg px-2 py-1 bg-white font-mono" />
+                  <select :value="selectedDetailCellTargets[0].col.value" @change="updateDetailContent($event.target.value)" class="w-full text-xs border border-slate-200 rounded-lg px-2 py-1 bg-white font-mono">
+                    <option v-if="!selectedDetailCellTargets[0].col.value" value="" disabled>Chọn trường dữ liệu</option>
+                    <option v-if="selectedDetailCellTargets[0].col.value && !getListFields(selectedDetailCellTargets[0].block?.dataSource).some(f => f.value === selectedDetailCellTargets[0].col.value)" :value="selectedDetailCellTargets[0].col.value">{{ selectedDetailCellTargets[0].col.value }}</option>
+                    <option v-for="f in getListFields(selectedDetailCellTargets[0].block?.dataSource)" :key="f.value" :value="f.value">{{ f.label }} [{{ f.value }}]</option>
+                  </select>
+                  <span class="text-xs text-slate-500">Hoặc bấm một trường ở mục "Trường Dữ Liệu Của Dòng (Store)" bên trái.</span>
                 </div>
                 <div v-else-if="selectedDetailCellTargets.length === 1 && selectedDetailCellTargets[0].cell" class="flex flex-col gap-2">
                   <div class="flex items-center gap-2">
@@ -5224,6 +5285,15 @@ const selectBand = (band) => {
                   <!-- Columns list items -->
                   <div class="flex flex-col gap-2.5 max-h-[250px] overflow-y-auto pr-1">
                     <div v-for="(col, cIdx) in selectedBlock.columns" :key="cIdx" class="border border-slate-200 rounded-lg p-2.5 bg-white shadow-3xs flex flex-col gap-1.5 relative group/col">
+                      <!-- Move Column -->
+                      <div class="absolute top-2 right-8 flex gap-1">
+                        <button type="button" @click="shiftTableColumn(selectedBlock, cIdx, -1)" :disabled="cIdx === 0" class="text-slate-400 hover:text-sky-600 border-none bg-transparent cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed" title="Chuyển cột sang trái">
+                          <ArrowUp class="w-3.5 h-3.5" />
+                        </button>
+                        <button type="button" @click="shiftTableColumn(selectedBlock, cIdx, 1)" :disabled="cIdx === selectedBlock.columns.length - 1" class="text-slate-400 hover:text-sky-600 border-none bg-transparent cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed" title="Chuyển cột sang phải">
+                          <ArrowDown class="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                       <!-- Delete Column -->
                       <button @click="selectedBlock.columns.splice(cIdx, 1)" class="absolute top-2 right-2 text-slate-400 hover:text-red-600 border-none bg-transparent cursor-pointer">
                         <Trash2 class="w-3.5 h-3.5" />

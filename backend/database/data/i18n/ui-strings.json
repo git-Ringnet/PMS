@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-09T08:49:35.718Z",
- "count": 6457,
+ "generated_at": "2026-12-09T09:24:51.414Z",
+ "count": 6466,
  "items": [
   {
    "source": "- Bảo mật nâng cao",
@@ -11589,6 +11589,16 @@
    ]
   },
   {
+   "source": "Chọn trường dữ liệu",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Chọn từ hai ô liền kề để gộp",
    "is_pattern": false,
    "locations": [
@@ -11989,6 +11999,26 @@
     {
      "area": "Lễ tân › CheckoutPage",
      "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Chuyển cột sang phải",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Chuyển cột sang trái",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
     }
    ]
   },
@@ -17897,6 +17927,16 @@
     {
      "area": "Dùng chung › RoomDetailModal",
      "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Đã đổi vị trí cột. Các hàng có ô gộp cần kiểm tra lại: {0}",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
     }
    ]
   },
@@ -26651,6 +26691,10 @@
     {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
+    },
+    {
+     "area": "Thông báo hệ thống › report-table-columns",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -26701,6 +26745,16 @@
     {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Hàng tùy chỉnh {0}",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › report-table-columns",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -27925,6 +27979,16 @@
     {
      "area": "F&B › ManagementTab",
      "route": "/fnb"
+    }
+   ]
+  },
+  {
+   "source": "Hoặc bấm một trường ở mục \"Trường Dữ Liệu Của Dòng (Store)\" bên trái.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
     }
    ]
   },
@@ -63397,6 +63461,16 @@
    ]
   },
   {
+   "source": "Tiêu đề nhóm cấp {0}",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › report-table-columns",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Tiêu đề phụ dòng 2:",
    "is_pattern": false,
    "locations": [
@@ -66849,6 +66923,16 @@
    ]
   },
   {
+   "source": "Trường Dữ Liệu Của Dòng (Store)",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Trường sắp xếp",
    "is_pattern": false,
    "locations": [
@@ -67579,6 +67663,16 @@
     {
      "area": "Đặt phòng › RoomMapPage",
      "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Vai trò Super Admin luôn có toàn quyền trên mọi màn hình và chức năng, các ô tick bên dưới không có tác dụng. Muốn kiểm tra phân quyền, hãy đăng nhập bằng tài khoản thuộc vai trò khác.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › RoleManageTab",
+     "route": "/system"
     }
    ]
   },

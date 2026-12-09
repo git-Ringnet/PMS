@@ -38,6 +38,8 @@ const allPermissions = () => Object.values(groups.value).flat()
 const grantedSnapshot = () => allPermissions().filter(item => item.granted).map(item => item.id).sort().join(',')
 const selectedCount = computed(() => allPermissions().filter(item => item.granted).length)
 // Có ô đã đổi mà chưa bấm Lưu
+// Super Admin luôn có toàn quyền (bỏ qua các ô tick) để không ai tự khóa mình ra khỏi hệ thống.
+const isSuperAdminRole = computed(() => selectedRole.value?.code === 'super_admin')
 const dirty = computed(() => Boolean(selectedRole.value) && grantedSnapshot() !== savedSnapshot.value)
 async function loadBase() {
   loading.value = true
@@ -78,7 +80,7 @@ async function chooseRole(role) {
 let autoSaving = false
 let autoSaveFailed = false
 async function autoSave() {
-  if (autoSaving || !dirty.value || !selectedRole.value || !selectedBranchId.value) return
+  if (autoSaving || isSuperAdminRole.value || !dirty.value || !selectedRole.value || !selectedBranchId.value) return
   autoSaving = true
   try {
     await saveMatrix('Đã tự động lưu phân quyền')
@@ -365,7 +367,10 @@ async function saveCopy() {
         Đang tải ma trận quyền...
       </div>
       <div v-else class="flex-1 overflow-auto p-4 space-y-4" data-testid="matrix-area" @mouseleave="autoSave">
-        <PermissionMatrix :groups="groups" :menu-items="menuItems" can-add-screen @add-screen="openAddScreen" @set-mode="setScreenMode" @remove-screen="removeScreen" />
+        <div v-if="isSuperAdminRole" class="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800 font-semibold" data-testid="super-admin-note">
+          Vai trò Super Admin luôn có toàn quyền trên mọi màn hình và chức năng, các ô tick bên dưới không có tác dụng. Muốn kiểm tra phân quyền, hãy đăng nhập bằng tài khoản thuộc vai trò khác.
+        </div>
+        <PermissionMatrix :class="{ 'pointer-events-none opacity-60 select-none': isSuperAdminRole }" :groups="groups" :menu-items="menuItems" :can-add-screen="!isSuperAdminRole" @add-screen="openAddScreen" @set-mode="setScreenMode" @remove-screen="removeScreen" />
       </div>
     </main>
 
