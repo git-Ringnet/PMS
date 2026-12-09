@@ -842,12 +842,17 @@ const parseGroupHeader = (html) => {
   return { content: match[2], className: classMatch?.[1] || '' }
 }
 
+// Khối dựng sẵn bằng migration (vd Báo cáo tổng doanh thu) không có style: định dạng nằm trong CSS của mẫu.
+// Không gắn cỡ chữ / màu / căn lề / độ đậm mặc định, nếu không khi lưu sẽ sinh `font-size: 13px !important` đè lên CSS gốc.
+const unstyledBlockTextStyle = { textAlign: '', fontSize: '', color: '', fontWeight: '', whiteSpace: '' }
+
 const normalizeBlock = (block) => {
+  const hasStyle = block?.style && typeof block.style === 'object'
   const normalized = {
     ...block,
     style: {
       ...defaultBlockStyle,
-      ...(block?.style || {})
+      ...(hasStyle ? block.style : unstyledBlockTextStyle)
     }
   }
 
