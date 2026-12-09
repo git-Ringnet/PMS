@@ -37,3 +37,14 @@ export function upsertBooker(list, booker) {
   const others = items.filter(b => b.id !== booker.id)
   return [...others, booker]
 }
+
+/** Task 580 (9/12): mở lại hộp với người đặt đang chọn -> đổ thông tin của họ vào form để sửa. */
+export function bookerToForm(booker) {
+  return {
+    name: booker?.name ?? '',
+    email: booker?.email ?? '',
+    phone: booker?.phone ?? '',
+    address: booker?.address ?? '',
+    notes: booker?.notes ?? '',
+  }
+}

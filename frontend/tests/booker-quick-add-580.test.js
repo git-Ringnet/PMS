@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { bookerPayload, applyBookerToContact, upsertBooker, emptyBookerForm } from '../src/utils/booker-contact.js'
+import { bookerPayload, applyBookerToContact, upsertBooker, emptyBookerForm, bookerToForm } from '../src/utils/booker-contact.js'
 
 test('Task 580: dữ liệu gửi lên khi thêm người đặt phòng bỏ khoảng trắng, ô trống thành null', () => {
   assert.deepEqual(bookerPayload({ name: '  Nguyen Van A ', email: ' ', phone: '0905 ', address: '', notes: undefined }), {
@@ -24,9 +24,18 @@ test('Task 580: người đặt mới được thêm vào danh sách chọn, kh�
 
 test('Task 580: icon cạnh ô Người đặt phòng mở hộp thêm người đặt và nhận kết quả lưu', () => {
   const src = readFileSync(new URL('../src/pages/reservation/CreateRegistrationPage.vue', import.meta.url), 'utf8')
-  assert.match(src, /@click="showBookerQuickAdd = true"[^>]*title="Thêm người đặt mới"/)
-  assert.match(src, /<BookerQuickAddModal :show="showBookerQuickAdd" @close="showBookerQuickAdd = false" @saved="handleBookerQuickAdded" \/>/)
+  assert.match(src, /@click="showBookerQuickAdd = true"[^>]*title="[^"]*người đặt"/)
+  assert.match(src, /<BookerQuickAddModal :show="showBookerQuickAdd" :booker="selectedBooker" @close="showBookerQuickAdd = false" @saved="handleBookerQuickAdded" \/>/)
   const modal = readFileSync(new URL('../src/pages/reservation/components/BookerQuickAddModal.vue', import.meta.url), 'utf8')
   assert.match(modal, /createBooker\(payload\)/)
   assert.match(modal, /emit\('saved', booker\)/)
+})
+
+test('Task 580 (9/12): mở lại icon khi đã chọn người đặt -> hiện thông tin người đó để sửa và lưu bằng updateBooker', () => {
+  assert.deepEqual(bookerToForm({ id: 3, name: 'A', email: 'a@x.vn', phone: null, address: 'HN', notes: undefined }),
+    { name: 'A', email: 'a@x.vn', phone: '', address: 'HN', notes: '' })
+  assert.deepEqual(bookerToForm(null), emptyBookerForm())
+  const modal = readFileSync(new URL('../src/pages/reservation/components/BookerQuickAddModal.vue', import.meta.url), 'utf8')
+  assert.match(modal, /props\.booker \? bookerToForm\(props\.booker\)/)
+  assert.match(modal, /updateBooker\(props\.booker\.id, payload\)/)
 })
