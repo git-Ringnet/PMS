@@ -172,7 +172,7 @@ onBeforeUnmount(() => {
           Dịch Vụ Thuộc Bộ Phận: <span class="text-sky-700">{{ activeDepartment?.name || '-' }}</span>
         </span>
         <div class="flex items-center gap-2">
-          <button @click="openAddDeptServiceModal" class="btn-pms-primary">
+          <button v-feature="['config.services.create', 'Thêm dịch vụ bộ phận']" @click="openAddDeptServiceModal" class="btn-pms-primary">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4" />
             </svg>
@@ -202,13 +202,13 @@ onBeforeUnmount(() => {
           <tbody>
             <tr
               v-for="s in departmentServices.filter(item => !searchDeptServiceQuery || item.name.toLowerCase().includes(searchDeptServiceQuery.toLowerCase()))"
-              :key="s.id" @click="openEditDeptServiceModal(s)"
+              :key="s.id" v-feature.row="['config.services.edit', 'Sửa dịch vụ bộ phận']" @click="openEditDeptServiceModal(s)"
               class="border-b border-slate-100 hover:bg-slate-50/55 cursor-pointer text-[#000000D9]">
               <td class="p-2.5 font-normal text-[#000000D9]">{{ s.name }}</td>
               <td class="p-2.5 font-normal text-[#000000D9] leading-relaxed">{{ s.pivot?.description || '-' }}</td>
               <td class="p-2.5 text-center">
                 <div class="flex items-center justify-center">
-                  <button @click.stop="deleteDeptService(s.id)"
+                  <button v-feature="['config.services.delete', 'Xóa dịch vụ bộ phận']" @click.stop="deleteDeptService(s.id)"
                     class="p-1 hover:bg-red-50 rounded text-red-500 bg-transparent border-none cursor-pointer transition-colors"
                     title="Xóa">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">

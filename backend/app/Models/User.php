@@ -157,6 +157,8 @@ class User extends Authenticatable
         if ($this->isSuperAdmin()) {
             return true;
         }
+        // Phân quyền màn hình 08/12: đang thao tác trong phân hệ có bộ quyền riêng (vd Sales) thì xét bản riêng.
+        $code = \App\Support\ModuleScreens::resolveForRequest($code);
         $applicationCode ??= Permission::query()->where('code', $code)->value('application_code');
 
         return $this->allPermissions($branchId, $applicationCode)->contains($code);

@@ -25,9 +25,11 @@ test('row 575: dòng cấu hình bị tắt thì coi như chưa cấu hình', ()
   assert.equal(canOpenScreen(hk(['fo.room_availability.view'], [item({ is_active: false })]), '/housekeeping', { tab: 'available' }), false)
 })
 
-test('row 575: màn hình có sẵn của module (Kế hoạch phòng ở Buồng phòng) vẫn mở khi không có cấu hình', () => {
-  assert.equal(canOpenScreen(hk([]), '/housekeeping', { tab: 'room-plan' }), true)
-  assert.equal(canOpenScreen(hk([]), '/housekeeping', { tab: 'room-map' }), true)
+// 08/12 v3: Sơ đồ / Kế hoạch phòng ở Buồng phòng có quyền riêng (hkm.*, cấp sẵn cho vai trò đang có hk.view)
+test('row 575: màn hình có sẵn của module (Kế hoạch phòng ở Buồng phòng) mở theo quyền màn, không cần cấu hình', () => {
+  assert.equal(canOpenScreen(hk(['fo.room_plan.view']), '/housekeeping', { tab: 'room-plan' }), true)
+  assert.equal(canOpenScreen(hk(['fo.room_map.view']), '/housekeeping', { tab: 'room-map' }), true)
+  assert.equal(canOpenScreen(hk([]), '/housekeeping', { tab: 'room-plan' }), false)
 })
 
 test('row 575: Kế hoạch phòng ở Buồng phòng cấu hình chỉ xem thì cần quyền Xem Kế hoạch phòng', () => {
@@ -72,8 +74,11 @@ test('row 575: mọi request gửi header chỉ xem và hiện thông báo khi A
   assert.match(http, /VIEW_ONLY_SCREEN/)
 })
 
-test('row 575: màn Cấu hình menu và các nơi dùng cấu hình', () => {
-  assert.match(read('../src/pages/config/ConfigPage.vue'), /ModuleMenuConfig/)
+// 09/12: Cấu hình menu gộp vào Vai trò & Phân quyền ("+ Thêm màn hình" có chọn Đầy đủ / Chỉ xem)
+test('row 575: chế độ Chỉ xem chọn ở Vai trò & Phân quyền; các nơi dùng cấu hình', () => {
+  assert.doesNotMatch(read('../src/pages/config/ConfigPage.vue'), /ModuleMenuConfig/)
+  assert.match(read('../src/pages/system/components/AddModuleScreenModal.vue'), /add-module-screen-mode/)
+  assert.match(read('../src/pages/system/components/PermissionMatrix.vue'), /screen-access-mode/)
   assert.match(read('../src/pages/housekeeping/HousekeepingPage.vue'), /extraTabs|moduleMenuItems/)
   assert.match(read('../src/layouts/MainLayout.vue'), /extraModuleMenuEntries/)
 })

@@ -354,7 +354,7 @@ onBeforeUnmount(() => {
 
     <!-- Toolbar -->
     <div class="flex justify-between items-center mb-2 flex-wrap gap-2">
-      <button @click="openAddConfigModal" class="btn-pms-primary">
+      <button v-feature="['config.hotel.add', 'Thêm cấu hình khách sạn']" @click="openAddConfigModal" class="btn-pms-primary">
         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4" />
         </svg>
@@ -387,7 +387,7 @@ onBeforeUnmount(() => {
         <tbody>
           <tr
             v-for="cfg in hotelConfigs.filter(item => !searchConfigQuery || (item.name && item.name.toLowerCase().includes(searchConfigQuery.toLowerCase())) || (item.description && item.description.toLowerCase().includes(searchConfigQuery.toLowerCase())))"
-            :key="cfg.id" @click="openEditConfigModal(cfg)"
+            :key="cfg.id" v-feature.row="['config.hotel.edit', 'Sửa cấu hình khách sạn']" @click="openEditConfigModal(cfg)"
             class="border-b border-slate-100 hover:bg-slate-50/55 cursor-pointer text-[#000000D9]">
             <td class="p-2.5 font-normal text-[#000000D9]">{{ cfg.name }}</td>
             <td class="p-2.5 font-normal text-[#000000D9] font-mono text-center">
@@ -399,7 +399,7 @@ onBeforeUnmount(() => {
             <td class="p-2.5 font-normal text-[#000000D9] leading-relaxed">{{ cfg.description || '-' }}</td>
             <td class="p-2.5 text-center">
               <div class="flex items-center justify-center">
-                <button @click.stop="deleteConfig(cfg.id)"
+                <button v-feature="['config.hotel.delete', 'Xóa cấu hình khách sạn']" @click.stop="deleteConfig(cfg.id)"
                   class="p-1 hover:bg-red-50 rounded text-red-500 bg-transparent border-none cursor-pointer transition-colors"
                   title="Xóa">
                   <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">

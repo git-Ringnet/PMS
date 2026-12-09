@@ -92,6 +92,13 @@ class RoomLockTest extends TestCase
         foreach (['adminUser' => 'branch_admin', 'hkmUser' => 'hk_manager', 'fomUser' => 'fo_manager'] as $property => $code) {
             $role = \App\Models\Role::firstOrCreate(['code' => $code], ['name' => $code, 'level' => 2, 'is_active' => true]);
             $this->{$property}->roles()->attach($role->id);
+            // 09/12: API khóa / sửa / mở khóa phòng kiểm tra quyền Thêm / Sửa / Xóa màn Khóa phòng
+            foreach (['view' => 'view', 'add' => 'create', 'edit' => 'edit', 'delete' => 'delete'] as $action => $suffix) {
+                $permission = \App\Models\Permission::firstOrCreate(['code' => "fo.room_lock.$suffix"], [
+                    'name' => "Khóa phòng $action", 'module' => 'FO', 'application_code' => 'PMS', 'screen_code' => 'fo.room_lock', 'action' => $action,
+                ]);
+                $role->permissions()->syncWithoutDetaching([$permission->id]);
+            }
         }
 
         // 2. Seed room class and form
@@ -853,6 +860,8 @@ class RoomLockTest extends TestCase
         ]);
         $role = \App\Models\Role::firstOrCreate(['code' => $roleCode], ['name' => $roleCode, 'level' => 3, 'is_active' => true]);
         $user->roles()->attach($role->id, ['system_branch_id' => $branchId]);
+        // 09/12: có đủ quyền màn Khóa phòng để test chỉ xét rule mở khóa (RoleUserUnlockRoomOOO/OOS)
+        $role->permissions()->syncWithoutDetaching(\App\Models\Permission::where('screen_code', 'fo.room_lock')->pluck('id'));
 
         return $user;
     }

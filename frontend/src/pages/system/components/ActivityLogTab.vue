@@ -869,6 +869,7 @@ const handleExport = async () => {
             </div>
           </div>
           <button
+            v-feature="['mgmt.activity_log.export', 'Xuất lịch sử thao tác']"
             @click="handleExport"
             class="btn-pms-secondary h-8 px-3.5 text-xs text-emerald-700 hover:text-emerald-800"
           >

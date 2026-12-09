@@ -32,7 +32,8 @@ test('không có khối FO hoặc không có màn Sales thì giữ nguyên', () 
 test('màn Vai trò & Phân quyền dùng hàm tách và nhãn module mới', () => {
   const source = readFileSync(new URL('../src/pages/system/components/RoleManageTab.vue', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   assert.match(source, /groups\.value = splitFrontOfficeModules\(/)
-  const matrix = readFileSync(new URL('../src/pages/system/components/PermissionMatrix.vue', import.meta.url), 'utf8')
+  // 08/12: nhãn phân hệ dùng trong phần dựng bảng theo menu
+  const matrix = readFileSync(new URL('../src/utils/permission-menu-matrix.js', import.meta.url), 'utf8')
   assert.match(matrix, /\.\.\.PERMISSION_MODULE_LABELS/)
 })
 

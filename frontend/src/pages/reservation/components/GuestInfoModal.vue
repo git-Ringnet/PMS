@@ -19,13 +19,13 @@
 
           <div class="flex items-center gap-1.5">
             <!-- Chỉnh sửa trực tiếp trên bảng -->
-            <button v-if="!isEditing" @click="startEditing" type="button" class="btn-pms-secondary h-7 text-xs px-2.5" title="Chỉnh sửa trực tiếp trên bảng">
+            <button v-if="!isEditing" v-feature="['fo.guest.edit|fo.booking.edit|fo.checkin', 'Sửa thông tin khách']" @click="startEditing" type="button" class="btn-pms-secondary h-7 text-xs px-2.5" title="Chỉnh sửa trực tiếp trên bảng">
               <i class="fa-solid fa-pen-to-square mr-1"></i>Chỉnh sửa
             </button>
             <button v-if="isEditing" @click="cancelEditing" type="button" class="btn-pms-secondary h-7 text-xs px-2.5">
               <i class="fa-solid fa-rotate-left mr-1"></i>Quay lại
             </button>
-            <button v-if="isEditing" @click="saveChanges" :disabled="saving" type="button" class="btn-pms-primary h-7 text-xs px-2.5">
+            <button v-if="isEditing" v-feature="['fo.guest.edit|fo.booking.edit|fo.checkin', 'Sửa thông tin khách']" @click="saveChanges" :disabled="saving" type="button" class="btn-pms-primary h-7 text-xs px-2.5">
               <i class="fa-solid fa-floppy-disk mr-1"></i>{{ saving ? 'Đang lưu...' : 'Lưu bảng' }}
             </button>
 
@@ -34,14 +34,14 @@
               <button @click="handleDownloadImportTemplate" type="button" class="btn-pms-secondary h-7 text-xs px-2.5" title="Tải file mẫu nhập khách" data-testid="guest-import-template-btn">
                 <i class="fa-solid fa-download mr-1"></i>Tải file mẫu
               </button>
-              <button @click="triggerImportFile" :disabled="importing" type="button" class="btn-pms-secondary h-7 text-xs px-2.5" title="Nhập thông tin khách từ file Excel/CSV" data-testid="guest-import-btn">
+              <button v-feature="['fo.guest.edit|fo.guest.create|fo.booking.edit|fo.checkin', 'Nhập thông tin khách']" @click="triggerImportFile" :disabled="importing" type="button" class="btn-pms-secondary h-7 text-xs px-2.5" title="Nhập thông tin khách từ file Excel/CSV" data-testid="guest-import-btn">
                 <i class="fa-solid fa-file-import mr-1"></i>{{ importing ? 'Đang đọc file...' : 'Nhập từ Excel' }}
               </button>
               <input ref="importFileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" data-testid="guest-import-file" @change="handleImportFile" />
             </template>
 
             <!-- Scan CCCD / VNeID -->
-            <button v-if="!isEditing" @click="handleScan" type="button" class="btn-pms-secondary h-7 text-xs px-2.5" title="Quét CCCD / VNeID">
+            <button v-if="!isEditing" v-feature="['fo.guest.edit|fo.booking.edit|fo.checkin', 'Sửa thông tin khách']" @click="handleScan" type="button" class="btn-pms-secondary h-7 text-xs px-2.5" title="Quét CCCD / VNeID">
               <i class="fa-solid fa-camera mr-1"></i>Scan
             </button>
 

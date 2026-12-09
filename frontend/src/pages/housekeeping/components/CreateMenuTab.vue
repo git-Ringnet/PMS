@@ -24,7 +24,7 @@
 
         <div class="flex items-center gap-2">
           <input type="file" ref="fileInput" @change="handleFileUpload" accept=".xlsx, .xls, .csv" class="hidden" />
-          <button @click="$refs.fileInput.click()" class="btn-pms-secondary h-8">
+          <button v-feature="['hk.create_menu.edit', 'Sửa menu buồng phòng']" @click="$refs.fileInput.click()" class="btn-pms-secondary h-8">
             <Upload class="w-3.5 h-3.5 text-emerald-600" />
             Nhập Excel
           </button>
@@ -38,7 +38,7 @@
       <!-- Toolbar Section -->
       <div class="px-4 py-2 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div class="flex flex-wrap items-center gap-3">
-          <button @click="createGroup" class="btn-pms-primary h-8">
+          <button v-feature="['hk.create_menu.edit', 'Sửa menu buồng phòng']" @click="createGroup" class="btn-pms-primary h-8">
             <PlusCircle class="w-3.5 h-3.5" />
             Tạo Nhóm
           </button>
@@ -174,11 +174,11 @@
         </div>
 
         <div class="flex items-center gap-2">
-          <button @click="toggleActiveSelected" class="btn-pms-secondary h-8">
+          <button v-feature="['hk.create_menu.edit', 'Sửa menu buồng phòng']" @click="toggleActiveSelected" class="btn-pms-secondary h-8">
             <Power class="w-3.5 h-3.5" />
             Bật / Tắt
           </button>
-          <button @click="deleteSelected" class="btn-pms-danger h-8">
+          <button v-feature="['hk.create_menu.edit', 'Sửa menu buồng phòng']" @click="deleteSelected" class="btn-pms-danger h-8">
             <Trash2 class="w-3.5 h-3.5" />
             Xóa
           </button>
@@ -219,7 +219,7 @@
             {{ toTitleCase(group.name) }}
           </span>
 
-          <button @click="deleteGroup(group.id)" class="text-rose-400 hover:text-rose-600 transition-colors ml-auto p-1.5 hover:bg-rose-50 rounded-lg cursor-pointer" title="Xóa nhóm">
+          <button v-feature="['hk.create_menu.edit', 'Sửa menu buồng phòng']" @click="deleteGroup(group.id)" class="text-rose-400 hover:text-rose-600 transition-colors ml-auto p-1.5 hover:bg-rose-50 rounded-lg cursor-pointer" title="Xóa nhóm">
             <Trash2 class="w-4 h-4" />
           </button>
           <button @click="toggleExpanded(group.id)" class="text-slate-400 hover:text-[#006bdb] transition-colors p-1.5 hover:bg-slate-50 rounded-lg cursor-pointer">
@@ -234,6 +234,7 @@
             
             <!-- Create Product Card (Compact w-[96px] h-[110px]) -->
             <div 
+              v-feature="['hk.create_menu.edit', 'Sửa menu buồng phòng']"
               @click="openCreateProduct(group.id)"
               class="w-[96px] h-[110px] border-2 border-dashed border-slate-200 rounded-xl flex flex-col items-center justify-center gap-1 cursor-pointer hover:bg-sky-50 hover:border-sky-300 transition-all bg-slate-50/50 shrink-0 group"
             >
@@ -705,7 +706,7 @@
 
           <!-- Modal Footer (Standard Buttons) -->
           <div class="bg-white border-t border-slate-200 p-3 px-5 flex justify-end gap-2.5 shrink-0">
-            <button @click="saveProduct" class="btn-pms-primary h-8 px-4 rounded-lg text-xs font-semibold cursor-pointer flex items-center gap-1.5">
+            <button v-feature="['hk.create_menu.edit', 'Sửa menu buồng phòng']" @click="saveProduct" class="btn-pms-primary h-8 px-4 rounded-lg text-xs font-semibold cursor-pointer flex items-center gap-1.5">
               <Save class="w-3.5 h-3.5" />
               <span>Lưu Sản Phẩm</span>
             </button>
@@ -763,7 +764,7 @@
             </div>
           </div>
           <div class="bg-white border-t border-slate-200 p-3 px-5 flex justify-end gap-2.5 shrink-0">
-            <button @click="saveGroup" class="btn-pms-primary h-8 px-4 rounded-lg text-xs font-semibold cursor-pointer flex items-center gap-1.5">
+            <button v-feature="['hk.create_menu.edit', 'Sửa menu buồng phòng']" @click="saveGroup" class="btn-pms-primary h-8 px-4 rounded-lg text-xs font-semibold cursor-pointer flex items-center gap-1.5">
               <Save class="w-3.5 h-3.5" />
               <span>Lưu Nhóm</span>
             </button>

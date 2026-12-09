@@ -4957,9 +4957,8 @@ class BookingController extends Controller
             return 0;
         }
 
-        // Ngày trước lần điều chỉnh bảng giá giữ giá cũ đã lưu trên ngày đó.
-        $period = $mapping && $mapping->Period !== null ? $mapping->Period : $plan->Period;
-        $period = is_string($period) ? json_decode($period, true) : $period;
+        // Task 526 (note 4/12): ngày trước lần điều chỉnh giá dùng bảng giá đã chụp của ngày đó.
+        $period = $mapping ? $mapping->effectivePeriod($plan) : (is_string($plan->Period) ? json_decode($plan->Period, true) : $plan->Period);
         if (!is_array($period)) {
             return 0;
         }

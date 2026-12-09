@@ -1021,6 +1021,7 @@ const toggleRowMenu = (rowKey, event) => {
           <!-- Sửa hàng loạt (Inline Edit) -->
           <button 
             v-if="!isBatchEditing"
+            v-feature="['fo.room_lock.edit', 'Sửa lệnh khóa phòng']"
             @click="startBatchEdit"
             class="btn-pms-secondary h-8 px-3"
             title="Bật chế độ sửa trực tiếp danh sách phòng khóa"
@@ -1056,6 +1057,7 @@ const toggleRowMenu = (rowKey, event) => {
           <!-- Unlock -->
           <button 
             :disabled="isBatchEditing"
+            v-feature="['fo.room_lock.delete', 'Mở khóa phòng']"
             @click="submitBulkUnlock"
             class="px-3 h-8 border border-emerald-500 hover:bg-emerald-50 text-emerald-600 rounded-lg font-semibold flex items-center gap-1.5 transition-all cursor-pointer text-xs shadow-3xs disabled:opacity-40 disabled:cursor-not-allowed"
           >
@@ -1066,6 +1068,7 @@ const toggleRowMenu = (rowKey, event) => {
           <!-- Lock OOS -->
           <button 
             :disabled="isBatchEditing"
+            v-feature="['fo.room_lock.create', 'Khóa phòng']"
             @click="openBulkLockModal('OOS')"
             class="px-3 h-8 bg-[#f97316] hover:bg-[#ea580c] text-white border-none rounded-lg font-semibold flex items-center gap-1.5 transition-all cursor-pointer text-xs shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed"
           >
@@ -1076,6 +1079,7 @@ const toggleRowMenu = (rowKey, event) => {
           <!-- Lock OOO -->
           <button 
             :disabled="isBatchEditing"
+            v-feature="['fo.room_lock.create', 'Khóa phòng']"
             @click="openBulkLockModal('OOO')"
             class="px-3 h-8 bg-[#ef4444] hover:bg-[#dc2626] text-white border-none rounded-lg font-semibold flex items-center gap-1.5 transition-all cursor-pointer text-xs shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed"
           >
@@ -1313,6 +1317,7 @@ const toggleRowMenu = (rowKey, event) => {
                   >
                     <template v-if="room.lock_type">
                       <button 
+                        v-feature="['fo.room_lock.edit', 'Sửa lệnh khóa phòng']"
                         @click.stop="openEditLockModal(room); activeRowMenuId = null"
                         class="w-full text-left px-3.5 py-2 hover:bg-slate-50 cursor-pointer border-none bg-transparent text-xs text-slate-700 flex items-center gap-2 font-semibold"
                       >
@@ -1322,6 +1327,7 @@ const toggleRowMenu = (rowKey, event) => {
                         Chỉnh sửa
                       </button>
                       <button 
+                        v-feature="['fo.room_lock.delete', 'Mở khóa phòng']"
                         @click.stop="submitSingleUnlock(room); activeRowMenuId = null"
                         class="w-full text-left px-3.5 py-2 hover:bg-slate-50 cursor-pointer border-none bg-transparent text-xs text-emerald-600 flex items-center gap-2 font-semibold"
                       >
@@ -1333,6 +1339,7 @@ const toggleRowMenu = (rowKey, event) => {
                     </template>
                     <template v-else>
                       <button 
+                        v-feature="['fo.room_lock.create', 'Khóa phòng']"
                         @click.stop="openSingleLockModal(room, 'OOO'); activeRowMenuId = null"
                         class="w-full text-left px-3.5 py-2 hover:bg-slate-50 cursor-pointer border-none bg-transparent text-xs text-rose-600 flex items-center gap-2 font-semibold"
                       >
@@ -1342,6 +1349,7 @@ const toggleRowMenu = (rowKey, event) => {
                         Khóa OOO
                       </button>
                       <button 
+                        v-feature="['fo.room_lock.create', 'Khóa phòng']"
                         @click.stop="openSingleLockModal(room, 'OOS'); activeRowMenuId = null"
                         class="w-full text-left px-3.5 py-2 hover:bg-slate-50 cursor-pointer border-none bg-transparent text-xs text-orange-600 flex items-center gap-2 font-semibold"
                       >
