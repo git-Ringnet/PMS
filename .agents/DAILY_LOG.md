@@ -8281,3 +8281,15 @@
 - Chưa làm (không ẩn ô quyền theo yêu cầu khách): CreateMenuTab, ShiftWork, PostBillHK, OperationHistory, Allotment, các ô Thêm/Sửa/Xóa chưa có tác dụng.
 - Server: chạy `php artisan migrate` (+ `db:seed --class=RbacMatrixSeeder` nếu reset DB).
 - 09/12 (bổ sung): làm nốt ô quyền có chức năng thật — Tạo menu (`hk.create_menu.edit`: 8 nút FE + API products/product-categories, RequireWritePermission::SINGLE_WRITE), Công ty/đại lý (Lưu theo Thêm/Sửa, Nhập Excel), Xuất lịch sử thao tác (`mgmt.activity_log.export` FE + API), Xuất báo cáo buồng phòng (`hk.report.create` FE), ghi chú Danh sách công việc. Test BE ModuleScreenPermissionTest 11/11, FE 653 pass. Ô không có chức năng tương ứng trong hệ thống (Allotment thêm/sửa/xóa, No-show, Chuyển phòng xem/sửa/xóa, Thao tác nhanh sơ đồ, xóa hồ sơ khách, xóa/sửa log...) giữ nguyên, báo khách.
+
+### 09/12/2026 – Task 580 bổ sung: bấm lại icon Người đặt phòng hiện thông tin người đang chọn để sửa
+- Hộp người đặt nhận người đang chọn: có -> đổ sẵn tên/email/sđt/địa chỉ/ghi chú và lưu bằng PUT /bookers/{id} (BE tự đồng bộ bookings.contact_*); chưa chọn -> thêm mới như cũ.
+- Test: FE booker-quick-add-580 5/5, build OK; Playwright t580b.py: mở lại thấy đủ thông tin, sửa tên -> PUT 200, DB đổi tên. Đã xóa dữ liệu TEST580.
+
+### 09/12/2026 – Task 577: Nhận phòng nhanh (Sơ đồ phòng)
+- QuickAssignModal: thêm công tắc Ăn sáng cạnh Ở theo giờ (mặc định theo thông số DefaultBreakfast, gửi breakfast từng phòng); tên khách mặc định Guest 1; Giá phòng / Tăng-giảm giá / Giá thêm giường hiện dấu , hàng nghìn (utils/money-input.js).
+- Test: FE quick-assign-577 4/4, build OK; Playwright t577.py: công tắc bật theo thông số, giá 650,000, tắt ăn sáng -> booking_rooms.breakfast=0, booking_name Guest 1. Đã xóa booking test, trả phòng 801 về vacant_clean.
+
+### 09/12/2026 – Task 552: tách lại tiền ăn sáng ngày cũ theo khách đã ở đêm đó
+- NightAuditController::splitOldServices: người lớn mỗi đêm lấy từ booking_room_guests (ChildBreakfastService::adultsForNight; khách check out sớm vẫn tính cho các đêm trước ngày rời), phòng chưa gán khách thì dùng booking_rooms.adults như cũ; trẻ em lọc theo booking_room_children (chưa đến / đã check out trước đêm đó thì bỏ).
+- Test: NightAuditTest 3 test row_552 mới (73 pass nhóm liên quan); full BE 21F+28E = baseline, FE 6 lỗi cũ.

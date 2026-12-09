@@ -4836,6 +4836,7 @@ async function openEditModal() {
 }
 // Task 580 (07/12): icon cạnh ô Người đặt phòng -> thêm mới người đặt, lưu xong tự chọn và điền thông tin liên hệ.
 const showBookerQuickAdd = ref(false)
+const selectedBooker = computed(() => bookers.value.find(b => b.id === Number(modalForm.value.bookerId)) || null)
 function handleBookerQuickAdded(booker) {
   showBookerQuickAdd.value = false
   if (!booker || booker.id == null) return
@@ -9640,7 +9641,7 @@ defineExpose({
     </Teleport>
 
     <!-- Task 580: thêm nhanh người đặt phòng -->
-    <BookerQuickAddModal :show="showBookerQuickAdd" @close="showBookerQuickAdd = false" @saved="handleBookerQuickAdded" />
+    <BookerQuickAddModal :show="showBookerQuickAdd" :booker="selectedBooker" @close="showBookerQuickAdd = false" @saved="handleBookerQuickAdded" />
 
     <!-- MOCKUP CREATE REGISTRATION MODAL (Image 2 Match) -->
     <Teleport to="body">
@@ -10132,7 +10133,7 @@ defineExpose({
                             <i class="fa-solid fa-xmark"></i>
                           </button>
                         </div>
-                        <button type="button" @click="showBookerQuickAdd = true" data-testid="booker-quick-add-btn" class="bg-slate-100 border border-slate-300 px-3 rounded-lg text-slate-600 hover:bg-slate-200 transition cursor-pointer flex-shrink-0 flex items-center gap-1 text-xs font-bold shadow-2xs" title="Thêm người đặt mới">
+                        <button type="button" @click="showBookerQuickAdd = true" data-testid="booker-quick-add-btn" class="bg-slate-100 border border-slate-300 px-3 rounded-lg text-slate-600 hover:bg-slate-200 transition cursor-pointer flex-shrink-0 flex items-center gap-1 text-xs font-bold shadow-2xs" title="Thêm / xem thông tin người đặt">
                           <i class="fa-solid fa-user-plus text-xs"></i>
                         </button>
                       </div>

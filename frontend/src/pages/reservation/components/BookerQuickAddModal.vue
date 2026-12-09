@@ -3,11 +3,13 @@
 // Lưu xong trả người đặt vừa tạo qua sự kiện "saved" để màn đăng ký tự chọn và điền thông tin liên hệ.
 import { ref, watch, nextTick, onBeforeUnmount } from 'vue'
 import { useUiStore } from '@/stores/ui-store'
-import { createBooker } from '@/services/company-service'
-import { emptyBookerForm, bookerPayload } from '@/utils/booker-contact'
+import { createBooker, updateBooker } from '@/services/company-service'
+import { emptyBookerForm, bookerPayload, bookerToForm } from '@/utils/booker-contact'
 
 const props = defineProps({
   show: { type: Boolean, default: false },
+  // Người đặt đang chọn: có -> hộp ở chế độ sửa thông tin người này.
+  booker: { type: Object, default: null },
 })
 const emit = defineEmits(['close', 'saved'])
 
@@ -26,7 +28,7 @@ function onKeydown(event) {
 
 watch(() => props.show, (open) => {
   if (open) {
-    form.value = emptyBookerForm()
+    form.value = props.booker ? bookerToForm(props.booker) : emptyBookerForm()
     window.addEventListener('keydown', onKeydown, true)
     nextTick(() => nameInput.value?.focus())
   } else {
@@ -43,9 +45,11 @@ async function save() {
   }
   saving.value = true
   try {
-    const res = await createBooker(payload)
+    const res = props.booker?.id != null
+      ? await updateBooker(props.booker.id, payload)
+      : await createBooker(payload)
     const booker = res.data?.data || res.data
-    uiStore.showToast('Thêm người đặt phòng thành công!', 'success')
+    uiStore.showToast(props.booker?.id != null ? 'Cập nhật người đặt phòng thành công!' : 'Thêm người đặt phòng thành công!', 'success')
     emit('saved', booker)
   } catch (err) {
     console.error(err)
@@ -61,7 +65,7 @@ async function save() {
     <div v-if="show" class="fixed inset-0 z-[10010] flex items-center justify-center bg-black/40" data-testid="booker-quick-add">
       <div class="bg-white rounded-xl w-full max-w-md shadow-2xl overflow-hidden border border-slate-100">
         <div :style="{ background: 'var(--pms-custom-theme, #006bdb)' }" class="px-5 py-3 flex items-center justify-between text-white select-none">
-          <h2 class="text-xs font-semibold tracking-wide">Thêm Người Đặt Phòng</h2>
+          <h2 class="text-xs font-semibold tracking-wide">{{ booker ? 'Thông Tin Người Đặt Phòng' : 'Thêm Người Đặt Phòng' }}</h2>
           <button @click="emit('close')" type="button" title="Đóng (Esc)" class="text-white/80 hover:text-white bg-transparent border-none cursor-pointer text-lg font-light leading-none">✕</button>
         </div>
 

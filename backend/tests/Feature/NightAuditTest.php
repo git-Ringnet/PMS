@@ -949,6 +949,66 @@ class NightAuditTest extends TestCase
         $this->assertDatabaseHas('service_bill_details', ['BillServiceId' => $vatBill->Ma, 'Ma' => 2, 'Amount' => 450000, 'VatNumber' => 'VAT-001']);
     }
 
+    private function addRow552Guests(BookingRoom $room, string $checkoutDate): void
+    {
+        $arrival = $room->arrival_date->toDateString();
+        $a = Guest::create(['full_name' => 'Khach A 552']);
+        $b = Guest::create(['full_name' => 'Khach B 552']);
+        BookingRoomGuest::create(['booking_room_id' => $room->id, 'guest_id' => $a->id, 'is_primary' => true,
+            'status' => BookingRoomGuest::STATUS_CHECKED_IN, 'actual_arrival_date' => $arrival]);
+        // Khách B check out sớm: số khách hiện tại của phòng chỉ còn 1.
+        BookingRoomGuest::create(['booking_room_id' => $room->id, 'guest_id' => $b->id,
+            'status' => BookingRoomGuest::STATUS_CHECKED_OUT, 'actual_arrival_date' => $arrival,
+            'actual_checkout_date' => $checkoutDate, 'actual_checkout_time' => '10:00:00']);
+    }
+
+    public function test_row_552_split_old_services_counts_guests_who_stayed_that_night_not_current_guests()
+    {
+        [$room, $bill, $postedDate] = $this->makeSplitScenario('G1999552', '952', 1);
+        // Đêm của bill = $postedDate; khách B ở đủ đêm đó (check out sau đêm này) dù hiện phòng chỉ còn 1 khách.
+        $this->addRow552Guests($room, Carbon::parse($postedDate)->addDay()->toDateString());
+
+        $this->actingAs($this->user)->postJson('/api/night-audit/split-old-services', [
+            'from_date' => $postedDate, 'to_date' => $postedDate,
+        ])->assertSuccessful();
+
+        $this->assertDatabaseHas('service_bill_details', ['BillServiceId' => $bill->Ma, 'Ma' => 2, 'Quantity' => 2, 'Amount' => 200000]);
+        $this->assertDatabaseHas('room_night_bills', ['bill_id' => $bill->Ma, 'adult' => 2, 'breakfast_amount' => 200000]);
+    }
+
+    public function test_row_552_split_old_services_ignores_guest_who_already_left_before_that_night()
+    {
+        [$room, $bill, $postedDate] = $this->makeSplitScenario('G1999553', '953', 1);
+        // Khách B đã check out trong ngày của đêm này (không ở đêm đó) -> chỉ còn 1 khách.
+        $this->addRow552Guests($room, $postedDate);
+
+        $this->actingAs($this->user)->postJson('/api/night-audit/split-old-services', [
+            'from_date' => $postedDate, 'to_date' => $postedDate,
+        ])->assertSuccessful();
+
+        $this->assertDatabaseHas('service_bill_details', ['BillServiceId' => $bill->Ma, 'Ma' => 2, 'Quantity' => 1, 'Amount' => 100000]);
+    }
+
+    public function test_row_552_split_old_services_counts_child_by_booking_room_children_stay()
+    {
+        [$room, $bill, $postedDate] = $this->makeSplitScenario('G1999554', '954', 1);
+        $stayed = \App\Models\BookingChild::create(['id' => 'BC5521', 'booking_id' => $room->booking_id, 'booking_room_id' => $room->id, 'full_name' => 'Tre o du dem', 'age_group' => 'child', 'child_status' => 1]);
+        $left = \App\Models\BookingChild::create(['id' => 'BC5522', 'booking_id' => $room->booking_id, 'booking_room_id' => $room->id, 'full_name' => 'Tre da roi', 'age_group' => 'child', 'child_status' => 1]);
+        foreach ([$stayed, $left] as $child) {
+            \App\Models\BookingChildBreakfastDetail::create(['booking_child_id' => $child->id, 'service_date' => $postedDate, 'breakfast' => true, 'is_free' => false, 'is_extra_charge' => false, 'is_room' => true, 'amount' => 50000]);
+        }
+        // Trẻ 1 check out sau đêm này (vẫn tính); trẻ 2 đã check out trong ngày của đêm này (không tính).
+        \App\Models\BookingRoomChild::updateOrCreate(['booking_child_id' => $stayed->id, 'booking_room_id' => $room->id], ['status' => 2, 'actual_arrival_date' => $room->arrival_date->toDateString(), 'actual_checkout_date' => Carbon::parse($postedDate)->addDay()->toDateString()]);
+        \App\Models\BookingRoomChild::updateOrCreate(['booking_child_id' => $left->id, 'booking_room_id' => $room->id], ['status' => 2, 'actual_arrival_date' => $room->arrival_date->toDateString(), 'actual_checkout_date' => $postedDate]);
+
+        $this->actingAs($this->user)->postJson('/api/night-audit/split-old-services', [
+            'from_date' => $postedDate, 'to_date' => $postedDate,
+        ])->assertSuccessful();
+
+        // 1 người lớn x 100k + 1 trẻ ở đủ đêm 50k = 150k, 2 suất.
+        $this->assertDatabaseHas('service_bill_details', ['BillServiceId' => $bill->Ma, 'Ma' => 2, 'Quantity' => 2, 'Amount' => 150000]);
+    }
+
     public function test_split_old_services_does_not_touch_cancelled_or_transferred_bills()
     {
         $systemDate = Carbon::parse(SystemDateRoll::latest('id')->value('system_date'))->startOfDay();
