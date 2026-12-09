@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { addGroup, insertReport, insertReportBefore, moveReport, moveReportBefore, moveSibling, placedReportIds, removeNode, reportGroupPath, toPayload, transferReports, validateTree } from '../src/utils/report-menu-tree.js'
+import { addGroup, addReports, groupReportIds, insertReport, insertReportBefore, moveNode, moveNodeBefore, moveSibling, placedReportIds, removeNode, reportGroupPaths, toPayload, validateTree } from '../src/utils/report-menu-tree.js'
 
 const r = (id, name = `R${id}`) => ({ type: 'report', report_id: id, code: `C${id}`, name })
 const g = (name, children = []) => ({ type: 'group', name, children })
+const report = id => ({ id, code: `C${id}`, name: `R${id}` })
 const shape = tree => tree.map(item => item.type === 'group' ? { [item.name]: shape(item.children) } : item.report_id)
 
 const base = () => [r(1), g('Khách', [r(2), r(3)]), g('Doanh thu', [r(4)])]
@@ -14,40 +15,43 @@ test('supports nested categories and sibling ordering', () => {
   assert.deepEqual(shape(moveSibling(nested, [1, 2], -1)), [1, { Khách: [2, { 'Theo ngày': [] }, 3] }, { 'Doanh thu': [4] }])
 })
 
-test('inserts a report once and removes nodes', () => {
-  const added = insertReport(base(), { id: 5, code: 'C5', name: 'R5' }, [1])
-  assert.deepEqual(shape(added), [1, { Khách: [2, 3, 5] }, { 'Doanh thu': [4] }])
-  assert.deepEqual(shape(insertReport(added, { id: 5 })), shape(added))
-  assert.deepEqual([...placedReportIds(added)].sort(), [1, 2, 3, 4, 5])
-  assert.deepEqual(shape(removeNode(added, [1])), [1, 2, 3, 5, { 'Doanh thu': [4] }])
+test('adding a report to a new category keeps it in the old category', () => {
+  const added = insertReport(base(), report(2), [2])
+  assert.deepEqual(shape(added), [1, { Khách: [2, 3] }, { 'Doanh thu': [4, 2] }])
+  assert.deepEqual(reportGroupPaths(added, 2), [['Khách'], ['Doanh thu']])
+  assert.deepEqual([...groupReportIds(added, [2])], [4, 2])
 })
 
-test('moves an existing report between categories without duplicating it', () => {
-  const moved = moveReport(base(), 2, [2])
-  assert.deepEqual(shape(moved), [1, { Khách: [3] }, { 'Doanh thu': [4, 2] }])
-  assert.equal([...placedReportIds(moved)].filter(id => id === 2).length, 1)
-  assert.deepEqual(reportGroupPath(moved, 2), ['Doanh thu'])
+test('a report is never duplicated inside the same category', () => {
+  assert.deepEqual(shape(insertReport(base(), report(2), [1])), shape(base()))
+  assert.deepEqual(shape(addReports(base(), [report(2), report(5), report(5)], [1])), [1, { Khách: [2, 3, 5] }, { 'Doanh thu': [4] }])
+  assert.deepEqual(shape(insertReportBefore(base(), report(3), [1, 0])), shape(base()))
 })
 
-test('moving a report supports nested target categories', () => {
+test('inserts a report before a selected report', () => {
+  assert.deepEqual(shape(insertReportBefore(base(), report(4), [1, 0])), [1, { Khách: [4, 2, 3] }, { 'Doanh thu': [4] }])
+})
+
+test('dragging a placed report moves only that node', () => {
+  const twice = insertReport(base(), report(2), [2])
+  const moved = moveNode(twice, [1, 0], [])
+  assert.deepEqual(shape(moved), [1, { Khách: [3] }, { 'Doanh thu': [4, 2] }, 2])
+  // Danh mục đích đã có báo cáo này thì không chuyển
+  assert.deepEqual(shape(moveNode(twice, [1, 0], [2])), shape(twice))
+})
+
+test('moving supports nested targets and reordering before another node', () => {
   const nested = addGroup(base(), [1], 'Theo ngày')
-  const moved = moveReport(nested, 4, [1, 2])
-  assert.deepEqual(shape(moved), [1, { Khách: [2, 3, { 'Theo ngày': [4] }] }, { 'Doanh thu': [] }])
+  assert.deepEqual(shape(moveNode(nested, [2, 0], [1, 2])), [1, { Khách: [2, 3, { 'Theo ngày': [4] }] }, { 'Doanh thu': [] }])
+  assert.deepEqual(shape(moveNodeBefore(base(), [1, 1], [1, 0])), [1, { Khách: [3, 2] }, { 'Doanh thu': [4] }])
+  assert.deepEqual(shape(moveNodeBefore(base(), [2, 0], [1, 1])), [1, { Khách: [2, 4, 3] }, { 'Doanh thu': [] }])
+  assert.deepEqual(shape(moveNode(base(), [1], [1])), shape(base()))
 })
 
-test('transfers multiple reports without invalidating the target path', () => {
-  const transferred = transferReports(base(), [{ id: 1, code: 'C1', name: 'R1' }, { id: 2, code: 'C2', name: 'R2' }], [2])
-  assert.deepEqual(shape(transferred), [{ Khách: [3] }, { 'Doanh thu': [4, 1, 2] }])
-})
-
-test('reorders a report before another report in the same category', () => {
-  const reordered = moveReportBefore(base(), 3, 2)
-  assert.deepEqual(shape(reordered), [1, { Khách: [3, 2] }, { 'Doanh thu': [4] }])
-})
-
-test('inserts an unplaced report before a selected report', () => {
-  const inserted = insertReportBefore(base(), { id: 5, code: 'C5', name: 'R5' }, 2)
-  assert.deepEqual(shape(inserted), [1, { Khách: [5, 2, 3] }, { 'Doanh thu': [4] }])
+test('removing a category promotes children without duplicates', () => {
+  const tree = [r(2), g('Khách', [r(2), r(3)])]
+  assert.deepEqual(shape(removeNode(tree, [1])), [2, 3])
+  assert.deepEqual([...placedReportIds(base())].sort(), [1, 2, 3, 4])
 })
 
 test('payload and validation', () => {
@@ -57,6 +61,7 @@ test('payload and validation', () => {
   ])
   assert.equal(validateTree([g('  ')]), 'Tên danh mục báo cáo không được để trống.')
   assert.match(validateTree([g('Khách'), g('khách')]), /trùng/)
-  assert.match(validateTree([g('Khách', [r(2)]), g('Doanh thu', [r(2)])]), /một lần/)
+  assert.equal(validateTree([g('Khách', [r(2)]), g('Doanh thu', [r(2)])]), '')
+  assert.match(validateTree([g('Khách', [r(2), r(2)])]), /cùng một danh mục/)
   assert.equal(validateTree(base()), '')
 })

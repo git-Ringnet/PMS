@@ -7,9 +7,9 @@ import { useAuthStore } from '@/stores/auth-store'
 import { useUiStore } from '@/stores/ui-store'
 import { FolderPlus, Plus, RefreshCw, Save, Search, ShieldCheck, X } from '@lucide/vue'
 import ReportRoleAccessModal from './ReportRoleAccessModal.vue'
-import ReportMenuTreeEditor from './ReportMenuTreeEditor.vue'
+import ReportMenuTreeEditor, { endReportMenuDrag, readReportMenuDrag, reportDragState, startReportMenuDrag } from './ReportMenuTreeEditor.vue'
 import {
-  addGroup, cloneTree, insertReport, insertReportBefore, moveReport, moveReportBefore, moveSibling, placedReportIds, removeNode, renameGroup, reportGroupPath, toPayload, transferReports, validateTree
+  addGroup, addReports, cloneTree, groupReportIds, insertReport, insertReportBefore, moveNode, moveNodeBefore, moveSibling, placedReportIds, removeNode, renameGroup, reportGroupPaths, toPayload, validateTree
 } from '@/utils/report-menu-tree.js'
 
 const props = defineProps({ isOpen: { type: Boolean, default: false } })
@@ -35,11 +35,14 @@ const roleAccessReport = ref(null)
 const reportPickerPath = ref(null)
 const reportPickerSearch = ref('')
 const reportPickerIds = ref([])
+const reportPickerOpen = ref(false)
 
 const tree = computed(() => trees.value[activeLocation.value] || [])
 const placed = computed(() => placedReportIds(tree.value))
+const selectedGroupReportIds = computed(() => groupReportIds(tree.value, selectedGroup.value))
 const isDirty = (location) => JSON.stringify(toPayload(trees.value[location])) !== JSON.stringify(toPayload(savedTrees.value[location]))
 const dirty = computed(() => isDirty(activeLocation.value))
+const anyDirty = computed(() => locations.value.some(item => isDirty(item.code)))
 const activeLabel = computed(() => locations.value.find(item => item.code === activeLocation.value)?.label || '')
 const selectedGroupLabel = computed(() => {
   let items = tree.value
@@ -59,27 +62,18 @@ const filteredReports = computed(() => {
   return reports.value.filter(report => (!keyword || normalize(`${report.name} ${report.code}`).includes(keyword))
     && (!onlyUnplaced.value || !placed.value.has(report.id)))
 })
-const targetGroupReportIds = computed(() => {
-  let items = tree.value
-  for (const index of reportPickerPath.value || []) {
-    const group = items?.[index]
-    if (!group || group.type !== 'group') return new Set()
-    items = group.children || []
-  }
-  return new Set((items || [])
-    .filter(item => item.type === 'report')
-    .map(item => item.report_id))
-})
-const pickerReports = computed(() => {
+const targetGroupReportIds = computed(() => groupReportIds(tree.value, reportPickerPath.value || []))
+// Gợi ý: toàn bộ báo cáo hệ thống, lọc theo tên / mã khi gõ
+const pickerSuggestions = computed(() => {
   const keyword = normalize(reportPickerSearch.value.trim())
-  return reports.value.filter(report => {
-    return !targetGroupReportIds.value.has(report.id)
-      && (!keyword || normalize(`${report.name} ${report.code}`).includes(keyword))
-  })
+  return reports.value.filter(report => !keyword || normalize(`${report.name} ${report.code}`).includes(keyword))
 })
+const pickerSelectedReports = computed(() => reportPickerIds.value
+  .map(id => reports.value.find(report => report.id === id))
+  .filter(Boolean))
 const reportPlacementLabel = (report) => {
-  const path = reportGroupPath(tree.value, report.id)
-  return path ? `Đang ở: ${path.length ? path.join(' › ') : 'Gốc menu'}` : 'Chưa xếp'
+  const paths = reportGroupPaths(tree.value, report.id)
+  return paths.length ? `Đang ở: ${paths.map(path => path.length ? path.join(' › ') : 'Gốc menu').join('; ')}` : 'Chưa xếp'
 }
 
 const setTree = (next) => { trees.value = { ...trees.value, [activeLocation.value]: next } }
@@ -181,60 +175,93 @@ const deleteNode = async (path) => {
   selectedGroup.value = []
 }
 
+// Thêm báo cáo vào danh mục: báo cáo vẫn giữ ở các danh mục khác đang có
 const addReport = (report) => {
-  if (placed.value.has(report.id)) return
+  if (selectedGroupReportIds.value.has(report.id)) return
   setTree(insertReport(tree.value, report, selectedGroup.value))
-}
-
-const addReportsToGroup = (reportIds, targetPath) => {
-  const selectedReports = reports.value.filter(report => reportIds.includes(report.id))
-  const next = transferReports(tree.value, selectedReports, targetPath)
-  setTree(next)
-  selectedGroup.value = targetPath
-  uiStore.showToast(`Đã thêm/chuyển ${selectedReports.length} báo cáo vào danh mục.`, 'success')
+  uiStore.showToast(`Đã thêm báo cáo vào ${selectedGroupLabel.value}.`, 'success')
 }
 
 const openReportPicker = (path) => {
   reportPickerPath.value = path
   reportPickerSearch.value = ''
   reportPickerIds.value = []
+  reportPickerOpen.value = true
 }
 
-const togglePickerReport = (reportId, checked) => {
-  const ids = new Set(reportPickerIds.value)
-  checked ? ids.add(reportId) : ids.delete(reportId)
-  reportPickerIds.value = [...ids]
+const pickReport = (report) => {
+  if (targetGroupReportIds.value.has(report.id) || reportPickerIds.value.includes(report.id)) return
+  reportPickerIds.value = [...reportPickerIds.value, report.id]
+  reportPickerSearch.value = ''
+}
+
+const closePickerSuggestions = () => setTimeout(() => { reportPickerOpen.value = false }, 150)
+
+const unpickReport = (reportId) => {
+  reportPickerIds.value = reportPickerIds.value.filter(id => id !== reportId)
 }
 
 const confirmReportPicker = () => {
   if (!reportPickerPath.value || !reportPickerIds.value.length) return
-  addReportsToGroup(reportPickerIds.value, reportPickerPath.value)
+  const targetPath = reportPickerPath.value
+  setTree(addReports(tree.value, pickerSelectedReports.value, targetPath))
+  selectedGroup.value = targetPath
+  uiStore.showToast(`Đã thêm ${pickerSelectedReports.value.length} báo cáo vào danh mục.`, 'success')
   reportPickerPath.value = null
 }
 
-const addDroppedReport = (reportId, targetPath) => {
+const warnAlreadyInGroup = () => uiStore.showToast('Báo cáo đã có trong danh mục này.', 'warning')
+
+// Thả kéo làm lệch chỉ số các mục cùng cấp: nhớ danh mục đang chọn theo tên rồi tìm lại sau khi đổi cây
+const setTreeKeepingSelection = (next) => {
+  const names = []
+  let items = tree.value
+  for (const index of selectedGroup.value) {
+    names.push(items?.[index]?.name)
+    items = items?.[index]?.children || []
+  }
+  setTree(next)
+  const path = []
+  items = next
+  for (const name of names) {
+    const index = (items || []).findIndex(item => item.type === 'group' && item.name === name)
+    if (index < 0) {
+      selectedGroup.value = []
+      return
+    }
+    path.push(index)
+    items = items[index].children || []
+  }
+  selectedGroup.value = path
+}
+
+// Kéo từ danh sách bên trái = thêm (danh mục cũ giữ nguyên); kéo trong cây = chuyển vị trí
+const dropInto = ({ reportId, sourcePath }, targetPath) => {
   const report = reports.value.find(item => item.id === reportId)
   if (!report) return
-  setTree(placed.value.has(reportId)
-    ? moveReport(tree.value, reportId, targetPath)
-    : insertReport(tree.value, report, targetPath))
-  selectedGroup.value = targetPath
-  uiStore.showToast(placed.value.has(reportId) ? 'Đã chuyển báo cáo sang danh mục.' : 'Đã thêm báo cáo vào danh mục.', 'success')
+  if (sourcePath && sourcePath.slice(0, -1).join('.') === targetPath.join('.')) return
+  if (groupReportIds(tree.value, targetPath).has(reportId)) return warnAlreadyInGroup()
+  if (sourcePath) setTreeKeepingSelection(moveNode(tree.value, sourcePath, targetPath))
+  else {
+    setTree(insertReport(tree.value, report, targetPath))
+    selectedGroup.value = targetPath
+  }
 }
 
-const addDroppedReportBefore = (reportId, targetReportId) => {
+const dropBefore = ({ reportId, sourcePath }, targetPath) => {
   const report = reports.value.find(item => item.id === reportId)
-  if (!report || reportId === targetReportId) return
-  const wasPlaced = placed.value.has(reportId)
-  setTree(wasPlaced
-    ? moveReportBefore(tree.value, reportId, targetReportId)
-    : insertReportBefore(tree.value, report, targetReportId))
-  uiStore.showToast(wasPlaced ? 'Đã sắp xếp lại vị trí báo cáo.' : 'Đã thêm báo cáo vào vị trí đã chọn.', 'success')
+  if (!report || (sourcePath && sourcePath.join('.') === targetPath.join('.'))) return
+  const sameGroup = sourcePath && sourcePath.slice(0, -1).join('.') === targetPath.slice(0, -1).join('.')
+  if (!sameGroup && groupReportIds(tree.value, targetPath.slice(0, -1)).has(reportId)) return warnAlreadyInGroup()
+  setTreeKeepingSelection(sourcePath
+    ? moveNodeBefore(tree.value, sourcePath, targetPath)
+    : insertReportBefore(tree.value, report, targetPath))
 }
 
-const startReportDrag = (event, report) => {
-  event.dataTransfer.effectAllowed = placed.value.has(report.id) ? 'move' : 'copy'
-  event.dataTransfer.setData('application/x-pms-report-id', String(report.id))
+const dropOnRoot = (event) => {
+  const payload = readReportMenuDrag(event)
+  endReportMenuDrag()
+  if (payload) dropInto(payload, [])
 }
 
 const toggleCollapse = (path) => {
@@ -251,23 +278,40 @@ const save = async () => {
     uiStore.showToast(error, 'warning')
     return
   }
+  // Lưu tất cả phân hệ có thay đổi (trước đây chỉ lưu tab đang mở nên tab khác mất khi tải lại trang)
+  const dirtyLocations = locations.value.filter(item => isDirty(item.code))
+  for (const location of dirtyLocations) {
+    const message = validateTree(trees.value[location.code])
+    if (message) {
+      activeLocation.value = location.code
+      uiStore.showToast(`${location.label}: ${message}`, 'warning')
+      return
+    }
+  }
   saving.value = true
+  const active = activeLocation.value
+  const saved = []
   try {
-    const location = activeLocation.value
-    const response = await http.put(`/report-menu/${location}`, { tree: toPayload(tree.value) })
-    const otherDirty = Object.fromEntries(locations.value
-      .filter(item => item.code !== location && isDirty(item.code))
-      .map(item => [item.code, cloneTree(trees.value[item.code])]))
-    await load()
-    trees.value = { ...trees.value, ...otherDirty }
-    activeLocation.value = location
-    emit('changed')
-    window.dispatchEvent(new CustomEvent('report-menu-updated'))
-    uiStore.showToast(response.data.message || 'Đã lưu cấu hình menu báo cáo', 'success')
+    for (const location of dirtyLocations) {
+      await http.put(`/report-menu/${location.code}`, { tree: toPayload(trees.value[location.code]) })
+      saved.push(location.code)
+    }
+    uiStore.showToast(`Đã lưu cấu hình menu báo cáo: ${dirtyLocations.map(item => item.label).join(', ')}.`, 'success')
   } catch (error) {
     const errors = error.response?.data?.errors
     uiStore.showToast(errors ? Object.values(errors).flat()[0] : (error.response?.data?.message || 'Không thể lưu cấu hình'), 'error')
   } finally {
+    if (saved.length) {
+      // Giữ lại thay đổi của các phân hệ chưa lưu được
+      const unsaved = Object.fromEntries(dirtyLocations
+        .filter(item => !saved.includes(item.code))
+        .map(item => [item.code, cloneTree(trees.value[item.code])]))
+      await load()
+      trees.value = { ...trees.value, ...unsaved }
+      activeLocation.value = active
+      emit('changed')
+      window.dispatchEvent(new CustomEvent('report-menu-updated'))
+    }
     saving.value = false
   }
 }
@@ -275,14 +319,28 @@ const save = async () => {
 const handleKeydown = (event) => {
   if (event.key !== 'Escape') return
   if (reportPickerPath.value) {
-    reportPickerPath.value = null
+    if (reportPickerOpen.value) reportPickerOpen.value = false
+    else reportPickerPath.value = null
     return
   }
   if (props.isOpen) close()
 }
 
-onMounted(() => window.addEventListener('keydown', handleKeydown))
-onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
+// Cảnh báo khi tải lại / rời trang mà còn thay đổi chưa lưu
+const handleBeforeUnload = (event) => {
+  if (!props.isOpen || !anyDirty.value) return
+  event.preventDefault()
+  event.returnValue = ''
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', handleKeydown)
+  window.addEventListener('beforeunload', handleBeforeUnload)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handleKeydown)
+  window.removeEventListener('beforeunload', handleBeforeUnload)
+})
 </script>
 
 <template>
@@ -311,15 +369,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
               <input v-model="search" placeholder="Tìm báo cáo theo tên / mã" class="h-8 w-full rounded-lg border border-slate-200 bg-white pl-7 pr-2 text-xs" />
             </div>
             <p class="text-xs text-slate-400">
-              Bấm <b>+</b> để thêm vào danh mục đích đang chọn.
+              Kéo báo cáo thả vào danh mục bên phải, hoặc bấm + để thêm vào danh mục đích đang chọn. Một báo cáo có thể nằm ở nhiều danh mục.
             </p>
           </div>
           <div class="flex-1 overflow-y-auto p-2">
             <div v-for="report in filteredReports" :key="report.id"
               draggable="true"
-              @dragstart="startReportDrag($event, report)"
-              class="group mb-1 flex items-center gap-2 rounded-lg border bg-white px-2 py-1.5"
-              :class="placed.has(report.id) ? 'cursor-grab border-transparent opacity-60' : 'cursor-grab border-slate-200 hover:border-sky-300'">
+              @dragstart="startReportMenuDrag($event, report.id)"
+              @dragend="endReportMenuDrag"
+              class="group mb-1 flex cursor-grab items-center gap-2 rounded-lg border border-slate-200 bg-white px-2 py-1.5 hover:border-sky-300">
               <div class="min-w-0 flex-1">
                 <div class="truncate text-xs font-semibold text-slate-700" :title="report.name">{{ report.name }}</div>
                 <div class="flex items-center gap-1 text-xs text-slate-400">
@@ -333,10 +391,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
               <button class="rounded border-none bg-transparent p-1 text-slate-400 hover:bg-emerald-50 hover:text-emerald-600" title="Quyền xem báo cáo theo vai trò" @click="roleAccessReport = report">
                 <ShieldCheck class="h-3.5 w-3.5" />
               </button>
-              <button v-if="!placed.has(report.id)" class="rounded border-none bg-transparent p-1 text-slate-400 hover:bg-sky-50 hover:text-sky-600" :title="`Thêm vào menu ${activeLabel}`" @click="addReport(report)">
+              <span v-if="placed.has(report.id)" class="px-1 text-xs font-semibold text-sky-600" :title="reportPlacementLabel(report)">Đã xếp</span>
+              <button class="rounded border-none bg-transparent p-1 text-slate-400 hover:bg-sky-50 hover:text-sky-600 disabled:cursor-default disabled:opacity-30"
+                :disabled="selectedGroupReportIds.has(report.id)"
+                :title="selectedGroupReportIds.has(report.id) ? 'Đã có trong danh mục đích' : `Thêm vào: ${selectedGroupLabel}`" @click="addReport(report)">
                 <Plus class="h-3.5 w-3.5" />
               </button>
-              <span v-else class="px-1 text-xs font-semibold text-sky-600">Đã xếp</span>
             </div>
             <p v-if="!filteredReports.length" class="py-6 text-center text-xs italic text-slate-400">Không có báo cáo phù hợp</p>
           </div>
@@ -360,7 +420,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
               <button class="btn-pms-secondary flex items-center gap-1" @click="refresh">
                 <RefreshCw class="h-3.5 w-3.5" /> Làm mới
               </button>
-              <button :disabled="!dirty || saving" class="btn-pms-primary flex items-center gap-1 disabled:opacity-40" @click="save">
+              <button :disabled="!anyDirty || saving" class="btn-pms-primary flex items-center gap-1 disabled:opacity-40" @click="save">
                 <Save class="h-3.5 w-3.5" /> Lưu cấu hình
               </button>
             </div>
@@ -382,8 +442,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
                   :selected-path="selectedGroup"
                   :collapsed="collapsed"
                   @add-group="addMenuGroup"
-                  @add-report="addDroppedReport"
-                  @move-report-before="addDroppedReportBefore"
+                  @drop-into="dropInto"
+                  @drop-before="dropBefore"
                   @open-report-definition="reportId => emit('open-report-definition', reportId)"
                   @open-report-picker="openReportPicker"
                   @select-target="path => selectedGroup = path"
@@ -393,8 +453,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
                   @toggle-collapse="toggleCollapse"
                 />
               </div>
-              <div v-else class="rounded-xl border-2 border-dashed border-slate-200 py-12 text-center text-xs text-slate-400">
-                Menu Báo cáo của {{ activeLabel }} đang trống. Bấm “Thêm danh mục” hoặc thêm báo cáo từ bên trái.
+              <div v-if="!tree.length || reportDragState.active"
+                class="mt-2 rounded-lg border-2 border-dashed py-6 text-center text-xs"
+                :class="reportDragState.over === 'root' ? 'border-sky-500 bg-sky-100 text-sky-700' : 'border-slate-200 text-slate-400'"
+                @dragover.prevent="reportDragState.over = 'root'"
+                @drop.prevent="dropOnRoot">
+                {{ tree.length ? 'Kéo thả vào đây để đặt báo cáo ở gốc menu' : `Menu Báo cáo của ${activeLabel} đang trống. Bấm “Thêm danh mục” hoặc kéo báo cáo từ bên trái vào đây.` }}
               </div>
             </template>
           </div>
@@ -407,24 +471,40 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
         <header class="flex items-center justify-between gap-3 px-4 py-3 text-white" :style="{ background: themeColor }">
           <div>
             <h4 class="text-xs font-semibold">Thêm Báo Cáo Vào Danh Mục</h4>
-            <p class="mt-0.5 text-xs text-white/80">{{ groupAtPath(reportPickerPath)?.name }} · Báo cáo đã xếp sẽ được chuyển khỏi danh mục cũ</p>
+            <p class="mt-0.5 text-xs text-white/80"><span data-no-translate>{{ groupAtPath(reportPickerPath)?.name }}</span> · <span>Báo cáo vẫn giữ ở các danh mục khác đang có</span></p>
           </div>
           <button type="button" class="rounded-lg border border-white/30 bg-white/15 p-2 text-white hover:bg-white/25" @click="reportPickerPath = null"><X class="h-4 w-4" /></button>
         </header>
         <div class="min-h-0 flex-1 p-4">
-          <input v-model="reportPickerSearch" class="h-8 w-full rounded-lg border border-slate-200 px-3 text-xs" placeholder="Tìm báo cáo theo tên hoặc mã" />
-          <div class="mt-3 max-h-[48vh] space-y-1 overflow-y-auto pr-1">
-            <label v-for="report in pickerReports" :key="report.id" class="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs hover:border-sky-300 hover:bg-sky-50">
-              <input type="checkbox" :checked="reportPickerIds.includes(report.id)" class="accent-sky-600" @change="togglePickerReport(report.id, $event.target.checked)" />
+          <div class="relative">
+            <Search class="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+            <input v-model="reportPickerSearch" class="h-8 w-full rounded-lg border border-slate-200 pl-8 pr-3 text-xs" placeholder="Gõ tên hoặc mã báo cáo để tìm"
+              @focus="reportPickerOpen = true" @click="reportPickerOpen = true" @input="reportPickerOpen = true"
+              @blur="closePickerSuggestions"
+              @keydown.enter.prevent="pickerSuggestions[0] && pickReport(pickerSuggestions[0])" />
+            <div v-if="reportPickerOpen" class="absolute left-0 right-0 top-9 z-10 max-h-[40vh] overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
+              <button v-for="report in pickerSuggestions" :key="report.id" type="button"
+                class="flex w-full items-center gap-2 rounded-md border-none bg-transparent px-2 py-1.5 text-left text-xs hover:bg-sky-50 disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent"
+                :disabled="targetGroupReportIds.has(report.id) || reportPickerIds.includes(report.id)"
+                @mousedown.prevent="pickReport(report)">
+                <span class="min-w-0 flex-1 truncate font-normal text-[#000000D9]">{{ report.name }}</span>
+                <span class="font-mono text-slate-400">{{ report.code }}</span>
+                <span class="max-w-48 truncate text-slate-400">{{ targetGroupReportIds.has(report.id) ? 'Đã có trong danh mục' : (reportPickerIds.includes(report.id) ? 'Đã chọn' : reportPlacementLabel(report)) }}</span>
+              </button>
+              <p v-if="!pickerSuggestions.length" class="py-6 text-center text-xs text-slate-400">Không tìm thấy báo cáo.</p>
+            </div>
+          </div>
+          <div class="mt-3 max-h-[40vh] space-y-1 overflow-y-auto pr-1">
+            <div v-for="report in pickerSelectedReports" :key="report.id" class="flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs">
               <span class="min-w-0 flex-1 truncate font-normal text-[#000000D9]">{{ report.name }}</span>
-              <span class="font-mono text-xs text-slate-400">{{ report.code }}</span>
-              <span class="max-w-48 truncate text-xs text-slate-400">{{ reportPlacementLabel(report) }}</span>
-            </label>
-            <p v-if="!pickerReports.length" class="py-8 text-center text-xs text-slate-400">Không còn báo cáo phù hợp để thêm.</p>
+              <span class="font-mono text-slate-400">{{ report.code }}</span>
+              <button type="button" class="rounded border-none bg-transparent p-1 text-slate-400 hover:bg-white hover:text-red-600" title="Bỏ chọn" @click="unpickReport(report.id)"><X class="h-3.5 w-3.5" /></button>
+            </div>
+            <p v-if="!pickerSelectedReports.length" class="py-6 text-center text-xs text-slate-400">Chưa chọn báo cáo nào. Bấm vào ô tìm kiếm để xem toàn bộ báo cáo hệ thống.</p>
           </div>
         </div>
         <footer class="flex items-center justify-end border-t border-slate-200 p-3">
-          <button type="button" class="btn-pms-primary" :disabled="!reportPickerIds.length" @click="confirmReportPicker">Thêm/Chuyển {{ reportPickerIds.length || '' }} Báo Cáo</button>
+          <button type="button" class="btn-pms-primary" :disabled="!reportPickerIds.length" @click="confirmReportPicker">Thêm {{ reportPickerIds.length || '' }} Báo Cáo</button>
         </footer>
       </div>
     </div>

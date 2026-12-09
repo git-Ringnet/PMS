@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-08T09:27:06.710Z",
- "count": 6341,
+ "generated_at": "2026-12-09T03:38:17.121Z",
+ "count": 6343,
  "items": [
   {
    "source": "- Bảo mật nâng cao",
@@ -1302,16 +1302,6 @@
    "locations": [
     {
      "area": "Cấu hình › ReportDefinitionManagerModal",
-     "route": "/config"
-    }
-   ]
-  },
-  {
-   "source": "{0} · Báo cáo đã xếp sẽ được chuyển khỏi danh mục cũ",
-   "is_pattern": true,
-   "locations": [
-    {
-     "area": "Cấu hình › ReportMenuConfigModal",
      "route": "/config"
     }
    ]
@@ -5485,6 +5475,16 @@
    ]
   },
   {
+   "source": "Báo cáo đã có trong danh mục này.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › ReportMenuConfigModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Báo cáo đang hiện trên menu nên cần chọn ít nhất một khu vực",
    "is_pattern": false,
    "locations": [
@@ -5853,6 +5853,16 @@
    ]
   },
   {
+   "source": "Báo cáo vẫn giữ ở các danh mục khác đang có",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › ReportMenuConfigModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Báo đồ thất lạc",
    "is_pattern": false,
    "locations": [
@@ -6071,16 +6081,6 @@
     {
      "area": "Cấu hình hệ thống › ActivityLogTab",
      "route": "/system"
-    }
-   ]
-  },
-  {
-   "source": "Bấm",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình › ReportMenuConfigModal",
-     "route": "/config"
     }
    ]
   },
@@ -6432,6 +6432,10 @@
    "locations": [
     {
      "area": "Cấu hình › HotelConfigTab",
+     "route": "/config"
+    },
+    {
+     "area": "Cấu hình › ReportMenuConfigModal",
      "route": "/config"
     },
     {
@@ -12521,6 +12525,16 @@
    ]
   },
   {
+   "source": "Chưa chọn báo cáo nào. Bấm vào ô tìm kiếm để xem toàn bộ báo cáo hệ thống.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › ReportMenuConfigModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Chưa chọn dịch vụ nào",
    "is_pattern": false,
    "locations": [
@@ -14071,6 +14085,10 @@
     {
      "area": "F&B › OutletTab",
      "route": "/fnb"
+    },
+    {
+     "area": "Đặt phòng › BookerQuickAddModal",
+     "route": "/reservation"
     },
     {
      "area": "Cấu hình hệ thống › CompanyInfoTab",
@@ -17347,6 +17365,10 @@
    "is_pattern": false,
    "locations": [
     {
+     "area": "Cấu hình › ReportMenuConfigModal",
+     "route": "/config"
+    },
+    {
      "area": "F&B › SelectPromotionItemsModal",
      "route": "/fnb"
     },
@@ -17483,16 +17505,6 @@
    ]
   },
   {
-   "source": "Đã chuyển báo cáo sang danh mục.",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình › ReportMenuConfigModal",
-     "route": "/config"
-    }
-   ]
-  },
-  {
    "source": "Đã chuyển bill sang phòng mới.",
    "is_pattern": false,
    "locations": [
@@ -17543,6 +17555,26 @@
     {
      "area": "Lễ tân › PaymentModal",
      "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Đã có trong danh mục",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › ReportMenuConfigModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Đã có trong danh mục đích",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › ReportMenuConfigModal",
+     "route": "/config"
     }
    ]
   },
@@ -18259,8 +18291,8 @@
    ]
   },
   {
-   "source": "Đã lưu cấu hình menu báo cáo",
-   "is_pattern": false,
+   "source": "Đã lưu cấu hình menu báo cáo: {0}.",
+   "is_pattern": true,
    "locations": [
     {
      "area": "Cấu hình › ReportMenuConfigModal",
@@ -18597,16 +18629,6 @@
    ]
   },
   {
-   "source": "Đã sắp xếp lại vị trí báo cáo.",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình › ReportMenuConfigModal",
-     "route": "/config"
-    }
-   ]
-  },
-  {
    "source": "Đã tách cọc thành công!",
    "is_pattern": false,
    "locations": [
@@ -18773,6 +18795,16 @@
    ]
   },
   {
+   "source": "Đã thêm {0} báo cáo vào danh mục.",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Cấu hình › ReportMenuConfigModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Đã thêm {0} sản phẩm vào phiếu. Nhập số lượng kiểm kê rồi bấm Lưu để lưu phiếu.",
    "is_pattern": true,
    "locations": [
@@ -18783,18 +18815,8 @@
    ]
   },
   {
-   "source": "Đã thêm báo cáo vào danh mục.",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình › ReportMenuConfigModal",
-     "route": "/config"
-    }
-   ]
-  },
-  {
-   "source": "Đã thêm báo cáo vào vị trí đã chọn.",
-   "is_pattern": false,
+   "source": "Đã thêm báo cáo vào {0}.",
+   "is_pattern": true,
    "locations": [
     {
      "area": "Cấu hình › ReportMenuConfigModal",
@@ -18959,16 +18981,6 @@
     {
      "area": "Dùng chung › BookingDetailModal",
      "route": "/frontdesk"
-    }
-   ]
-  },
-  {
-   "source": "Đã thêm/chuyển {0} báo cáo vào danh mục.",
-   "is_pattern": true,
-   "locations": [
-    {
-     "area": "Cấu hình › ReportMenuConfigModal",
-     "route": "/config"
     }
    ]
   },
@@ -21629,16 +21641,6 @@
    ]
   },
   {
-   "source": "để thêm vào danh mục đích đang chọn.",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình › ReportMenuConfigModal",
-     "route": "/config"
-    }
-   ]
-  },
-  {
    "source": "Để trống nếu cột không thuộc nhóm nào.",
    "is_pattern": false,
    "locations": [
@@ -22137,6 +22139,10 @@
     {
      "area": "Lễ tân › GeneralSearchPage",
      "route": "/frontdesk"
+    },
+    {
+     "area": "Đặt phòng › BookerQuickAddModal",
+     "route": "/reservation"
     },
     {
      "area": "Đặt phòng › GuestInfoModal",
@@ -23160,6 +23166,10 @@
     },
     {
      "area": "Đặt phòng › AvailabilityDetailModal",
+     "route": "/reservation"
+    },
+    {
+     "area": "Đặt phòng › BookerQuickAddModal",
      "route": "/reservation"
     },
     {
@@ -24515,6 +24525,10 @@
      "route": "/reservation"
     },
     {
+     "area": "Đặt phòng › BookerQuickAddModal",
+     "route": "/reservation"
+    },
+    {
      "area": "Đặt phòng › GuestDetailModal",
      "route": "/reservation"
     },
@@ -24751,6 +24765,10 @@
     {
      "area": "Cấu hình › CompanyTab",
      "route": "/config"
+    },
+    {
+     "area": "Đặt phòng › BookerQuickAddModal",
+     "route": "/reservation"
     },
     {
      "area": "Đặt phòng › GuestInfoModal",
@@ -26031,6 +26049,16 @@
    ]
   },
   {
+   "source": "Gõ tên hoặc mã báo cáo để tìm",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › ReportMenuConfigModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Góc ({0}°)",
    "is_pattern": true,
    "locations": [
@@ -26181,7 +26209,7 @@
    ]
   },
   {
-   "source": "Gỡ báo cáo",
+   "source": "Gỡ Báo Cáo",
    "is_pattern": false,
    "locations": [
     {
@@ -26191,7 +26219,7 @@
    ]
   },
   {
-   "source": "Gỡ Báo Cáo",
+   "source": "Gỡ báo cáo khỏi danh mục",
    "is_pattern": false,
    "locations": [
     {
@@ -28969,6 +28997,16 @@
    ]
   },
   {
+   "source": "Kéo báo cáo thả vào danh mục bên phải, hoặc bấm + để thêm vào danh mục đích đang chọn. Một báo cáo có thể nằm ở nhiều danh mục.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › ReportMenuConfigModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Kéo để đổi ngày đến cho các phòng đang chọn",
    "is_pattern": false,
    "locations": [
@@ -29073,6 +29111,16 @@
    ]
   },
   {
+   "source": "Kéo thả báo cáo vào đây",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › ReportMenuTreeEditor",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Kéo thả hoặc bấm để chọn",
    "is_pattern": false,
    "locations": [
@@ -29099,6 +29147,16 @@
     {
      "area": "Lễ tân › GeneralSearchPage",
      "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Kéo thả vào đây để đặt báo cáo ở gốc menu",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › ReportMenuConfigModal",
+     "route": "/config"
     }
    ]
   },
@@ -31685,16 +31743,6 @@
     {
      "area": "Đặt phòng › BookingPrintPreviewModal",
      "route": "/reservation"
-    }
-   ]
-  },
-  {
-   "source": "Không còn báo cáo phù hợp để thêm.",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình › ReportMenuConfigModal",
-     "route": "/config"
     }
    ]
   },
@@ -34669,6 +34717,16 @@
     {
      "area": "F&B › RestaurantPage",
      "route": "/fnb"
+    }
+   ]
+  },
+  {
+   "source": "Không tìm thấy báo cáo.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › ReportMenuConfigModal",
+     "route": "/config"
     }
    ]
   },
@@ -38471,6 +38529,10 @@
      "route": "/housekeeping"
     },
     {
+     "area": "Đặt phòng › BookerQuickAddModal",
+     "route": "/reservation"
+    },
+    {
      "area": "Đặt phòng › BookingNotificationsModal",
      "route": "/reservation"
     },
@@ -41499,7 +41561,7 @@
    ]
   },
   {
-   "source": "Menu Báo cáo của {0} đang trống. Bấm “Thêm danh mục” hoặc thêm báo cáo từ bên trái.",
+   "source": "Menu Báo cáo của {0} đang trống. Bấm “Thêm danh mục” hoặc kéo báo cáo từ bên trái vào đây.",
    "is_pattern": true,
    "locations": [
     {
@@ -42017,7 +42079,7 @@
    ]
   },
   {
-   "source": "Một báo cáo chỉ được xếp một lần trong menu của module.",
+   "source": "Một báo cáo chỉ được xếp một lần trong cùng một danh mục.",
    "is_pattern": false,
    "locations": [
     {
@@ -45837,6 +45899,10 @@
      "route": "/config"
     },
     {
+     "area": "Đặt phòng › BookerQuickAddModal",
+     "route": "/reservation"
+    },
+    {
      "area": "Cấu hình hệ thống › EmployeeTab",
      "route": "/system"
     }
@@ -46829,6 +46895,10 @@
     {
      "area": "Cấu hình › CompanyTab",
      "route": "/config"
+    },
+    {
+     "area": "Đặt phòng › BookerQuickAddModal",
+     "route": "/reservation"
     }
    ]
   },
@@ -52335,6 +52405,10 @@
     {
      "area": "Cấu hình › HotelInfoTab",
      "route": "/config"
+    },
+    {
+     "area": "Đặt phòng › BookerQuickAddModal",
+     "route": "/reservation"
     }
    ]
   },
@@ -55723,6 +55797,10 @@
     {
      "area": "Lễ tân › AdjustRoomRateModal",
      "route": "/frontdesk"
+    },
+    {
+     "area": "Đặt phòng › BookerQuickAddModal",
+     "route": "/reservation"
     }
    ]
   },
@@ -58457,6 +58535,16 @@
    ]
   },
   {
+   "source": "Thêm {0} Báo Cáo",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Cấu hình › ReportMenuConfigModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Thêm {0} phòng mới vào đăng ký thành công!",
    "is_pattern": true,
    "locations": [
@@ -59513,6 +59601,10 @@
     {
      "area": "Cấu hình › CompanyTab",
      "route": "/config"
+    },
+    {
+     "area": "Đặt phòng › BookerQuickAddModal",
+     "route": "/reservation"
     }
    ]
   },
@@ -59527,6 +59619,10 @@
     {
      "area": "Cấu hình › CompanyTab",
      "route": "/config"
+    },
+    {
+     "area": "Đặt phòng › BookerQuickAddModal",
+     "route": "/reservation"
     }
    ]
   },
@@ -60015,22 +60111,22 @@
    ]
   },
   {
-   "source": "Thêm vào menu {0}",
-   "is_pattern": true,
-   "locations": [
-    {
-     "area": "Cấu hình › ReportMenuConfigModal",
-     "route": "/config"
-    }
-   ]
-  },
-  {
    "source": "Thêm vào phiếu kiểm kê (bấm Lưu ở phiếu để lưu)",
    "is_pattern": false,
    "locations": [
     {
      "area": "Buồng phòng › InventoryTab",
      "route": "/housekeeping"
+    }
+   ]
+  },
+  {
+   "source": "Thêm vào: {0}",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Cấu hình › ReportMenuConfigModal",
+     "route": "/config"
     }
    ]
   },
@@ -60061,16 +60157,6 @@
     {
      "area": "F&B › PosProductSelector",
      "route": "/fnb"
-    }
-   ]
-  },
-  {
-   "source": "Thêm/Chuyển {0} Báo Cáo",
-   "is_pattern": true,
-   "locations": [
-    {
-     "area": "Cấu hình › ReportMenuConfigModal",
-     "route": "/config"
     }
    ]
   },
@@ -62320,16 +62406,6 @@
   },
   {
    "source": "Tìm báo cáo theo tên / mã",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình › ReportMenuConfigModal",
-     "route": "/config"
-    }
-   ]
-  },
-  {
-   "source": "Tìm báo cáo theo tên hoặc mã",
    "is_pattern": false,
    "locations": [
     {
@@ -69359,6 +69435,10 @@
     {
      "area": "Cấu hình › CompanyTab",
      "route": "/config"
+    },
+    {
+     "area": "Đặt phòng › BookerQuickAddModal",
+     "route": "/reservation"
     }
    ]
   },
@@ -71193,6 +71273,10 @@
     {
      "area": "Buồng phòng › PrintTasksTab",
      "route": "/housekeeping"
+    },
+    {
+     "area": "Đặt phòng › BookerQuickAddModal",
+     "route": "/reservation"
     },
     {
      "area": "Đặt phòng › BookingNotificationsModal",

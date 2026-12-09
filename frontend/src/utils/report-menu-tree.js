@@ -11,117 +11,68 @@ export const placedReportIds = (tree) => new Set((tree || []).flatMap(item => it
   ? [...placedReportIds(item.children || [])]
   : [item.report_id]))
 
+const reportNode = report => ({ type: 'report', report_id: report.id, code: report.code, name: report.name, is_active: report.is_active })
+const hasReport = (items, reportId, except = null) => (items || []).some(item => item !== except && item.type === 'report' && item.report_id === reportId)
+
+// Một báo cáo được nằm ở nhiều danh mục, nhưng không trùng trong cùng một danh mục.
+export const groupReportIds = (tree, groupPath = []) => new Set((atPath(tree, groupPath) || [])
+  .filter(item => item.type === 'report')
+  .map(item => item.report_id))
+
 export const insertReport = (tree, report, targetPath = []) => {
-  if (placedReportIds(tree).has(report.id)) return cloneTree(tree)
   const next = cloneTree(tree)
   const destination = atPath(next, targetPath)
-  if (!destination) return next
-  destination.push({ type: 'report', report_id: report.id, code: report.code, name: report.name, is_active: report.is_active })
+  if (!destination || hasReport(destination, report.id)) return next
+  destination.push(reportNode(report))
   return next
 }
 
-// Di chuyển một báo cáo đã tồn tại sang danh mục đích; báo cáo chỉ còn một node.
-export const moveReport = (tree, reportId, targetPath = []) => {
+// Thêm nhiều báo cáo vào danh mục, danh mục cũ của báo cáo vẫn giữ nguyên.
+export const addReports = (tree, reports, targetPath = []) => (reports || [])
+  .reduce((next, report) => insertReport(next, report, targetPath), cloneTree(tree))
+
+export const insertReportBefore = (tree, report, targetPath) => {
   const next = cloneTree(tree)
+  const siblings = atPath(next, parentPath(targetPath))
+  if (!siblings?.[targetPath.at(-1)] || hasReport(siblings, report.id)) return next
+  siblings.splice(targetPath.at(-1), 0, reportNode(report))
+  return next
+}
+
+const isInside = (path, ancestor) => ancestor.length <= path.length && ancestor.every((index, i) => path[i] === index)
+
+// Kéo một mục đang có trong cây: chuyển vào cuối danh mục đích (không tạo bản sao).
+export const moveNode = (tree, sourcePath, targetPath = []) => {
+  const next = cloneTree(tree)
+  const source = atPath(next, parentPath(sourcePath))
+  const node = source?.[sourcePath.at(-1)]
   const destination = atPath(next, targetPath)
-  if (!destination) return next
-
-  let moved = null
-  const removeReport = (items) => {
-    for (let index = 0; index < (items || []).length; index += 1) {
-      const item = items[index]
-      if (item.type === 'report' && item.report_id === reportId) {
-        moved = items.splice(index, 1)[0]
-        return true
-      }
-      if (item.type === 'group' && removeReport(item.children || [])) return true
-    }
-    return false
-  }
-
-  removeReport(next)
-  if (moved) destination.push(moved)
+  if (!node || !destination || (node.type === 'group' && isInside(targetPath, sourcePath))) return cloneTree(tree)
+  if (node.type === 'report' && hasReport(destination, node.report_id, node)) return cloneTree(tree)
+  source.splice(source.indexOf(node), 1)
+  destination.push(node)
   return next
 }
 
-const removeReportById = (items, reportId) => {
-  for (let index = 0; index < (items || []).length; index += 1) {
-    const item = items[index]
-    if (item.type === 'report' && item.report_id === reportId) return items.splice(index, 1)[0]
-    if (item.type === 'group') {
-      const moved = removeReportById(item.children || [], reportId)
-      if (moved) return moved
-    }
-  }
-  return null
-}
-
-const insertBeforeReportId = (items, targetReportId, report) => {
-  for (let index = 0; index < (items || []).length; index += 1) {
-    const item = items[index]
-    if (item.type === 'report' && item.report_id === targetReportId) {
-      items.splice(index, 0, report)
-      return true
-    }
-    if (item.type === 'group' && insertBeforeReportId(item.children || [], targetReportId, report)) return true
-  }
-  return false
-}
-
-export const moveReportBefore = (tree, reportId, targetReportId) => {
-  if (reportId === targetReportId) return cloneTree(tree)
+// Kéo một mục đang có trong cây: đặt ngay trước mục đích (có thể khác danh mục).
+export const moveNodeBefore = (tree, sourcePath, targetPath) => {
   const next = cloneTree(tree)
-  const moved = removeReportById(next, reportId)
-  if (!moved || !insertBeforeReportId(next, targetReportId, moved)) return cloneTree(tree)
+  const source = atPath(next, parentPath(sourcePath))
+  const node = source?.[sourcePath.at(-1)]
+  const siblings = atPath(next, parentPath(targetPath))
+  const target = siblings?.[targetPath.at(-1)]
+  if (!node || !target || node === target || (node.type === 'group' && isInside(targetPath, sourcePath))) return cloneTree(tree)
+  if (node.type === 'report' && hasReport(siblings, node.report_id, node)) return cloneTree(tree)
+  source.splice(source.indexOf(node), 1)
+  siblings.splice(siblings.indexOf(target), 0, node)
   return next
 }
 
-export const insertReportBefore = (tree, report, targetReportId) => {
-  if (placedReportIds(tree).has(report.id) || report.id === targetReportId) return cloneTree(tree)
-  const next = cloneTree(tree)
-  const node = { type: 'report', report_id: report.id, code: report.code, name: report.name, is_active: report.is_active }
-  if (!insertBeforeReportId(next, targetReportId, node)) return cloneTree(tree)
-  return next
-}
-
-export const transferReports = (tree, reports, targetPath = []) => {
-  const next = cloneTree(tree)
-  const destination = atPath(next, targetPath)
-  if (!destination) return next
-
-  const requested = reports || []
-  const ids = new Set(requested.map(report => report.id))
-  const moved = new Map()
-  const removeReports = (items) => {
-    for (let index = (items || []).length - 1; index >= 0; index -= 1) {
-      const item = items[index]
-      if (item.type === 'report' && ids.has(item.report_id)) {
-        moved.set(item.report_id, items.splice(index, 1)[0])
-        continue
-      }
-      if (item.type === 'group') removeReports(item.children || [])
-    }
-  }
-
-  removeReports(next)
-  for (const report of requested) {
-    destination.push(moved.get(report.id) || {
-      type: 'report', report_id: report.id, code: report.code, name: report.name, is_active: report.is_active,
-    })
-  }
-  return next
-}
-
-export const reportGroupPath = (tree, reportId, parents = []) => {
-  for (const item of tree || []) {
-    if (item.type === 'report' && item.report_id === reportId) return parents
-    if (item.type === 'group') {
-      const result = reportGroupPath(item.children || [], reportId, [...parents, item.name])
-      if (result) return result
-    }
-  }
-  return null
-}
+// Danh sách đường dẫn danh mục đang chứa báo cáo (một báo cáo có thể ở nhiều nơi).
+export const reportGroupPaths = (tree, reportId, parents = []) => (tree || []).flatMap(item => {
+  if (item.type === 'report') return item.report_id === reportId ? [parents] : []
+  return reportGroupPaths(item.children || [], reportId, [...parents, item.name])
+})
 
 export const addGroup = (tree, targetPath = [], name = 'Danh mục báo cáo mới') => {
   const next = cloneTree(tree)
@@ -144,7 +95,11 @@ export const removeNode = (tree, path) => {
   const siblings = atPath(next, parentPath(path))
   const index = path.at(-1)
   const [removed] = siblings?.splice(index, 1) || []
-  if (removed?.type === 'group' && removed.children?.length) siblings.splice(index, 0, ...removed.children)
+  if (removed?.type === 'group' && removed.children?.length) {
+    // Báo cáo đã có sẵn ở cấp cha thì không đưa lên nữa để tránh trùng trong cùng danh mục
+    const promoted = removed.children.filter(item => item.type !== 'report' || !hasReport(siblings, item.report_id))
+    siblings.splice(index, 0, ...promoted)
+  }
   return next
 }
 
@@ -163,9 +118,9 @@ export const toPayload = (tree) => (tree || []).map(item => item.type === 'group
   : { type: 'report', report_id: item.report_id })
 
 export const validateTree = (tree) => {
-  const reports = new Set()
   const validate = (items) => {
     const names = new Set()
+    const reports = new Set()
     for (const item of items || []) {
       if (item.type === 'group') {
         const name = String(item.name || '').trim()
@@ -176,7 +131,7 @@ export const validateTree = (tree) => {
         const error = validate(item.children || [])
         if (error) return error
       } else if (!item.report_id || reports.has(item.report_id)) {
-        return item.report_id ? 'Một báo cáo chỉ được xếp một lần trong menu của module.' : 'Mục báo cáo không hợp lệ.'
+        return item.report_id ? 'Một báo cáo chỉ được xếp một lần trong cùng một danh mục.' : 'Mục báo cáo không hợp lệ.'
       } else {
         reports.add(item.report_id)
       }

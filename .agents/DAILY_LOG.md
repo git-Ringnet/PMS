@@ -9,6 +9,23 @@
 - **Ngày ghi**: `YYYY-MM-DD`
 - **Module / Nghiệp vụ**: Tên module (Housekeeping, Booking, Thu ngân, Cài đặt,...)
 
+## [2026-12-09] - Mẫu & Báo cáo › Trình thiết kế: lưu phiên bản làm vỡ Báo cáo tổng doanh thu
+
+- Nguyên nhân: `normalizeBlock` gắn style mặc định (fontSize 13px) cho khối dựng sẵn không có style → khi lưu sinh `.scope * { font-size: 13px !important }` đè CSS 8px của bảng, số tiền xuống dòng. 39 mẫu có khối không style.
+- Sửa `TemplateEditorModal.vue`: khối không có style thì không gắn textAlign / fontSize / color / fontWeight / whiteSpace mặc định.
+- Migration `2026_12_09_100000_restore_total_revenue_template_block_styles`: nạp lại mẫu TOTAL_REVENUE_REFERENCE từ `total_revenue_reference.php` khi nội dung các khối y hệt bản gốc và có fontSize bị gắn thêm (tạo 1 phiên bản ghi chú khôi phục); khách đã sửa nội dung thì bỏ qua.
+- Lưu ý: lưu phiên bản chỉ ghi nội dung mới, nội dung gốc từ migration không có trong lịch sử phiên bản.
+- Test: `TotalRevenueTemplateStyleRestoreTest` 3/3, `vite build` đạt.
+
+## [2026-12-09] - Cấu hình › Mẫu & Báo cáo › Cấu hình menu báo cáo (phản hồi khách)
+
+- Lưu: nút Lưu lưu tất cả phân hệ có thay đổi (trước chỉ lưu tab đang mở → tab khác mất khi F5); cảnh báo khi tải lại trang còn thay đổi chưa lưu.
+- Một báo cáo nằm được ở nhiều danh mục (chỉ chặn trùng trong cùng danh mục): `ReportMenuService::save`, `validateTree`. Thêm từ danh sách trái / form thêm = thêm bản mới, kéo trong cây = chuyển vị trí (`moveNode`, `moveNodeBefore` theo path).
+- Kéo thả: tô sáng chỗ thả, thả vào thân danh mục / danh mục rỗng / cuối danh mục / gốc menu.
+- Form Thêm báo cáo: ô tìm có drop list gợi ý toàn bộ báo cáo hệ thống, chọn nhiều.
+- Báo cáo quản lý: code đã có tab (4ce73fcf) → kiểm tra server khách đã deploy + chạy migration.
+- Test: BE `ReportMenuPermissionTest` 13/13 (sửa 2 test lỗi sẵn do thiếu `type`), FE `row-327-report-menu-tree` 8/8, `vite build` đạt.
+
 ## [2026-12-08] - Hóa đơn: Thanh toán công nợ (cỡ chữ, ô Ngày) + kiểm tra 494, xóa tiền phòng SP3004
 
 - Thanh toán công nợ (`DebtSettlementModal.vue`): chữ 11px -> 12px (`text-xs`), ô cao 32px; ô Ngày dùng `SingleDatePicker` (icon lịch, dd/mm/yyyy, trường bắt buộc), chỉ chọn / nhập ngày <= ngày hệ thống (nhập lớn hơn báo lỗi, giữ ngày cũ). Backend `storeDebtSettlement` trả 422 khi ngày > ngày hệ thống (+1 test `DebtSettlementTest`).
