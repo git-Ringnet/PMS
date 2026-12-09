@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-09T09:06:51.295Z",
- "count": 6465,
+ "generated_at": "2026-12-09T09:24:51.414Z",
+ "count": 6466,
  "items": [
   {
    "source": "- Bảo mật nâng cao",
@@ -67663,6 +67663,16 @@
     {
      "area": "Đặt phòng › RoomMapPage",
      "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Vai trò Super Admin luôn có toàn quyền trên mọi màn hình và chức năng, các ô tick bên dưới không có tác dụng. Muốn kiểm tra phân quyền, hãy đăng nhập bằng tài khoản thuộc vai trò khác.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › RoleManageTab",
+     "route": "/system"
     }
    ]
   },

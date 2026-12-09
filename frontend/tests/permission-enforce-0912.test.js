@@ -45,3 +45,10 @@ test('09/12: bảng phân quyền tự lưu khi rê chuột ra ngoài hoặc chu
   assert.match(role, /data-testid="matrix-area" @mouseleave="autoSave"/)
   assert.match(role, /async function chooseRole[\s\S]*?await autoSave\(\)/)
 })
+
+test('09/12: vai trò Super Admin luôn toàn quyền -> bảng quyền khóa lại và có thông báo, không tự lưu', () => {
+  const role = read('../src/pages/system/components/RoleManageTab.vue')
+  assert.match(role, /selectedRole\.value\?\.code === 'super_admin'/)
+  assert.match(role, /data-testid="super-admin-note"/)
+  assert.match(role, /isSuperAdminRole\.value \|\| !dirty\.value/)
+})
