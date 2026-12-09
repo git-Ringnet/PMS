@@ -1773,6 +1773,7 @@ function formatMoney(num) {
                       <!-- Save Button: Xanh đồng bộ theme, nổi bật khi cho thao tác -->
                       <button
                         v-if="canEditPendingNote"
+                        v-feature="['fo.booking.edit', 'Sửa ghi chú công việc']"
                         @click="saveNote(item)"
                         :disabled="!editingNotes[item.id]"
                         type="button"
@@ -1794,6 +1795,7 @@ function formatMoney(num) {
                       <!-- Edit Button: Sắc nét, dễ bấm -->
                       <button
                         v-if="canEditPendingNote"
+                        v-feature="['fo.booking.edit', 'Sửa ghi chú công việc']"
                         @click="toggleEditNote(item.id)"
                         type="button"
                         class="w-7 h-7 rounded flex items-center justify-center border-none transition-all shadow-sm shrink-0 bg-sky-500 hover:bg-sky-600 text-white cursor-pointer"

@@ -422,7 +422,7 @@
             <RotateCcw class="h-3.5 w-3.5" />
             <span>Undo</span>
           </button>
-          <button v-if="canPostHousekeepingBill" @click="sendToRoom" :disabled="isSending || isPostBlocked" class="btn-pms-primary h-8 px-4 text-xs flex items-center gap-1.5 disabled:cursor-not-allowed disabled:opacity-50">
+          <button v-feature="'hk.service.post_bill'" @click="sendToRoom" :disabled="isSending || isPostBlocked" class="btn-pms-primary h-8 px-4 text-xs flex items-center gap-1.5 disabled:cursor-not-allowed disabled:opacity-50">
             <span v-if="isSending" class="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
             <Save v-else class="h-3.5 w-3.5" />
             <span>Gửi về phòng</span>

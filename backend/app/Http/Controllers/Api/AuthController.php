@@ -119,6 +119,8 @@ class AuthController extends Controller
             'active_branch' => $activeBranch,
             'roles'         => $roles,
             'applications'  => $user->assignedApplicationCodes($branchId)?->values(),
+            'screen_paths'  => $this->customScreenPaths(),
+            'permission_aliases' => \App\Support\ModuleScreens::aliasMap(),
         ]);
     }
 
@@ -202,7 +204,20 @@ class AuthController extends Controller
             'active_branch' => $activeBranch,
             'roles'         => $roles,
             'applications'  => $user->assignedApplicationCodes($branchId)?->values(),
+            'screen_paths'  => $this->customScreenPaths(),
+            'permission_aliases' => \App\Support\ModuleScreens::aliasMap(),
         ]);
+    }
+
+    /**
+     * Phân quyền màn hình 08/12: màn hình tự thêm (chọn từ menu) đang dùng -> đường dẫn => mã quyền Xem,
+     * để menu và router chặn đúng màn hình đó.
+     */
+    private function customScreenPaths(): array
+    {
+        return \App\Models\Permission::query()
+            ->where('is_custom', true)->where('is_hidden', false)->where('action', 'view')->whereNotNull('path')
+            ->pluck('code', 'path')->all();
     }
 
     /** Task 471: chi nhánh theo vị trí còn hiệu lực (bỏ chi nhánh khỏi vị trí thì không còn thấy khi đăng nhập). */

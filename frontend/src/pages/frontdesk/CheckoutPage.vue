@@ -41,10 +41,13 @@ import echo from '@/services/echo'
 import { useUiStore } from '@/stores/ui-store'
 import { useAuthStore } from '@/stores/auth-store'
 import { usePermission } from '@/composables/usePermission'
+import { createInvoiceGuard } from '@/utils/screen-features'
 
 const uiStore = useUiStore()
 const authStore = useAuthStore()
 const { can } = usePermission()
+// Phân quyền màn hình 08/12: nút không có quyền chức năng thì tô xám, không bấm được.
+const { allowed: invoiceCan, lockTitle: invoiceLockTitle } = createInvoiceGuard(can)
 const route = useRoute()
 const router = useRouter()
 // Route context only restricts the shared Sale view. It never grants API access.
@@ -2044,6 +2047,7 @@ const canTransferServiceGroup = (group) => {
 // Dòng 476 (note 28/11): tick/kéo đổi folio (chia folio để in bill) cho cả dòng đã thanh toán; chỉ chặn dòng đã xóa.
 // Chuyển sang phòng/booking khác, tách, xóa vẫn theo canTransferServiceGroup (chưa thanh toán).
 const canMoveServiceGroupFolio = (group) => {
+  if (!invoiceCan('transfer')) return false
   if (!group || !group.items || group.items.length === 0) return false
   return group.items.every(item => !item.isDeleted && Number(item.status) !== 3)
 }
@@ -2947,6 +2951,7 @@ const canTransferPayment = (payment) => (
 // Dòng 476 (note 28/11): đổi folio (chia folio để in bill) cho cả dòng đã thanh toán; chỉ chặn dòng đã xóa/đã chuyển.
 // Chuyển sang phòng/booking khác vẫn theo canTransferPayment (cọc chưa dùng).
 const canMovePaymentFolio = (payment) => Boolean(payment)
+  && invoiceCan('transfer')
   && Number(payment.editFlag ?? 0) === 0
   && ![3, 4].includes(Number(payment.status))
 
@@ -2958,6 +2963,10 @@ const roomDropKey = (booking, room, guest = null) => [
 
 const startDescriptionEdit = (type, item) => {
   if (denySaleInvoiceMutation()) return
+  if (!invoiceCan('desc_edit')) {
+    uiStore.showToast(invoiceLockTitle('desc_edit'), 'warning')
+    return
+  }
   const id = type === 'payment' ? item?.id : item?.serviceBillId
   if (!id || String(id).startsWith('P-fallback')) return
   if (type === 'service' && (item?.items || []).some(service => service.isDeleted)) return
@@ -4131,12 +4140,11 @@ onUnmounted(() => {
 
           <!-- Thêm dịch vụ (tạo bill dịch vụ): cùng điều kiện quyền với API post-fo-service-bill (fo.service.add/edit + fo.bill.create) -->
           <button 
-            v-if="(can('fo.service.add') || can('fo.service.edit')) && can('fo.bill.create')"
             data-testid="checkout-add-service-btn"
             @click="openAddServiceModal"
-            :disabled="isSelectedPostBlocked"
+            :disabled="isSelectedPostBlocked || !invoiceCan('service_add')"
             class="w-full flex items-center gap-1.5 px-2 py-[5px] rounded text-[#cbd5e1] hover:bg-[#334155] hover:text-white transition-colors text-xs disabled:cursor-not-allowed disabled:opacity-40"
-            :title="isSidebarCollapsed ? (isSelectedPostBlocked ? noPostBlockMessage : 'Thêm dịch vụ') : (isSelectedPostBlocked ? noPostBlockMessage : '')"
+            :title="invoiceLockTitle('service_add', isSidebarCollapsed ? (isSelectedPostBlocked ? noPostBlockMessage : 'Thêm dịch vụ') : (isSelectedPostBlocked ? noPostBlockMessage : ''))"
           >
             <Plus class="w-3.5 h-3.5 text-white shrink-0" />
             <span v-if="!isSidebarCollapsed" class="truncate">Thêm Dịch Vụ</span>
@@ -4144,11 +4152,12 @@ onUnmounted(() => {
 
           <!-- Thêm dịch vụ BP -->
           <button 
+            data-testid="checkout-add-hk-service-btn"
             @click="openAddHousekeepingService"
-            :disabled="!selectedRoomItem || isSelectedPostBlocked"
+            :disabled="!selectedRoomItem || isSelectedPostBlocked || !invoiceCan('hk_service')"
             class="w-full flex items-center gap-1.5 px-2 py-[5px] rounded transition-colors text-xs"
-            :class="[selectedRoomItem && !isSelectedPostBlocked ? 'text-[#cbd5e1] hover:bg-[#334155] hover:text-white cursor-pointer' : 'opacity-40 cursor-not-allowed text-[#64748b]']"
-            :title="isSidebarCollapsed ? (isSelectedPostBlocked ? noPostBlockMessage : 'Thêm dịch vụ BP') : (isSelectedPostBlocked ? noPostBlockMessage : '')"
+            :class="[selectedRoomItem && !isSelectedPostBlocked && invoiceCan('hk_service') ? 'text-[#cbd5e1] hover:bg-[#334155] hover:text-white cursor-pointer' : 'opacity-40 cursor-not-allowed text-[#64748b]']"
+            :title="invoiceLockTitle('hk_service', isSidebarCollapsed ? (isSelectedPostBlocked ? noPostBlockMessage : 'Thêm dịch vụ BP') : (isSelectedPostBlocked ? noPostBlockMessage : ''))"
           >
             <PlusSquare class="w-3.5 h-3.5 text-white shrink-0" />
             <span v-if="!isSidebarCollapsed" class="truncate">Thêm DV Buồng Phòng</span>
@@ -4156,11 +4165,12 @@ onUnmounted(() => {
 
           <!-- Tách dịch vụ -->
           <button 
+            data-testid="checkout-split-btn"
             @click="openSplitAction"
-            :disabled="!(canSplitSelectedServices || canSplitSelectedDeposit)"
+            :disabled="!(canSplitSelectedServices || canSplitSelectedDeposit) || !invoiceCan('split')"
             class="w-full flex items-center gap-1.5 px-2 py-[5px] rounded text-xs transition-colors"
-            :class="(canSplitSelectedServices || canSplitSelectedDeposit) ? 'text-[#cbd5e1] hover:bg-[#334155] hover:text-white cursor-pointer' : 'opacity-40 cursor-not-allowed text-[#64748b]'"
-            :title="isSidebarCollapsed ? (hasSelectedDeposit ? 'Tách cọc' : 'Tách dịch vụ') : ''"
+            :class="(canSplitSelectedServices || canSplitSelectedDeposit) && invoiceCan('split') ? 'text-[#cbd5e1] hover:bg-[#334155] hover:text-white cursor-pointer' : 'opacity-40 cursor-not-allowed text-[#64748b]'"
+            :title="invoiceLockTitle('split', isSidebarCollapsed ? (hasSelectedDeposit ? 'Tách cọc' : 'Tách dịch vụ') : '')"
           >
             <Scissors class="w-3.5 h-3.5 text-white shrink-0" />
             <span v-if="!isSidebarCollapsed" class="truncate">{{ hasSelectedDeposit ? 'Tách Cọc' : 'Tách Dịch Vụ' }}</span>
@@ -4168,11 +4178,12 @@ onUnmounted(() => {
 
           <!-- Chuyển dịch vụ / cọc -->
           <button
+            data-testid="checkout-transfer-btn"
             @click="hasSelectedDeposit ? openTransferPaymentModal() : openTransferServiceModal()"
-            :disabled="hasSelectedDeposit ? !canTransferSelectedDeposit : !canTransferSelectedServices"
+            :disabled="(hasSelectedDeposit ? !canTransferSelectedDeposit : !canTransferSelectedServices) || !invoiceCan('transfer')"
             class="w-full flex items-center gap-1.5 px-2 py-[5px] rounded text-xs transition-colors"
-            :class="(hasSelectedDeposit ? canTransferSelectedDeposit : canTransferSelectedServices) ? 'text-[#cbd5e1] hover:bg-[#334155] hover:text-white cursor-pointer' : 'opacity-40 cursor-not-allowed text-[#64748b]'"
-            :title="isSidebarCollapsed ? (hasSelectedDeposit ? 'Chuyển cọc' : 'Chuyển dịch vụ') : ''"
+            :class="(hasSelectedDeposit ? canTransferSelectedDeposit : canTransferSelectedServices) && invoiceCan('transfer') ? 'text-[#cbd5e1] hover:bg-[#334155] hover:text-white cursor-pointer' : 'opacity-40 cursor-not-allowed text-[#64748b]'"
+            :title="invoiceLockTitle('transfer', isSidebarCollapsed ? (hasSelectedDeposit ? 'Chuyển cọc' : 'Chuyển dịch vụ') : '')"
           >
             <ArrowRightLeft class="w-3.5 h-3.5 text-white shrink-0" />
             <span v-if="!isSidebarCollapsed" class="truncate">{{ hasSelectedDeposit ? 'Chuyển Cọc' : 'Chuyển Dịch Vụ' }}</span>
@@ -4180,11 +4191,12 @@ onUnmounted(() => {
 
           <!-- Tập hợp DV -->
           <button 
+            data-testid="checkout-merge-btn"
             @click="openQuickTransferBillModal"
-            :disabled="!hasQuickTransferTarget || isServiceOperationLoading"
+            :disabled="!hasQuickTransferTarget || isServiceOperationLoading || !invoiceCan('merge')"
             class="w-full flex items-center gap-1.5 px-2 py-[5px] rounded text-xs transition-colors"
-            :class="hasQuickTransferTarget && !isServiceOperationLoading ? 'text-[#cbd5e1] hover:bg-[#334155] hover:text-white cursor-pointer' : 'text-[#64748b] opacity-50 cursor-not-allowed'"
-            :title="isSidebarCollapsed ? 'Tập hợp DV' : ''"
+            :class="hasQuickTransferTarget && !isServiceOperationLoading && invoiceCan('merge') ? 'text-[#cbd5e1] hover:bg-[#334155] hover:text-white cursor-pointer' : 'text-[#64748b] opacity-50 cursor-not-allowed'"
+            :title="invoiceLockTitle('merge', isSidebarCollapsed ? 'Tập hợp DV' : '')"
           >
             <Layers class="w-3.5 h-3.5 text-white shrink-0" />
             <span v-if="!isSidebarCollapsed" class="truncate">Tập Hợp Dịch Vụ</span>
@@ -4192,11 +4204,12 @@ onUnmounted(() => {
 
           <!-- Xóa dịch vụ -->
           <button 
+            data-testid="checkout-delete-service-btn"
             @click="openCancelServiceModal"
-            :disabled="!canOpenCancelServiceModal || isServiceOperationLoading"
+            :disabled="!canOpenCancelServiceModal || isServiceOperationLoading || !invoiceCan('service_del')"
             class="w-full flex items-center gap-1.5 px-2 py-[5px] rounded text-xs transition-colors"
-            :class="canOpenCancelServiceModal && !isServiceOperationLoading ? 'text-[#cbd5e1] hover:bg-[#334155] hover:text-white cursor-pointer' : 'text-[#64748b] cursor-not-allowed opacity-60'"
-            :title="isSidebarCollapsed ? 'Xóa dịch vụ' : ''"
+            :class="canOpenCancelServiceModal && !isServiceOperationLoading && invoiceCan('service_del') ? 'text-[#cbd5e1] hover:bg-[#334155] hover:text-white cursor-pointer' : 'text-[#64748b] cursor-not-allowed opacity-60'"
+            :title="invoiceLockTitle('service_del', isSidebarCollapsed ? 'Xóa dịch vụ' : '')"
           >
             <Trash2 class="w-3.5 h-3.5 text-white shrink-0" />
             <span v-if="!isSidebarCollapsed" class="truncate">Xóa Dịch Vụ</span>
@@ -4209,10 +4222,11 @@ onUnmounted(() => {
 
           <!-- Thêm đặt cọc -->
           <button 
-            v-if="can('fo.payment.create')"
+            data-testid="checkout-prepay-btn"
             @click="openPrepaymentModal"
-            class="w-full flex items-center gap-1.5 px-2 py-[5px] rounded text-[#cbd5e1] hover:bg-[#334155] hover:text-white transition-colors text-xs cursor-pointer"
-            :title="isSidebarCollapsed ? 'Thanh toán trước' : ''"
+            :disabled="!invoiceCan('prepay')"
+            class="w-full flex items-center gap-1.5 px-2 py-[5px] rounded text-[#cbd5e1] hover:bg-[#334155] hover:text-white transition-colors text-xs cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+            :title="invoiceLockTitle('prepay', isSidebarCollapsed ? 'Thanh toán trước' : '')"
           >
             <CreditCard class="w-3.5 h-3.5 text-white shrink-0" />
             <span v-if="!isSidebarCollapsed" class="truncate">Thanh Toán Trước</span>
@@ -4220,11 +4234,11 @@ onUnmounted(() => {
 
           <!-- Thanh toán (tạo hóa đơn): cần quyền thanh toán + tạo hóa đơn, cùng điều kiện với API settle-payment -->
           <button 
-            v-if="can('fo.payment.create') && can('fo.bill.create')"
             data-testid="checkout-pay-btn"
             @click="openPaymentModal"
-            class="w-full flex items-center gap-1.5 px-2 py-[5px] rounded text-[#cbd5e1] hover:bg-[#334155] hover:text-white transition-colors text-xs cursor-pointer"
-            :title="isSidebarCollapsed ? 'Thanh toán' : ''"
+            :disabled="!invoiceCan('pay')"
+            class="w-full flex items-center gap-1.5 px-2 py-[5px] rounded text-[#cbd5e1] hover:bg-[#334155] hover:text-white transition-colors text-xs cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+            :title="invoiceLockTitle('pay', isSidebarCollapsed ? 'Thanh toán' : '')"
           >
             <CreditCard class="w-3.5 h-3.5 text-white shrink-0" />
             <span v-if="!isSidebarCollapsed" class="truncate">Thanh Toán</span>
@@ -4232,12 +4246,12 @@ onUnmounted(() => {
 
           <!-- Xóa thanh toán -->
           <button 
-            v-if="can('fo.payment.create')"
+            data-testid="checkout-delete-payment-btn"
             @click="openDeletePaymentModal"
-            :disabled="selectedPaymentItems.length === 0 || isServiceOperationLoading"
+            :disabled="selectedPaymentItems.length === 0 || isServiceOperationLoading || !invoiceCan('pay_delete')"
             class="w-full flex items-center gap-1.5 px-2 py-[5px] rounded text-xs transition-colors"
-            :class="selectedPaymentItems.length > 0 && !isServiceOperationLoading ? 'text-[#cbd5e1] hover:bg-[#334155] hover:text-white cursor-pointer' : 'text-[#64748b] cursor-not-allowed opacity-60'"
-            :title="isSidebarCollapsed ? 'Xóa thanh toán' : ''"
+            :class="selectedPaymentItems.length > 0 && !isServiceOperationLoading && invoiceCan('pay_delete') ? 'text-[#cbd5e1] hover:bg-[#334155] hover:text-white cursor-pointer' : 'text-[#64748b] cursor-not-allowed opacity-60'"
+            :title="invoiceLockTitle('pay_delete', isSidebarCollapsed ? 'Xóa thanh toán' : '')"
           >
             <RotateCcw class="w-3.5 h-3.5 text-white shrink-0" />
             <span v-if="!isSidebarCollapsed" class="truncate">Xóa Thanh Toán</span>
@@ -4254,11 +4268,12 @@ onUnmounted(() => {
           <button
             type="button"
             data-testid="print-invoice-menu-btn"
-            @mouseenter="openPrintMenu"
+            :disabled="!invoiceCan('print')"
+            @mouseenter="invoiceCan('print') && openPrintMenu()"
             @mouseleave="closePrintMenuSoon"
-            @click="openPrintMenu"
-            :class="['w-full flex items-center gap-1.5 px-2 py-[5px] rounded transition-colors text-xs', printMenu.open ? 'bg-[#334155] text-white' : 'text-[#cbd5e1] hover:bg-[#334155] hover:text-white']"
-            :title="isSidebarCollapsed ? 'In hóa đơn' : ''"
+            @click="invoiceCan('print') && openPrintMenu()"
+            :class="['w-full flex items-center gap-1.5 px-2 py-[5px] rounded transition-colors text-xs', !invoiceCan('print') ? 'opacity-40 cursor-not-allowed text-[#64748b]' : printMenu.open ? 'bg-[#334155] text-white' : 'text-[#cbd5e1] hover:bg-[#334155] hover:text-white']"
+            :title="invoiceLockTitle('print', isSidebarCollapsed ? 'In hóa đơn' : '')"
           >
             <Printer class="w-3.5 h-3.5 text-white shrink-0" />
             <span v-if="!isSidebarCollapsed" class="truncate flex-1 text-left">In hóa đơn</span>
@@ -4289,8 +4304,10 @@ onUnmounted(() => {
 
           <!-- In VAT -->
           <button 
-            class="w-full flex items-center gap-1.5 px-2 py-[5px] rounded text-[#cbd5e1] hover:bg-[#334155] hover:text-white transition-colors text-xs"
-            :title="isSidebarCollapsed ? 'In VAT' : ''"
+            data-testid="checkout-vat-print-btn"
+            :disabled="!invoiceCan('vat_print')"
+            class="w-full flex items-center gap-1.5 px-2 py-[5px] rounded text-[#cbd5e1] hover:bg-[#334155] hover:text-white transition-colors text-xs disabled:cursor-not-allowed disabled:opacity-40"
+            :title="invoiceLockTitle('vat_print', isSidebarCollapsed ? 'In VAT' : '')"
           >
             <FileText class="w-3.5 h-3.5 text-white shrink-0" />
             <span v-if="!isSidebarCollapsed" class="truncate">In VAT</span>
@@ -4298,8 +4315,10 @@ onUnmounted(() => {
 
           <!-- Hủy VAT -->
           <button 
-            class="w-full flex items-center gap-1.5 px-2 py-[5px] rounded text-[#f87171] hover:bg-[#334155] transition-colors text-xs"
-            :title="isSidebarCollapsed ? 'Hủy VAT' : ''"
+            data-testid="checkout-vat-cancel-btn"
+            :disabled="!invoiceCan('vat_cancel')"
+            class="w-full flex items-center gap-1.5 px-2 py-[5px] rounded text-[#f87171] hover:bg-[#334155] transition-colors text-xs disabled:cursor-not-allowed disabled:opacity-40"
+            :title="invoiceLockTitle('vat_cancel', isSidebarCollapsed ? 'Hủy VAT' : '')"
           >
             <FileX class="w-3.5 h-3.5 text-[#f87171] shrink-0" />
             <span v-if="!isSidebarCollapsed" class="truncate">Hủy VAT</span>
@@ -4329,9 +4348,11 @@ onUnmounted(() => {
           <!-- Thanh toán công nợ -->
           <button
             v-if="canOpenDebtSettlement"
+            data-testid="checkout-debt-btn"
             @click="openDebtSettlementModal"
-            class="w-full flex items-center gap-1.5 px-2 py-[5px] rounded text-[#cbd5e1] hover:bg-[#334155] hover:text-white transition-colors text-xs"
-            :title="isSidebarCollapsed ? 'Thanh toán công nợ' : ''"
+            :disabled="!invoiceCan('debt')"
+            class="w-full flex items-center gap-1.5 px-2 py-[5px] rounded text-[#cbd5e1] hover:bg-[#334155] hover:text-white transition-colors text-xs disabled:cursor-not-allowed disabled:opacity-40"
+            :title="invoiceLockTitle('debt', isSidebarCollapsed ? 'Thanh toán công nợ' : '')"
           >
             <CreditCard class="w-3.5 h-3.5 text-white shrink-0" />
             <span v-if="!isSidebarCollapsed" class="truncate">Thanh toán công nợ</span>
@@ -4341,12 +4362,13 @@ onUnmounted(() => {
       </div>
 
       <!-- Bottom Button: Trả phòng -->
-      <div v-if="can('fo.checkout')" class="pt-2 border-t border-[#475569] shrink-0">
+      <div class="pt-2 border-t border-[#475569] shrink-0">
         <button 
+          data-testid="checkout-checkout-btn"
           @click="openCheckoutModal"
-          :disabled="!selectedBooking || isServiceOperationLoading"
-          class="w-full flex items-center justify-center gap-1.5 px-2 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded font-semibold shadow-sm transition-colors text-xs"
-          :title="isSidebarCollapsed ? (isRestoreCheckout ? 'Khôi phục checkout' : 'Trả phòng') : ''"
+          :disabled="!selectedBooking || isServiceOperationLoading || !invoiceCan('checkout')"
+          class="w-full flex items-center justify-center gap-1.5 px-2 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded font-semibold shadow-sm transition-colors text-xs disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-blue-600"
+          :title="invoiceLockTitle('checkout', isSidebarCollapsed ? (isRestoreCheckout ? 'Khôi phục checkout' : 'Trả phòng') : '')"
         >
           <LogOut class="w-3.5 h-3.5 rotate-180 shrink-0" />
           <span v-if="!isSidebarCollapsed" class="truncate">{{ isRestoreCheckout ? 'Khôi phục checkout' : 'Trả phòng' }}</span>

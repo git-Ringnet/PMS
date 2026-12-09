@@ -25,7 +25,10 @@ http.interceptors.request.use(
 
     // Màn hình đang thao tác (tab) để lịch sử thao tác ghi đúng cột "Màn hình"
     try {
+      // Phân quyền màn hình 08/12: vào Đặt phòng / Lễ tân / Buồng phòng không chọn tab là đang ở Sơ đồ phòng.
+      const currentModule = (window.location.pathname || '').split('/').filter(Boolean)[0]
       const tab = new URLSearchParams(window.location.search).get('tab')
+        || (['reservation', 'frontdesk', 'housekeeping'].includes(currentModule) ? 'room-map' : null)
       if (tab && !config.headers['X-Screen']) {
         config.headers['X-Screen'] = tab
       }
@@ -119,6 +122,12 @@ http.interceptors.response.use(
           .catch(() => {})
       } else if (status === 403) {
         console.error('Không có quyền truy cập')
+        // 09/12: máy chủ chặn vì không có quyền -> nạp lại quyền để các nút không có quyền chuyển xám
+        if (!String(error.config?.url || '').endsWith('/me')) {
+          import('@/stores/auth-store')
+            .then(({ useAuthStore }) => useAuthStore().refreshPermissions({ minInterval: 3000 }))
+            .catch(() => {})
+        }
       } else if (status === 500) {
         console.error('Lỗi máy chủ')
       }

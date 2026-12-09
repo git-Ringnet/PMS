@@ -43,7 +43,8 @@ class Row574PermissionScreensTest extends TestCase
         $this->seed(RbacMatrixSeeder::class);
 
         foreach (self::NEW_SCREENS as $screen => $viewCode) {
-            $rows = Permission::where('screen_code', $screen)->get();
+            // Chức năng trong màn hình (screen_type = feature, 08/12) không tính là thao tác Thêm/Sửa/Xóa của màn.
+            $rows = Permission::where('screen_code', $screen)->where('screen_type', '<>', 'feature')->get();
             $this->assertSame(['view'], $rows->pluck('action')->all(), "$screen chỉ có quyền Xem");
             $this->assertSame($viewCode, $rows->first()->code);
             $this->assertSame('FO', $rows->first()->module);
@@ -81,15 +82,32 @@ class Row574PermissionScreensTest extends TestCase
         $this->assertFalse($screen['is_custom']);
     }
 
-    public function test_screen_name_and_path_can_be_edited(): void
+    public function test_only_screen_name_and_visibility_can_be_edited(): void
     {
         $this->seed(RbacMatrixSeeder::class);
+        $path = Permission::where('code', 'fo.room_plan.view')->value('path');
 
-        $this->actingAs($this->admin())->putJson('/api/permission-screens/fo.room_plan', ['screen_name' => 'Kế hoạch phòng (mới)', 'path' => '/frontdesk?tab=room-plan'])
+        $this->actingAs($this->admin())->putJson('/api/permission-screens/fo.room_plan', ['screen_name' => 'Kế hoạch phòng (mới)', 'path' => '/khac'])
             ->assertOk();
 
         $this->assertSame('Kế hoạch phòng (mới)', Permission::where('code', 'fo.room_plan.view')->value('screen_name'));
-        $this->assertSame('/frontdesk?tab=room-plan', Permission::where('code', 'fo.room_plan.view')->value('path'));
+        $this->assertSame($path, Permission::where('code', 'fo.room_plan.view')->value('path'));
+
+        $this->actingAs($this->admin())->putJson('/api/permission-screens/fo.room_plan', ['is_hidden' => true])->assertOk();
+        $this->assertTrue((bool) Permission::where('code', 'fo.room_plan.view')->value('is_hidden'));
+        $this->assertSame('Kế hoạch phòng (mới)', Permission::where('code', 'fo.room_plan.view')->value('screen_name'));
+    }
+
+    public function test_adding_a_screen_with_an_existing_code_does_not_overwrite_it(): void
+    {
+        $this->seed(RbacMatrixSeeder::class);
+
+        $this->actingAs($this->admin())->postJson('/api/permission-screens', [
+            'application_code' => 'PMS', 'module' => 'FO', 'screen_code' => 'bill', 'screen_name' => 'Ghi đè', 'screen_type' => 'screen',
+        ])->assertStatus(422);
+
+        $this->assertSame('Hóa đơn phòng (Bill / Folio)', Permission::where('code', 'fo.bill.view')->value('screen_name'));
+        $this->assertFalse((bool) Permission::where('code', 'fo.bill.view')->value('is_custom'));
     }
 
     public function test_custom_screen_can_be_deleted_and_grants_are_removed_after_confirmation(): void
@@ -121,5 +139,33 @@ class Row574PermissionScreensTest extends TestCase
             ->assertStatus(403)
             ->assertJsonPath('message', 'Màn hình mặc định của hệ thống đang được dùng để kiểm tra quyền nên không xóa được. Có thể sửa tên hoặc bỏ tích quyền ở từng vai trò.');
         $this->assertGreaterThan(0, Permission::where('screen_code', 'fo.booking')->count());
+    }
+
+    public function test_screen_picked_from_the_menu_keeps_access_of_roles_that_already_open_it(): void
+    {
+        $this->seed(RbacMatrixSeeder::class);
+        $admin = $this->admin();
+        $branch = SystemBranch::create(['code' => 'B1', 'name' => 'CN 1']);
+        $role = Role::create(['code' => 'r_hk', 'name' => 'HK', 'level' => 3, 'is_active' => true]);
+        BranchRolePermission::create(['system_branch_id' => $branch->id, 'role_id' => $role->id, 'permission_id' => Permission::where('code', 'hk.service.view')->value('id')]);
+
+        // Phân quyền màn hình 08/12: chọn "Minibar" từ menu, không phải nhập mã / đường dẫn.
+        $this->actingAs($admin)->postJson('/api/permission-screens', [
+            'application_code' => 'PMS', 'module' => 'HK', 'screen_code' => 'menu_housekeeping_minibar', 'screen_name' => 'Minibar',
+            'screen_type' => 'screen', 'path' => '/housekeeping?tab=minibar', 'grant_from' => ['hk.service.view', 'hk.service.bill'],
+        ])->assertCreated();
+
+        $rows = Permission::where('screen_code', 'hk.menu_housekeeping_minibar')->get();
+        $this->assertSame(['view'], $rows->pluck('action')->all());
+        $this->assertTrue(BranchRolePermission::where(['role_id' => $role->id, 'permission_id' => $rows->first()->id])->exists());
+
+        // Chọn lại đúng màn đó -> báo đã có, không tạo trùng.
+        $this->actingAs($admin)->postJson('/api/permission-screens', [
+            'application_code' => 'PMS', 'module' => 'HK', 'screen_code' => 'menu_housekeeping_minibar_2', 'screen_name' => 'Minibar',
+            'screen_type' => 'screen', 'path' => '/housekeeping?tab=minibar',
+        ])->assertStatus(422);
+
+        // Đăng nhập trả về đường dẫn -> mã quyền Xem để menu và router chặn đúng màn hình.
+        $this->actingAs($admin)->getJson('/api/me')->assertJsonPath('screen_paths./housekeeping?tab=minibar', 'hk.menu_housekeeping_minibar.view');
     }
 }

@@ -1188,7 +1188,7 @@ const otherWarehouses = computed(() =>
               {{ toTitleCase(wh.name) }}
             </h2>
             <button
-              @click.stop="openEditModal(wh)"
+              v-feature="'hk.warehouse.manage_warehouse'" @click.stop="openEditModal(wh)"
               class="opacity-0 group-hover:opacity-100 transition-opacity p-1 text-slate-400 hover:text-[var(--pms-custom-theme,#006bdb)] hover:bg-slate-50 rounded-full bg-white cursor-pointer"
             >
               <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
@@ -1206,10 +1206,10 @@ const otherWarehouses = computed(() =>
             <div v-if="hiddenWarehouses.length === 0" class="px-3 py-3 text-xs text-slate-400 italic">Không có kho nào đang ẩn</div>
             <div v-for="hw in hiddenWarehouses" :key="hw.id" class="flex items-center justify-between gap-2 px-3 py-1.5 hover:bg-slate-50 text-xs">
               <span class="font-semibold text-slate-700 truncate">{{ hw.name }}</span>
-              <button @click="restoreWarehouse(hw)" :data-testid="'restore-warehouse-' + hw.id" class="btn-pms-primary h-7 px-2.5 text-xs rounded-md cursor-pointer">Hiện lại</button>
+              <button v-feature="'hk.warehouse.manage_warehouse'" @click="restoreWarehouse(hw)" :data-testid="'restore-warehouse-' + hw.id" class="btn-pms-primary h-7 px-2.5 text-xs rounded-md cursor-pointer">Hiện lại</button>
             </div>
           </div>
-          <button @click="openAddWarehouseModal" class="btn-pms-primary flex items-center gap-1.5 h-8 px-3 text-xs font-semibold rounded-lg shadow-sm cursor-pointer shrink-0">
+          <button v-feature="'hk.warehouse.manage_warehouse'" @click="openAddWarehouseModal" class="btn-pms-primary flex items-center gap-1.5 h-8 px-3 text-xs font-semibold rounded-lg shadow-sm cursor-pointer shrink-0">
             <Plus class="w-4 h-4" stroke-width="2.5" />
             Thêm Kho
           </button>
@@ -1247,7 +1247,7 @@ const otherWarehouses = computed(() =>
         </div>
 
         <div class="flex items-center gap-2">
-          <button @click="openMainStats" class="btn-pms-secondary flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold shadow-2xs cursor-pointer" title="Xem thống kê kho cả tháng">
+          <button v-feature="'hk.warehouse.export_stock'" @click="openMainStats" class="btn-pms-secondary flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold shadow-2xs cursor-pointer" title="Xem thống kê kho cả tháng">
             <BarChart2 class="w-4 h-4 text-indigo-500" />
             Thống Kê
           </button>
@@ -1265,11 +1265,11 @@ const otherWarehouses = computed(() =>
             <Receipt v-else class="w-4 h-4 text-sky-600" />
             <span>{{ isBillLoading ? 'Đang lấy bill...' : 'Lấy Bill Tháng' }}</span>
           </button>
-          <button @click="exportExcelLogs" class="btn-pms-secondary flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold shadow-2xs cursor-pointer" title="Xuất excel nhật ký kho cả tháng">
+          <button v-feature="'hk.warehouse.export_stock'" @click="exportExcelLogs" class="btn-pms-secondary flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold shadow-2xs cursor-pointer" title="Xuất excel nhật ký kho cả tháng">
             <FileSpreadsheet class="w-4 h-4 text-emerald-600" />
             Xuất Excel
           </button>
-          <button @click="openCheckModal" class="btn-pms-primary flex items-center gap-1.5 h-8 px-4 rounded-lg text-xs font-semibold shadow-2xs cursor-pointer">
+          <button v-feature="'hk.warehouse.stock_check'" @click="openCheckModal" class="btn-pms-primary flex items-center gap-1.5 h-8 px-4 rounded-lg text-xs font-semibold shadow-2xs cursor-pointer">
             <ClipboardList class="w-4 h-4" stroke-width="2.5" />
             Kiểm Kê Định Kỳ
           </button>
@@ -1436,7 +1436,7 @@ const otherWarehouses = computed(() =>
                     <span>{{ item.product_name }}</span>
                     <div class="flex items-center gap-1">
                       <span v-if="filterState.warningOnly && item.finalStock < lowStockQty && item.well_balance > 0" data-testid="low-stock-badge" class="px-1.5 py-0.5 rounded text-xs font-bold bg-rose-100 text-rose-800 border border-rose-200 shrink-0">🚨 Dưới định mức</span>
-                      <button @click="openTransferModal(item)" title="Chuyển kho" class="opacity-0 group-hover:opacity-100 transition-opacity ml-1 p-1 rounded hover:bg-sky-100 text-slate-400 hover:text-[var(--pms-custom-theme,#006bdb)] cursor-pointer">
+                      <button v-feature="'hk.warehouse.transfer_stock'" @click="openTransferModal(item)" title="Chuyển kho" class="opacity-0 group-hover:opacity-100 transition-opacity ml-1 p-1 rounded hover:bg-sky-100 text-slate-400 hover:text-[var(--pms-custom-theme,#006bdb)] cursor-pointer">
                         <ArrowRightLeft class="w-3.5 h-3.5" />
                       </button>
                     </div>
@@ -1453,13 +1453,13 @@ const otherWarehouses = computed(() =>
                     <div class="inline-flex items-center justify-center relative">
                       <button
                         type="button"
-                        @click.stop="stepLogVal(item.product_id, day, 'receive', -1)"
+                        v-feature="'hk.warehouse.daily_log'" @click.stop="stepLogVal(item.product_id, day, 'receive', -1)"
                         class="opacity-0 group-hover/cell:opacity-100 transition-opacity w-3.5 h-5 flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer border-none bg-transparent select-none p-0"
                         title="Giảm 1"
                       >
                         <Minus class="w-2.5 h-2.5" />
                       </button>
-                      <input
+                      <input v-feature="'hk.warehouse.daily_log'"
                         type="number" min="0"
                         :value="getLogVal(item.product_id, day, 'receive') || ''"
                         @change="e => onLogInput(item.product_id, day, 'receive', e.target.value)"
@@ -1468,7 +1468,7 @@ const otherWarehouses = computed(() =>
                       />
                       <button
                         type="button"
-                        @click.stop="stepLogVal(item.product_id, day, 'receive', 1)"
+                        v-feature="'hk.warehouse.daily_log'" @click.stop="stepLogVal(item.product_id, day, 'receive', 1)"
                         class="opacity-0 group-hover/cell:opacity-100 transition-opacity w-3.5 h-5 flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer border-none bg-transparent select-none p-0"
                         title="Tăng 1"
                       >
@@ -1481,13 +1481,13 @@ const otherWarehouses = computed(() =>
                     <div class="inline-flex items-center justify-center relative">
                       <button
                         type="button"
-                        @click.stop="stepLogVal(item.product_id, day, 'export', -1)"
+                        v-feature="'hk.warehouse.daily_log'" @click.stop="stepLogVal(item.product_id, day, 'export', -1)"
                         class="opacity-0 group-hover/cell:opacity-100 transition-opacity w-3.5 h-5 flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer border-none bg-transparent select-none p-0"
                         title="Giảm 1"
                       >
                         <Minus class="w-2.5 h-2.5" />
                       </button>
-                      <input
+                      <input v-feature="'hk.warehouse.daily_log'"
                         type="number" min="0"
                         :value="getLogVal(item.product_id, day, 'export') || ''"
                         @change="e => onLogInput(item.product_id, day, 'export', e.target.value)"
@@ -1496,7 +1496,7 @@ const otherWarehouses = computed(() =>
                       />
                       <button
                         type="button"
-                        @click.stop="stepLogVal(item.product_id, day, 'export', 1)"
+                        v-feature="'hk.warehouse.daily_log'" @click.stop="stepLogVal(item.product_id, day, 'export', 1)"
                         class="opacity-0 group-hover/cell:opacity-100 transition-opacity w-3.5 h-5 flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer border-none bg-transparent select-none p-0"
                         title="Tăng 1"
                       >
@@ -1822,10 +1822,10 @@ const otherWarehouses = computed(() =>
             <button @click="showAddProductCheckModal = true; loadProductsInStock()" class="btn-pms-primary flex items-center gap-1.5 h-8 px-4 rounded-lg text-xs font-semibold shadow-2xs cursor-pointer">
               <Plus class="w-4 h-4" stroke-width="2.5" /> Thêm
             </button>
-            <button @click="deleteCheck" v-if="modalCheck && !isCheckLocked" class="btn-pms-danger flex items-center gap-1.5 h-8 px-4 rounded-lg text-xs font-semibold shadow-2xs cursor-pointer">
+            <button v-feature="'hk.warehouse.delete_check'" @click="deleteCheck" v-if="modalCheck && !isCheckLocked" class="btn-pms-danger flex items-center gap-1.5 h-8 px-4 rounded-lg text-xs font-semibold shadow-2xs cursor-pointer">
               <Trash2 class="w-3.5 h-3.5" /> Xóa
             </button>
-            <button @click="saveCheck()" :disabled="isSaving" class="btn-pms-primary flex items-center gap-1.5 h-8 px-4 disabled:opacity-50 rounded-lg text-xs font-semibold shadow-2xs cursor-pointer">
+            <button v-feature="'hk.warehouse.stock_check'" @click="saveCheck()" :disabled="isSaving" class="btn-pms-primary flex items-center gap-1.5 h-8 px-4 disabled:opacity-50 rounded-lg text-xs font-semibold shadow-2xs cursor-pointer">
               <Save class="w-3.5 h-3.5" /> {{ isSaving ? 'Đang lưu...' : 'Lưu' }}
             </button>
             <button @click="exportExcelCheck" v-if="modalCheck" class="btn-pms-secondary flex items-center gap-1.5 h-8 px-4 rounded-lg text-xs font-semibold shadow-2xs cursor-pointer">

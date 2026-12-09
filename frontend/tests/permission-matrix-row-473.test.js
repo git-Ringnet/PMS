@@ -46,7 +46,7 @@ test('row 473: màn Sửa ứng dụng và màn Vai trò & Phân quyền dùng c
   assert.match(role, /<PermissionMatrix/)
   assert.match(org, /splitFrontOfficeModules\(response\.data\.data\.permissions/)
   const matrix = read('../src/pages/system/components/PermissionMatrix.vue')
-  assert.match(matrix, /PERMISSION_MODULE_LABELS/)
+  assert.match(read('../src/utils/permission-menu-matrix.js'), /PERMISSION_MODULE_LABELS/)
   assert.match(matrix, /module-access-toggle/)
 })
 

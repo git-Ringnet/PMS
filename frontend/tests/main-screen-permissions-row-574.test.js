@@ -5,7 +5,8 @@ import { canOpenScreen, filterMenuByPermission } from '../src/utils/screen-permi
 // Task 574 / 579: các màn hình chính (sơ đồ phòng, phòng trống, kế hoạch phòng, tìm kiếm chung...) có quyền riêng,
 // role không check thì không vào được dù vẫn vào được module Lễ tân / Đặt phòng.
 const user = (permissions) => ({ isSuperAdmin: false, isAdmin: false, permissions })
-const base = ['fo.frontdesk.view', 'fo.booking.view']
+// 08/12 v3: Đặt phòng (Sales) có quyền vào phân hệ riêng fo.reservation.view
+const base = ['fo.frontdesk.view', 'fo.booking.view', 'fo.reservation.view']
 
 const TABS = {
   'room-map': 'fo.room_map.view',

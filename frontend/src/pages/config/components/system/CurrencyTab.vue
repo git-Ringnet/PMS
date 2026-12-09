@@ -235,7 +235,7 @@ const totalCurrencyPages = computed(() => Math.ceil(filteredCurrencies.value.len
     </div>
 
     <div class="flex justify-between items-center mb-2 flex-wrap gap-2">
-      <button @click="openAddCurrency"
+      <button v-feature="['config.system.create', 'Thêm tiền tệ']" @click="openAddCurrency"
         class="px-4 py-2 bg-[#8dcbf4] hover:bg-[#70b2db] text-white rounded-lg text-sm font-bold flex items-center gap-1.5 border-none cursor-pointer shadow-xs transition-colors">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4" />
@@ -267,7 +267,7 @@ const totalCurrencyPages = computed(() => Math.ceil(filteredCurrencies.value.len
           </tr>
         </thead>
         <tbody>
-          <tr v-for="item in paginatedCurrencies" :key="item.id" @click="openEditCurrency(item)"
+          <tr v-for="item in paginatedCurrencies" :key="item.id" v-feature.row="['config.system.edit', 'Sửa tiền tệ']" @click="openEditCurrency(item)"
             class="border-b border-slate-100 hover:bg-slate-50/55 cursor-pointer">
             <td class="p-3 font-bold text-slate-800">{{ item.code }}</td>
             <td class="p-3">
@@ -291,7 +291,7 @@ const totalCurrencyPages = computed(() => Math.ceil(filteredCurrencies.value.len
             <td class="p-3 text-center font-bold text-slate-700">{{ item.decimals_to_round }}</td>
             <td class="p-3 text-right font-bold text-sky-700">{{ formatExchangeRate(item.exchange_rate) }}</td>
             <td class="p-3 text-right">
-              <button @click.stop="deleteCurrency(item.id)" class="p-1 hover:bg-red-50 rounded text-red-500 bg-transparent border-none cursor-pointer">
+              <button v-feature="['config.system.delete', 'Xóa tiền tệ']" @click.stop="deleteCurrency(item.id)" class="p-1 hover:bg-red-50 rounded text-red-500 bg-transparent border-none cursor-pointer">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                 </svg>

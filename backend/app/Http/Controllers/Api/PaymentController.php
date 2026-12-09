@@ -507,6 +507,10 @@ class PaymentController extends Controller
         if (!$user || $user->isSuperAdmin()) {
             return;
         }
+        // Thao tác từ màn Hóa đơn đã được xét theo quyền chức năng của màn (EnforceScreenFeatures).
+        if ($request->attributes->get(\App\Http\Middleware\EnforceScreenFeatures::GRANTED)) {
+            return;
+        }
 
         $required = $isAdvance ? 'fo.payment.create' : $depositPermission;
         $branchId = $request->attributes->get('_branch_id');

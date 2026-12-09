@@ -1,8 +1,11 @@
 <script setup>
-// Task 574 (note 3/12): xem lại danh sách màn hình phân quyền, sửa tên / đường dẫn, xóa màn hình do người dùng tự thêm.
+// Task 574 (note 3/12): xem lại danh sách màn hình phân quyền.
+// Phân quyền màn hình 08/12: chỉ đổi tên hiển thị và bật/tắt "Đang dùng" (ẩn khỏi bảng phân quyền thay cho xóa);
+// chỉ màn hình do người dùng tự thêm trước đây mới xóa được.
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { fetchPermissionScreens, updatePermissionScreen, deletePermissionScreen } from '@/services/company-service'
 import { useUiStore } from '@/stores/ui-store'
+import { PERMISSION_MODULE_LABELS } from '@/utils/screen-permissions'
 
 const props = defineProps({ applicationCode: { type: String, default: 'PMS' } })
 const emit = defineEmits(['close', 'changed'])
@@ -30,7 +33,21 @@ async function load() {
   } finally { loading.value = false }
 }
 
-function startEdit(item) { editing.value = { screen_code: item.screen_code, screen_name: item.screen_name, path: item.path || '', screen_type: item.screen_type || 'screen' } }
+function startEdit(item) { editing.value = { screen_code: item.screen_code, screen_name: item.screen_name } }
+
+const actionText = (item) => {
+  const standard = item.actions.filter(action => ACTION_LABELS[action]).map(action => ACTION_LABELS[action]).join(', ')
+  return item.features?.length ? `${standard} + ${item.features.length} chức năng` : standard
+}
+
+async function toggleVisible(item, visible) {
+  try {
+    await updatePermissionScreen(item.screen_code, { is_hidden: !visible })
+    item.is_hidden = !visible
+    emit('changed')
+    uiStore.showToast(visible ? 'Đã hiện màn hình trong bảng phân quyền' : 'Đã ẩn màn hình khỏi bảng phân quyền', 'success')
+  } catch (error) { uiStore.showToast(error.response?.data?.message || 'Không thể cập nhật màn hình', 'error') }
+}
 
 async function saveEdit() {
   if (!String(editing.value.screen_name || '').trim()) {
@@ -38,9 +55,7 @@ async function saveEdit() {
     return
   }
   try {
-    await updatePermissionScreen(editing.value.screen_code, {
-      screen_name: editing.value.screen_name, path: editing.value.path || null, screen_type: editing.value.screen_type,
-    })
+    await updatePermissionScreen(editing.value.screen_code, { screen_name: editing.value.screen_name })
     editing.value = null
     await load()
     emit('changed')
@@ -91,38 +106,38 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         <table v-else class="w-full border-collapse text-xs">
           <thead class="sticky top-0 bg-slate-50">
             <tr class="text-slate-600 font-bold border-b border-slate-200">
+              <th class="p-2.5 text-center w-20" title="Bỏ tích: ẩn màn hình khỏi bảng phân quyền (không mất dữ liệu, tích lại để hiện)">Đang dùng</th>
               <th class="p-2.5 text-left">Phân hệ</th>
-              <th class="p-2.5 text-left">Mã màn hình</th>
               <th class="p-2.5 text-left">Tên màn hình</th>
               <th class="p-2.5 text-left">Quyền</th>
               <th class="p-2.5 text-center">Số vai trò đang dùng</th>
-              <th class="p-2.5 text-left">Loại</th>
               <th class="p-2.5 text-center w-40">Thao tác</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
-            <tr v-for="item in filtered" :key="item.screen_code" class="hover:bg-slate-50/80" data-testid="permission-screen-row">
-              <td class="p-2.5 font-semibold">{{ item.module }}</td>
-              <td class="p-2.5">{{ item.screen_code }}</td>
-              <td class="p-2.5">
-                <span class="font-semibold text-slate-800">{{ item.screen_name }}</span>
-                <span v-if="item.path" class="block text-slate-400">{{ item.path }}</span>
-              </td>
-              <td class="p-2.5">{{ item.actions.map(action => ACTION_LABELS[action] || action).join(', ') }}</td>
-              <td class="p-2.5 text-center">{{ item.role_count }}</td>
-              <td class="p-2.5">{{ item.is_custom ? 'Tự thêm' : 'Mặc định' }}</td>
+            <tr v-for="item in filtered" :key="item.screen_code" class="hover:bg-slate-50/80" :class="item.is_hidden ? 'text-slate-400' : ''" data-testid="permission-screen-row">
               <td class="p-2.5 text-center">
-                <button class="px-3 py-1 mr-1 border border-slate-300 rounded-md bg-white hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer" @click="startEdit(item)">Sửa</button>
+                <input type="checkbox" data-testid="permission-screen-visible" class="w-4 h-4 accent-sky-500 cursor-pointer" :checked="!item.is_hidden" @change="toggleVisible(item, $event.target.checked)" />
+              </td>
+              <td class="p-2.5 font-semibold" :title="PERMISSION_MODULE_LABELS[item.module] || item.module">{{ item.module }}</td>
+              <td class="p-2.5">
+                <span class="font-semibold" :class="item.is_hidden ? '' : 'text-slate-800'">{{ item.screen_name }}</span>
+                <span v-if="item.is_hidden" class="ml-1 text-[10px] text-slate-400">(đang ẩn)</span>
+                <span v-if="item.features?.length" class="block text-slate-500" :title="item.features.join(', ')">Chức năng: {{ item.features.join(', ') }}</span>
+              </td>
+              <td class="p-2.5">{{ actionText(item) }}</td>
+              <td class="p-2.5 text-center">{{ item.role_count }}</td>
+              <td class="p-2.5 text-center">
+                <button class="px-3 py-1 mr-1 border border-slate-300 rounded-md bg-white hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer" @click="startEdit(item)">Đổi tên</button>
                 <button
-                  class="px-3 py-1 border rounded-md font-semibold"
-                  :class="item.is_custom ? 'border-red-300 text-red-600 bg-white hover:bg-red-50 cursor-pointer' : 'border-slate-200 text-slate-300 bg-white cursor-not-allowed'"
-                  :disabled="!item.is_custom"
-                  :title="item.is_custom ? 'Xóa màn hình' : 'Màn hình mặc định của hệ thống không xóa được'"
+                  v-if="item.is_custom"
+                  class="px-3 py-1 border rounded-md font-semibold border-red-300 text-red-600 bg-white hover:bg-red-50 cursor-pointer"
+                  title="Xóa màn hình tự thêm"
                   @click="removeScreen(item)"
                 >Xóa</button>
               </td>
             </tr>
-            <tr v-if="!filtered.length"><td colspan="7" class="p-8 text-center text-slate-400 italic">Không có màn hình nào</td></tr>
+            <tr v-if="!filtered.length"><td colspan="6" class="p-8 text-center text-slate-400 italic">Không có màn hình nào</td></tr>
           </tbody>
         </table>
       </div>
@@ -131,29 +146,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     <div v-if="editing" class="fixed inset-0 z-[110] bg-black/40 grid place-items-center p-4">
       <div class="bg-white w-[480px] rounded-xl shadow-2xl overflow-hidden border border-slate-200">
         <header class="px-5 py-3 bg-[#72c6e6] text-white font-bold text-sm flex items-center justify-between">
-          <span>Sửa màn hình</span>
+          <span>Đổi tên màn hình</span>
           <button @click="editing = null" class="text-white bg-transparent border-none cursor-pointer text-lg font-light leading-none">✕</button>
         </header>
         <div class="p-5 space-y-3 text-xs">
           <div>
-            <label class="font-bold text-slate-700 block mb-1">Mã màn hình</label>
-            <input :value="editing.screen_code" readonly title="Mã màn hình không được sửa" class="w-full border border-slate-300 rounded-md p-2 bg-slate-100 text-slate-500" />
-          </div>
-          <div>
             <label class="font-bold text-slate-700 block mb-1">Tên màn hình <span class="text-red-500">*</span></label>
             <input v-model="editing.screen_name" data-testid="edit-screen-name" class="w-full border rounded-md p-2 bg-[#FFF8DB] border-[#F1DD8A] focus:outline-sky-500" />
-          </div>
-          <div>
-            <label class="font-bold text-slate-700 block mb-1">Đường dẫn</label>
-            <input v-model="editing.path" class="w-full border border-slate-300 rounded-md p-2 bg-white focus:outline-sky-500" placeholder="/frontdesk?tab=room-plan" />
-          </div>
-          <div>
-            <label class="font-bold text-slate-700 block mb-1">Loại</label>
-            <select v-model="editing.screen_type" class="w-full border border-slate-300 rounded-md p-2 bg-white">
-              <option value="screen">Màn hình</option>
-              <option value="report">Báo cáo</option>
-              <option value="feature">Chức năng</option>
-            </select>
+            <p class="mt-1.5 text-slate-500">Tên hiển thị trong bảng phân quyền. Mã kỹ thuật do hệ thống quản lý nên không cần nhập.</p>
           </div>
         </div>
         <footer class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2.5">
