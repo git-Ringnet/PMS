@@ -138,7 +138,9 @@ class NightAuditController extends Controller
                     continue;
                 }
 
-                $adults = max(1, (int) $room->adults);
+                // Dòng 552: tách lại ngày cũ tính theo khách đã ở đêm đó (booking_room_guests), không theo khách hiện tại của phòng.
+                $adults = app(\App\Services\ChildBreakfastService::class)->adultsForNight($room, $bill->Date)
+                    ?? max(1, (int) $room->adults);
                 $nightBreakfastAmount = $room->breakfast ? round($breakfastRate * $adults, 2) : 0;
                 // Dòng 415/480: cộng ăn sáng trẻ em không phụ phí (nằm trong tiền phòng) của đêm này.
                 $childBreakfast = app(\App\Services\ChildBreakfastService::class)->roomIncludedBreakfast($room, $bill->Date);
