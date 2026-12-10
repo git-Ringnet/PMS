@@ -28,6 +28,8 @@ class ReportLookupController extends Controller
             'hotel-services' => $this->hotelServices($search),
             'report-shifts' => $this->distinctServiceBillOptions('Ca'),
             'service-departments' => $this->serviceDepartments(),
+            'sale-deposit-shifts' => $this->saleDepositShifts(),
+            'sale-deposit-departments' => $this->serviceDepartments(includeReservation: true),
             'rate-codes' => $this->rateCodes($search),
             'branches' => $this->branches($request),
             default => abort(404, 'Danh mục tham số báo cáo không tồn tại.'),
@@ -194,12 +196,30 @@ class ReportLookupController extends Controller
             ])->all();
     }
 
-    private function serviceDepartments(): array
+    private function saleDepositShifts(): array
+    {
+        return DB::table('shifts')
+            ->whereNotNull('name')
+            ->where('name', '<>', '')
+            ->orderBy('id')
+            ->pluck('name')
+            ->unique()
+            ->map(fn (string $name) => ['value' => $name, 'label' => $name])
+            ->values()
+            ->all();
+    }
+
+    private function serviceDepartments(bool $includeReservation = false): array
     {
         $fromDepartments = DB::table('departments')
             ->whereNotNull('code')
             ->where('code', '<>', '')
-            ->where('show', 1)
+            ->where(function ($query) use ($includeReservation): void {
+                $query->where('show', 1);
+                if ($includeReservation) {
+                    $query->orWhere('code', 'MR');
+                }
+            })
             ->orderBy('id')
             ->get(['code', 'name'])
             ->map(fn ($d) => [

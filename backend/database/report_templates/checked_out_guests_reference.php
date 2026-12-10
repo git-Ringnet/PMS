@@ -4,6 +4,110 @@ use Illuminate\Support\Facades\DB;
 
 return new class
 {
+    public function definition(bool $groupByCheckoutDay = true): array
+    {
+        $blocks = $this->blocks();
+        $html = $this->html();
+        if (! $groupByCheckoutDay) {
+            return ['content_json' => $blocks, 'content_html' => $html, 'css' => $this->css()];
+        }
+
+        $grouped = $this->transformCheckoutGrouping($blocks, $html, false);
+        if ($grouped === null) {
+            throw new RuntimeException('The checked-out guests reference no longer has its expected grouping.');
+        }
+
+        return $grouped + ['css' => $this->css()];
+    }
+
+    public function transformCheckoutGrouping(array $blocks, string $html, bool $rollback): ?array
+    {
+        $day = [
+            'id' => 'checked_out_day_group',
+            'field' => 'CheckoutDate',
+            'label' => 'Ngày trả phòng: {{row.CheckoutDateDisplay}}',
+            'className' => 'checkout-day-group',
+            'sort' => 'ASC',
+        ];
+        $total = [
+            'id' => 'checked_out_report_total',
+            'scope' => 'table',
+            'position' => 'after',
+            'className' => 'checkout-report-total',
+            'cells' => [
+                ['id' => 'checked_out_report_total_rooms_label', 'type' => 'text', 'content' => 'Tổng số phòng', 'colspan' => 2, 'align' => 'left'],
+                ['id' => 'checked_out_report_total_rooms', 'type' => 'binding', 'binding' => 'aggregate.rows.distinct_count.RentalRoomId', 'colspan' => 1, 'align' => 'center', 'format' => 'number'],
+                ['id' => 'checked_out_report_total_guests_label', 'type' => 'text', 'content' => 'Tổng số khách', 'colspan' => 2, 'align' => 'left'],
+                ['id' => 'checked_out_report_total_guests', 'type' => 'binding', 'binding' => 'aggregate.rows.count', 'colspan' => 1, 'align' => 'center', 'format' => 'number'],
+                ['id' => 'checked_out_report_total_empty', 'type' => 'text', 'content' => '', 'colspan' => 7],
+            ],
+        ];
+
+        if (($blocks['detail'][0]['id'] ?? '') !== 'checked_out_rows') {
+            return null;
+        }
+        $table = &$blocks['detail'][0];
+        $expected = $rollback ? ['CheckoutDate', 'BookingId'] : ['BookingId'];
+        if (array_column($table['groups'] ?? [], 'field') !== $expected
+            || count($table['columns'] ?? []) !== 13
+            || ($table['customRows'][1]['id'] ?? '') !== 'checked_out_group_total'
+            || ($table['customRows'][1]['level'] ?? null) !== ($rollback ? 1 : 0)
+            || ($rollback && (($table['customRows'][2] ?? null) != $total || ($table['groups'][0] ?? null) != $day))) {
+            return null;
+        }
+
+        $header = '<tr class="pms-group-header '.$day['className'].'" data-group-level="0" data-group-field="'.$day['field'].'" data-group-sort="'.$day['sort'].'"><td colspan="13">'.$day['label'].'</td></tr>';
+        $totalCells = '';
+        foreach ($total['cells'] as $cell) {
+            $value = isset($cell['binding']) ? '{{'.$cell['binding'].'|'.$cell['format'].'}}' : $cell['content'];
+            $totalCells .= '<td colspan="'.$cell['colspan'].'" style="text-align:'.($cell['align'] ?? 'left').';font-weight:bold">'.$value.'</td>';
+        }
+        $totalFooter = '<tfoot><tr class="'.$total['className'].'">'.$totalCells.'</tr></tfoot>';
+        $bodyPattern = '~(<tbody class="pms-grouped-rows" data-source="rows" data-group-configured="1" data-group-by=")'
+            .$expected[0].'(">)(.*?</tbody>).*?</table>~s';
+        if (preg_match_all($bodyPattern, $html, $tables) !== 1) {
+            return null;
+        }
+        $originalTable = $tables[0][0];
+        if (! $rollback && str_contains($originalTable, '<tfoot')) {
+            return null;
+        }
+
+        $before = [
+            'data-group-by="BookingId">',
+            'data-group-level="0" data-group-field="BookingId"',
+            '<tr class="pms-group-footer">',
+        ];
+        $after = [
+            'data-group-by="CheckoutDate">'.$header,
+            'data-group-level="1" data-group-field="BookingId"',
+            '<tr class="pms-group-custom-row pms-group-footer" data-group-level="1">',
+        ];
+        [$from, $to] = $rollback ? [$after, $before] : [$before, $after];
+        foreach ($from as $marker) {
+            if (substr_count($originalTable, $marker) !== 1) {
+                return null;
+            }
+        }
+        $tableHtml = str_replace($from, $to, $originalTable);
+        if ($rollback) {
+            if (substr_count($tableHtml, $totalFooter) !== 1) {
+                return null;
+            }
+            $tableHtml = str_replace($totalFooter, '', $tableHtml);
+            array_shift($table['groups']);
+            array_splice($table['customRows'], 2, 1);
+        } else {
+            $tableHtml = str_replace('</table>', $totalFooter.'</table>', $tableHtml);
+            array_unshift($table['groups'], $day);
+            array_splice($table['customRows'], 2, 0, [$total]);
+        }
+        $table['groupBy'] = $rollback ? 'BookingId' : $day['field'];
+        $table['customRows'][1]['level'] = $rollback ? 0 : 1;
+
+        return ['content_json' => $blocks, 'content_html' => str_replace($originalTable, $tableHtml, $html)];
+    }
+
     public function apply(): void
     {
         DB::table('templates')->where('report', 'CHECKED_OUT_GUESTS_STANDARD')->update([

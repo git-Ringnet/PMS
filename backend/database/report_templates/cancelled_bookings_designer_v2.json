@@ -1,0 +1,289 @@
+{
+  "header": [
+    {
+      "id": "cancelled_booking_hotel",
+      "type": "text",
+      "content": "<div class=\"hotel-header\"><div class=\"hotel-logo\">{{hotel.logo}}</div><div class=\"hotel-information\"><div><b>Địa chỉ:</b> {{hotel.address}}</div><div><b>Nhân viên:</b> {{report.generated_by}} <b class=\"generated-date\">Ngày:</b> {{report.generated_at}}</div></div></div>",
+      "style": {
+        "fontSize": "9px",
+        "marginBottom": "4px"
+      }
+    },
+    {
+      "id": "cancelled_booking_divider",
+      "type": "divider",
+      "content": "<hr class=\"header-divider\">",
+      "style": {
+        "marginBottom": "5px"
+      }
+    },
+    {
+      "id": "cancelled_booking_title",
+      "type": "text",
+      "content": "<h1>BÁO CÁO HỦY ĐĂNG KÝ</h1>",
+      "style": {
+        "textAlign": "center",
+        "fontSize": "20px",
+        "fontWeight": "bold",
+        "marginBottom": "5px"
+      }
+    },
+    {
+      "id": "cancelled_booking_period",
+      "type": "text",
+      "content": "<p class=\"report-period\"><b>Ngày:</b><span>{{parameters.p_from_date}}</span><b>~</b><span>{{parameters.p_to_date}}</span></p>",
+      "style": {
+        "textAlign": "center",
+        "fontSize": "9px",
+        "marginBottom": "10px"
+      }
+    }
+  ],
+  "detail": [
+    {
+      "id": "cancelled_booking_summary_table",
+      "type": "table",
+      "dataSource": "rows",
+      "tableType": "dynamic",
+      "tableStyle": "grid",
+      "isNew": false,
+      "visibleWhen": {
+        "parameter": "p_show_room_info",
+        "equals": false
+      },
+      "columns": [
+        {
+          "header": "Mã ĐK",
+          "value": "row.BookingCode",
+          "width": "7%",
+          "align": "center"
+        },
+        {
+          "header": "Tên ĐK",
+          "value": "row.BookingName",
+          "width": "13%",
+          "align": "left"
+        },
+        {
+          "header": "Công Ty",
+          "value": "row.Company",
+          "width": "10%",
+          "align": "left"
+        },
+        {
+          "header": "Ngày Tạo",
+          "value": "row.BookingDate",
+          "width": "8%",
+          "align": "center"
+        },
+        {
+          "header": "Ngày Đến",
+          "value": "row.BookingArrivalDate",
+          "width": "8%",
+          "align": "center"
+        },
+        {
+          "header": "Ngày Đi",
+          "value": "row.BookingDepartureDate",
+          "width": "8%",
+          "align": "center"
+        },
+        {
+          "header": "Ngày Hủy",
+          "value": "row.CancelDate",
+          "width": "8%",
+          "align": "center"
+        },
+        {
+          "header": "Giờ",
+          "value": "row.CancelTime",
+          "width": "6%",
+          "align": "center"
+        },
+        {
+          "header": "Người Hủy",
+          "value": "row.CancelledBy",
+          "width": "9%",
+          "align": "center"
+        },
+        {
+          "header": "Lý Do",
+          "value": "row.CancelReason",
+          "width": "16%",
+          "align": "left"
+        },
+        {
+          "header": "Hủy Trước",
+          "value": "row.DaysCancelBefore",
+          "width": "7%",
+          "align": "center"
+        }
+      ],
+      "style": {
+        "fontSize": "8px",
+        "marginTop": "4px",
+        "marginBottom": "0px"
+      },
+      "tableClassName": "cancel-summary-table",
+      "customRows": [
+        {
+          "id": "cancelled_booking_summary_totals",
+          "scope": "table",
+          "enabledBy": "aggregate.rows.count",
+          "cells": [
+            {
+              "id": "summary_bookings_label",
+              "type": "text",
+              "content": "Tổng BK",
+              "colspan": 1,
+              "align": "right",
+              "className": "total-label"
+            },
+            {
+              "id": "summary_bookings_count",
+              "type": "count",
+              "colspan": 1,
+              "align": "center",
+              "className": "total-value"
+            },
+            {
+              "id": "summary_totals_space",
+              "type": "text",
+              "content": "",
+              "colspan": 7,
+              "align": "left",
+              "className": ""
+            },
+            {
+              "id": "summary_rooms_label",
+              "type": "text",
+              "content": "Tổng phòng",
+              "colspan": 1,
+              "align": "right",
+              "className": "total-label"
+            },
+            {
+              "id": "summary_rooms_count",
+              "type": "sum",
+              "aggregateField": "RoomCount",
+              "colspan": 1,
+              "align": "center",
+              "className": "total-value"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cancelled_booking_room_table",
+      "type": "table",
+      "dataSource": "rows",
+      "tableType": "dynamic",
+      "tableStyle": "grid",
+      "isNew": false,
+      "visibleWhen": {
+        "parameter": "p_show_room_info",
+        "equals": true
+      },
+      "groupBy": "CancellationGroup",
+      "columns": [
+        {
+          "header": "Phòng",
+          "value": "row.Room",
+          "width": "15%",
+          "align": "center"
+        },
+        {
+          "header": "Loại Phòng",
+          "value": "row.RoomType",
+          "width": "20%",
+          "align": "center"
+        },
+        {
+          "header": "Ngày Đến",
+          "value": "row.RoomArrivalDate",
+          "width": "20%",
+          "align": "center"
+        },
+        {
+          "header": "Ngày Đi",
+          "value": "row.RoomDepartureDate",
+          "width": "20%",
+          "align": "center"
+        },
+        {
+          "header": "Giá",
+          "value": "row.Rate",
+          "width": "25%",
+          "align": "right",
+          "format": "number"
+        }
+      ],
+      "style": {
+        "fontSize": "8px",
+        "marginTop": "4px",
+        "marginBottom": "0px"
+      },
+      "tableClassName": "cancel-room-table",
+      "allowSourceGroupOrder": true,
+      "groups": [
+        {
+          "id": "cancelled_booking_group",
+          "field": "CancellationGroup",
+          "sort": "SOURCE",
+          "headerCells": [
+            {
+              "id": "cancelled_booking_group_information",
+              "type": "text",
+              "colspan": 5,
+              "className": "booking-group-cell",
+              "content": "<div class=\"booking-grid\"><div><b>Mã ĐK</b><span>{{row.BookingCode}}</span></div><div><b>Tên ĐK</b><span>{{row.BookingName}}</span></div><div><b>Công Ty</b><span>{{row.Company}}</span></div><div><b>Ngày Tạo</b><span>{{row.BookingDate}}</span></div><div><b>Ngày Đến</b><span>{{row.BookingArrivalDate}}</span></div><div><b>Ngày Đi</b><span>{{row.BookingDepartureDate}}</span></div><div><b>Ngày Hủy</b><span>{{row.CancelDate}}</span></div><div><b>Giờ</b><span>{{row.CancelTime}}</span></div><div><b>Người Hủy</b><span>{{row.CancelledBy}}</span></div><div><b>Lý Do</b><span>{{row.CancelReason}}</span></div><div><b>Hủy Trước</b><span>{{row.DaysCancelBefore}}</span></div></div>"
+            }
+          ]
+        }
+      ],
+      "customRows": [
+        {
+          "id": "cancelled_booking_room_totals",
+          "scope": "table",
+          "enabledBy": "aggregate.rows.count",
+          "cells": [
+            {
+              "id": "detail_bookings_label",
+              "type": "text",
+              "content": "Tổng BK",
+              "colspan": 2,
+              "align": "right",
+              "className": "total-label"
+            },
+            {
+              "id": "detail_bookings_count",
+              "type": "distinct_count",
+              "aggregateField": "BookingId",
+              "colspan": 1,
+              "align": "center",
+              "className": "total-value"
+            },
+            {
+              "id": "detail_rooms_label",
+              "type": "text",
+              "content": "Tổng phòng",
+              "colspan": 1,
+              "align": "right",
+              "className": "total-label"
+            },
+            {
+              "id": "detail_rooms_count",
+              "type": "distinct_count",
+              "aggregateField": "RoomId",
+              "colspan": 1,
+              "align": "center",
+              "className": "total-value"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "footer": []
+}

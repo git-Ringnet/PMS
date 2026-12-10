@@ -1,5 +1,12 @@
 # Trình thiết kế mẫu báo cáo
 
+## Sửa điều kiện hiển thị và font ngày 02/12/2026
+
+- `visibleWhen` dạng chuỗi giữ nguyên path/mode. Dạng `{parameter, equals}` hỗ trợ boolean hoặc `0/1`, chuẩn hóa thành `parameters.<parameter>` và `truthy/falsy` khi nạp/biên dịch; path đã có prefix không bị nối hai lần. Object ngoài contract báo lỗi thay vì tạo `[object Object]` và mất bảng.
+- Canvas và HTML chỉ ép font xuống mọi phần tử con khi có `textStyleOverrides.fontSize` tường minh. Font mặc định của wrapper vẫn tồn tại, nhưng không phát CSS descendant `!important` tự động; style riêng của header/cell/text được giữ. Thao tác đổi font block hiện có vẫn đánh dấu override và tiếp tục có hiệu lực.
+- Quy tắc mới thay thế các mô tả bên dưới về ép font xuống mọi phần tử con không điều kiện. Không tự sửa template đã lưu trong DB; cần UAT các mẫu cũ chỉ có `style.fontSize` nhưng thiếu marker override trước khi lưu lại hàng loạt.
+- Chi tiết phạm vi, kiểm thử và giới hạn: `report_shared_fixes_2026_12_02.md`.
+
 ## Designer operations v2
 
 - Đây là Designer block-based nội bộ của PMS; không sử dụng hoặc sao chép DevExpress/PDFme.

@@ -131,7 +131,8 @@ const mountFilters = (modelValue, lists = {}) => {
       ...props,
       reportCode: lists.reportCode || '',
       parameterSchema: lists.parameterSchema || [
-        { name: 'p_from_date', label: 'Chọn ngày' }, { name: 'p_shift', label: 'Ca làm việc' },
+        { name: 'p_from_date', label: 'Chọn ngày' }, { name: 'p_to_date', control: 'hidden' },
+        { name: 'p_shift', label: 'Ca làm việc' },
         { name: 'p_department', label: 'Chọn bộ phận' }, { name: 'p_user', label: 'Chọn người dùng' },
         { name: 'p_view_type', label: 'Loại dữ liệu' }, { name: 'p_order_by', label: 'Sắp xếp theo' },
         { name: 'p_order_type', label: 'Thứ tự' }, { name: 'p_show_details', label: 'Xem chi tiết', control: 'checkbox' },
@@ -255,8 +256,6 @@ test('emits a complete cloned model for controls, date range, and explicit submi
     p_order_type: 'DESC',
     p_view_type: 'correct',
     p_show_details: true,
-    p_freeitem: 0,
-    p_group_by_date: false,
   })
   assert.deepEqual(original, {
     p_from_date: '2026-09-09',
@@ -297,8 +296,6 @@ test('parent changes reset the draft and empty dropdown values remain defined', 
     p_from_date: '2026-09-09', p_to_date: '2026-09-09', p_shift: '',
     p_department: '', p_user: '', p_view_type: 'post', p_order_by: 'Ma',
     p_order_type: 'ASC', p_show_details: false,
-    p_freeitem: 0,
-    p_group_by_date: false,
   })
   props.modelValue = { p_from_date: '2026-09-01', p_to_date: '2026-09-03', p_view_type: 'FREE', p_shift: '2' }
   await nextTick()
@@ -385,4 +382,39 @@ test('renders migrated product sale toggle and keeps other control sets unchange
 
   product.app.unmount()
   invoice.app.unmount()
+})
+
+test('invoice update and submit contain exactly the nine schema keys even with stale product filters', () => {
+  const original = {
+    p_from_date: '2026-09-09', p_to_date: '2026-09-10', p_shift: '',
+    p_department: '', p_user: '', p_view_type: 'post', p_order_by: 'Ma',
+    p_order_type: 'ASC', p_show_details: false,
+    p_freeitem: 1, p_group_by_date: true,
+  }
+  const { app, container, updates, submissions } = mountFilters(original)
+  const shift = findElement(container, node => node.props.id?.endsWith('-shift'))
+  shift.props.onChange({ target: { value: '2' } })
+  findElement(container, node => node.type === 'form').props.onSubmit({ preventDefault() {} })
+  const expected = Object.fromEntries(Object.entries(original).filter(([key]) => !['p_freeitem', 'p_group_by_date'].includes(key)))
+  expected.p_shift = '2'
+  assert.deepEqual(updates.at(-1), expected)
+  assert.deepEqual(submissions.at(-1), expected)
+  assert.equal(original.p_shift, '')
+  app.unmount()
+})
+
+test('schema-defined product toggles and hidden values survive update and submit without extra defaults', () => {
+  const original = { p_freeitem: 0, p_group_by_date: false, hidden_zero: 0, hidden_false: false, hidden_empty: '', hidden_null: null }
+  const { app, container, updates, submissions } = mountFilters(original, { parameterSchema: [
+    { name: 'p_freeitem', label: 'Hàng bán', control: 'pill-toggle' },
+    { name: 'p_group_by_date', label: 'Nhóm theo ngày', control: 'checkbox' },
+    ...['hidden_zero', 'hidden_false', 'hidden_empty', 'hidden_null'].map(name => ({ name, control: 'hidden', configured: false })),
+  ] })
+  const toggle = findElement(container, node => node.type === 'input' && node.props.type === 'checkbox')
+  toggle.props.onChange({ target: { checked: true } })
+  findElement(container, node => node.type === 'form').props.onSubmit({ preventDefault() {} })
+  assert.deepEqual(updates.at(-1), { ...original, p_freeitem: 1 })
+  assert.deepEqual(submissions.at(-1), { ...original, p_freeitem: 1 })
+  assert.equal(original.p_freeitem, 0)
+  app.unmount()
 })

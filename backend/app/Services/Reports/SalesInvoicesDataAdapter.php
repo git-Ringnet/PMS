@@ -43,9 +43,10 @@ final class SalesInvoicesDataAdapter
             $dpCash = (float) ($processed['DPCash'] ?? 0);
             $dpCard = (float) ($processed['DPCard'] ?? 0);
 
-            // Defensive check: If payments were not joined but method is present
-            $totalSplit = $cash + $card + $voucher + $city + $dpCash + $dpCard;
-            if ($totalSplit == 0 && $amount != 0) {
+            // Older datasets may omit the split columns or leave all split columns at 0 when payment links lack group metadata.
+            $hasSplit = array_intersect(['Cash', 'Card', 'Voucher', 'City', 'DPCash', 'DPCard'], array_keys($processed)) !== [];
+            $splitTotal = abs($cash) + abs($card) + abs($voucher) + abs($city) + abs($dpCash) + abs($dpCard);
+            if ((! $hasSplit || $splitTotal == 0.0) && $amount != 0) {
                 $method = strtoupper((string) ($processed['PaymentMethod'] ?? ''));
                 if (str_contains($method, 'CA') || str_contains($method, 'TIỀN MẶT')) {
                     $cash = $amount;
@@ -55,7 +56,7 @@ final class SalesInvoicesDataAdapter
                     $voucher = $amount;
                 } elseif (str_contains($method, 'AC') || str_contains($method, 'CITY') || str_contains($method, 'CÔNG NỢ')) {
                     $city = $amount;
-                } else {
+                } elseif (! $hasSplit) {
                     $cash = $amount;
                 }
             }

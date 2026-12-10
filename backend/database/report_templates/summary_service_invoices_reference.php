@@ -56,8 +56,8 @@ return new class
                 'id' => 'summary_service_summary', 'type' => 'table', 'dataSource' => 'service_summary',
                 'tableType' => 'dynamic', 'tableClassName' => 'summary-service-summary-table',
                 'columns' => [
-                    ['field' => 'Label', 'header' => 'Doanh Thu', 'value' => 'row.Label', 'format' => 'text'],
-                    ['field' => 'Amount', 'header' => 'Tổng', 'value' => 'row.Amount', 'format' => 'number'],
+                    ['field' => 'Label', 'header' => 'Doanh Thu', 'value' => 'item.Label', 'format' => 'text'],
+                    ['field' => 'Amount', 'header' => 'Tổng', 'value' => 'item.Amount', 'format' => 'number'],
                 ],
                 ],
             ],

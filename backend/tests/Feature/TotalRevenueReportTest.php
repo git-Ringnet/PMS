@@ -137,6 +137,23 @@ class TotalRevenueReportTest extends TestCase
         $this->assertEquals(1200000, $notVat['Total']);
     }
 
+    public function test_adapter_maps_army_navy_transportation_and_broken_codes(): void
+    {
+        $rows = [
+            $this->row('DAY', '2026-09-05', 'PU', 'FO', 0, 800000),
+            $this->row('DAY', '2026-09-05', 'DO', 'FO', 0, 300000),
+            $this->row('DAY', '2026-09-05', 'BK', 'HK', 0, 150000),
+        ];
+
+        $adapted = (new TotalRevenueDataAdapter())->adapt($this->dataset($rows));
+        $day = $adapted['revenue']['days'][0];
+
+        $this->assertEquals(1100000, $day['Transportation']);
+        $this->assertEquals(150000, $day['Broken']);
+        $this->assertEquals(0, $day['Miscell']);
+        $this->assertEquals(1250000, $day['Total']);
+    }
+
     public function test_each_cell_drills_into_detail_report_with_its_service_codes(): void
     {
         $data = (new TotalRevenueDataAdapter())->adapt($this->dataset([

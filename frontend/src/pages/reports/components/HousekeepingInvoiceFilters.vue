@@ -111,10 +111,19 @@ watch(() => [props.modelValue, props.systemDate], ([value]) => replaceDraft(valu
 
 const isLocked = () => props.disabled || props.loading
 
+// Draft dùng chung nhiều loại hóa đơn; payload/snapshot chỉ chứa đúng schema
+// của báo cáo hiện tại, kể cả tham số hidden hoặc configured=false.
+const reportModel = () => {
+  const model = { ...props.modelValue, ...draft }
+  return Object.fromEntries(props.parameterSchema
+    .filter(parameter => parameter?.name)
+    .map(({ name }) => [name, Object.hasOwn(model, name) ? model[name] : '']))
+}
+
 const updateField = (key, value) => {
   if (isLocked() || !FILTER_KEYS.includes(key)) return
   draft[key] = value
-  emit('update:modelValue', { ...draft })
+  emit('update:modelValue', reportModel())
 }
 
 const updateDate = (key, value) => updateField(key, value)
@@ -137,7 +146,7 @@ const optionKey = (option, index) => `${String(optionValue(option))}-${index}`
 
 const submit = () => {
   if (isLocked()) return
-  emit('submit', { ...draft })
+  emit('submit', reportModel())
 }
 
 const orderTypes = [

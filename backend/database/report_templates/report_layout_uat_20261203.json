@@ -1,0 +1,361 @@
+{
+    "column_widths": {
+        "housekeeping": [
+            4.5,
+            8,
+            6,
+            11,
+            11.5,
+            11,
+            9,
+            6.5,
+            8.5,
+            7,
+            7,
+            6.5,
+            3.5
+        ]
+    },
+    "templates": {
+        "BREAKAGE_FREE_INVOICES_STANDARD": {
+            "report": "BREAKAGE_FREE_INVOICES",
+            "fingerprints": [
+                "2a322e46791553f0b090beef9ab06f2c90f3eef222c34d8630ecc9cee742a8f5"
+            ],
+            "kind": "tables",
+            "tables": [
+                "table.laundry-free-invoices-table",
+                "#BREAKAGE_FREE_INVOICES_table table",
+                "table.laundry-free-product-summary",
+                "#laundry_free_product_summary_table table"
+            ],
+            "width_set": "housekeeping",
+            "width_tables": [
+                "table.laundry-free-invoices-table",
+                "#BREAKAGE_FREE_INVOICES_table table"
+            ]
+        },
+        "BREAKAGE_INVOICES_STANDARD": {
+            "report": "BREAKAGE_INVOICES",
+            "fingerprints": [
+                "1e19e4eefccc7b07674a14c741c9a1809d1ebb120ddf5f069c1912004c7b3275"
+            ],
+            "kind": "tables",
+            "tables": [
+                "table.laundry-invoices-table",
+                "#BREAKAGE_INVOICES_table table",
+                "table.laundry-product-summary",
+                "#laundry_product_summary_table table"
+            ],
+            "width_set": "housekeeping",
+            "width_tables": [
+                "table.laundry-invoices-table",
+                "#BREAKAGE_INVOICES_table table"
+            ]
+        },
+        "CANCELLED_INVOICES_PAYMENTS_REFERENCE": {
+            "report": "CANCELLED_INVOICES_PAYMENTS",
+            "fingerprints": [
+                "6867441510d8ac85b49b37d19c22da085b811352b64f528c74d53e6c98d6b3bc"
+            ],
+            "kind": "tables",
+            "tables": [
+                "table.cancelled-invoices-payments-table"
+            ]
+        },
+        "COMPANY_OCCUPANCY_REFERENCE": {
+            "report": "COMPANY_OCCUPANCY",
+            "fingerprints": [
+                "e7c4b117b9bb03ad1006ba7e019785a8bbc291f57fc4fded445036ba2c115187"
+            ],
+            "kind": "tables",
+            "tables": [
+                "table.company-occupancy-table"
+            ]
+        },
+        "DAILY_FRONTDESK_REFERENCE": {
+            "report": "DAILY_FRONTDESK",
+            "fingerprints": [
+                "e2c8eb85cdb098944c2210321943b8a6c49b4b3cd87afd8da2e58185bf618492"
+            ],
+            "kind": "tables",
+            "tables": [
+                "table.daily-frontdesk-table"
+            ]
+        },
+        "DEPOSITS_SALE_REFERENCE": {
+            "report": "DEPOSITS_SALE",
+            "fingerprints": [
+                "e1de38ad87208d2c11c10983c1e15eeaad432d3bff02233fdd1e340d6d62e28c",
+                "b46b4376b54349d29629351033e98b4176b44fb570666ea3b3b0869be4fa2ba9"
+            ],
+            "kind": "tables",
+            "tables": [
+                "#deposits_sale_table table",
+                "#deposits_sale_allocation table"
+            ]
+        },
+        "DEPOSITS_SUMMARY_REFERENCE": {
+            "report": "DEPOSITS_SUMMARY",
+            "fingerprints": [
+                "92744e97f37d8a3e4ba803ff2a28b3fd9ad3fa8751e097f3dd2c36b903a0b802",
+                "b27e6b8131f65a059cc65df569219ea273fff750952593fc9b12cd694433ab66"
+            ],
+            "kind": "tables",
+            "tables": [
+                "table.deposits-summary-table"
+            ]
+        },
+        "EXPECTED_BREAKFAST_ARMY_SUMMARY": {
+            "report": "EXPECTED_BREAKFAST",
+            "fingerprints": [
+                "6eb1cae4e3281088f889ce08c4bfd73173870a1acca150da717b1af234011f86"
+            ],
+            "kind": "tables",
+            "tables": [
+                "table.breakfast-summary-table",
+                "table.country-summary-table"
+            ]
+        },
+        "EXPECTED_BREAKFAST_DETAIL": {
+            "report": "EXPECTED_BREAKFAST",
+            "fingerprints": [
+                "c292dad662f0f189cd827bb22823235f7a597bac5d75d47825829bc9b06c1839"
+            ],
+            "kind": "tables",
+            "tables": [
+                "table.breakfast-detail-table"
+            ]
+        },
+        "EXPECTED_BREAKFAST_DTX_SUMMARY": {
+            "report": "EXPECTED_BREAKFAST",
+            "fingerprints": [
+                "c6751475ce928844438a21fede4fee09e5a2a63f7275b027b26a25d01944807e"
+            ],
+            "kind": "tables",
+            "tables": [
+                "table.breakfast-summary-table",
+                "table.country-summary-table"
+            ]
+        },
+        "LAUNDRY_FREE_INVOICES_STANDARD": {
+            "report": "LAUNDRY_FREE_INVOICES",
+            "fingerprints": [
+                "c9f8106abfd69bd20a8ad1f312759445738b59534ae95905d81e5ea5b2459616"
+            ],
+            "kind": "tables",
+            "tables": [
+                "table.laundry-free-invoices-table",
+                "#laundry_free_invoices_table table",
+                "table.laundry-free-product-summary",
+                "#laundry_free_product_summary_table table"
+            ],
+            "width_set": "housekeeping",
+            "width_tables": [
+                "table.laundry-free-invoices-table",
+                "#laundry_free_invoices_table table"
+            ]
+        },
+        "LAUNDRY_INVOICES_STANDARD": {
+            "report": "LAUNDRY_INVOICES",
+            "fingerprints": [
+                "0ab976332e11d125a81c67d82473bd43d6b181335a04540588256bfa0897a22c",
+                "52642a86e3655d32c2f98a042571acc6c5a01cfc057079f160300b8b7385ef40"
+            ],
+            "kind": "tables",
+            "tables": [
+                "table.laundry-invoices-table",
+                "#laundry_invoices_table table",
+                "table.laundry-product-summary",
+                "#laundry_product_summary_table table"
+            ],
+            "width_set": "housekeeping",
+            "width_tables": [
+                "table.laundry-invoices-table",
+                "#laundry_invoices_table table"
+            ]
+        },
+        "MINIBAR_FREE_INVOICES_STANDARD": {
+            "report": "MINIBAR_FREE_INVOICES",
+            "fingerprints": [
+                "8a904c037bf09e1312c79d0594a04068d8cf217aac8745ec1839aab77a7ac83b"
+            ],
+            "kind": "tables",
+            "tables": [
+                "table.minibar-free-invoices-table",
+                "#minibar_free_invoices_table table",
+                "table.minibar-free-product-summary",
+                "#minibar_free_product_summary_table table"
+            ],
+            "width_set": "housekeeping",
+            "width_tables": [
+                "table.minibar-free-invoices-table",
+                "#minibar_free_invoices_table table"
+            ]
+        },
+        "MINIBAR_INVOICES_BY_PRODUCT_STANDARD": {
+            "report": "MINIBAR_INVOICES_BY_PRODUCT",
+            "fingerprints": [
+                "69d3183b9fdbc7efd55a2af28300876cf7e48d24f8368851fd9236130a19bde0"
+            ],
+            "kind": "tables",
+            "tables": [
+                "#minibar_product_table table"
+            ]
+        },
+        "MINIBAR_INVOICES_STANDARD": {
+            "report": "MINIBAR_INVOICES",
+            "fingerprints": [
+                "bbc908c8be3e6af86c06bcaaebbdb6fe835ccfc78f2acc18436961328a82aaed"
+            ],
+            "kind": "tables",
+            "tables": [
+                "table.laundry-invoices-table",
+                "#MINIBAR_INVOICES_table table",
+                "table.laundry-product-summary",
+                "#laundry_product_summary_table table"
+            ],
+            "width_set": "housekeeping",
+            "width_tables": [
+                "table.laundry-invoices-table",
+                "#MINIBAR_INVOICES_table table"
+            ]
+        },
+        "OOO_LOCK_HISTORY_STANDARD": {
+            "report": "OOO_LOCK_HISTORY",
+            "fingerprints": [
+                "11a79f5c0d24e9eb1990cb67b361df1723ca93673b9cc3b3ed0e153f4216ecfa"
+            ],
+            "kind": "tables",
+            "tables": [
+                "table.ooo-lock-table"
+            ]
+        },
+        "OOS_LOCK_HISTORY_STANDARD": {
+            "report": "OOS_LOCK_HISTORY",
+            "fingerprints": [
+                "2911592f5f53c6edf4ec53cd6b994f80c7828f804b4a0c68c50a34a01c756e08"
+            ],
+            "kind": "tables",
+            "tables": [
+                "table.oos-lock-table"
+            ]
+        },
+        "PAID_COMPANY_DEBTS_LEGACY_ARMY_V2": {
+            "report": "PAID_COMPANY_DEBTS",
+            "fingerprints": [
+                "d1978c0cb57172171183673d0706815998eade32422049afe24f2cb4189cd27b"
+            ],
+            "kind": "tables",
+            "tables": [
+                "table.paid-company-debts-table",
+                "table.payment-method-summary-table"
+            ]
+        },
+        "PAID_COMPANY_DEBTS_REFERENCE": {
+            "report": "PAID_COMPANY_DEBTS",
+            "fingerprints": [
+                "bd707088e0e112aa800bd5804d8dc3d0cb00a40d8398759da296a4f6a9b3639e"
+            ],
+            "kind": "tables",
+            "tables": [
+                "table.paid-company-debts-table",
+                "table.payment-method-summary-table"
+            ]
+        },
+        "ROOM_RATE_STATISTICS_REFERENCE": {
+            "report": "ROOM_RATE_STATISTICS",
+            "fingerprints": [
+                "e174db38f2ac64fb6113523f4bd54180e6f67cb08a9f9340e65885e7195ecf2b",
+                "92a1afc0b85cb5b27a6ac7b57aa39625105b57b3c70f7c9d5fd18e6018933d0d"
+            ],
+            "kind": "tables",
+            "tables": [
+                "table.room-rate-statistics-table"
+            ]
+        },
+        "ROOM_SPECIAL_REQUESTS_REFERENCE": {
+            "report": "ROOM_SPECIAL_REQUESTS",
+            "fingerprints": [
+                "521c9dc0ea4d0effce99eecd9ec8ee4c8d93bdced0842cbac92f3ceb78a43522"
+            ],
+            "kind": "tables",
+            "tables": [
+                "table.room-special-requests-table"
+            ]
+        },
+        "SALESPERSON_REVENUE_SUMMARY_REFERENCE": {
+            "report": "SALESPERSON_REVENUE_SUMMARY",
+            "fingerprints": [
+                "22f3fc0d4191568d47fb498012ac0473963bdcfd26adb09eab6a8b185b381e0a",
+                "009d0a056e4f0d4787e8a61455278996b62e5a9dfd3bf086910ad403b48d020f"
+            ],
+            "kind": "tables",
+            "tables": [
+                "table.salesperson-summary-table"
+            ]
+        },
+        "SALES_INVOICES_REFERENCE": {
+            "report": "SALES_INVOICES",
+            "fingerprints": [
+                "a8d99dd342aa7a5492e92ba46bfb42b337e767e7117a5188d4aebf538885f437"
+            ],
+            "kind": "tables",
+            "tables": [
+                "table.sales-invoices-table",
+                "table.sales-invoices-allocation-table"
+            ]
+        },
+        "SUMMARY_SERVICE_INVOICES_REFERENCE": {
+            "report": "SUMMARY_SERVICE_INVOICES",
+            "fingerprints": [
+                "f40e37c12ecb7e4ac3023543b77feb5729c23dd21febbe86004abdc2addfc04c",
+                "1d8ae66bd21e1300134f140704e8599bb67b1e204ee3999e86611005aa91d944"
+            ],
+            "kind": "tables",
+            "tables": [
+                "table.summary-service-invoices-table",
+                "table.summary-service-summary-table"
+            ]
+        },
+        "TOTAL_REVENUE_REFERENCE": {
+            "report": "TOTAL_REVENUE",
+            "fingerprints": [
+                "7a0708bc70f1cbbaad5154a37d3c1a13cb1e0ee2b5182d5227a9f78daee888dd"
+            ],
+            "kind": "revenue_legend"
+        },
+        "UNPAID_SERVICE_BILLS_REFERENCE": {
+            "report": "UNPAID_SERVICE_BILLS",
+            "fingerprints": [
+                "6905469147975f805ac529630687372503c83893d40e0091edf644d6c4ee2b28",
+                "4320ff1d6f9b2b9dea4ce45d22cfe5ed5c3e4591cd2ffd1762d5d4fb3d4310a3"
+            ],
+            "kind": "tables",
+            "tables": [
+                "table.unpaid-service-bills-table"
+            ]
+        },
+        "VIP_GUESTS_STANDARD": {
+            "report": "VIP_GUESTS",
+            "fingerprints": [
+                "1306b59a0579b57eb2682259bdf9cdceb5282be5539cd68845f965bf051a0a9f",
+                "a67ae5a418c5a923a08c2c3577d82260a9395252ddd876199c016e2fd81d68d7"
+            ],
+            "kind": "tables",
+            "tables": [
+                "table.vip-guests-table"
+            ]
+        },
+        "WEEKLY_ROOM_REPORT_REFERENCE": {
+            "report": "WEEKLY_ROOM_REPORT",
+            "fingerprints": [
+                "cda360bbee1c4eca9bd8546cc8ad4ed7989e874260723209b118f5ddf430fadb"
+            ],
+            "kind": "tables",
+            "tables": [
+                "table.weekly-room-report-table"
+            ]
+        }
+    }
+}

@@ -97,7 +97,7 @@ return new class
 
         $definitions = [
             ['STT', 'STT', '3%', 'center', null],
-            ['Ma', 'Mã HĐ', '5%', 'center', 'number'],
+            ['Ma', 'Mã HĐ', '5%', 'center', null],
             ['RegisterID2', 'Mã ĐK', '5%', 'center', null],
             ['ArrivalDateVW', 'Ngày đến', '5%', 'center', null],
             ['DepartureDateVW', 'Ngày đi', '5%', 'center', null],
@@ -397,7 +397,8 @@ return new class
             $value = (string) ($column['value'] ?? '');
             $format = ($column['format'] ?? '') === 'number' ? '|number' : '';
             $style = $this->compileStyle($column['cellStyle'] ?? []);
-            $html .= '<td style="'.$style.'">{{'.$value.$format.'}}</td>'.PHP_EOL;
+            $valueType = $value === 'row.Ma' ? ' data-pms-value-type="text"' : '';
+            $html .= '<td style="'.$style.'"'.$valueType.'>{{'.$value.$format.'}}</td>'.PHP_EOL;
         }
         $html .= '</tr>'.PHP_EOL;
 
