@@ -279,6 +279,10 @@ class ReportDefinitionController extends Controller
 
     private function executeReportSource(ReportDefinition $reportDefinition, array $parameters, Request $request): array
     {
+        if ($reportDefinition->code === 'CANCELLED_INVOICES_PAYMENTS') {
+            $parameters['p_show_dep_date'] ??= true;
+        }
+
         $division = $parameters['p_division'] ?? '__current__';
         $multiBranchReports = ['CANCELLED_ROOMS', 'NO_SHOW', 'NO_SHOW_BY_DAY', 'WEEKLY_ROOM_REPORT'];
         if (!in_array($reportDefinition->code, $multiBranchReports, true) || !in_array($division, ['', '__all__'], true)) {
@@ -578,7 +582,7 @@ class ReportDefinitionController extends Controller
             'parameter_ui_schema.*.required' => 'nullable|boolean',
             'parameter_ui_schema.*.default' => 'nullable',
             'parameter_ui_schema.*.options' => 'nullable|array',
-            'parameter_ui_schema.*.options_source' => 'nullable|string|in:areas,outlets,companies,bookings,rooms,room-classes,registration-statuses,users,hotel-services,report-shifts,service-departments,branches',
+            'parameter_ui_schema.*.options_source' => 'nullable|string|in:areas,outlets,companies,markets,bookings,rooms,room-classes,registration-statuses,users,hotel-services,report-shifts,service-departments,rate-codes,branches,sale-deposit-shifts,sale-deposit-departments',
             'parameter_ui_schema.*.range_end_parameter' => 'nullable|string|max:128',
             'parameter_ui_schema.*.empty_label' => 'nullable|string|max:100',
             'parameter_ui_schema.*.cascade_shift_times' => 'nullable|array',
