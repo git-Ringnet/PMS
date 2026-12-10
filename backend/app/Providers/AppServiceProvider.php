@@ -101,7 +101,7 @@ class AppServiceProvider extends ServiceProvider
 
             // Phát Broadcast Event Realtime cho các model quan trọng
             try {
-                if (in_array($targetType, ['Room', 'RoomLock', 'BookingRoom', 'Booking', 'BookingRoomService', 'Payment', 'BookingRoomGuest', 'Guest'])) {
+                if (in_array($targetType, ['Room', 'RoomLock', 'BookingRoom', 'Booking', 'BookingRoomService', 'ServiceBill', 'Payment', 'BookingRoomGuest', 'Guest'])) {
                     if ($targetType === 'Room') {
                         if (!in_array($targetId, $dispatchedRooms)) {
                             $dispatchedRooms[] = $targetId;
@@ -162,6 +162,14 @@ class AppServiceProvider extends ServiceProvider
                                 $dispatchedReservations[] = $bookingId;
                                 event(new \App\Events\ReservationUpdated($bookingId, 'updated', "Service {$action}"));
                             }
+                        }
+                    } elseif ($targetType === 'ServiceBill') {
+                        // Bill gắn thẳng vào phòng/Master (tách, chuyển, tập hợp bill) không đổi booking_room_services:
+                        // vẫn phải báo để màn Hóa đơn ở máy khác tải lại.
+                        $bookingId = $model->RegisterID2 ?: $model->RegisterId1;
+                        if ($bookingId && !in_array($bookingId, $dispatchedReservations)) {
+                            $dispatchedReservations[] = $bookingId;
+                            event(new \App\Events\ReservationUpdated($bookingId, $action, "Service bill {$action}"));
                         }
                     } elseif ($targetType === 'Payment') {
                         $bookingId = $model->booking_id;

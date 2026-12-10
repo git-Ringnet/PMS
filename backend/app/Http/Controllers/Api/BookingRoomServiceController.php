@@ -1727,6 +1727,38 @@ class BookingRoomServiceController extends Controller
     }
 
     /** Lịch sử thao tác cho bill ở dòng Master (cột Mã phòng để trống trừ khi chuyển xuống phòng). */
+    /** Tách một bill không có dòng booking_room_services (bill Master hoặc bill gắn thẳng vào phòng) theo số tiền. */
+    private function splitWholeBillByAmount(ServiceBill $bill, float $amount, int $folio, string $notAllowedMessage): ServiceBill
+    {
+        if ($bill->PaymentId !== null || $bill->VatId !== null || (int) $bill->Status !== 1 || (int) $bill->Edit === 1) abort(422, $notAllowedMessage);
+        $total = round((float) $bill->Amount, 2); $target = round($amount, 2);
+        if ($target <= 0 || $target >= $total) abort(422, 'Số tiền tách phải lớn hơn 0 và nhỏ hơn tổng tiền bill.');
+        $source = round($total - $target, 2); $now = now();
+        $split = $bill->replicate(); $split->Amount = $target; $split->Folio = (string) $folio; $split->UpdatedDate = $now; $split->save();
+        $bill->Amount = $source; $bill->UpdatedDate = $now; $bill->save();
+        $details = ServiceBillDetail::where('BillServiceId', $bill->Ma)->lockForUpdate()->get();
+        $allocated = 0;
+        foreach ($details as $index => $detail) {
+            $lineTotal = (float) $detail->Amount;
+            $lineTarget = $index === $details->count() - 1 ? round($target - $allocated, 2) : round($target * ($lineTotal / ($total ?: 1)), 2);
+            $allocated += $lineTarget;
+            $detail->Amount = round($lineTotal - $lineTarget, 2); $detail->Quantity = $detail->OriginalRate ? $detail->Amount / (float) $detail->OriginalRate : $detail->Quantity; $detail->save();
+            $splitDetail = $detail->replicate(); $splitDetail->BillServiceId = $split->Ma; $splitDetail->Amount = $lineTarget; $splitDetail->Quantity = $detail->OriginalRate ? $lineTarget / (float) $detail->OriginalRate : $detail->Quantity; $splitDetail->save();
+        }
+        return $split;
+    }
+
+    /** Dòng 55: "* Dịch vụ X, số tiền: 500,000, tách làm 2, số tiền 1 250,000, folio 1, số tiền 2 250,000, folio 1" */
+    private function logSplitBill(?ServiceBill $logBill, Request $request, $bookingId, ?string $roomId): void
+    {
+        if (! $logBill) return;
+        $money = fn ($v) => \App\Services\ActivityLogService::money($v);
+        $total = (float) $logBill->Amount;
+        $part2 = (float) $request->amount;
+        $this->logMasterBill('Modify', "* Dịch vụ {$logBill->DescriptionServive}, số tiền: {$money($total)}, tách làm 2, số tiền 1 {$money($total - $part2)}, folio "
+            . ($logBill->Folio ?: 1) . ", số tiền 2 {$money($part2)}, folio {$request->folio}", $bookingId, $roomId, $request);
+    }
+
     private function logMasterBill(string $action, string $description, $bookingId, ?string $roomId, Request $request): void
     {
         try {
@@ -1756,32 +1788,33 @@ class BookingRoomServiceController extends Controller
             $logBill = ServiceBill::whereKey($request->bill_ids[0])->first();
             $result = DB::transaction(function () use ($request, $bookingId) {
                 $bill = ServiceBill::whereKey($request->bill_ids[0])->where('RegisterID2', $bookingId)->whereNull('RentalRoomId2')->lockForUpdate()->firstOrFail();
-                if ($bill->PaymentId !== null || $bill->VatId !== null || (int) $bill->Status !== 1 || (int) $bill->Edit === 1) abort(422, 'Chỉ được tách dịch vụ Master chưa thanh toán và chưa xuất VAT.');
-                $total = round((float) $bill->Amount, 2); $target = round((float) $request->amount, 2);
-                if ($target <= 0 || $target >= $total) abort(422, 'Số tiền tách phải lớn hơn 0 và nhỏ hơn tổng tiền bill.');
-                $source = round($total - $target, 2); $now = now();
-                $split = $bill->replicate(); $split->Amount = $target; $split->Folio = (string) $request->folio; $split->UpdatedDate = $now; $split->save();
-                $bill->Amount = $source; $bill->UpdatedDate = $now; $bill->save();
-                $details = ServiceBillDetail::where('BillServiceId', $bill->Ma)->lockForUpdate()->get();
-                $allocated = 0;
-                foreach ($details as $index => $detail) {
-                    $lineTotal = (float) $detail->Amount;
-                    $lineTarget = $index === $details->count() - 1 ? round($target - $allocated, 2) : round($target * ($lineTotal / ($total ?: 1)), 2);
-                    $allocated += $lineTarget;
-                    $detail->Amount = round($lineTotal - $lineTarget, 2); $detail->Quantity = $detail->OriginalRate ? $detail->Amount / (float) $detail->OriginalRate : $detail->Quantity; $detail->save();
-                    $splitDetail = $detail->replicate(); $splitDetail->BillServiceId = $split->Ma; $splitDetail->Amount = $lineTarget; $splitDetail->Quantity = $detail->OriginalRate ? $lineTarget / (float) $detail->OriginalRate : $detail->Quantity; $splitDetail->save();
-                }
-                return $split;
+                return $this->splitWholeBillByAmount($bill, (float) $request->amount, (int) $request->folio, 'Chỉ được tách dịch vụ Master chưa thanh toán và chưa xuất VAT.');
             });
             // Dòng 55 (dòng Master)
-            if ($logBill) {
-                $money = fn ($v) => \App\Services\ActivityLogService::money($v);
-                $total = (float) $logBill->Amount;
-                $part2 = (float) $request->amount;
-                $this->logMasterBill('Modify', "* Dịch vụ {$logBill->DescriptionServive}, số tiền: {$money($total)}, tách làm 2, số tiền 1 {$money($total - $part2)}, folio "
-                    . ($logBill->Folio ?: 1) . ", số tiền 2 {$money($part2)}, folio {$request->folio}", $bookingId, null, $request);
-            }
+            $this->logSplitBill($logBill, $request, $bookingId, null);
             return response()->json(['success' => true, 'message' => 'Đã tách dịch vụ Master theo số tiền thành công.', 'data' => ['service_bill_id' => $result->Ma]]);
+        }
+        // Bill gắn thẳng vào phòng (vd. bill FO chuyển/tập hợp sang, không có dòng booking_room_services):
+        // tách theo bill như Master, trước đây bị báo "Có dịch vụ không thuộc phòng đã chọn".
+        if ($request->filled('bill_ids') && ! $request->filled('service_ids')) {
+            $request->validate([
+                'bill_ids' => 'required|array|size:1',
+                'bill_ids.*' => 'integer',
+                'folio' => 'required|integer|between:1,3',
+                'amount' => 'required|numeric|gt:0',
+            ]);
+            $room = BookingRoom::findOrFail($roomId);
+            $logBill = ServiceBill::whereKey($request->bill_ids[0])->first();
+            $result = DB::transaction(function () use ($request, $room) {
+                $bill = ServiceBill::whereKey($request->bill_ids[0])->lockForUpdate()->first();
+                if (! $bill || ! $this->serviceBillBelongsToRoom($bill, $room)) abort(422, 'Có bill không thuộc phòng đã chọn.');
+                if (BookingRoomService::where('booking_room_id', $room->id)->where('service_bill_id', $bill->Ma)->exists()) {
+                    abort(422, 'Bill có chi tiết dịch vụ phòng, vui lòng tải lại và chọn dịch vụ để tách.');
+                }
+                return $this->splitWholeBillByAmount($bill, (float) $request->amount, (int) $request->folio, 'Chỉ được tách dịch vụ chưa thanh toán và chưa xuất VAT.');
+            });
+            $this->logSplitBill($logBill, $request, $room->booking_id, (string) $room->id);
+            return response()->json(['success' => true, 'message' => 'Đã tách dịch vụ theo số tiền thành công.', 'data' => ['service_bill_id' => $result->Ma]]);
         }
         $request->validate([
             'service_ids'   => 'required|array|min:1',

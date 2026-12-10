@@ -2756,6 +2756,41 @@ class BookingRoomServiceFolioTest extends TestCase
         $this->assertDatabaseHas('booking_room_services', ['booking_room_id' => $room->id, 'service_bill_id' => $positive->Ma, 'guest_id' => $guest2->id]);
     }
 
+    /** Tách dịch vụ: bill FO gắn thẳng vào phòng (không có dòng booking_room_services) báo "Có dịch vụ không thuộc phòng đã chọn". */
+    public function test_split_folio_splits_direct_room_bill_by_amount(): void
+    {
+        $user = $this->createFolioUser();
+        // Dựng dữ liệu không qua sự kiện model để bộ phát realtime chưa ghi nhận booking này.
+        [$booking, $room, $otherRoom, $bill] = \Illuminate\Database\Eloquent\Model::withoutEvents(function () use ($user) {
+            $booking = Booking::create([
+                'booking_name' => 'GAL16', 'arrival_date' => '2026-08-06', 'departure_date' => '2026-08-07',
+                'num_of_days' => 1, 'booking_date' => '2026-08-06', 'created_by' => $user->username,
+            ]);
+            $room = BookingRoom::forceCreate(['id' => 'GAL16-301', 'booking_id' => $booking->id, 'room_class_id' => RoomClass::firstOrCreate(['code' => 'TEST'], ['name' => 'Test Room'])->id, 'arrival_date' => '2026-08-06', 'departure_date' => '2026-08-07', 'rate' => 0]);
+            $otherRoom = BookingRoom::forceCreate(['id' => 'GAL16-302', 'booking_id' => $booking->id, 'room_class_id' => RoomClass::firstOrCreate(['code' => 'TEST'], ['name' => 'Test Room'])->id, 'arrival_date' => '2026-08-06', 'departure_date' => '2026-08-07', 'rate' => 0]);
+            $bill = $this->makeBill('Kid Surcharge/ Phụ thu trẻ em');
+            $bill->update(['Amount' => 500000, 'Folio' => '1', 'Status' => 1, 'Edit' => 0, 'RegisterID2' => $booking->id, 'RentalRoomId2' => $room->id]);
+            ServiceBillDetail::create(['BillServiceId' => $bill->Ma, 'Ma' => 1, 'DepartmentId' => 'FO', 'ServiceId' => 'KC', 'DescriptionServive' => 'Kid Surcharge', 'Amount' => 500000, 'Quantity' => 1, 'OriginalRate' => 500000]);
+            return [$booking, $room, $otherRoom, $bill];
+        });
+
+        \Illuminate\Support\Facades\Event::fake([\App\Events\ReservationUpdated::class]);
+        $this->actingAs($user)
+            ->postJson("/api/booking-rooms/{$room->id}/services/split-folio", ['bill_ids' => [$bill->Ma], 'folio' => 1, 'amount' => 250000])
+            ->assertSuccessful();
+        // Máy khác mở màn Hóa đơn nhận tin realtime (trước đây đổi service_bills không phát gì)
+        \Illuminate\Support\Facades\Event::assertDispatched(\App\Events\ReservationUpdated::class, fn ($event) => (string) $event->reservationId === (string) $booking->id);
+
+        $this->assertDatabaseHas('service_bills', ['Ma' => $bill->Ma, 'Amount' => 250000]);
+        $this->assertSame(2, ServiceBill::where('RentalRoomId2', $room->id)->where('Amount', 250000)->count());
+        $this->assertEquals(500000, ServiceBillDetail::whereIn('BillServiceId', ServiceBill::where('RentalRoomId2', $room->id)->pluck('Ma'))->sum('Amount'));
+
+        // Bill của phòng khác thì không được tách từ phòng này
+        $this->actingAs($user)
+            ->postJson("/api/booking-rooms/{$otherRoom->id}/services/split-folio", ['bill_ids' => [$bill->Ma], 'folio' => 1, 'amount' => 100000])
+            ->assertStatus(422);
+    }
+
     private function makeRoom(Booking $booking, string $id): BookingRoom
     {
         $roomClass = RoomClass::firstOrCreate(['code' => 'TEST'], ['name' => 'Test Room']);

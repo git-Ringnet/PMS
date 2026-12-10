@@ -2802,12 +2802,17 @@ const splitSelectedServices = async (payload) => {
   try {
     const isMaster = !selectedRoomItem.value
     const sourceId = selectedRoomItem.value?.roomId || `master-${selectedBooking.value.bookingId}`
-    await splitBookingRoomServicesFolio(sourceId, {
-      [isMaster ? 'bill_ids' : 'service_ids']: selectedServiceIds.value.map(Number),
-      ...payload
-    })
+    // Bill gắn thẳng vào phòng (không có dòng dịch vụ phòng) tách theo mã bill, không gửi như mã dịch vụ.
+    const isDirectRoomBill = !isMaster && selectedServiceItems.value.every(service => !service.bookingRoomServiceId)
+    const target = isMaster
+      ? { bill_ids: selectedServiceIds.value.map(Number) }
+      : isDirectRoomBill
+        ? { bill_ids: [...new Set(selectedServiceItems.value.map(service => Number(service.serviceBillId)))] }
+        : { service_ids: selectedServiceIds.value.map(Number) }
+    await splitBookingRoomServicesFolio(sourceId, { ...target, ...payload })
     showSplitServiceModal.value = false
-    await refreshAfterServiceOperation(payload.folio)
+    // Về tab Tất cả để thấy ngay cả phần còn lại lẫn phần vừa tách (trước đây nhảy sang folio đích, chỉ thấy 1 phần).
+    await refreshAfterServiceOperation('A')
     uiStore.showToast('Tách dịch vụ thành công!', 'success')
   } catch (error) {
     console.error('Không thể tách dịch vụ:', error)
