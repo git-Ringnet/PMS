@@ -9,6 +9,13 @@
 - **Ngày ghi**: `YYYY-MM-DD`
 - **Module / Nghiệp vụ**: Tên module (Housekeeping, Booking, Thu ngân, Cài đặt,...)
 
+## [2026-12-10] - Vai trò & Phân quyền: task 597-603 (note 10/12), chưa commit
+
+- Một chức năng còn một ô: bỏ dòng Nhận/trả phòng, Thao tác nhanh trên sơ đồ, Thanh toán & thu tiền, Chuyển phòng, Xử lý No-show, Trạng thái phòng (BP), 3 ô Post/Hủy/In bill BP. Quyền cũ phía sau tự tính theo ô còn lại khi lưu (app/Support/PermissionMerge.php).
+- Thêm ô: Sang ngày > Xử lý No-show; Kế hoạch phòng > Tạo booking, Giao phòng, Kéo chuyển phòng, Tách, Khóa di chuyển, Gỡ số phòng, Hủy phòng; Tạo menu tách Thêm/Sửa/Xóa. Nút Nhận phòng (danh sách chưa đến) và In sơ đồ (BP) theo ô quyền.
+- Server: `php artisan migrate --force` (2026_12_10_100000_merge_duplicate_screen_permissions), không cần seeder.
+- Test: FE 681 pass / 6 lỗi cũ, BE không lỗi mới, build OK, kiểm web (.agents/scratch/pw/1210/).
+
 ## [2026-12-09] - Mẫu & Báo cáo › Trình thiết kế: lưu phiên bản làm vỡ Báo cáo tổng doanh thu
 
 - Nguyên nhân: `normalizeBlock` gắn style mặc định (fontSize 13px) cho khối dựng sẵn không có style → khi lưu sinh `.scope * { font-size: 13px !important }` đè CSS 8px của bảng, số tiền xuống dòng. 39 mẫu có khối không style.
