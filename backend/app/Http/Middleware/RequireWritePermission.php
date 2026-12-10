@@ -25,8 +25,8 @@ class RequireWritePermission
         'destroy' => ['delete'],
     ];
 
-    /** Màn hình chỉ có một ô "Sửa" gộp cho mọi thao tác ghi (thêm / sửa / xóa) nên không lọc theo loại thao tác. */
-    private const SINGLE_WRITE = ['hk.create_menu.edit'];
+    /** Task 603: thao tác ghi từ màn Tạo menu chỉ xét đúng ô Thêm / Sửa / Xóa của màn đó. */
+    private const CREATE_MENU_ACTIONS = ['store' => 'add', 'importExcel' => 'add', 'update' => 'edit', 'bulkToggleActive' => 'edit', 'destroy' => 'delete'];
 
     public function handle(Request $request, Closure $next, string ...$permissions): Response
     {
@@ -34,7 +34,17 @@ class RequireWritePermission
             return $next($request);
         }
 
-        return app(RequirePermission::class)->handle($request, $next, ...self::forAction($request, $permissions));
+        return app(RequirePermission::class)->handle($request, $next, ...self::forScreen($request, self::forAction($request, $permissions)));
+    }
+
+    private static function forScreen(Request $request, array $permissions): array
+    {
+        $action = self::CREATE_MENU_ACTIONS[$request->route()?->getActionMethod()] ?? null;
+        if ($action === null || trim((string) $request->header('X-Screen')) !== 'create-menu') {
+            return $permissions;
+        }
+
+        return ['admin', 'system.setting', 'hk.create_menu.' . $action];
     }
 
     /** Bỏ các quyền Thêm / Sửa / Xóa không đúng thao tác của API resource; quyền khác (admin, *.manage...) giữ nguyên. */
@@ -48,9 +58,6 @@ class RequireWritePermission
 
         return array_values(array_filter($permissions, function ($permission) use ($allowed) {
             $suffix = substr(strrchr($permission, '.') ?: '', 1);
-            if (in_array($permission, self::SINGLE_WRITE, true)) {
-                return true;
-            }
             $isAction = in_array($suffix, ['add', 'create', 'edit', 'delete'], true);
 
             return !$isAction || in_array($suffix, $allowed, true);

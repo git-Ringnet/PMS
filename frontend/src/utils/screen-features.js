@@ -20,7 +20,7 @@ export const SCREEN_FEATURES = {
   },
   'fo.room_map': {
     open_booking: 'Mở đăng ký',
-    quick_checkin: 'Nhận phòng nhanh / giao phòng nhanh',
+    quick_checkin: 'Nhận phòng / giao phòng nhanh',
     undo_checkin: 'Hủy nhận phòng',
     deposit: 'Đặt cọc',
     open_bill: 'Mở hóa đơn / nhóm hóa đơn',
@@ -48,6 +48,18 @@ export const SCREEN_FEATURES = {
     deposit: 'Đặt cọc',
     open_bill: 'Mở hóa đơn',
     export_excel: 'Xuất Excel / in đăng ký',
+  },
+  'fo.night_audit': {
+    noshow: 'Xử lý No-show',
+  },
+  'fo.room_plan': {
+    create_booking: 'Tạo booking trên kế hoạch phòng',
+    checkin: 'Giao phòng trên kế hoạch phòng',
+    room_move: 'Kéo chuyển phòng / nâng hạng',
+    split: 'Tách phòng',
+    lock_move: 'Khóa / mở di chuyển phòng',
+    unassign: 'Gỡ số phòng',
+    cancel_room: 'Hủy phòng trên kế hoạch phòng',
   },
   'hk.service': {
     post_bill: 'Post bill dịch vụ buồng phòng',

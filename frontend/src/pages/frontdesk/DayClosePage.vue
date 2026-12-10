@@ -1012,6 +1012,7 @@ async function confirmNoshow() {
         <!-- Tab Arrivals Footer Buttons -->
         <template v-if="activeFilterTab === 'arrivals'">
           <button
+            v-feature="'fo.night_audit.noshow'"
             @click="handleUpdateArrivalDate"
             class="bg-[#6184c7] hover:bg-[#4b6cb7] active:bg-[#395697] text-white px-3.5 py-1.5 rounded font-semibold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer text-xs"
           >
@@ -1020,6 +1021,7 @@ async function confirmNoshow() {
           </button>
 
           <button
+            v-feature="'fo.night_audit.noshow'"
             @click="handleNoShow"
             class="bg-[#6184c7] hover:bg-[#4b6cb7] active:bg-[#395697] text-white px-3.5 py-1.5 rounded font-semibold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer text-xs"
           >
@@ -1102,7 +1104,7 @@ async function confirmNoshow() {
           </div>
         </div>
         <div class="bg-white px-4 py-3 flex justify-end border-t border-slate-200 rounded-b-xl">
-          <button type="button" class="btn-pms-primary flex items-center gap-1.5" @click="confirmNoshow">
+          <button v-feature="'fo.night_audit.noshow'" type="button" class="btn-pms-primary flex items-center gap-1.5" @click="confirmNoshow">
             <CheckCircle2 class="w-3.5 h-3.5" />
             <span>Xác nhận Noshow</span>
           </button>

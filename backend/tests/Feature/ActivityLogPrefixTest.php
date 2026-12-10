@@ -67,6 +67,35 @@ class ActivityLogPrefixTest extends TestCase
         $this->assertEqualsCanonicalizing(['NV22', 'NV22'], $codes);
     }
 
+    /** Note 3/12: log ghi lúc tiền tố còn trống chỉ lưu số -> hiển thị phải có tiền tố như các dòng khác. */
+    public function test_logs_saved_without_prefix_are_shown_with_current_prefix(): void
+    {
+        $log = ActivityLog::create([
+            'user_id' => auth()->id(), 'user_name' => 'prefix_user', 'action' => 'update', 'module' => 'Booking',
+            'description' => '* Gửi hoá đơn về mã đăng ký 16 - số phòng: 606 - Số tiền: 160,000. Thanh Toán cho đăng ký 16, - Mã Đăng Ký: 16 - Tên: x',
+            'booking_code' => '16', 'log_version' => 2, 'component' => 'Trả phòng',
+        ]);
+
+        $data = (new ActivityLogResource($log))->toArray(Request::create('/'));
+
+        $this->assertSame('NV16', $data['booking_code']);
+        $this->assertSame('* Gửi hoá đơn về mã đăng ký NV16 - số phòng: 606 - Số tiền: 160,000. Thanh Toán cho đăng ký NV16, - Mã Đăng Ký: NV16 - Tên: x', $data['description']);
+    }
+
+    public function test_filter_by_code_also_finds_logs_saved_without_prefix(): void
+    {
+        foreach (['16', 'NV16', '160'] as $code) {
+            ActivityLog::create([
+                'user_id' => auth()->id(), 'user_name' => 'prefix_user', 'action' => 'update', 'module' => 'Booking',
+                'description' => 'x', 'booking_code' => $code, 'log_version' => 2, 'component' => 'Trả phòng',
+            ]);
+        }
+
+        $codes = collect($this->getJson('/api/activity-logs?registration_code=NV16')->assertOk()->json('data'))->pluck('booking_code')->all();
+
+        $this->assertSame(['NV16', 'NV16'], $codes);
+    }
+
     public function test_technical_models_are_not_written_to_the_activity_log(): void
     {
         $before = ActivityLog::count();

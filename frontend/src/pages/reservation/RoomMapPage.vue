@@ -3002,6 +3002,7 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
                 type="button"
                 class="flex h-8 w-8 items-center justify-center rounded-lg border text-white shadow-xs transition cursor-pointer"
                 :class="selectedRoomIds.length ? 'border-sky-400 bg-sky-400 hover:bg-sky-500' : 'border-slate-300 bg-slate-200 text-slate-400 hover:bg-slate-300'"
+                v-feature="moduleContext === 'housekeeping' ? ['hk.assign.print_assign', 'In phiếu phân công'] : null"
                 :disabled="isBulkUpdating"
                 title="In Room Map"
                 @click.stop="showRoomMapPrintMenu = !showRoomMapPrintMenu"
