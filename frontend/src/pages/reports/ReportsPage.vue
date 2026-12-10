@@ -27,6 +27,11 @@ const reportTabs = ref(null)
 const temporaryReportCode = 'EXPECTED_ROOM_REVENUE_NIGHT_AUDIT'
 const customDatePickerReportCodes = new Set(['REVENUE_ARMY', temporaryReportCode])
 let workspaceSaveTimer = null
+// Chỉ workspace đã khôi phục xong mới được ghi; tab rỗng lúc chuyển chi nhánh
+// không thuộc workspace đích, kể cả khi pagehide xảy ra trước khi tải xong.
+let workspaceOwnerKey = null
+let workspaceLoadGeneration = 0
+let workspaceHydrated = false
 // Trang còn được gắn (kể cả khi nhúng trong /reservation, /frontdesk, /housekeeping); chỉ tắt khi rời trang để không router.replace muộn.
 let pageActive = true
 // Tab "Tổng Quan" của module Báo cáo quản lý: hiện dashboard khi chưa chọn báo cáo nào trên URL.
@@ -49,8 +54,8 @@ const cloneWorkspaceValue = value => {
   return JSON.parse(JSON.stringify(value))
 }
 
-const saveWorkspace = (key = pmsWorkspaceKey.value) => {
-  if (!key) return
+const saveWorkspace = (key = workspaceOwnerKey) => {
+  if (!key || key !== workspaceOwnerKey) return
   reportStore.savePmsWorkspace(key, {
     activeTabId: activeTabId.value,
     openTabs: openTabs.value.map(tab => ({
@@ -69,9 +74,12 @@ const saveWorkspace = (key = pmsWorkspaceKey.value) => {
 
 const queueWorkspaceSave = () => {
   if (workspaceSaveTimer) window.clearTimeout(workspaceSaveTimer)
+  workspaceSaveTimer = null
+  const key = workspaceOwnerKey
+  if (!key) return
   workspaceSaveTimer = window.setTimeout(() => {
     workspaceSaveTimer = null
-    saveWorkspace()
+    saveWorkspace(key)
   }, 150)
 }
 
@@ -292,11 +300,18 @@ const loadParameterOptionsForTab = async (tab) => {
 }
 
 const loadReports = async ({ restore = true } = {}) => {
-  if (!pageActive) return
+  if (!pageActive || !workspaceHydrated) return
+  const workspaceKey = pmsWorkspaceKey.value
+  const generation = ++workspaceLoadGeneration
+  const isCurrentLoad = () => pageActive
+    && generation === workspaceLoadGeneration
+    && workspaceKey === pmsWorkspaceKey.value
+  workspaceOwnerKey = null
+  let workspaceLoaded = false
   loading.value = true
   try {
     const response = await http.get('/report-definitions', { params: { active_only: 1 } })
-    if (!pageActive) return
+    if (!isCurrentLoad()) return
     const availableReports = response.data.data || []
     const hasReportPermission = authStore.isSuperAdmin
       || authStore.permissions.includes('mgmt.report.view')
@@ -305,7 +320,8 @@ const loadReports = async ({ restore = true } = {}) => {
       ? availableReports.filter(item => item.code === temporaryReportCode)
       : availableReports
 
-    const restored = restoreWorkspace(restore ? reportStore.getPmsWorkspace(pmsWorkspaceKey.value) : null)
+    const restored = restoreWorkspace(restore ? reportStore.getPmsWorkspace(workspaceKey) : null)
+    workspaceLoaded = true
 
     // Check initial report code from URL
     const requestedCode = route.query.report
@@ -333,9 +349,12 @@ const loadReports = async ({ restore = true } = {}) => {
       openReportInTab(reports.value[0])
     }
   } catch (error) {
-    uiStore.showToast(error.response?.data?.message || 'Không thể tải danh mục báo cáo', 'error')
+    if (isCurrentLoad()) uiStore.showToast(error.response?.data?.message || 'Không thể tải danh mục báo cáo', 'error')
   } finally {
-    loading.value = false
+    if (isCurrentLoad()) {
+      workspaceOwnerKey = workspaceLoaded ? workspaceKey : null
+      loading.value = false
+    }
   }
 }
 
@@ -376,11 +395,11 @@ const vietnamToday = () => {
 const applyWeeklyDateRange = (tab) => {
   if (!isWeeklyRoomReport(tab)) return
   const preset = tab.parameters.p_week_preset || 'this_week'
+  if (preset === 'custom') return
   const anchor = parseIsoDate(systemDate.value || vietnamToday()) || parseIsoDate(vietnamToday())
   let start = mondayOf(anchor)
   if (preset === 'last_week') start = addDays(start, -7)
   if (preset === 'next_week') start = addDays(start, 7)
-  if (preset === 'custom') start = mondayOf(parseIsoDate(tab.parameters.p_from_date) || start)
   tab.parameters.p_from_date = formatIsoDate(start)
   tab.parameters.p_to_date = formatIsoDate(addDays(start, 6))
 }
@@ -706,7 +725,7 @@ const executeTab = async (tab) => {
   try {
     const response = await http.post(`/report-definitions/${report.id}/execute`, {
       parameters: reportParametersPayload(tab, report), template_id: templateId
-    })
+    }, { timeout: 120000 })
     syncTemplateSummary(tab, response.data.template, report)
     tab.dataset = response.data.data
     tab.renderedHtml = response.data.html
@@ -915,24 +934,31 @@ watch(openTabs, queueWorkspaceSave, { deep: true })
 watch(pmsWorkspaceKey, async (nextKey, previousKey) => {
   if (!pageActive) return
   if (!previousKey || nextKey === previousKey) return
-  saveWorkspace(previousKey)
+  flushWorkspaceSave()
+  workspaceOwnerKey = null
+  workspaceLoadGeneration += 1
   reports.value = []
   openTabs.value = []
   activeTabId.value = null
   await loadReports({ restore: true })
-})
+}, { flush: 'sync' })
 
 onMounted(async () => {
   window.addEventListener('pms:report-template-saved', handleTemplateSaved)
   window.addEventListener('pagehide', flushWorkspaceSave)
   await reportStore.hydratePmsWorkspaces()
+  if (!pageActive) return
   await fetchSystemDate()
+  if (!pageActive) return
+  workspaceHydrated = true
   await loadReports()
 })
 
 onBeforeUnmount(() => {
   pageActive = false
   flushWorkspaceSave()
+  workspaceOwnerKey = null
+  workspaceLoadGeneration += 1
   window.removeEventListener('pms:report-template-saved', handleTemplateSaved)
   window.removeEventListener('pagehide', flushWorkspaceSave)
 })
@@ -969,7 +995,7 @@ onBeforeUnmount(() => {
           <div class="flex items-center justify-between gap-4">
             <div>
               <h2 class="text-sm font-semibold text-[#000000D9]">{{ activeTab.name }}</h2>
-              <p class="mt-0.5 flex items-center gap-1 text-[10px] font-semibold text-slate-400">
+              <p class="mt-0.5 flex items-center gap-1 text-xs font-semibold text-slate-400">
                 <Database class="h-3 w-3" /> {{ effectiveReportForTab(activeTab)?.report_data_source?.object_name }}
               </p>
             </div>
@@ -1095,7 +1121,7 @@ onBeforeUnmount(() => {
               </button>
             </template>
 
-            <div v-if="activeTab.dataset" class="mt-4 rounded-lg border border-emerald-100 bg-emerald-50 p-3 text-[10px] font-semibold text-emerald-700">
+            <div v-if="activeTab.dataset" class="mt-4 rounded-lg border border-emerald-100 bg-emerald-50 p-3 text-xs font-semibold text-emerald-700">
               {{ activeTab.dataset.summary?.row_count || 0 }} dòng · {{ activeTab.dataset.fields?.length || 0 }} cột
               <span v-if="activeTab.dataset.summary?.truncated" class="block text-amber-600">Dữ liệu đã bị giới hạn theo cấu hình Store.</span>
             </div>

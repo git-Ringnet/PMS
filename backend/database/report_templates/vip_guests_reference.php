@@ -9,7 +9,7 @@ use App\Services\TemplateRendererService;
  */
 return new class
 {
-    public function definition(): array
+    public function definition(bool $legacyGrouping = false, bool $typedCells = true): array
     {
         return [
             'code' => 'VIP_GUESTS',
@@ -22,8 +22,8 @@ return new class
             'margin_bottom' => 6,
             'margin_left' => 5,
             'version' => '1.0',
-            'content_html' => $this->html(),
-            'content_json' => $this->blocks(),
+            'content_html' => $this->html($legacyGrouping, $typedCells),
+            'content_json' => $this->blocks($legacyGrouping),
             'css' => $this->css(),
             'columns' => $this->columns(),
             'data_contract' => [
@@ -52,12 +52,17 @@ return new class
         ];
     }
 
-    public function html(): string
+    public function html(bool $legacyGrouping = false, bool $typedCells = true): string
     {
-        return $this->compileDesignerBlocks($this->blocks());
+        $html = $this->compileDesignerBlocks($this->blocks($legacyGrouping));
+        if (! $typedCells) {
+            return $html;
+        }
+
+        return preg_replace('~(<td\b[^>]*)(>\{\{[^{}]+\|number\}\}</td>)~', '$1 data-pms-value-type="number"$2', $html);
     }
 
-    public function blocks(): array
+    public function blocks(bool $legacyGrouping = false): array
     {
         $header = [
             [
@@ -123,7 +128,7 @@ return new class
                 'tableStyle' => 'grid',
                 'tableClassName' => 'vip-guests-table',
                 'style' => ['width' => '100%', 'fontSize' => '11px'],
-                'grouping' => [
+                ($legacyGrouping ? 'grouping' : 'groups') => [
                     [
                         'id' => 'vip_guests_guest_type_group',
                         'field' => 'GuestType',
@@ -359,14 +364,17 @@ CSS;
         }
         $html .= "    </tr>\n  </thead>\n";
 
-        $groups = $block['grouping'] ?? [];
+        $configured = isset($block['groups']);
+        $groups = $block['groups'] ?? $block['grouping'] ?? [];
         $primaryGroup = $groups[0] ?? null;
         $groupByAttr = $primaryGroup ? ' data-group-by="'.htmlspecialchars((string) $primaryGroup['field'], ENT_QUOTES, 'UTF-8').'"' : '';
+        $groupConfiguredAttr = $configured ? ' data-group-configured="1"' : '';
 
-        $html .= '  <tbody class="pms-grouped-rows" data-source="'.($block['dataSource'] ?? 'rows').'"'.$groupByAttr.'>'."\n";
+        $html .= '  <tbody class="pms-grouped-rows" data-source="'.($block['dataSource'] ?? 'rows').'"'.$groupConfiguredAttr.$groupByAttr.'>'."\n";
 
         if ($primaryGroup) {
-            $html .= '    <tr class="pms-group-header" data-group-field="'.htmlspecialchars((string) $primaryGroup['field'], ENT_QUOTES, 'UTF-8').'">'."\n";
+            $groupAttrs = $configured ? ' data-group-level="0" data-group-sort="'.$primaryGroup['sort'].'"' : '';
+            $html .= '    <tr class="pms-group-header" data-group-field="'.htmlspecialchars((string) $primaryGroup['field'], ENT_QUOTES, 'UTF-8').'"'.$groupAttrs.'>'."\n";
             if (! empty($primaryGroup['headerCells'])) {
                 foreach ($primaryGroup['headerCells'] as $cell) {
                     $colspan = ($cell['colspan'] ?? 1) > 1 ? ' colspan="'.$cell['colspan'].'"' : '';

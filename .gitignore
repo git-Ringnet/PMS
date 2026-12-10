@@ -39,3 +39,8 @@
 /.codex/*
 /.agents/*
 /.codex
+/docs/evidence/
+/docs/prompts/
+/docs/plans/
+/docs/patches/
+/docs/reviews/

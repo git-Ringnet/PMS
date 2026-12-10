@@ -67,7 +67,7 @@
 
 ## Quy tắc đọc TC_BC_LT_03
 
-- `RegisterID2` và `RentalRoomId2` chỉ phục vụ hiển thị báo cáo hóa đơn dịch vụ: bill đã chuyển Master/Booking trả cột Phòng rỗng; bill còn liên kết phòng vật lý trả `housekeeping_service_bills.RoomNo`.
+- Báo cáo hóa đơn giặt ủi, bể vỡ và minibar giữ snapshot phòng gốc `housekeeping_service_bills.RoomNo`, dự phòng `NumOfRoom` nếu trống. Mã đăng ký lấy từ snapshot `housekeeping_service_bills.BookingId`, dự phòng `RegisterId1` rồi `RegisterID2`. Quy tắc hiển thị này áp dụng cả khi bill đã chuyển sang phòng hoặc đăng ký khác. `RegisterID2` và `RentalRoomId2` tiếp tục biểu thị chủ sở hữu hiện tại trong mapping import.
 - `Edit=1` kết hợp `housekeeping_service_bills.BillEdit=1` xác định dòng Correct. `Status=4` là dòng hủy bị loại. Đây là quy tắc đọc báo cáo, không thay đổi import/audit bill.
 
 ## Runtime thuế/phí

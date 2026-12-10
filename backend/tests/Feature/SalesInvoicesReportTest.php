@@ -234,4 +234,49 @@ class SalesInvoicesReportTest extends TestCase
         $this->assertCount(3, $enriched['currency_allocations']);
         $this->assertEquals(500000, $enriched['currency_allocations'][1]['CashierAmount']);
     }
+
+    public function test_data_adapter_falls_back_when_all_split_columns_are_zero_and_keeps_on_unallocated(): void
+    {
+        $adapter = new SalesInvoicesDataAdapter();
+        $adapted = $adapter->adapt([
+            'rows' => [
+                [
+                    'BillID' => '501',
+                    'PaymentID' => '901',
+                    'InvoiceDateFormatted' => '04/09/2026',
+                    'Amount' => 450000,
+                    'Cash' => 0,
+                    'Card' => 0,
+                    'Voucher' => 0,
+                    'City' => 0,
+                    'DPCash' => 0,
+                    'DPCard' => 0,
+                    'PaymentMethod' => 'BT',
+                ],
+                [
+                    'BillID' => '502',
+                    'PaymentID' => '902',
+                    'InvoiceDateFormatted' => '04/09/2026',
+                    'Amount' => 300000,
+                    'Cash' => 0,
+                    'Card' => 0,
+                    'Voucher' => 0,
+                    'City' => 0,
+                    'DPCash' => 0,
+                    'DPCard' => 0,
+                    'PaymentMethod' => 'ON',
+                ],
+            ],
+        ]);
+
+        $this->assertEquals(450000, $adapted['rows'][0]['Card']);
+        $this->assertEquals(0, $adapted['rows'][0]['Cash']);
+        $this->assertEquals(0, $adapted['rows'][1]['Cash']);
+        $this->assertEquals(0, $adapted['rows'][1]['Card']);
+        $this->assertCount(3, $adapted['currency_allocations']);
+        $this->assertSame('Bank transfer/ Chuyển khoản', $adapted['currency_allocations'][0]['Method']);
+        $this->assertEquals(450000, $adapted['currency_allocations'][0]['TotalAmount']);
+        $this->assertEquals(0, $adapted['currency_allocations'][1]['TotalAmount']);
+        $this->assertEquals(0, $adapted['currency_allocations'][2]['TotalAmount']);
+    }
 }

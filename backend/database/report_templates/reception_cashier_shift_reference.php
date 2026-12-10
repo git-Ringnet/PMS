@@ -33,6 +33,7 @@ return new class
                 'p_view_deposit' => 1,
                 'p_view_amount_zero' => 0,
                 'p_payment_method' => '',
+                'p_show_company' => 0,
             ],
             'content_html' => $this->html(),
             'content_json' => $this->blocks(),
@@ -91,6 +92,7 @@ return new class
                     'p_view_deposit' => 'integer',
                     'p_view_amount_zero' => 'integer',
                     'p_payment_method' => 'string',
+                    'p_show_company' => 'integer',
                 ],
             ],
         ];
@@ -155,7 +157,7 @@ return new class
                 ],
             ],
             'detail' => [
-                $this->mainTableBlock(),
+                ...$this->companyTableVariants($this->mainTableBlock()),
                 [
                     'id' => 'cashier_shift_currency_title',
                     'type' => 'text',
@@ -332,6 +334,28 @@ return new class
         ];
     }
 
+    public function companyTableVariants(array $table): array
+    {
+        $condition = 'parameters.p_show_company';
+        $withCompany = array_replace($table, ['visibleWhen' => $condition]);
+        $withoutCompany = array_replace($table, [
+            'id' => $table['id'].'_without_company',
+            'visibleWhen' => $condition,
+            'visibleWhenMode' => 'falsy',
+        ]);
+        array_pop($withoutCompany['columns']);
+        foreach ($withoutCompany['grouping'] as &$group) {
+            $group['headerCells'][0]['colspan']--;
+        }
+        unset($group);
+        foreach ($withoutCompany['customRows'] as &$row) {
+            $row['cells'][array_key_last($row['cells'])]['colspan']--;
+        }
+        unset($row);
+
+        return [$withCompany, $withoutCompany];
+    }
+
     private function currencyTableBlock(): array
     {
         $columns = $this->allocationColumns();
@@ -438,7 +462,7 @@ CSS;
         return $html;
     }
 
-    private function compileBlock(array $block): string
+    public function compileBlock(array $block): string
     {
         $type = $block['type'] ?? 'text';
         if (in_array($type, ['text', 'divider'], true)) {
@@ -455,7 +479,21 @@ CSS;
             }
             return $html.'</div>';
         }
-        return $type === 'table' ? $this->compileTable($block) : '';
+        if ($type !== 'table') {
+            return '';
+        }
+
+        $html = $this->compileTable($block);
+        if (empty($block['visibleWhen'])) {
+            return $html;
+        }
+
+        $id = htmlspecialchars($block['id'], ENT_QUOTES, 'UTF-8');
+        $condition = htmlspecialchars($block['visibleWhen'], ENT_QUOTES, 'UTF-8');
+        $mode = ($block['visibleWhenMode'] ?? null) === 'falsy' ? ' data-visible-when="falsy"' : '';
+
+        return '<section class="pms-conditional-block" data-condition-id="'.$id.'" data-visible-by="'.$condition.'"'.$mode.'>'
+            .$html.'</section><!--pms-condition-end:'.$id.'-->';
     }
 
     private function compileTable(array $block): string

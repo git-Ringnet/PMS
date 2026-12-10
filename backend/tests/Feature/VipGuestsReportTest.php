@@ -63,11 +63,13 @@ class VipGuestsReportTest extends TestCase
         $this->assertSame('Công Ty', $headers[9]);
         $this->assertSame('Ghi Chú', $headers[10]);
 
-        $this->assertArrayHasKey('grouping', $tableBlock);
-        $this->assertCount(1, $tableBlock['grouping']);
-        $this->assertSame('GuestType', $tableBlock['grouping'][0]['field']);
-        $this->assertStringContainsString('LOẠI KHÁCH:', $tableBlock['grouping'][0]['headerCells'][0]['content']);
-        $this->assertStringContainsString('#ff1414', $tableBlock['grouping'][0]['headerCells'][0]['content']);
+        $this->assertArrayHasKey('groups', $tableBlock);
+        $this->assertCount(1, $tableBlock['groups']);
+        $this->assertSame('GuestType', $tableBlock['groups'][0]['field']);
+        $this->assertStringContainsString('LOẠI KHÁCH:', $tableBlock['groups'][0]['headerCells'][0]['content']);
+        $this->assertStringContainsString('#ff1414', $tableBlock['groups'][0]['headerCells'][0]['content']);
+        $this->assertStringContainsString('data-group-configured="1"', $definition['content_html']);
+        $this->assertStringContainsString('data-group-level="0"', $definition['content_html']);
 
         $this->assertArrayHasKey('customRows', $tableBlock);
         $this->assertCount(2, $tableBlock['customRows']);

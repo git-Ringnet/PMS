@@ -341,6 +341,25 @@ class ResetMultiDbCommand extends Command
     {
         $this->line("⏳ [{$conn}] Bắt đầu migrate:fresh trên {$name}...");
 
+        $connection = DB::connection($conn);
+        $activeDatabase = $connection->selectOne('SELECT DATABASE() AS active_database', [], false)?->active_database;
+        if ($activeDatabase !== $dbName) {
+            throw new \RuntimeException("Kết nối {$conn} không trỏ tới database {$dbName}.");
+        }
+
+        $schema = $connection->getSchemaBuilder();
+        $migrationTable = config('database.migrations.table', 'migrations');
+        // Laravel skips wiping existing tables when the migration repository is missing.
+        if (! $schema->hasTable($migrationTable) && $schema->getTableListing($dbName) !== []) {
+            $wipeExitCode = Artisan::call('db:wipe', [
+                '--database' => $conn,
+                '--force' => true,
+            ]);
+            if ($wipeExitCode !== 0) {
+                throw new \RuntimeException("Không thể dọn schema {$dbName}: ".Artisan::output());
+            }
+        }
+
         $migrationPaths = $this->migrationPaths($type);
 
         $exitCode = Artisan::call('migrate:fresh', [

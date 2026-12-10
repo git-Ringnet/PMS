@@ -1,5 +1,18 @@
 # Báo cáo hủy đăng ký
 
+## Mẫu Designer V2 — 03/12/2026
+
+- Mã mẫu `CANCELLED_BOOKINGS_DESIGNER_V2` dùng các block Designer trong `backend/database/report_templates/cancelled_bookings_designer_v2.json` và HTML biên dịch tương ứng. `p_show_room_info` chọn một bảng. Chế độ tổng hợp đếm dòng Booking và cộng `RoomCount`. Chế độ chi tiết nhóm theo `CancellationGroup`, giữ thứ tự SQL, đếm Booking/phòng không trùng và giữ định dạng số của `Rate`.
+- Migration `2026_12_03_140000_add_cancelled_bookings_designer_template.php` chỉ liên kết mẫu với `CANCELLED_BOOKINGS` trên DB chi nhánh do runner chọn. V2 thành mặc định khi mẫu gốc khớp dấu vân tay mẫu chuẩn. Mẫu gốc và mẫu đã tùy chỉnh được bảo toàn. Rollback trả mẫu chuẩn về mặc định nếu V2 vẫn đang được chọn, đồng thời giữ phiên bản V2 để tránh xóa chỉnh sửa của người dùng.
+- API tiếp tục dùng `/api/report-definitions/{id}/execute`, `/render` và `/exports`, với routine `rpt_cancelled_bookings` và bộ lọc hiện có. Designer và renderer dùng chung chỉ nhận thêm lựa chọn thứ tự nguồn đã duyệt, bật riêng trên bảng chi tiết V2; các mẫu ASC/DESC giữ hành vi cũ.
+- Kiểm chứng offline trên dữ liệu mẫu đã ẩn danh. Chế độ tổng hợp 66 dòng, 11 cột, tổng 66 BK và 549 phòng. Chế độ chi tiết 549 dòng, 5 cột, 63 nhóm, tổng 63 BK và 549 phòng. Cả hai giữ đúng thứ tự dòng của mẫu gốc. Suite PHP đạt 26/26, build frontend cô lập đạt, HTML sau mở/lưu lại Designer trùng artifact biên dịch. Test viền vùng chọn Designer lỗi sẵn ở HEAD. Chưa áp migration hoặc kiểm UAT trên trình duyệt.
+
+## Ngày Đi ở chế độ chi tiết — 2026-12-03
+
+- Migration `2026_12_03_151000_fix_cancelled_bookings_room_departure_date.php` cập nhật biểu thức `RoomDepartureDate` trong `rpt_cancelled_bookings`. Công thức legacy lấy ngày đến cộng `NumOfDays`, kể cả khi số đêm bằng 0. Nếu thiếu số đêm thì dùng `CheckoutDate`, sau cùng dùng `departure_date`.
+- Kiểm thử MySQL trên schema tạm với dữ liệu ẩn danh khớp 549/549 và 277/277 ngày đi. Kỳ rỗng, chế độ tổng hợp, các trường chi tiết khác, chạy lại migration và rollback đều đạt. PHP đạt 27/27. Migration chưa áp dụng lên DB chi nhánh.
+- `978` và `432` dòng `sp_261` thuộc đối chiếu báo cáo Phòng hủy. Chi tiết theo log hủy booking khớp 549 và 277 cặp booking–phòng với `SP8053` và `SP2100`. Còn chờ xác nhận viewer legacy, họ tên từ Master `SP1321`, và ca dữ liệu khôi phục rồi hủy lại hoặc phòng nội bộ.
+
 ## Lọc đăng ký đã khôi phục — 2026-11-26
 
 - Checklist `TC_BC_LT_05`: đăng ký đã khôi phục không còn xuất hiện trong báo cáo hủy.

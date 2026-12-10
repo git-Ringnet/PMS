@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Services\TemplateRendererService;
+use Illuminate\Support\Facades\DB;
+use Mockery;
 use ReflectionMethod;
 use Tests\TestCase;
 
@@ -39,6 +41,42 @@ class CancelledBookingsReportTest extends TestCase
         $this->assertStringContainsString('COUNT(DISTINCT counted_room.id) AS RoomCount', $migration);
         $this->assertStringNotContainsString('br.id = l.booking_room_id', $migration);
         $this->assertStringNotContainsString("l.cancel_type = 'room'", $migration);
+    }
+
+    public function test_departure_date_migration_changes_only_the_room_projection_and_can_rollback(): void
+    {
+        $migration = require database_path('migrations/2026_12_03_151000_fix_cancelled_bookings_room_departure_date.php');
+        $originalMigration = file_get_contents(database_path('migrations/2026_08_28_190000_create_cancelled_bookings_report.php'));
+        preg_match("/DB::unprepared\(<<<'SQL'\s*(CREATE PROCEDURE rpt_cancelled_bookings\([\s\S]*?)\s*SQL\);/", $originalMigration, $matches);
+        $procedure = $matches[1];
+        $projection = <<<'SQL'
+DATE_FORMAT(COALESCE(
+                DATE_ADD(br.arrival_date, INTERVAL br.NumOfDays DAY),
+                br.CheckoutDate,
+                br.departure_date
+            ), '%d/%m/%Y') AS RoomDepartureDate
+SQL;
+        $expected = str_replace("DATE_FORMAT(br.departure_date, '%d/%m/%Y') AS RoomDepartureDate", $projection, $procedure);
+        $db = Mockery::mock();
+        DB::shouldReceive('connection')->times(3)->andReturn($db);
+        $db->shouldReceive('getDriverName')->times(3)->andReturn('mysql');
+        $db->shouldReceive('selectOne')->with('SHOW CREATE PROCEDURE `rpt_cancelled_bookings`', [], false)->times(3)
+            ->andReturn(
+                (object) ['Create Procedure' => $procedure, 'sql_mode' => 'STRICT_TRANS_TABLES'],
+                (object) ['Create Procedure' => $expected, 'sql_mode' => 'STRICT_TRANS_TABLES'],
+                (object) ['Create Procedure' => $expected, 'sql_mode' => 'STRICT_TRANS_TABLES'],
+            );
+        $db->shouldReceive('selectOne')->with('SELECT @@SESSION.sql_mode AS sql_mode', [], false)->twice()
+            ->andReturn((object) ['sql_mode' => 'NO_ENGINE_SUBSTITUTION']);
+        $db->shouldReceive('statement')->with('SET SESSION sql_mode = ?', ['STRICT_TRANS_TABLES'])->twice();
+        $db->shouldReceive('statement')->with('SET SESSION sql_mode = ?', ['NO_ENGINE_SUBSTITUTION'])->twice();
+        $db->shouldReceive('unprepared')->with('DROP PROCEDURE `rpt_cancelled_bookings`')->twice();
+        $db->shouldReceive('unprepared')->with($expected)->once();
+        $db->shouldReceive('unprepared')->with($procedure)->once();
+
+        $migration->up();
+        $migration->up();
+        $migration->down();
     }
 
     public function test_reference_template_supports_summary_and_room_detail_modes(): void

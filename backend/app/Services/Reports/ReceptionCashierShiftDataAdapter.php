@@ -30,6 +30,9 @@ final class ReceptionCashierShiftDataAdapter
             }
 
             $row = (array) $sourceRow;
+            if (is_string($row['OpenTime'] ?? null) && preg_match('/^(\d{2}:\d{2}):\d{2}$/D', $row['OpenTime'], $clock)) {
+                $row['OpenTime'] = $clock[1];
+            }
             $methodCode = strtoupper(trim((string) ($row['PaymentMethod'] ?? '')));
             $methodName = trim((string) ($row['PaymentMethodName'] ?? ''));
             $depositCode = (string) ($row['Deposit'] ?? '');

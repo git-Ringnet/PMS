@@ -371,9 +371,14 @@ class TemplateRendererService
                 continue;
             }
 
+            $sort = match (strtoupper($this->attributeValue($attributes, 'data-group-sort') ?? 'ASC')) {
+                'DESC' => 'DESC',
+                'SOURCE' => 'SOURCE',
+                default => 'ASC',
+            };
             $groups[] = [
                 'field' => $field,
-                'sort' => strtoupper($this->attributeValue($attributes, 'data-group-sort') ?? 'ASC') === 'DESC' ? 'DESC' : 'ASC',
+                'sort' => $sort,
                 'template' => $match[2],
             ];
         }
@@ -429,7 +434,9 @@ class TemplateRendererService
             }
         }
 
-        uksort($groups, static fn (string $left, string $right) => strnatcasecmp($left, $right) * ($sort === 'DESC' ? -1 : 1));
+        if ($sort !== 'SOURCE') {
+            uksort($groups, static fn (string $left, string $right) => strnatcasecmp($left, $right) * ($sort === 'DESC' ? -1 : 1));
+        }
 
         return array_values($groups);
     }
