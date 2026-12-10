@@ -18,7 +18,7 @@ Route::get('/i18n/dictionary/{lang}', [\App\Http\Controllers\Api\TranslationCont
     ->where('lang', '[a-zA-Z-]{2,10}');
 
 // Protected routes (Sanctum)
-Route::middleware(['auth:sanctum', \App\Http\Middleware\EnforceAccessRestrictions::class, \App\Http\Middleware\EnsureBranchAccess::class])->group(function () {
+Route::middleware(['auth:sanctum', \App\Http\Middleware\EnforceAccessRestrictions::class, \App\Http\Middleware\EnsureBranchAccess::class, \App\Http\Middleware\EnforceScreenFeatures::class])->group(function () {
     // Dòng 406: quyền ghi (thêm / sửa / xóa) theo từng màn hình. Đọc danh mục vẫn mở vì các màn hình
     // nghiệp vụ cần dữ liệu tra cứu. 'screen.*' = các quyền add/create/edit/delete của màn hình đó.
     $canWrite = function (string ...$codes): string {
@@ -172,10 +172,11 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\EnforceAccessRestriction
 
     // Room locks management
     Route::get('/room-locks/history/{room_id}', [\App\Http\Controllers\Api\RoomLockController::class, 'history']);
-    Route::post('/room-locks/bulk-lock', [\App\Http\Controllers\Api\RoomLockController::class, 'bulkLock']);
-    Route::post('/room-locks/bulk-unlock', [\App\Http\Controllers\Api\RoomLockController::class, 'bulkUnlock']);
-    Route::post('/room-locks/bulk-update', [\App\Http\Controllers\Api\RoomLockController::class, 'bulkUpdate']);
-    Route::apiResource('room-locks', \App\Http\Controllers\Api\RoomLockController::class);
+    // 09/12: khóa = Thêm, sửa lệnh khóa = Sửa, mở khóa = Xóa của màn Khóa phòng (đổi mã theo phân hệ: Sales / Buồng phòng có quyền riêng)
+    Route::post('/room-locks/bulk-lock', [\App\Http\Controllers\Api\RoomLockController::class, 'bulkLock'])->middleware('permission:fo.room_lock.create');
+    Route::post('/room-locks/bulk-unlock', [\App\Http\Controllers\Api\RoomLockController::class, 'bulkUnlock'])->middleware('permission:fo.room_lock.delete');
+    Route::post('/room-locks/bulk-update', [\App\Http\Controllers\Api\RoomLockController::class, 'bulkUpdate'])->middleware('permission:fo.room_lock.edit');
+    Route::apiResource('room-locks', \App\Http\Controllers\Api\RoomLockController::class)->middleware('permission.write:fo.room_lock.create,fo.room_lock.edit,fo.room_lock.delete');
 
     // Company settings
     Route::apiResource('markets', \App\Http\Controllers\Api\MarketController::class)->middleware($canWrite('config.markets.*'));
@@ -241,6 +242,10 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\EnforceAccessRestriction
     Route::patch('report-definitions/{reportDefinition}/parameter-ui-schema', [\App\Http\Controllers\Api\ReportDefinitionController::class, 'updateParameterUiSchema'])
         ->middleware($canWrite('config.template.*'));
     // Dòng 327, 328: cấu hình menu báo cáo theo module và quyền xem từng báo cáo
+    Route::get('module-menu-items', [\App\Http\Controllers\Api\ModuleMenuItemController::class, 'index']);
+    Route::post('module-menu-items', [\App\Http\Controllers\Api\ModuleMenuItemController::class, 'store'])->middleware('permission:admin,system.setting,config.hotel.edit');
+    Route::put('module-menu-items/{moduleMenuItem}', [\App\Http\Controllers\Api\ModuleMenuItemController::class, 'update'])->middleware('permission:admin,system.setting,config.hotel.edit');
+    Route::delete('module-menu-items/{moduleMenuItem}', [\App\Http\Controllers\Api\ModuleMenuItemController::class, 'destroy'])->middleware('permission:admin,system.setting,config.hotel.edit');
     Route::get('report-menu/navigation', [\App\Http\Controllers\Api\ReportMenuController::class, 'navigation']);
     Route::get('report-menu', [\App\Http\Controllers\Api\ReportMenuController::class, 'index'])->middleware('permission:admin,system.setting,config.hotel.edit');
     Route::put('report-menu/{location}', [\App\Http\Controllers\Api\ReportMenuController::class, 'update'])->middleware('permission:admin,system.setting,config.hotel.edit');
@@ -344,8 +349,12 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\EnforceAccessRestriction
     Route::get('roles/{role}/branch-permissions', [\App\Http\Controllers\Api\BranchRolePermissionController::class, 'matrix'])->middleware('permission:system.user.view');
     Route::post('roles/{role}/branch-permissions/sync', [\App\Http\Controllers\Api\BranchRolePermissionController::class, 'sync'])->middleware('permission:system.user.manage');
     Route::post('roles/{sourceRole}/copy', [\App\Http\Controllers\Api\BranchRolePermissionController::class, 'copyRole'])->middleware('permission:system.user.manage');
+    Route::get('permission-screens', [\App\Http\Controllers\Api\BranchRolePermissionController::class, 'screens'])->middleware('permission:system.user.view');
     Route::post('permission-screens', [\App\Http\Controllers\Api\BranchRolePermissionController::class, 'storeScreen'])->middleware('permission:system.user.manage');
-    Route::apiResource('product-categories', \App\Http\Controllers\Api\ProductCategoryController::class)->middleware($canWrite('config.housekeeping.*', 'hk.warehouse.manage'));
+    Route::post('permission-screens/module', [\App\Http\Controllers\Api\BranchRolePermissionController::class, 'storeModuleScreen'])->middleware('permission:system.user.manage');
+    Route::put('permission-screens/{screenCode}', [\App\Http\Controllers\Api\BranchRolePermissionController::class, 'updateScreen'])->middleware('permission:system.user.manage');
+    Route::delete('permission-screens/{screenCode}', [\App\Http\Controllers\Api\BranchRolePermissionController::class, 'destroyScreen'])->middleware('permission:system.user.manage');
+    Route::apiResource('product-categories', \App\Http\Controllers\Api\ProductCategoryController::class)->middleware($canWrite('config.housekeeping.*', 'hk.warehouse.manage', 'hk.create_menu.edit'));
     Route::post('/housekeeping/outlets/reorder', [\App\Http\Controllers\Api\HousekeepingOutletController::class, 'reorder'])->middleware($canWrite('config.housekeeping.*'));
     Route::delete('/housekeeping/outlets/{housekeepingOutlet}/force', [\App\Http\Controllers\Api\HousekeepingOutletController::class, 'forceDestroy'])->name('housekeeping.outlets.force-destroy')->middleware($canWrite('config.housekeeping.*'));
 
@@ -364,10 +373,10 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\EnforceAccessRestriction
 
 
     Route::get('/products/next-code', [\App\Http\Controllers\Api\ProductController::class, 'nextCode']);
-    Route::post('/products/bulk-toggle-active', [\App\Http\Controllers\Api\ProductController::class, 'bulkToggleActive'])->middleware($canWrite('config.housekeeping.*', 'hk.warehouse.manage'));
+    Route::post('/products/bulk-toggle-active', [\App\Http\Controllers\Api\ProductController::class, 'bulkToggleActive'])->middleware($canWrite('config.housekeeping.*', 'hk.warehouse.manage', 'hk.create_menu.edit'));
     Route::get('/products/export', [\App\Http\Controllers\Api\ProductController::class, 'exportExcel']);
-    Route::post('/products/import', [\App\Http\Controllers\Api\ProductController::class, 'importExcel'])->middleware($canWrite('config.housekeeping.*', 'hk.warehouse.manage'));
-    Route::apiResource('products', \App\Http\Controllers\Api\ProductController::class)->middleware($canWrite('config.housekeeping.*', 'hk.warehouse.manage'));
+    Route::post('/products/import', [\App\Http\Controllers\Api\ProductController::class, 'importExcel'])->middleware($canWrite('config.housekeeping.*', 'hk.warehouse.manage', 'hk.create_menu.edit'));
+    Route::apiResource('products', \App\Http\Controllers\Api\ProductController::class)->middleware($canWrite('config.housekeeping.*', 'hk.warehouse.manage', 'hk.create_menu.edit'));
     Route::apiResource('inventories', \App\Http\Controllers\Api\InventoryController::class)->middleware($canWrite('hk.warehouse.*', 'hk.warehouse.import', 'hk.warehouse.manage', 'fb.menu.manage'));
 
     // ─── Quản lý Kho (Warehouses) ────────────────────────────────────
@@ -465,7 +474,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\EnforceAccessRestriction
     Route::get('/activity-logs', [\App\Http\Controllers\Api\ActivityLogController::class, 'index'])->middleware('permission:mgmt.activity_log,fb.view');
     Route::get('/activity-logs/stats', [\App\Http\Controllers\Api\ActivityLogController::class, 'stats'])->middleware('permission:mgmt.activity_log,fb.view');
     // Checklist TC_HT_06 dòng 37: xuất nhật ký ra file .xlsx thật (mỗi cột 1 ô).
-    Route::post('/activity-logs/export', [\App\Http\Controllers\Api\ActivityLogController::class, 'export'])->middleware('permission:mgmt.activity_log,fb.view');
+    Route::post('/activity-logs/export', [\App\Http\Controllers\Api\ActivityLogController::class, 'export'])->middleware('permission:mgmt.activity_log.export,fb.view');
 
     // =====================================================================
     // BOOKING (Đăng ký phòng) routes
@@ -590,7 +599,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\EnforceAccessRestriction
         Route::put('/{guestId}', [\App\Http\Controllers\Api\GuestController::class, 'updateGuest'])->middleware('permission:fo.guest.edit,fo.booking.edit,fo.checkin');
         // Dòng 303: đổi khách chính của phòng
         Route::put('/{guestId}/primary', [\App\Http\Controllers\Api\GuestController::class, 'setPrimaryGuest'])->middleware('permission:fo.guest.edit,fo.booking.edit,fo.checkin');
-        Route::delete('/{guestId}', [\App\Http\Controllers\Api\GuestController::class, 'removeGuest'])->middleware('permission:fo.guest.edit,fo.booking.edit');
+        Route::delete('/{guestId}', [\App\Http\Controllers\Api\GuestController::class, 'removeGuest'])->middleware('permission:fo.guest.delete,fo.booking.edit');
     });
     Route::post('/booking-rooms/{roomId}/checkout', [\App\Http\Controllers\Api\GuestController::class, 'checkoutRoom'])->middleware(['permission:fo.checkout', \App\Http\Middleware\RequireFrontDeskInvoiceMutation::class]);
     Route::post('/bookings/{bookingId}/checkout-preview', [\App\Http\Controllers\Api\GuestController::class, 'previewCheckoutRooms'])->middleware(['permission:fo.checkout', \App\Http\Middleware\RequireFrontDeskInvoiceMutation::class]);
@@ -613,15 +622,16 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\EnforceAccessRestriction
 
     // =====================================================================
     // #18 — PAYMENTS (Đặt cọc / Deposit) routes
+    // 09/12: sửa / chuyển / tách = ô Sửa, xóa = ô Xóa của màn Thanh toán & thu tiền (đặt cọc vẫn xét thêm quyền cọc trong controller)
     // =====================================================================
     Route::get('/bookings/{bookingId}/payments', [\App\Http\Controllers\Api\PaymentController::class, 'index']);
     Route::post('/bookings/{bookingId}/payments', [\App\Http\Controllers\Api\PaymentController::class, 'store'])->middleware('permission:fo.payment.create,fo.deposit.create,fo.deposit.edit,fo.deposit.delete');
     Route::post('/bookings/{bookingId}/settle-payment', [\App\Http\Controllers\Api\PaymentController::class, 'settlePayment'])->middleware(['permission:fo.payment.create', 'permission:fo.bill.create']);
-    Route::put('/payments/{id}', [\App\Http\Controllers\Api\PaymentController::class, 'update'])->middleware('permission:fo.payment.create,fo.deposit.create,fo.deposit.edit,fo.deposit.delete');
-    Route::patch('/payments/{id}/folio', [\App\Http\Controllers\Api\PaymentController::class, 'transferFolio'])->middleware('permission:fo.payment.create,fo.deposit.create,fo.deposit.edit,fo.deposit.delete');
-    Route::delete('/payments/{id}', [\App\Http\Controllers\Api\PaymentController::class, 'destroy'])->middleware('permission:fo.payment.create,fo.deposit.create,fo.deposit.edit,fo.deposit.delete');
-    Route::post('/payments/{id}/split', [\App\Http\Controllers\Api\PaymentController::class, 'split'])->middleware('permission:fo.payment.create,fo.deposit.create,fo.deposit.edit,fo.deposit.delete');
-    Route::post('/payments/transfer', [\App\Http\Controllers\Api\PaymentController::class, 'transferMany'])->middleware('permission:fo.payment.create,fo.deposit.create,fo.deposit.edit,fo.deposit.delete');
+    Route::put('/payments/{id}', [\App\Http\Controllers\Api\PaymentController::class, 'update'])->middleware('permission:fo.payment.edit,fo.deposit.create,fo.deposit.edit,fo.deposit.delete');
+    Route::patch('/payments/{id}/folio', [\App\Http\Controllers\Api\PaymentController::class, 'transferFolio'])->middleware('permission:fo.payment.edit,fo.deposit.create,fo.deposit.edit,fo.deposit.delete');
+    Route::delete('/payments/{id}', [\App\Http\Controllers\Api\PaymentController::class, 'destroy'])->middleware('permission:fo.payment.delete,fo.deposit.create,fo.deposit.edit,fo.deposit.delete');
+    Route::post('/payments/{id}/split', [\App\Http\Controllers\Api\PaymentController::class, 'split'])->middleware('permission:fo.payment.edit,fo.deposit.create,fo.deposit.edit,fo.deposit.delete');
+    Route::post('/payments/transfer', [\App\Http\Controllers\Api\PaymentController::class, 'transferMany'])->middleware('permission:fo.payment.edit,fo.deposit.create,fo.deposit.edit,fo.deposit.delete');
     Route::post('/payments/{id}/transfer', [\App\Http\Controllers\Api\PaymentController::class, 'transfer'])->middleware('permission:fo.payment.create,fo.deposit.create,fo.deposit.edit,fo.deposit.delete');
     Route::get('/payments/{id}/debt-settlements', [\App\Http\Controllers\Api\PaymentController::class, 'debtSettlements']);
     Route::post('/payments/{id}/debt-settlements', [\App\Http\Controllers\Api\PaymentController::class, 'storeDebtSettlement'])->middleware('permission:fo.payment.create');

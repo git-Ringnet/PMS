@@ -12,6 +12,7 @@ class PaymentMethod extends Model
     protected $fillable = [
         'code',
         'name',
+        'order',
         'account',
         'account_name',
         'bank_name',
@@ -25,7 +26,18 @@ class PaymentMethod extends Model
     protected $casts = [
         'service_charge' => 'decimal:2',
         'payment_group' => 'integer',
+        'order' => 'integer',
         'is_free' => 'boolean',
         'is_inactive' => 'boolean',
     ];
+
+    /** Dòng 548: sắp theo cột order (chưa nhập thứ tự thì xếp sau), cùng thứ tự thì theo id như trước. */
+    public function scopeOrdered($query)
+    {
+        $orderColumn = $query->getQuery()->getGrammar()->wrap('order');
+
+        return $query->orderByRaw("CASE WHEN {$orderColumn} IS NULL THEN 1 ELSE 0 END")
+            ->orderBy('order')
+            ->orderBy('id');
+    }
 }

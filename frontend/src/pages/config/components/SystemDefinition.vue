@@ -141,6 +141,7 @@ const paymentForm = reactive({
   service_charge: 0,
   department: '',
   payment_group: null,
+  order: null,
   is_free: false,
   is_inactive: false
 })
@@ -283,6 +284,7 @@ const openAddPayment = () => {
     service_charge: 0,
     department: '',
     payment_group: null,
+    order: null,
     is_free: false,
     is_inactive: false
   })
@@ -301,6 +303,7 @@ const openEditPayment = (item) => {
     service_charge: item.service_charge,
     department: item.department || '',
     payment_group: item.payment_group || null,
+    order: item.order ?? null,
     is_free: !!item.is_free,
     is_inactive: !!item.is_inactive
   })
@@ -751,7 +754,7 @@ const totalStatusPages = computed(() => Math.ceil(filteredStatuses.value.length 
       <div v-if="isTabActive('Hình Thức Thanh Toán')" class="flex flex-col gap-2.5">
         <div class="flex justify-between items-center mb-0.5 flex-wrap gap-2">
           <div class="flex items-center gap-3">
-            <button @click="openAddPayment" class="btn-pms-primary h-8 px-3 text-xs flex items-center gap-1.5 cursor-pointer shadow-xs">
+            <button v-feature="['config.system.create', 'Thêm định nghĩa hệ thống']" @click="openAddPayment" class="btn-pms-primary h-8 px-3 text-xs flex items-center gap-1.5 cursor-pointer shadow-xs">
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4" />
               </svg>
@@ -774,6 +777,7 @@ const totalStatusPages = computed(() => Math.ceil(filteredStatuses.value.length 
           <table class="w-full text-xs text-left border-collapse font-roboto">
             <thead>
               <tr class="bg-slate-50 text-slate-700 font-semibold text-xs">
+                <th class="px-2.5 py-1.5 text-center align-middle border border-slate-200 w-16">Thứ Tự</th>
                 <th class="px-2.5 py-1.5 text-center align-middle border border-slate-200">Mã</th>
                 <th class="px-2.5 py-1.5 text-center align-middle border border-slate-200">Tên Hình Thức</th>
                 <th class="px-2.5 py-1.5 text-center align-middle border border-slate-200">Nhóm Thanh Toán</th>
@@ -788,8 +792,9 @@ const totalStatusPages = computed(() => Math.ceil(filteredStatuses.value.length 
               </tr>
             </thead>
             <tbody>
-              <tr v-for="item in paginatedPaymentMethods" :key="item.id" @click="openEditPayment(item)"
+              <tr v-for="item in paginatedPaymentMethods" :key="item.id" v-feature.row="['config.system.edit', 'Sửa định nghĩa hệ thống']" @click="openEditPayment(item)"
                 class="border-b border-slate-100 hover:bg-slate-50/70 cursor-pointer transition-colors">
+                <td class="px-2.5 py-1.5 text-center text-[#000000D9]">{{ item.order ?? '' }}</td>
                 <td class="px-2.5 py-1.5 font-semibold text-[#000000D9]">{{ item.code }}</td>
                 <td class="px-2.5 py-1.5 font-semibold text-[#000000D9]">{{ item.name }}</td>
                 <td class="px-2.5 py-1.5 text-slate-700">
@@ -818,7 +823,7 @@ const totalStatusPages = computed(() => Math.ceil(filteredStatuses.value.length 
                   </label>
                 </td>
                 <td class="px-2.5 py-1.5 text-center" @click.stop>
-                  <button @click="deletePayment(item.id)" class="p-1 hover:bg-red-50 rounded text-red-500 bg-transparent border-none cursor-pointer transition-colors"
+                  <button v-feature="['config.system.delete', 'Xóa định nghĩa hệ thống']" @click="deletePayment(item.id)" class="p-1 hover:bg-red-50 rounded text-red-500 bg-transparent border-none cursor-pointer transition-colors"
                     title="Xóa hình thức thanh toán">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -827,7 +832,7 @@ const totalStatusPages = computed(() => Math.ceil(filteredStatuses.value.length 
                 </td>
               </tr>
               <tr v-if="filteredPaymentMethods.length === 0">
-                <td colspan="11" class="p-6 text-center text-slate-400 italic">Không tìm thấy hình thức thanh toán nào.</td>
+                <td colspan="12" class="p-6 text-center text-slate-400 italic">Không tìm thấy hình thức thanh toán nào.</td>
               </tr>
             </tbody>
           </table>
@@ -848,7 +853,7 @@ const totalStatusPages = computed(() => Math.ceil(filteredStatuses.value.length 
       <!-- Tab 2: TIỀN TỆ -->
       <div v-else-if="isTabActive('Tiền Tệ')" class="flex flex-col gap-4">
         <div class="flex justify-between items-center mb-1 flex-wrap gap-2">
-          <button @click="openAddCurrency" class="btn-pms-primary h-8 px-3 text-xs flex items-center gap-1.5 cursor-pointer shadow-xs">
+          <button v-feature="['config.system.create', 'Thêm định nghĩa hệ thống']" @click="openAddCurrency" class="btn-pms-primary h-8 px-3 text-xs flex items-center gap-1.5 cursor-pointer shadow-xs">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4" />
             </svg>
@@ -883,7 +888,7 @@ const totalStatusPages = computed(() => Math.ceil(filteredStatuses.value.length 
               </tr>
             </thead>
             <tbody>
-              <tr v-for="item in paginatedCurrencies" :key="item.id" @click="openEditCurrency(item)"
+              <tr v-for="item in paginatedCurrencies" :key="item.id" v-feature.row="['config.system.edit', 'Sửa định nghĩa hệ thống']" @click="openEditCurrency(item)"
                 class="border-b border-slate-100 hover:bg-slate-50/70 cursor-pointer transition-colors">
                 <td class="p-2.5 font-semibold text-[#000000D9]">{{ item.code }}</td>
                 <td class="p-2.5 font-semibold text-[#000000D9]">{{ item.name }}</td>
@@ -908,7 +913,7 @@ const totalStatusPages = computed(() => Math.ceil(filteredStatuses.value.length 
                   <span v-else class="text-slate-400 italic text-[11px]">-</span>
                 </td>
                 <td class="p-2.5 text-center" @click.stop>
-                  <button @click="deleteCurrency(item.id)" class="p-1 hover:bg-red-50 rounded text-red-500 bg-transparent border-none cursor-pointer transition-colors"
+                  <button v-feature="['config.system.delete', 'Xóa định nghĩa hệ thống']" @click="deleteCurrency(item.id)" class="p-1 hover:bg-red-50 rounded text-red-500 bg-transparent border-none cursor-pointer transition-colors"
                     title="Xóa tiền tệ">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -938,7 +943,7 @@ const totalStatusPages = computed(() => Math.ceil(filteredStatuses.value.length 
       <!-- Tab 3: ĐƠN VỊ TÍNH -->
       <div v-else-if="isTabActive('Đơn Vị Tính')" class="flex flex-col gap-4">
         <div class="flex justify-between items-center mb-1 flex-wrap gap-2">
-          <button @click="openAddUnit" class="btn-pms-primary h-8 px-3 text-xs flex items-center gap-1.5 cursor-pointer shadow-xs">
+          <button v-feature="['config.system.create', 'Thêm định nghĩa hệ thống']" @click="openAddUnit" class="btn-pms-primary h-8 px-3 text-xs flex items-center gap-1.5 cursor-pointer shadow-xs">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4" />
             </svg>
@@ -968,7 +973,7 @@ const totalStatusPages = computed(() => Math.ceil(filteredStatuses.value.length 
               </tr>
             </thead>
             <tbody>
-              <tr v-for="item in paginatedUnits" :key="item.id" @click="openEditUnit(item)"
+              <tr v-for="item in paginatedUnits" :key="item.id" v-feature.row="['config.system.edit', 'Sửa định nghĩa hệ thống']" @click="openEditUnit(item)"
                 class="border-b border-slate-100 hover:bg-slate-50/70 cursor-pointer transition-colors">
                 <td class="p-2.5 font-semibold text-[#000000D9]">{{ item.code }}</td>
                 <td class="p-2.5 font-semibold text-[#000000D9]">{{ item.name }}</td>
@@ -980,7 +985,7 @@ const totalStatusPages = computed(() => Math.ceil(filteredStatuses.value.length 
                   </label>
                 </td>
                 <td class="p-2.5 text-center" @click.stop>
-                  <button @click="deleteUnit(item.id)" class="p-1 hover:bg-red-50 rounded text-red-500 bg-transparent border-none cursor-pointer transition-colors"
+                  <button v-feature="['config.system.delete', 'Xóa định nghĩa hệ thống']" @click="deleteUnit(item.id)" class="p-1 hover:bg-red-50 rounded text-red-500 bg-transparent border-none cursor-pointer transition-colors"
                     title="Xóa đơn vị tính">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -1010,7 +1015,7 @@ const totalStatusPages = computed(() => Math.ceil(filteredStatuses.value.length 
       <!-- Tab 4: TÌNH TRẠNG ĐĂNG KÝ -->
       <div v-else-if="isTabActive('Tình Trạng Đăng Ký')" class="flex flex-col gap-4">
         <div class="flex justify-between items-center mb-1 flex-wrap gap-2">
-          <button @click="openAddStatus" class="btn-pms-primary h-8 px-3 text-xs flex items-center gap-1.5 cursor-pointer shadow-xs">
+          <button v-feature="['config.system.create', 'Thêm định nghĩa hệ thống']" @click="openAddStatus" class="btn-pms-primary h-8 px-3 text-xs flex items-center gap-1.5 cursor-pointer shadow-xs">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4" />
             </svg>
@@ -1043,7 +1048,7 @@ const totalStatusPages = computed(() => Math.ceil(filteredStatuses.value.length 
               </tr>
             </thead>
             <tbody>
-              <tr v-for="item in paginatedStatuses" :key="item.id" @click="openEditStatus(item)"
+              <tr v-for="item in paginatedStatuses" :key="item.id" v-feature.row="['config.system.edit', 'Sửa định nghĩa hệ thống']" @click="openEditStatus(item)"
                 class="border-b border-slate-100 hover:bg-slate-50/70 cursor-pointer transition-colors">
                 <td class="p-2.5 font-semibold text-[#000000D9] text-center">{{ item.booking_status_id }}</td>
                 <td class="p-2.5 font-semibold text-[#000000D9]">{{ item.name }}</td>
@@ -1068,7 +1073,7 @@ const totalStatusPages = computed(() => Math.ceil(filteredStatuses.value.length 
                   </label>
                 </td>
                 <td class="p-2.5 text-center" @click.stop>
-                  <button @click="deleteStatus(item.id)" class="p-1 hover:bg-red-50 rounded text-red-500 bg-transparent border-none cursor-pointer transition-colors"
+                  <button v-feature="['config.system.delete', 'Xóa định nghĩa hệ thống']" @click="deleteStatus(item.id)" class="p-1 hover:bg-red-50 rounded text-red-500 bg-transparent border-none cursor-pointer transition-colors"
                     title="Xóa tình trạng đăng ký">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -1203,6 +1208,15 @@ const totalStatusPages = computed(() => Math.ceil(filteredStatuses.value.length 
                 <option :value="4">Công nợ (City ledger)</option>
                 <option :value="5">Miễn phí</option>
               </select>
+            </div>
+          </div>
+          <!-- Dòng 548: thứ tự hiện ở màn Đặt cọc, Thanh toán trước, Thanh toán (số nhỏ lên trước, để trống xếp sau) -->
+          <div class="grid grid-cols-2 gap-3.5">
+            <div class="flex flex-col gap-1">
+              <label class="font-semibold text-xs text-[#000000D9]">Thứ Tự</label>
+              <input type="number" :value="paymentForm.order ?? ''" min="0" placeholder="Số nhỏ hiện trước"
+                @input="paymentForm.order = $event.target.value === '' ? null : Number($event.target.value)"
+                class="border border-slate-200 rounded-lg p-2 text-xs focus:outline-sky-400 font-normal w-full placeholder:text-[#A8B0BF]" />
             </div>
           </div>
           <div class="flex items-center gap-6 mt-1">

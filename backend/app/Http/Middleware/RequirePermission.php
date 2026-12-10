@@ -38,6 +38,12 @@ class RequirePermission
         // Lấy branch_id từ request (đã được EnsureBranchAccess set)
         $branchId = $request->attributes->get('_branch_id');
 
+        // Phân quyền màn hình 08/12: thao tác gọi từ một màn hình đã được xét theo quyền chức năng của màn
+        // (EnforceScreenFeatures) thì không xét thêm quyền chung của API.
+        if ($request->attributes->get(EnforceScreenFeatures::GRANTED)) {
+            return $next($request);
+        }
+
         // Kiểm tra từng permission — thỏa bất kỳ 1 là pass
         foreach ($permissions as $permission) {
             if ($user->hasPermission(trim($permission), $branchId)) {

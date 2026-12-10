@@ -97,8 +97,10 @@ class ReportMenuService
     public function save(string $location, array $tree): void
     {
         $reportIds = [];
+        // Một báo cáo được nằm ở nhiều danh mục, chỉ không trùng trong cùng một danh mục
         $validateItems = function (array $items) use (&$validateItems, &$reportIds): void {
             $groupNames = [];
+            $siblingReportIds = [];
             foreach ($items as $item) {
                 if (($item['type'] ?? null) === 'group') {
                     $name = trim((string) ($item['name'] ?? ''));
@@ -120,14 +122,17 @@ class ReportMenuService
                 if (($item['type'] ?? null) !== 'report' || empty($item['report_id'])) {
                     throw ValidationException::withMessages(['tree' => 'Mục báo cáo không hợp lệ.']);
                 }
-                $reportIds[] = (int) $item['report_id'];
+                $reportId = (int) $item['report_id'];
+                if (in_array($reportId, $siblingReportIds, true)) {
+                    throw ValidationException::withMessages(['tree' => 'Một báo cáo chỉ được xếp một lần trong cùng một danh mục.']);
+                }
+                $siblingReportIds[] = $reportId;
+                $reportIds[] = $reportId;
             }
         };
         $validateItems($tree);
 
-        if (count($reportIds) !== count(array_unique($reportIds))) {
-            throw ValidationException::withMessages(['tree' => 'Một báo cáo chỉ được xếp một lần trong menu của module.']);
-        }
+        $reportIds = array_values(array_unique($reportIds));
         if (ReportDefinition::whereIn('id', $reportIds)->count() !== count($reportIds)) {
             throw ValidationException::withMessages(['tree' => 'Có báo cáo không còn tồn tại, vui lòng tải lại.']);
         }

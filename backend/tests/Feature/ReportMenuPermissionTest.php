@@ -99,8 +99,8 @@ class ReportMenuPermissionTest extends TestCase
         $this->actingAs($this->admin)->putJson('/api/report-menu/reservation', ['tree' => [
             ['type' => 'report', 'report_id' => $this->revenue->id],
             ['type' => 'group', 'name' => 'Khách', 'children' => [
-                ['report_id' => $this->departure->id],
-                ['report_id' => $this->arrival->id],
+                ['type' => 'report', 'report_id' => $this->departure->id],
+                ['type' => 'report', 'report_id' => $this->arrival->id],
             ]],
             ['type' => 'group', 'name' => 'Nhóm trống', 'children' => []],
         ]])->assertOk();
@@ -113,7 +113,7 @@ class ReportMenuPermissionTest extends TestCase
 
         // Gỡ "khách đi" khỏi Đăng ký phòng, thêm "doanh thu" vào Buồng phòng
         $this->actingAs($this->admin)->putJson('/api/report-menu/reservation', ['tree' => [
-            ['type' => 'group', 'name' => 'Khách', 'children' => [['report_id' => $this->arrival->id]]],
+            ['type' => 'group', 'name' => 'Khách', 'children' => [['type' => 'report', 'report_id' => $this->arrival->id]]],
             ['type' => 'report', 'report_id' => $this->revenue->id],
         ]])->assertOk();
         $this->actingAs($this->admin)->putJson('/api/report-menu/housekeeping', ['tree' => [
@@ -209,8 +209,8 @@ class ReportMenuPermissionTest extends TestCase
     public function test_new_report_is_appended_to_group_with_same_name(): void
     {
         $this->actingAs($this->admin)->putJson('/api/report-menu/reservation', ['tree' => [
-            ['type' => 'group', 'name' => 'Doanh thu', 'children' => [['report_id' => $this->revenue->id]]],
-            ['type' => 'group', 'name' => 'Báo cáo khách', 'children' => [['report_id' => $this->arrival->id], ['report_id' => $this->departure->id]]],
+            ['type' => 'group', 'name' => 'Doanh thu', 'children' => [['type' => 'report', 'report_id' => $this->revenue->id]]],
+            ['type' => 'group', 'name' => 'Báo cáo khách', 'children' => [['type' => 'report', 'report_id' => $this->arrival->id], ['type' => 'report', 'report_id' => $this->departure->id]]],
         ]])->assertOk();
 
         ReportDefinition::create([
@@ -225,12 +225,27 @@ class ReportMenuPermissionTest extends TestCase
         ], $this->names($this->navigation($this->admin, 'reservation')));
     }
 
-    public function test_saving_duplicate_report_or_group_is_rejected(): void
+    public function test_report_can_be_in_many_categories_but_not_twice_in_one_category(): void
     {
         $this->actingAs($this->admin)->putJson('/api/report-menu/reservation', ['tree' => [
-            ['type' => 'report', 'report_id' => $this->revenue->id],
-            ['type' => 'group', 'name' => 'Khách', 'children' => [['report_id' => $this->revenue->id]]],
+            ['type' => 'group', 'name' => 'Lễ tân tổng hợp', 'children' => [['type' => 'report', 'report_id' => $this->revenue->id]]],
+            ['type' => 'group', 'name' => 'Báo cáo hủy', 'children' => [['type' => 'report', 'report_id' => $this->revenue->id]]],
+        ]])->assertOk();
+
+        $tree = $this->actingAs($this->admin)->getJson('/api/report-menu')->assertOk()->json('data.trees.reservation');
+        $this->assertSame([$this->revenue->id], array_column($tree[0]['children'], 'report_id'));
+        $this->assertSame([$this->revenue->id], array_column($tree[1]['children'], 'report_id'));
+
+        $this->actingAs($this->admin)->putJson('/api/report-menu/reservation', ['tree' => [
+            ['type' => 'group', 'name' => 'Khách', 'children' => [
+                ['type' => 'report', 'report_id' => $this->revenue->id],
+                ['type' => 'report', 'report_id' => $this->revenue->id],
+            ]],
         ]])->assertStatus(422);
+    }
+
+    public function test_saving_duplicate_group_is_rejected(): void
+    {
 
         $this->actingAs($this->admin)->putJson('/api/report-menu/reservation', ['tree' => [
             ['type' => 'group', 'name' => 'Khách', 'children' => []],

@@ -432,6 +432,12 @@ class PaymentController extends Controller
         ]);
 
         $systemDate = $this->getSystemDate();
+        if (Carbon::parse($validated['payment_date'])->toDateString() > $systemDate) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Ngày giải trừ không được lớn hơn ngày hệ thống.',
+            ], 422);
+        }
         if (Carbon::parse($validated['payment_date'])->toDateString() < $systemDate && !$this->canOperateOldDay()) {
             return response()->json([
                 'success' => false,
@@ -505,6 +511,10 @@ class PaymentController extends Controller
     {
         $user = $request->user();
         if (!$user || $user->isSuperAdmin()) {
+            return;
+        }
+        // Thao tác từ màn Hóa đơn đã được xét theo quyền chức năng của màn (EnforceScreenFeatures).
+        if ($request->attributes->get(\App\Http\Middleware\EnforceScreenFeatures::GRANTED)) {
             return;
         }
 

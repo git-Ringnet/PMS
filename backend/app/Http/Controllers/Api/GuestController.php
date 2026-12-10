@@ -407,6 +407,12 @@ class GuestController extends Controller
         if ($isFullRoomCheckout) {
             $eligibility = $this->validateFullCheckout($room, false, (bool) ($data['skip_remaining_room_charge'] ?? false));
             if ($eligibility) return response()->json(['success' => false, 'code' => $eligibility['code'], 'message' => $eligibility['message'], 'data' => $eligibility['data'] ?? null], 422);
+        } else {
+            // Dòng 546: check out lẻ khách còn dịch vụ chưa thanh toán thì cảnh báo, không cho out.
+            $unpaidGuestNames = $this->unpaidGuestNames($room, $guestIds);
+            if ($unpaidGuestNames) {
+                return response()->json(['success' => false, 'code' => 'unpaid_guest_bill', 'message' => 'Khách ' . implode(', ', $unpaidGuestNames) . ' còn dịch vụ chưa thanh toán, không thể check out.'], 422);
+            }
         }
         $response = $this->checkoutScope($room, $guestIds, true, $isFullRoomCheckout);
         if ($isFullRoomCheckout && $response->getData()->success) {
@@ -857,8 +863,21 @@ class GuestController extends Controller
             } else {
                 // Checkout lẻ (phòng vẫn còn khách): giảm số người lớn đang ở trên booking_rooms.
                 $room->update(['adults' => max(1, (int) $room->adults - $pivots->count())]);
+                // Dòng 546: tham số CheckOutGuest_TransferBillPaidToPrimaryGuest
+                // 0 (mặc định): bill và thanh toán của khách out giữ nguyên ở khách đó; 1: chuyển sang khách đang ở còn lại.
+                $transferToRemaining = (string) \App\Models\HotelConfig::where('name', 'CheckOutGuest_TransferBillPaidToPrimaryGuest')->value('value') === '1';
                 $targetGuestId = $room->guests()->whereNotIn('status', [BookingRoomGuest::STATUS_CHECKED_OUT, BookingRoomGuest::STATUS_CANCELLED])->orderByDesc('is_primary')->orderBy('id')->value('guest_id');
-                if ($targetGuestId) {
+                if (!$transferToRemaining && $wasPrimaryGuestId = $pivots->firstWhere('is_primary', true)?->guest_id) {
+                    // Bill/dịch vụ/thanh toán không ghi khách đang được hiểu là của khách chính: gắn hẳn vào khách chính vừa out
+                    // để không tự rơi sang khách chính mới.
+                    \App\Models\BookingRoomService::where('booking_room_id', $room->id)->whereNull('guest_id')->update(['guest_id' => $wasPrimaryGuestId]);
+                    \App\Models\Payment::where('booking_room_id', $room->id)->whereNull('guest_id')->update(['guest_id' => $wasPrimaryGuestId]);
+                    $this->currentRoomBillsQuery($room)->where(function ($q) {
+                        $q->where(fn ($inner) => $inner->whereNull('CustomerId2')->orWhere('CustomerId2', ''))
+                          ->where(fn ($inner) => $inner->whereNull('CustomerId1')->orWhere('CustomerId1', ''));
+                    })->update(['CustomerId2' => $wasPrimaryGuestId]);
+                }
+                if ($transferToRemaining && $targetGuestId) {
                     \App\Models\BookingRoomService::where('booking_room_id', $room->id)->whereIn('guest_id', $pivots->pluck('guest_id'))->update(['guest_id' => $targetGuestId]);
                     \App\Models\Payment::where('booking_room_id', $room->id)->whereIn('guest_id', $pivots->pluck('guest_id'))->update(['guest_id' => $targetGuestId]);
                     \App\Models\ServiceBill::where(function ($q) use ($room) {
@@ -876,6 +895,45 @@ class GuestController extends Controller
         };
         try { $result = $wrap ? DB::transaction($work) : $work(); return response()->json(['success' => true, 'data' => $result, 'message' => 'Checkout thành công.']); }
         catch (\Throwable $e) { return response()->json(['success' => false, 'message' => $e->getMessage()], 422); }
+    }
+
+    /** Bill đang thuộc phòng (theo nơi hiện tại của bill), chưa xóa/chuyển đi. */
+    private function currentRoomBillsQuery(BookingRoom $room)
+    {
+        return \App\Models\ServiceBill::query()
+            ->where('Edit', 0)
+            ->where(function ($q) use ($room) {
+                $q->whereRaw('CAST(RentalRoomId2 AS CHAR) = ?', [(string) $room->id])
+                    ->orWhere(function ($origin) use ($room) {
+                        $origin->whereRaw('CAST(RentalRoomId1 AS CHAR) = ?', [(string) $room->id])
+                            ->where(fn ($inner) => $inner->whereNull('RentalRoomId2')->orWhere('RentalRoomId2', ''))
+                            ->where(fn ($inner) => $inner->whereNull('RegisterID2')->orWhere('RegisterID2', '')->orWhere('RegisterID2', 0));
+                    });
+            });
+    }
+
+    /** Dòng 546: tên các khách (trong số khách sắp out) còn bill chưa thanh toán; bill không ghi khách tính cho khách chính. */
+    private function unpaidGuestNames(BookingRoom $room, $guestIds): array
+    {
+        $query = $this->currentRoomBillsQuery($room)
+            ->where(function ($q) { $q->whereNull('PaymentId')->orWhere('PaymentId', ''); })
+            ->where('Status', '!=', 2);
+        if ((bool) $room->booking?->is_master_room_rate) {
+            $query->whereNotIn('ServiceId', ['RM', 'RMS']);
+        }
+        $bills = $query->get(['CustomerId1', 'CustomerId2']);
+        if ($bills->isEmpty()) return [];
+        $primaryGuestId = (string) $room->guests()->whereNotIn('status', [BookingRoomGuest::STATUS_CHECKED_OUT, BookingRoomGuest::STATUS_CANCELLED])
+            ->orderByDesc('is_primary')->orderBy('id')->value('guest_id');
+        $requested = collect($guestIds)->map(fn ($id) => (string) $id);
+        $owners = $bills->map(function ($bill) use ($primaryGuestId) {
+            $owner = (string) ($bill->CustomerId2 ?: $bill->CustomerId1);
+            return $owner !== '' ? $owner : $primaryGuestId;
+        })->unique();
+        $unpaidIds = $owners->intersect($requested)->values();
+        if ($unpaidIds->isEmpty()) return [];
+        return $room->guests()->with('guest')->whereIn('guest_id', $unpaidIds)->get()
+            ->map(fn ($pivot) => $pivot->guest?->full_name ?: $pivot->guest_id)->all();
     }
 
     private function validateFullCheckout(BookingRoom $room, bool $masterScope = false, bool $skipRemainingRoomCharge = false): ?array

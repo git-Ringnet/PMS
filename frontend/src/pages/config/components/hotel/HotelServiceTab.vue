@@ -263,7 +263,7 @@ onBeforeUnmount(() => {
     <!-- Toolbar -->
     <div class="flex justify-between items-center mb-2 flex-wrap gap-2">
       <div class="flex items-center gap-2">
-        <button @click="openAddServiceModal" class="btn-pms-primary">
+        <button v-feature="['config.services.create', 'Thêm dịch vụ khách sạn']" @click="openAddServiceModal" class="btn-pms-primary">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4" />
           </svg>
@@ -308,7 +308,7 @@ onBeforeUnmount(() => {
         <tbody>
           <tr
             v-for="s in hotelServices.filter(item => !searchServiceQuery || (item.code && item.code.toLowerCase().includes(searchServiceQuery.toLowerCase())) || (item.name && item.name.toLowerCase().includes(searchServiceQuery.toLowerCase())))"
-            :key="s.id" @click="openEditServiceModal(s)"
+            :key="s.id" v-feature.row="['config.services.edit', 'Sửa dịch vụ khách sạn']" @click="openEditServiceModal(s)"
             class="border-b border-slate-100 hover:bg-slate-50/55 cursor-pointer text-[#000000D9]">
             <td class="p-2.5 font-normal text-[#000000D9] text-center">{{ s.code }}</td>
             <td class="p-2.5 font-normal text-[#000000D9]">{{ s.name }}</td>
@@ -357,7 +357,7 @@ onBeforeUnmount(() => {
               {{ s.departments?.length ? s.departments.map(department => department.code).join(', ') : (s.department_name || '-') }}
             </td>
             <td class="p-2.5 text-center">
-              <button @click.stop="deleteService(s.id)"
+              <button v-feature="['config.services.delete', 'Xóa dịch vụ khách sạn']" @click.stop="deleteService(s.id)"
                 class="p-1 hover:bg-red-50 rounded text-red-500 bg-transparent border-none cursor-pointer transition-colors"
                 title="Xóa dịch vụ">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">

@@ -1007,7 +1007,7 @@ onBeforeUnmount(() => {
                   </option>
                 </select>
               </label>
-              <button :disabled="!activeTab.dataset || activeTab.exporting" @click="exportReportForTab(activeTab, 'xlsx')" class="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#000000D9] disabled:opacity-40"><Download class="h-4 w-4" /> Excel</button>
+              <button v-feature="route.path.startsWith('/housekeeping') ? ['hk.report.create', 'Xuất báo cáo buồng phòng'] : null" :disabled="!activeTab.dataset || activeTab.exporting" @click="exportReportForTab(activeTab, 'xlsx')" class="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#000000D9] disabled:opacity-40"><Download class="h-4 w-4" /> Excel</button>
               <button :disabled="!activeTab.renderedHtml" @click="printReportForTab(activeTab)" class="flex items-center gap-1 rounded-lg border-none bg-slate-800 px-3 py-2 text-xs font-bold text-white disabled:opacity-40"><Printer class="h-4 w-4" /> In</button>
             </div>
           </div>

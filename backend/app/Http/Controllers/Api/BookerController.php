@@ -76,12 +76,39 @@ class BookerController extends Controller
             'notes' => 'nullable|string',
         ]);
 
-        $booker->update($validated);
+        DB::transaction(function () use ($booker, $validated) {
+            $old = $booker->only(['name', 'email', 'phone']);
+            $booker->update($validated);
+            $this->syncBookingContacts($booker, $old);
+        });
 
         return response()->json([
             'success' => true,
             'data' => new BookerResource($booker),
         ]);
+    }
+
+    /**
+     * Task 580 (07/12): sửa người đặt phòng thì thông tin người liên hệ (bookings.contact_*) của các booking
+     * gắn người này cũng đổi theo. Ô nào lễ tân đã sửa riêng trên booking (khác giá trị cũ của người đặt) thì giữ nguyên.
+     */
+    private function syncBookingContacts(Booker $booker, array $old): void
+    {
+        $columns = ['name' => 'contact_name', 'email' => 'contact_email', 'phone' => 'contact_phone'];
+        foreach ($columns as $field => $column) {
+            $new = $booker->{$field};
+            if ((string) ($old[$field] ?? '') === (string) ($new ?? '')) {
+                continue;
+            }
+            \App\Models\Booking::where('booker_id', $booker->id)
+                ->where(function ($q) use ($column, $old, $field) {
+                    $q->whereNull($column)->orWhere($column, '');
+                    if (($old[$field] ?? '') !== '') {
+                        $q->orWhere($column, $old[$field]);
+                    }
+                })
+                ->update([$column => $new]);
+        }
     }
 
     /**

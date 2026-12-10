@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { roomService, ROOM_STATUSES, ROOM_STATUS_ICON_MAP } from '@/services/room-service'
+import { applyHousekeepingFlags } from '@/utils/room-housekeeping-flags'
 
 export const useRoomStore = defineStore('room', () => {
   // State
@@ -215,8 +216,8 @@ export const useRoomStore = defineStore('room', () => {
     error.value = null
     try {
       const response = await roomService.updateRoomHousekeepingFlags(roomId, housekeepingFlags, currentModule)
-      const room = rooms.value.find(r => r.id === roomId)
-      if (room && response?.data) Object.assign(room, response.data)
+      // Task 363: chỉ cập nhật 3 cờ, không chép đè dữ liệu phòng (API không kèm thông tin khách)
+      applyHousekeepingFlags(rooms.value.find(r => r.id === roomId), housekeepingFlags)
       await fetchRooms({ silent: true })
       await fetchStats()
       return response

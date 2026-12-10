@@ -1,5 +1,7 @@
+import { locationScopedCode } from '@/utils/permission-scope.js'
 import { defineStore } from 'pinia'
 import http from '@/services/http'
+import { setModuleMenuItems } from '@/utils/module-menu'
 
 const cleanOldLocalConfigs = () => {
   const oldKeys = [
@@ -33,6 +35,12 @@ export const useAuthStore = defineStore('auth', {
     // Ứng dụng (PMS/POS/SYS) được gán theo vị trí; null = không giới hạn (user cũ)
     applications: JSON.parse(localStorage.getItem('pms_applications') || 'null'),
     systemDate: localStorage.getItem('pms_system_date') || '',
+    // Task 575: cấu hình menu module (màn hình mở thêm / chế độ chỉ xem)
+    moduleMenuItems: JSON.parse(localStorage.getItem('pms_module_menu') || '[]'),
+    // Phân quyền màn hình 08/12: màn hình tự thêm từ menu { "/housekeeping?tab=minibar": "hk.xxx.view" }
+    screenPaths: JSON.parse(localStorage.getItem('pms_screen_paths') || '{}'),
+    // 08/12: bộ quyền riêng theo phân hệ (mã gốc -> mã riêng)
+    permissionAliases: JSON.parse(localStorage.getItem('pms_permission_aliases') || '{}'),
   }),
 
   getters: {
@@ -42,18 +50,18 @@ export const useAuthStore = defineStore('auth', {
     hasPermission: (state) => (code) => {
       // Super admin có tất cả quyền
       if (state.roles.some(r => r.role_code === 'super_admin')) return true
-      return state.permissions.includes(code)
+      return state.permissions.includes(locationScopedCode(state.permissionAliases, code))
     },
 
     /** Kiểm tra user có bất kỳ quyền nào trong danh sách */
     canAny: (state) => (codes) => {
       if (state.roles.some(r => r.role_code === 'super_admin')) return true
-      return codes.some(c => state.permissions.includes(c))
+      return codes.some(c => state.permissions.includes(locationScopedCode(state.permissionAliases, c)))
     },
 
     /** Task 471: user chỉ vào ứng dụng đã được gán trong Cơ cấu tổ chức */
     hasApplication: (state) => (code) => {
-      if (!code || state.roles.some(r => r.role_code === 'super_admin')) return true
+      if (!code) return true
       if (!Array.isArray(state.applications)) return true
       return state.applications.map(item => String(item).toUpperCase()).includes(String(code).toUpperCase())
     },
@@ -64,6 +72,43 @@ export const useAuthStore = defineStore('auth', {
   },
 
   actions: {
+    setPermissionAliases(aliases) {
+      this.permissionAliases = aliases && typeof aliases === 'object' && !Array.isArray(aliases) ? aliases : {}
+      localStorage.setItem('pms_permission_aliases', JSON.stringify(this.permissionAliases))
+    },
+    /**
+     * 09/12: nạp lại quyền của chính mình (admin vừa đổi phân quyền khi nhân viên đang mở màn) để nút không có quyền
+     * chuyển xám ngay, không cần đăng nhập lại. Gọi khi quay lại tab trình duyệt hoặc khi máy chủ báo không có quyền.
+     */
+    async refreshPermissions({ minInterval = 0 } = {}) {
+      if (!this.token) return
+      const now = Date.now()
+      if (this._permissionsRefreshing || now - (this._permissionsRefreshedAt || 0) < minInterval) return
+      this._permissionsRefreshing = true
+      try {
+        const branchId = localStorage.getItem('selected_branch_id')
+        const response = await http.get('/me', { headers: branchId ? { 'X-Branch-Id': branchId } : {} })
+        const { permissions, roles, permission_aliases, screen_paths } = response.data || {}
+        if (Array.isArray(permissions)) {
+          this.permissions = permissions
+          localStorage.setItem('pms_permissions', JSON.stringify(permissions))
+        }
+        if (Array.isArray(roles)) {
+          this.roles = roles
+          localStorage.setItem('pms_roles', JSON.stringify(roles))
+        }
+        this.setPermissionAliases(permission_aliases)
+        this.setScreenPaths(screen_paths)
+      } catch (_) { /* giữ quyền đang có */ } finally {
+        this._permissionsRefreshedAt = Date.now()
+        this._permissionsRefreshing = false
+      }
+    },
+    setScreenPaths(paths) {
+      this.screenPaths = paths && typeof paths === 'object' && !Array.isArray(paths) ? paths : {}
+      localStorage.setItem('pms_screen_paths', JSON.stringify(this.screenPaths))
+    },
+
     async initialize() {
       if (this.token) {
         try {
@@ -71,8 +116,10 @@ export const useAuthStore = defineStore('auth', {
           const branchId = localStorage.getItem('selected_branch_id')
           const headers = branchId ? { 'X-Branch-Id': branchId } : {}
           const response = await http.get('/me', { headers })
-          const { user, permissions, branches, active_branch, roles, applications } = response.data
+          const { user, permissions, branches, active_branch, roles, applications, screen_paths, permission_aliases } = response.data
           this.user = user
+          this.setScreenPaths(screen_paths)
+          this.setPermissionAliases(permission_aliases)
           this.settings = sanitizeUserSettings(user.setting?.settings)
           // Cập nhật permissions/branches/roles nếu server trả về
           if (permissions) {
@@ -88,6 +135,7 @@ export const useAuthStore = defineStore('auth', {
             localStorage.setItem('pms_roles', JSON.stringify(this.roles))
           }
           cleanOldLocalConfigs()
+          await this.loadModuleMenu()
           // Ngày hệ thống và màu giao diện không phải điều kiện xác thực.
           // Tải ngầm để router không bị giữ tối đa theo timeout của API khi refresh trang.
           void Promise.allSettled([this.fetchSystemDate(), this.fetchSystemTheme()])
@@ -105,6 +153,16 @@ export const useAuthStore = defineStore('auth', {
         this.systemDate = String(date).split('T')[0].split(' ')[0]
         localStorage.setItem('pms_system_date', this.systemDate)
       }
+    },
+
+    /** Task 575: tải cấu hình menu module (màn hình mở thêm, chế độ chỉ xem); lỗi mạng thì giữ bản đã lưu. */
+    async loadModuleMenu() {
+      try {
+        const response = await http.get('/module-menu-items')
+        this.moduleMenuItems = Array.isArray(response.data?.data) ? response.data.data : []
+        localStorage.setItem('pms_module_menu', JSON.stringify(this.moduleMenuItems))
+      } catch (_) { /* giữ bản đã lưu */ }
+      setModuleMenuItems(this.moduleMenuItems)
     },
 
     async fetchSystemDate() {
@@ -125,9 +183,11 @@ export const useAuthStore = defineStore('auth', {
         this.loading = true
         this.error = null
         const response = await http.post('/login', { username, password })
-        const { token, user, permissions, branches, active_branch, roles, applications } = response.data
+        const { token, user, permissions, branches, active_branch, roles, applications, screen_paths, permission_aliases } = response.data
 
         this.token = token
+        this.setScreenPaths(screen_paths)
+        this.setPermissionAliases(permission_aliases)
         this.user = user
         this.permissions = permissions || []
         this.branches = branches || []
@@ -148,6 +208,7 @@ export const useAuthStore = defineStore('auth', {
 
         this.settings = sanitizeUserSettings(user.setting?.settings)
         cleanOldLocalConfigs()
+        await this.loadModuleMenu()
         await this.fetchSystemTheme()
 
         // Kiểm tra ngay xem hệ thống có đang trong tiến trình Sang ngày hay không
@@ -207,6 +268,13 @@ export const useAuthStore = defineStore('auth', {
         this.activeBranch = null
         this.roles = []
         this.applications = null
+        this.moduleMenuItems = []
+        setModuleMenuItems([])
+        this.screenPaths = {}
+        localStorage.removeItem('pms_screen_paths')
+        this.permissionAliases = {}
+        localStorage.removeItem('pms_permission_aliases')
+        localStorage.removeItem('pms_module_menu')
         localStorage.removeItem('pms_applications')
         localStorage.removeItem('pms_token')
         localStorage.removeItem('pms_permissions')

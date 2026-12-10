@@ -362,7 +362,7 @@ const toggleRoomClassActive = async (rc) => {
     <!-- Toolbar -->
     <div class="flex justify-between items-center mb-2 flex-wrap gap-2 shrink-0">
       <div class="flex items-center gap-2">
-        <button @click="openAddRoomClassModal" class="btn-pms-primary">
+        <button v-feature="['config.room_classes.create', 'Thêm hạng phòng']" @click="openAddRoomClassModal" class="btn-pms-primary">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4" />
           </svg>
@@ -394,7 +394,7 @@ const toggleRoomClassActive = async (rc) => {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="rc in paginatedRoomClasses" :key="rc.id" @click="openEditRoomClassModal(rc)"
+          <tr v-for="rc in paginatedRoomClasses" :key="rc.id" v-feature.row="['config.room_classes.edit', 'Sửa hạng phòng']" @click="openEditRoomClassModal(rc)"
             class="border-b border-slate-100 hover:bg-slate-50/55 cursor-pointer text-[#000000D9]">
             <td class="px-2.5 py-1.5 font-semibold text-slate-800">{{ rc.name }}</td>
             <td class="px-2.5 py-1.5 font-normal text-slate-600 text-center">{{ rc.code }}</td>
@@ -416,7 +416,7 @@ const toggleRoomClassActive = async (rc) => {
             </td>
             <td class="px-2.5 py-1.5 text-slate-600 font-normal">{{ rc.group || '-' }}</td>
             <td class="px-2.5 py-1.5 text-center">
-              <button @click.stop="deleteRoomClass(rc.id)"
+              <button v-feature="['config.room_classes.delete', 'Xóa hạng phòng']" @click.stop="deleteRoomClass(rc.id)"
                 class="p-1 hover:bg-red-50 rounded text-red-500 bg-transparent border-none cursor-pointer transition-colors"
                 title="Xóa loại phòng">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">

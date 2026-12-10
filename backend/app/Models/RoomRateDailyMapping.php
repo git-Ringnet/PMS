@@ -17,10 +17,13 @@ class RoomRateDailyMapping extends Model
         'RateCode',
         'Date',
         'Code',
+        'Period',
     ];
 
     protected $casts = [
         'Date' => 'date:Y-m-d',
+        // Task 526 (note 4/12): bảng giá đã chụp của ngày này (trống = theo giá hiện tại của loại giá).
+        'Period' => 'array',
     ];
 
     protected function setKeysForSaveQuery($query)
@@ -40,5 +43,19 @@ class RoomRateDailyMapping extends Model
         // Custom relation since it's a composite key on rate_plans
         // Usually we fetch plans using RateCode and Code.
         // We can just rely on the controller logic to join or fetch.
+    }
+
+    /**
+     * Task 526 (note 4/12): bảng giá áp dụng cho ngày này: giá đã chụp (ngày trước lần điều chỉnh giá)
+     * nếu có, không thì giá hiện tại của loại giá.
+     */
+    public function effectivePeriod($plan): ?array
+    {
+        $period = $this->Period ?? ($plan?->Period ?? null);
+        if (is_string($period)) {
+            $period = json_decode($period, true);
+        }
+
+        return is_array($period) ? $period : null;
     }
 }

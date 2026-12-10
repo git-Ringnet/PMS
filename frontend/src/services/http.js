@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { currentScreenIsViewOnly } from '@/utils/module-menu'
 
 const http = axios.create({
   baseURL: '/api',
@@ -24,11 +25,16 @@ http.interceptors.request.use(
 
     // Màn hình đang thao tác (tab) để lịch sử thao tác ghi đúng cột "Màn hình"
     try {
+      // Phân quyền màn hình 08/12: vào Đặt phòng / Lễ tân / Buồng phòng không chọn tab là đang ở Sơ đồ phòng.
+      const currentModule = (window.location.pathname || '').split('/').filter(Boolean)[0]
       const tab = new URLSearchParams(window.location.search).get('tab')
+        || (['reservation', 'frontdesk', 'housekeeping'].includes(currentModule) ? 'room-map' : null)
       if (tab && !config.headers['X-Screen']) {
         config.headers['X-Screen'] = tab
       }
-      // Phân hệ đang mở (frontdesk / reservation / housekeeping...) để ghi bộ phận thao tác
+      // Task 575: màn hình mở ở chế độ chỉ xem -> API từ chối mọi thao tác thay đổi dữ liệu
+    if (currentScreenIsViewOnly()) config.headers['X-Screen-Mode'] = 'view-only'
+    // Phân hệ đang mở (frontdesk / reservation / housekeeping...) để ghi bộ phận thao tác
       const moduleSegment = (window.location.pathname || '').split('/').filter(Boolean)[0]
       if (moduleSegment && !config.headers['X-Module']) {
         config.headers['X-Module'] = moduleSegment
@@ -110,8 +116,18 @@ http.interceptors.response.use(
 
         // Reset flag sau 3 giây để tránh lock vĩnh viễn
         setTimeout(() => { _isRedirectingToLogin = false }, 3000)
+      } else if (status === 403 && error.response.data?.code === 'VIEW_ONLY_SCREEN') {
+        import('@/stores/ui-store')
+          .then(({ useUiStore }) => useUiStore().showToast(error.response.data.message || 'Màn hình này chỉ cho xem, không thao tác được.', 'warning'))
+          .catch(() => {})
       } else if (status === 403) {
         console.error('Không có quyền truy cập')
+        // 09/12: máy chủ chặn vì không có quyền -> nạp lại quyền để các nút không có quyền chuyển xám
+        if (!String(error.config?.url || '').endsWith('/me')) {
+          import('@/stores/auth-store')
+            .then(({ useAuthStore }) => useAuthStore().refreshPermissions({ minInterval: 3000 }))
+            .catch(() => {})
+        }
       } else if (status === 500) {
         console.error('Lỗi máy chủ')
       }

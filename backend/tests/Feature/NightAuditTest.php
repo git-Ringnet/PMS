@@ -392,6 +392,96 @@ class NightAuditTest extends TestCase
         $this->assertEquals(180000, (float) $childBills->sum('Amount'));
     }
 
+    /** Dòng 503 (note 3/12): noshow tính phí tất cả -> dịch vụ setup theo phòng và phụ thu ăn sáng trẻ em đều về master. */
+    public function test_row_503_full_charge_no_show_posts_room_folio_services_to_master()
+    {
+        [$bookingRoom, $sysDateStr] = $this->makeRow503Room('G5030002', 'BC5032', '112');
+
+        $this->actingAs($this->user)->postJson('/api/night-audit/no-show', [
+            'booking_room_id' => $bookingRoom->id, 'charge_option' => 'all_charged', 'reason' => 'Noshow full charge',
+        ])->assertSuccessful();
+
+        $bills = ServiceBill::where('RentalRoomId1', $bookingRoom->id)->get();
+        $this->assertSame(2, $bills->where('ServiceId', 'EB')->count(), 'giường phụ 2 đêm');
+        $this->assertSame(2, $bills->where('ServiceId', 'BD')->count(), 'phụ thu ăn sáng trẻ em 2 đêm');
+        $this->assertSame([], $bills->whereNotNull('RentalRoomId2')->pluck('ServiceId')->values()->all(), 'mọi bill phải về master');
+    }
+
+    /** Dòng 503 (note 3/12): noshow one day (late check-in) tính phí tất cả -> dịch vụ setup theo phòng cũng về master. */
+    public function test_row_503_full_charge_late_check_in_posts_room_folio_services_to_master()
+    {
+        [$bookingRoom, $sysDateStr] = $this->makeRow503Room('G5030003', 'BC5033', '113');
+
+        $this->actingAs($this->user)->postJson('/api/night-audit/late-check-in', [
+            'booking_room_id' => $bookingRoom->id, 'charge_option' => 'all_charged', 'reason' => 'Late full charge',
+        ])->assertSuccessful();
+
+        $bills = ServiceBill::where('RentalRoomId1', $bookingRoom->id)->get();
+        $this->assertSame(1, $bills->where('ServiceId', 'EB')->count(), 'giường phụ đêm ngày đến');
+        $this->assertSame([], $bills->whereNotNull('RentalRoomId2')->pluck('ServiceId')->values()->all(), 'mọi bill phải về master');
+    }
+
+    /** Dòng 503 (note 8/12): late check-in tính phí tất cả phải post phụ thu ăn sáng trẻ em của đêm noshow về master, như noshow. */
+    public function test_row_503_full_charge_late_check_in_posts_child_breakfast_surcharge_to_master()
+    {
+        [$bookingRoom, $sysDateStr] = $this->makeRow503Room('G5030004', 'BC5034', '114');
+
+        $this->actingAs($this->user)->postJson('/api/night-audit/late-check-in', [
+            'booking_room_id' => $bookingRoom->id, 'charge_option' => 'all_charged', 'reason' => 'Late full charge',
+        ])->assertSuccessful();
+
+        $childBills = ServiceBill::where('RentalRoomId1', $bookingRoom->id)->where('ServiceId', 'BD')->get();
+        $this->assertCount(1, $childBills, 'chỉ đêm noshow (ngày hệ thống) được tính');
+        $this->assertSame($sysDateStr, Carbon::parse($childBills->first()->Date)->toDateString());
+        $this->assertEquals(90000, (float) $childBills->first()->Amount);
+        $this->assertNull($childBills->first()->RentalRoomId2, 'phụ thu ăn sáng trẻ em về master như tiền phòng');
+        $this->assertNull(ServiceBill::where('RentalRoomId1', $bookingRoom->id)->where('ServiceId', 'RM')->first()->RentalRoomId2);
+    }
+
+    /** Dòng 503 (note 8/12): late check-in chỉ tính phòng / không tính phí thì không post phụ thu ăn sáng trẻ em. */
+    public function test_row_503_room_only_late_check_in_does_not_post_child_breakfast_surcharge()
+    {
+        [$bookingRoom] = $this->makeRow503Room('G5030005', 'BC5035', '115');
+
+        $this->actingAs($this->user)->postJson('/api/night-audit/late-check-in', [
+            'booking_room_id' => $bookingRoom->id, 'charge_option' => 'room_only', 'reason' => 'Late room only',
+        ])->assertSuccessful();
+
+        $this->assertSame(0, ServiceBill::where('RentalRoomId1', $bookingRoom->id)->where('ServiceId', 'BD')->count());
+    }
+
+    private function makeRow503Room(string $id, string $childId, string $roomNumber): array
+    {
+        $sysDateStr = Carbon::parse(SystemDateRoll::latest('id')->first()->system_date)->toDateString();
+        Room::updateOrCreate(['room_number' => $roomNumber], ['room_class_id' => 1, 'room_form_id' => 1, 'floor' => '1', 'room_status_code' => 'vacant_ready']);
+        $department = Department::where('code', 'FO')->firstOrFail();
+        $childService = HotelService::updateOrCreate(['code' => 'BD'], ['name' => 'Phụ thu ăn sáng trẻ em', 'price' => 90000, 'department_id' => $department->id]);
+        $bedService = HotelService::updateOrCreate(['code' => 'EB'], ['name' => 'Giường phụ', 'price' => 200000, 'department_id' => $department->id]);
+        $department->hotelServices()->syncWithoutDetaching([$childService->id => ['description' => 'Phụ thu ăn sáng trẻ em'], $bedService->id => ['description' => 'Giường phụ']]);
+        HotelConfig::updateOrCreate(['name' => 'Booking_BFChildSetServiceId'], ['value' => 'BD']);
+
+        $departure = Carbon::parse($sysDateStr)->addDays(2)->toDateString();
+        $booking = Booking::create([
+            'booking_name' => 'KHACH 503 MASTER', 'arrival_date' => $sysDateStr, 'departure_date' => $departure,
+            'num_of_days' => 2, 'booking_date' => $sysDateStr, 'created_by' => 'admin', 'registration_status_id' => 1,
+        ]);
+        $bookingRoom = BookingRoom::create([
+            'id' => $id, 'booking_id' => $booking->id, 'room_class_id' => 1, 'room_number' => $roomNumber,
+            'arrival_date' => $sysDateStr, 'departure_date' => $departure, 'status' => BookingRoom::STATUS_BOOKED,
+            'rate' => 500000, 'adults' => 2, 'breakfast' => 1, 'children_qty' => 1,
+        ]);
+        $child = \App\Models\BookingChild::create(['id' => $childId, 'booking_id' => $booking->id, 'booking_room_id' => $bookingRoom->id, 'full_name' => 'Tre 503', 'age_group' => 'child', 'child_status' => 1]);
+        foreach ([$sysDateStr, Carbon::parse($sysDateStr)->addDay()->toDateString()] as $night) {
+            \App\Models\BookingChildBreakfastDetail::create(['booking_child_id' => $child->id, 'service_date' => $night, 'breakfast' => true, 'is_free' => false, 'is_extra_charge' => true, 'is_room' => true, 'amount' => 90000]);
+            BookingRoomService::create([
+                'booking_room_id' => $bookingRoom->id, 'service_code' => 'EB', 'service_name' => 'Giường phụ', 'service_date' => $night,
+                'quantity' => 1, 'rate' => 200000, 'folio' => 1, 'is_room' => 1, 'is_posted' => 0,
+            ]);
+        }
+
+        return [$bookingRoom, $sysDateStr];
+    }
+
     public function test_no_show_cancels_room_and_releases_physical_room()
     {
         $latest = SystemDateRoll::latest('id')->first();
@@ -857,6 +947,66 @@ class NightAuditTest extends TestCase
         $this->assertDatabaseHas('room_night_bills', ['bill_id' => $bill->Ma, 'adult' => 2, 'breakfast_amount' => 200000]);
         $this->assertDatabaseHas('service_bill_details', ['BillServiceId' => $legacyBill->Ma, 'Ma' => 2, 'Amount' => 200000, 'OriginalRate' => 100000, 'Quantity' => 2]);
         $this->assertDatabaseHas('service_bill_details', ['BillServiceId' => $vatBill->Ma, 'Ma' => 2, 'Amount' => 450000, 'VatNumber' => 'VAT-001']);
+    }
+
+    private function addRow552Guests(BookingRoom $room, string $checkoutDate): void
+    {
+        $arrival = $room->arrival_date->toDateString();
+        $a = Guest::create(['full_name' => 'Khach A 552']);
+        $b = Guest::create(['full_name' => 'Khach B 552']);
+        BookingRoomGuest::create(['booking_room_id' => $room->id, 'guest_id' => $a->id, 'is_primary' => true,
+            'status' => BookingRoomGuest::STATUS_CHECKED_IN, 'actual_arrival_date' => $arrival]);
+        // Khách B check out sớm: số khách hiện tại của phòng chỉ còn 1.
+        BookingRoomGuest::create(['booking_room_id' => $room->id, 'guest_id' => $b->id,
+            'status' => BookingRoomGuest::STATUS_CHECKED_OUT, 'actual_arrival_date' => $arrival,
+            'actual_checkout_date' => $checkoutDate, 'actual_checkout_time' => '10:00:00']);
+    }
+
+    public function test_row_552_split_old_services_counts_guests_who_stayed_that_night_not_current_guests()
+    {
+        [$room, $bill, $postedDate] = $this->makeSplitScenario('G1999552', '952', 1);
+        // Đêm của bill = $postedDate; khách B ở đủ đêm đó (check out sau đêm này) dù hiện phòng chỉ còn 1 khách.
+        $this->addRow552Guests($room, Carbon::parse($postedDate)->addDay()->toDateString());
+
+        $this->actingAs($this->user)->postJson('/api/night-audit/split-old-services', [
+            'from_date' => $postedDate, 'to_date' => $postedDate,
+        ])->assertSuccessful();
+
+        $this->assertDatabaseHas('service_bill_details', ['BillServiceId' => $bill->Ma, 'Ma' => 2, 'Quantity' => 2, 'Amount' => 200000]);
+        $this->assertDatabaseHas('room_night_bills', ['bill_id' => $bill->Ma, 'adult' => 2, 'breakfast_amount' => 200000]);
+    }
+
+    public function test_row_552_split_old_services_ignores_guest_who_already_left_before_that_night()
+    {
+        [$room, $bill, $postedDate] = $this->makeSplitScenario('G1999553', '953', 1);
+        // Khách B đã check out trong ngày của đêm này (không ở đêm đó) -> chỉ còn 1 khách.
+        $this->addRow552Guests($room, $postedDate);
+
+        $this->actingAs($this->user)->postJson('/api/night-audit/split-old-services', [
+            'from_date' => $postedDate, 'to_date' => $postedDate,
+        ])->assertSuccessful();
+
+        $this->assertDatabaseHas('service_bill_details', ['BillServiceId' => $bill->Ma, 'Ma' => 2, 'Quantity' => 1, 'Amount' => 100000]);
+    }
+
+    public function test_row_552_split_old_services_counts_child_by_booking_room_children_stay()
+    {
+        [$room, $bill, $postedDate] = $this->makeSplitScenario('G1999554', '954', 1);
+        $stayed = \App\Models\BookingChild::create(['id' => 'BC5521', 'booking_id' => $room->booking_id, 'booking_room_id' => $room->id, 'full_name' => 'Tre o du dem', 'age_group' => 'child', 'child_status' => 1]);
+        $left = \App\Models\BookingChild::create(['id' => 'BC5522', 'booking_id' => $room->booking_id, 'booking_room_id' => $room->id, 'full_name' => 'Tre da roi', 'age_group' => 'child', 'child_status' => 1]);
+        foreach ([$stayed, $left] as $child) {
+            \App\Models\BookingChildBreakfastDetail::create(['booking_child_id' => $child->id, 'service_date' => $postedDate, 'breakfast' => true, 'is_free' => false, 'is_extra_charge' => false, 'is_room' => true, 'amount' => 50000]);
+        }
+        // Trẻ 1 check out sau đêm này (vẫn tính); trẻ 2 đã check out trong ngày của đêm này (không tính).
+        \App\Models\BookingRoomChild::updateOrCreate(['booking_child_id' => $stayed->id, 'booking_room_id' => $room->id], ['status' => 2, 'actual_arrival_date' => $room->arrival_date->toDateString(), 'actual_checkout_date' => Carbon::parse($postedDate)->addDay()->toDateString()]);
+        \App\Models\BookingRoomChild::updateOrCreate(['booking_child_id' => $left->id, 'booking_room_id' => $room->id], ['status' => 2, 'actual_arrival_date' => $room->arrival_date->toDateString(), 'actual_checkout_date' => $postedDate]);
+
+        $this->actingAs($this->user)->postJson('/api/night-audit/split-old-services', [
+            'from_date' => $postedDate, 'to_date' => $postedDate,
+        ])->assertSuccessful();
+
+        // 1 người lớn x 100k + 1 trẻ ở đủ đêm 50k = 150k, 2 suất.
+        $this->assertDatabaseHas('service_bill_details', ['BillServiceId' => $bill->Ma, 'Ma' => 2, 'Quantity' => 2, 'Amount' => 150000]);
     }
 
     public function test_split_old_services_does_not_touch_cancelled_or_transferred_bills()

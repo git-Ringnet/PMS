@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import http from '@/services/http'
 import { useUiStore } from '@/stores/ui-store'
 import { BOOKING_PRINT_TEMPLATES, printExportFileName, buildPrintExportHtml } from '@/utils/booking-print-export'
+import { BOOKING_CONFIRMATION_SLOT, buildBookingConfirmationTemplateData, usesBookingConfirmationSlot } from '@/utils/booking-confirmation-template'
 
 const props = defineProps({
   isOpen: {
@@ -136,7 +137,52 @@ const currentBalance = computed(() => {
   return Math.max(0, currentTotalAmount.value - deposit)
 })
 
+// Task 572 (note 03/12): Xác nhận đặt phòng in theo mẫu đã chọn ở Định nghĩa khách sạn › Mẫu in.
+// Vị trí BOOKING_CONFIRMATION chưa chọn mẫu (API báo 422) thì dùng mẫu có sẵn như trước.
+const slotHtml = ref('')
+const slotTemplateName = ref('')
+const slotFrameRef = ref(null)
+let slotRequestId = 0
+async function loadSlotTemplate() {
+  const requestId = ++slotRequestId
+  if (!props.isOpen || !usesBookingConfirmationSlot(currentType.value)) {
+    slotHtml.value = ''
+    return
+  }
+  try {
+    const data = buildBookingConfirmationTemplateData({
+      printData: props.printData || {},
+      services: displayServices.value,
+      showPrice: isShowPrice.value,
+    })
+    const response = await http.post(`/print-template-slots/${BOOKING_CONFIRMATION_SLOT}/render`, { data })
+    if (requestId !== slotRequestId) return
+    slotHtml.value = response.data?.html || ''
+    slotTemplateName.value = response.data?.template?.name || ''
+  } catch (error) {
+    if (requestId !== slotRequestId) return
+    slotHtml.value = ''
+    slotTemplateName.value = ''
+    if (error.response?.status !== 422) console.error(error)
+  }
+}
+watch(
+  () => [props.isOpen, currentType.value, isShowPrice.value, displayServices.value, props.printData],
+  loadSlotTemplate,
+  { immediate: true }
+)
+function fitSlotFrame() {
+  const frame = slotFrameRef.value
+  const doc = frame?.contentDocument
+  if (frame && doc?.body) frame.style.height = `${doc.documentElement.scrollHeight}px`
+}
+
 function handlePrint() {
+  if (slotHtml.value && slotFrameRef.value?.contentWindow) {
+    slotFrameRef.value.contentWindow.focus()
+    slotFrameRef.value.contentWindow.print()
+    return
+  }
   window.print()
 }
 
@@ -148,7 +194,7 @@ async function handleExport(format) {
   if (!paperRef.value || exportingFormat.value) return
   exportingFormat.value = format
   try {
-    const html = await buildPrintExportHtml(paperRef.value)
+    const html = slotHtml.value || await buildPrintExportHtml(paperRef.value)
     const fileName = printExportFileName(currentType.value, booking.value.booking_code)
     const template = BOOKING_PRINT_TEMPLATES.find(t => t.value === currentType.value)
     const response = await http.post('/booking-print-exports', {
@@ -216,7 +262,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyDown))
                 {{ booking.booking_code || 'BK' }} - {{ booking.booking_name || 'Khách' }}
               </span>
             </h2>
-            <p class="text-[11px] text-slate-500">Mẫu in khổ giấy tiêu chuẩn A4, chuẩn xác theo mẫu Excel thực tế của hệ thống</p>
+            <p v-if="slotHtml" class="text-xs text-slate-500" data-testid="booking-confirmation-slot-name">Theo mẫu đã chọn: {{ slotTemplateName }}</p>
+            <p v-else class="text-[11px] text-slate-500">Mẫu in khổ giấy tiêu chuẩn A4, chuẩn xác theo mẫu Excel thực tế của hệ thống</p>
           </div>
         </div>
 
@@ -303,6 +350,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyDown))
       <main class="flex-1 py-8 px-4 flex justify-center items-start print:p-0 print:m-0 print:bg-white print:overflow-visible">
         <div
           ref="paperRef"
+          :class="slotHtml ? '!p-0' : ''"
           class="print-paper bg-white text-black shadow-2xl rounded-sm p-10 w-full max-w-[210mm] min-h-[297mm] transition-all print:shadow-none print:rounded-none print:p-0 print:w-full print:max-w-none print:m-0"
           style="font-family: Arial, 'Times New Roman', Roboto, sans-serif; font-size: 11px; line-height: 1.4;"
         >
@@ -310,7 +358,17 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyDown))
           <!-- ============================================================== -->
           <!-- MẪU 1: XÁC NHẬN ĐẶT PHÒNG VN (BookingConfirmationGalliotVN_NVD271.xlsx) -->
           <!-- ============================================================== -->
-          <div v-if="currentType === 'confirmation_vn'" class="template-confirmation-vn">
+          <!-- Task 572: đã chọn mẫu ở Định nghĩa khách sạn › Mẫu in thì in đúng mẫu đó với dữ liệu thật của đăng ký -->
+          <iframe
+            v-if="slotHtml"
+            ref="slotFrameRef"
+            data-testid="booking-confirmation-slot-frame"
+            :srcdoc="slotHtml"
+            class="block w-full min-h-[297mm] border-0 bg-white"
+            :title="slotTemplateName"
+            @load="fitSlotFrame"
+          ></iframe>
+          <div v-if="!slotHtml && currentType === 'confirmation_vn'" class="template-confirmation-vn">
             <!-- Header Logo & Tiêu đề -->
             <table class="w-full border-none border-collapse mb-3">
               <tbody>
@@ -565,7 +623,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyDown))
           <!-- ============================================================== -->
           <!-- MẪU 2: XÁC NHẬN ĐẶT PHÒNG ENG (BookingConfirmationForSalesTulip.xlsx) -->
           <!-- ============================================================== -->
-          <div v-else-if="currentType === 'confirmation_eng'" class="template-confirmation-eng">
+          <div v-else-if="!slotHtml && currentType === 'confirmation_eng'" class="template-confirmation-eng">
             <!-- Header datetime & Title -->
             <div class="flex justify-between items-start mb-2">
               <div class="text-base font-black text-[#1b3764]">{{ hotel.name_en || hotel.name }}</div>

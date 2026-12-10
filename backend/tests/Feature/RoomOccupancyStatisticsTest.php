@@ -570,6 +570,42 @@ class RoomOccupancyStatisticsTest extends TestCase
         $this->assertSame(['102', '205', '405', '807'], $rooms);
     }
 
+    /** Note khách (ô Đã đi 2/9, đúng 2/10): phòng đặt trong ngày chưa gán số phòng vẫn là phòng chưa trả như danh sách. */
+    public function test_unassigned_same_day_reservation_counts_in_departure_total_like_pending_list(): void
+    {
+        $this->actingAs(User::factory()->create());
+        DB::table('booking_statuses')->insert([['id' => 0, 'name' => 'Reservation'], ['id' => 1, 'name' => 'Checked In'], ['id' => 2, 'name' => 'Checked Out']]);
+        SystemDateRoll::create(['system_date' => '2026-09-04', 'actual_date' => now(), 'shift' => '1', 'username' => 'test']);
+        $status = RegistrationStatus::create(['booking_status_id' => 1, 'name' => 'Confirmed', 'is_availability' => true]);
+        $form = RoomForm::create(['name' => 'Double']);
+        $class = RoomClass::create(['code' => 'DLX', 'name' => 'Deluxe', 'is_active' => true]);
+        foreach (['101', '102', '103'] as $number) {
+            Room::create(['room_number' => $number, 'room_form_id' => $form->id, 'room_class_id' => $class->id, 'floor' => 1, 'room_status_code' => 'vacant_ready']);
+        }
+
+        // 101 đã trả hôm nay, 102 đang ở đến hạn trả hôm nay, 103 ở tiếp
+        $this->createBookingRoom('101', $class->id, $status->booking_status_id, BookingRoom::STATUS_CHECKED_OUT)
+            ->update(['departure_date' => '2026-09-04', 'CheckoutDate' => '2026-09-04 10:00:00']);
+        $this->createBookingRoom('102', $class->id, $status->booking_status_id, BookingRoom::STATUS_CHECKED_IN)
+            ->update(['departure_date' => '2026-09-04']);
+        $this->createBookingRoom('103', $class->id, $status->booking_status_id, BookingRoom::STATUS_CHECKED_IN);
+        // Đặt trong ngày (đến = đi = hôm nay) chưa gán số phòng
+        $unassigned = $this->createBookingRoom('101', $class->id, $status->booking_status_id, BookingRoom::STATUS_BOOKED);
+        $unassigned->update(['room_number' => null, 'arrival_date' => '2026-09-04', 'departure_date' => '2026-09-04']);
+
+        $listed = collect($this->getJson('/api/bookings?arrival_date=2026-09-04&status=0,1,2&list_mode=departures&stay_only=1&per_page=100')
+            ->assertSuccessful()
+            ->json('data'))
+            ->flatMap(fn ($booking) => $booking['booking_rooms'] ?? [])
+            ->pluck('id');
+        $this->assertTrue($listed->contains($unassigned->id), 'danh sách Phòng chưa trả có phòng chưa gán số');
+
+        $this->getJson('/api/rooms/stats?date=2026-09-04')->assertSuccessful()
+            ->assertJsonPath('data.departures_checked_out', 1)
+            ->assertJsonPath('data.departures_pending', 2)
+            ->assertJsonPath('data.departures_total', 3);
+    }
+
     /** Mở khóa lúc giờ thật nhỏ hơn giờ bắt đầu khóa cùng ngày nghiệp vụ vẫn phải cắt ngày kết thúc. */
     public function test_unlock_end_date_uses_business_date_not_wall_clock(): void
     {
@@ -588,7 +624,17 @@ class RoomOccupancyStatisticsTest extends TestCase
 
     public function test_bulk_unlock_cuts_end_date_when_wall_clock_is_before_lock_start(): void
     {
-        $this->actingAs(User::factory()->create());
+        // 09/12: mở khóa phòng cần quyền Xóa của màn Khóa phòng.
+        $user = User::factory()->create();
+        $role = \App\Models\Role::firstOrCreate(['code' => 'test_lock_admin'], ['name' => 'test_lock_admin', 'level' => 3, 'is_active' => true]);
+        $user->roles()->attach($role->id, ['system_branch_id' => null]);
+        foreach (['view' => 'view', 'add' => 'create', 'edit' => 'edit', 'delete' => 'delete'] as $action => $suffix) {
+            $permission = \App\Models\Permission::firstOrCreate(['code' => "fo.room_lock.$suffix"], [
+                'name' => "Khóa phòng $action", 'module' => 'FO', 'application_code' => 'PMS', 'screen_code' => 'fo.room_lock', 'action' => $action,
+            ]);
+            $role->permissions()->syncWithoutDetaching([$permission->id]);
+        }
+        $this->actingAs($user);
         \App\Models\SystemDateRoll::create(['system_date' => '2026-08-31', 'actual_date' => now(), 'shift' => '1', 'username' => 'test']);
         $form = RoomForm::create(['name' => 'Double']);
         $class = RoomClass::create(['code' => 'DLX', 'name' => 'Deluxe', 'is_active' => true]);

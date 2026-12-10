@@ -157,6 +157,8 @@ class User extends Authenticatable
         if ($this->isSuperAdmin()) {
             return true;
         }
+        // Phân quyền màn hình 08/12: đang thao tác trong phân hệ có bộ quyền riêng (vd Sales) thì xét bản riêng.
+        $code = \App\Support\ModuleScreens::resolveForRequest($code);
         $applicationCode ??= Permission::query()->where('code', $code)->value('application_code');
 
         return $this->allPermissions($branchId, $applicationCode)->contains($code);
@@ -255,15 +257,20 @@ class User extends Authenticatable
      */
     public function assignedApplicationCodes(?int $branchId = null): ?\Illuminate\Support\Collection
     {
-        if ($this->isSuperAdmin()) {
+        $hasPositions = $this->userBranchPositions()->exists();
+        // Super Admin gán trực tiếp theo vai trò (chưa có vị trí) vào mọi ứng dụng.
+        if ($this->isSuperAdmin() && !$hasPositions) {
             return collect(['PMS', 'POS', 'SYS']);
         }
-        if (!$this->userBranchPositions()->exists()) {
+        if (!$hasPositions) {
             return null;
         }
 
-        return $this->effectiveAssignments($branchId)
+        $applications = $this->effectiveAssignments($branchId)
             ->pluck('application_code')->map(fn ($code) => strtoupper($code))->unique()->values();
+
+        // Task 471 (note 4/12): Super Admin đã gán vị trí cũng chỉ vào ứng dụng vị trí đó được thêm; riêng Provista System luôn có.
+        return $this->isSuperAdmin() ? $applications->push('SYS')->unique()->values() : $applications;
     }
 
     public function hasBranchAccess(int $branchId): bool

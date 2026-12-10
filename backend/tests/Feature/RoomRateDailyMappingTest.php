@@ -57,6 +57,58 @@ class RoomRateDailyMappingTest extends TestCase
         $this->assertDatabaseHas('room_rate_daily_mappings', ['RateCode' => 'TEST', 'Date' => '2026-08-09', 'Code' => 'A']);
     }
 
+    /**
+     * Task 526 note 04/12: sửa giá loại giá CT chỉ áp dụng từ ngày hệ thống trở đi;
+     * các ngày trước đó đang dùng CT giữ nguyên giá ban đầu.
+     */
+    public function test_updating_plan_price_keeps_old_price_for_dates_before_system_date(): void
+    {
+        $user = User::factory()->withRole('branch_admin')->create();
+        \App\Models\SystemDateRoll::create(['system_date' => '2026-09-10', 'actual_date' => '2026-09-10', 'shift' => '1', 'username' => 'u']);
+        RoomRateCode::create(['Ma' => 'ROH', 'IsDaily' => true]);
+        RoomRatePlan::create(['RateCode' => 'ROH', 'Code' => 'TT', 'Period' => ['TT_SUPT_Twin' => 540000]]);
+        RoomRatePlan::create(['RateCode' => 'ROH', 'Code' => 'CT', 'Period' => ['CT_SUPT_Twin' => 800000]]);
+        foreach (['2026-09-05' => 'CT', '2026-09-07' => 'TT', '2026-09-10' => 'CT', '2026-09-12' => 'CT'] as $date => $code) {
+            RoomRateDailyMapping::create(['RateCode' => 'ROH', 'Date' => $date, 'Code' => $code]);
+        }
+
+        $this->actingAs($user)->postJson('/api/room-rate-codes/ROH/plans', [
+            'Code' => 'CT', 'Period' => ['CT_SUPT_Twin' => 750000],
+        ])->assertSuccessful();
+
+        $mapping = fn (string $date) => RoomRateDailyMapping::where('RateCode', 'ROH')->whereDate('Date', $date)->first();
+        $this->assertEquals(['CT_SUPT_Twin' => 800000], $mapping('2026-09-05')->Period);
+        $this->assertNull($mapping('2026-09-07')->Period);
+        $this->assertNull($mapping('2026-09-10')->Period);
+        $this->assertNull($mapping('2026-09-12')->Period);
+
+        // Giá tra cho booking: ngày trước ngày điều chỉnh giữ 800k, từ ngày điều chỉnh lấy 750k.
+        $service = app(\App\Services\BookingRoomStayChargeService::class);
+        $resolve = new \ReflectionMethod($service, 'resolveRateCodePrice');
+        $rateCode = RoomRateCode::with(['ratePlans', 'dailyMappings'])->find('ROH');
+        $this->assertSame(800000.0, $resolve->invoke($service, $rateCode, 'SUPT', 'Twin', \Carbon\Carbon::parse('2026-09-05')));
+        $this->assertSame(750000.0, $resolve->invoke($service, $rateCode, 'SUPT', 'Twin', \Carbon\Carbon::parse('2026-09-12')));
+
+        // Sửa lần 2: ngày đã giữ giá không bị ghi đè bằng giá của lần sửa trước.
+        $this->actingAs($user)->postJson('/api/room-rate-codes/ROH/plans', [
+            'Code' => 'CT', 'Period' => ['CT_SUPT_Twin' => 700000],
+        ])->assertSuccessful();
+        $this->assertEquals(['CT_SUPT_Twin' => 800000], $mapping('2026-09-05')->Period);
+
+        // Đổi mã của ngày đã qua: bỏ giá đã giữ, lấy giá theo mã mới.
+        $this->actingAs($user)->postJson('/api/room-rate-codes/ROH/daily-mappings', [
+            'mode' => 'merge', 'mappings' => [['Date' => '2026-09-05', 'Code' => 'TT']],
+        ])->assertSuccessful();
+        $this->assertNull($mapping('2026-09-05')->Period);
+
+        // Lưu lại đúng mã cũ (replace toàn bộ lịch) không làm mất giá đã giữ.
+        RoomRateDailyMapping::where('RateCode', 'ROH')->whereDate('Date', '2026-09-05')->update(['Code' => 'CT', 'Period' => json_encode(['CT_SUPT_Twin' => 800000])]);
+        $this->actingAs($user)->postJson('/api/room-rate-codes/ROH/daily-mappings', [
+            'mode' => 'replace', 'mappings' => [['Date' => '2026-09-05', 'Code' => 'CT'], ['Date' => '2026-09-12', 'Code' => 'CT']],
+        ])->assertSuccessful();
+        $this->assertEquals(['CT_SUPT_Twin' => 800000], $mapping('2026-09-05')->Period);
+    }
+
     private function createRateCode(): void
     {
         RoomRateCode::create(['Ma' => 'TEST', 'IsDaily' => true]);

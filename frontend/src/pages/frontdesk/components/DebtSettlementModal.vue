@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { Printer, Save, Trash2, X } from '@lucide/vue'
 import http from '@/services/http'
 import LoadingOverlay from '@/components/LoadingOverlay.vue'
+import SingleDatePicker from '@/components/SingleDatePicker.vue'
 
 const props = defineProps({
   show: Boolean,
@@ -19,6 +20,19 @@ const paymentMethods = ref([])
 const form = ref({ payment_method_id: '', payment_date: '', amount: 0, description: '' })
 const settlementPendingDelete = ref(null)
 const amountInput = ref('0')
+// Ngày giải trừ chỉ được nhỏ hơn hoặc bằng ngày hệ thống.
+const maxPaymentDate = computed(() => String(props.systemDate || '').slice(0, 10))
+const datePickerKey = ref(0)
+
+function setPaymentDate(value) {
+  if (value && maxPaymentDate.value && value > maxPaymentDate.value) {
+    error.value = 'Ngày giải trừ không được lớn hơn ngày hệ thống.'
+    datePickerKey.value += 1 // hiển thị lại ngày hợp lệ đang giữ
+    return
+  }
+  if (error.value === 'Ngày giải trừ không được lớn hơn ngày hệ thống.') error.value = ''
+  form.value.payment_date = value
+}
 
 const modalRef = ref(null)
 const modalPosition = ref({ x: 0, y: 0 })
@@ -216,6 +230,14 @@ watch(() => [props.show, props.payment?.id], load, { immediate: true })
 
 async function submit() {
   const amount = Number(form.value.amount)
+  if (!form.value.payment_date) {
+    error.value = 'Vui lòng nhập ngày giải trừ.'
+    return
+  }
+  if (maxPaymentDate.value && form.value.payment_date > maxPaymentDate.value) {
+    error.value = 'Ngày giải trừ không được lớn hơn ngày hệ thống.'
+    return
+  }
   if (!(amount > 0) || amount > remainingAmount.value) {
     error.value = 'Số tiền giải trừ phải lớn hơn 0 và không vượt quá công nợ còn lại.'
     return
@@ -281,7 +303,7 @@ async function confirmDelete() {
         <button class="rounded p-1 hover:bg-white/20 active:scale-90 cursor-pointer" @click="emit('close')"><X class="h-4 w-4" /></button>
       </header>
 
-      <div class="p-4 text-[11px] text-slate-700">
+      <div class="p-4 text-xs text-[#000000D9]">
         <div class="mb-4 grid grid-cols-2 gap-x-16 gap-y-2 font-semibold">
           <div>Công ty: {{ paymentInfo?.company_name || '—' }}</div>
           <div>Mã thanh toán: {{ paymentInfo?.payment_code || payment?.paymentCode || '—' }}</div>
@@ -291,36 +313,45 @@ async function confirmDelete() {
 
         <p v-if="error" class="mb-3 rounded border border-red-200 bg-red-50 px-3 py-1.5 text-xs text-red-700">{{ error }}</p>
 
-        <div class="grid grid-cols-[430px_1fr] gap-3">
+        <div class="grid grid-cols-[440px_1fr] gap-3">
           <div>
-            <div class="grid grid-cols-[265px_155px] gap-2">
+            <div class="grid grid-cols-[260px_170px] gap-2">
               <label>
                 <span class="mb-1 block font-semibold">Hình thức thanh toán</span>
-                <select v-model="form.payment_method_id" class="h-7 w-full rounded border border-slate-300 bg-white px-2 focus:border-blue-500 focus:outline-none" :disabled="loading">
+                <select v-model="form.payment_method_id" class="h-8 w-full rounded border border-slate-300 bg-white px-2 focus:border-blue-500 focus:outline-none" :disabled="loading">
                   <option value="" disabled>Select Value</option>
                   <option v-for="method in paymentMethods" :key="method.id || method.code" :value="method.code || method.id">{{ method.name }}</option>
                 </select>
               </label>
-              <label>
-                <span class="mb-1 block font-semibold">Ngày</span>
-                <input v-model="form.payment_date" type="date" class="h-7 w-full rounded border border-slate-300 px-2 focus:border-blue-500 focus:outline-none" :disabled="loading" />
-              </label>
+              <div>
+                <span class="mb-1 block font-semibold">Ngày <span class="text-red-500">*</span></span>
+                <SingleDatePicker
+                  :key="datePickerKey"
+                  :model-value="form.payment_date"
+                  :max-date="maxPaymentDate || null"
+                  :disabled="loading"
+                  placeholder="dd/mm/yyyy"
+                  input-class="input-required h-8 !rounded !py-1"
+                  text-input-class="!font-normal"
+                  @update:model-value="setPaymentDate"
+                />
+              </div>
             </div>
             <label class="mt-2 block">
               <span class="mb-1 block font-semibold">Số tiền</span>
-              <input :value="amountInput" inputmode="numeric" class="h-7 w-full rounded border border-slate-300 px-2 text-right focus:border-blue-500 focus:outline-none" :disabled="loading" @input="updateAmount($event.target.value)" @focus="showRawAmount" @blur="formatAmount" />
+              <input :value="amountInput" inputmode="numeric" class="h-8 w-full rounded border border-slate-300 px-2 text-right focus:border-blue-500 focus:outline-none" :disabled="loading" @input="updateAmount($event.target.value)" @focus="showRawAmount" @blur="formatAmount" />
             </label>
           </div>
           <label>
             <span class="mb-1 block font-semibold">Mô tả</span>
-            <textarea v-model="form.description" maxlength="500" class="h-[93px] w-full resize-none rounded border border-sky-300 px-2 py-1.5 focus:border-blue-500 focus:outline-none" :disabled="loading" />
+            <textarea v-model="form.description" maxlength="500" class="h-[100px] w-full resize-none rounded border border-sky-300 px-2 py-1.5 focus:border-blue-500 focus:outline-none" :disabled="loading" />
           </label>
         </div>
 
         <div class="mt-3">
           <div class="mb-1 font-semibold">Lịch sử</div>
           <div class="max-h-[180px] overflow-y-auto rounded border border-slate-200">
-            <table class="w-full border-collapse text-[11px]">
+            <table class="w-full border-collapse text-xs">
               <thead class="sticky top-0 bg-slate-100 text-left text-slate-700">
                 <tr>
                   <th class="border-b border-r border-slate-200 px-2 py-2 font-semibold">Ngày</th>

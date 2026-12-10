@@ -1,3 +1,6 @@
+import { MODULE_MENU_SCREENS, findModuleMenuItem, isBorrowOnlyScreen } from './module-menu.js'
+import { scopedCodes } from './permission-scope.js'
+
 // Dòng 406: nguồn duy nhất ánh xạ module / tab / màn hình cấu hình -> mã quyền.
 // Router guard, menu trên cùng, menu phụ và các trang chủ module đều đọc từ đây
 // để user không có quyền thì không thấy và không vào được màn hình.
@@ -15,6 +18,8 @@ export const CONFIG_VIEW_PERMISSIONS = {
   'design-template': withSetting(['config.template.view']),
   // Sao lưu & khôi phục database: chỉ tài khoản quản trị
   'database-backup': ['admin'],
+  // Task 575: Cấu hình menu module - chỉ quản trị
+  'module-menu': ['admin', 'system.setting'],
 }
 
 export const CONFIG_ACCESS = [...new Set(Object.values(CONFIG_VIEW_PERMISSIONS).flat())]
@@ -29,7 +34,8 @@ export const FNB_OTHER_TAB_PERMISSIONS = {
 export const FNB_OTHER_ACCESS = [...new Set(Object.values(FNB_OTHER_TAB_PERMISSIONS).flat())]
 
 export const ROUTE_PERMISSIONS = {
-  '/reservation': ['fo.booking.view'],
+  // 08/12: vào phân hệ Đặt phòng (Sales) có quyền riêng, không đi theo quyền xem Booking
+  '/reservation': ['fo.reservation.view'],
   '/frontdesk': ['fo.frontdesk.view'],
   '/housekeeping': ['hk.view'],
   '/reports': ['mgmt.report.view'],
@@ -51,23 +57,34 @@ ROUTE_PERMISSIONS['/fnb'] = unionOf(FNB_MODULE_ROUTES)
 
 // Tab dùng chung của Đặt phòng / Lễ tân (cùng RoomMapPage). Tab không khai báo dùng quyền của module.
 const FO_TAB_PERMISSIONS = {
+  // Task 574 / 579: các màn hình chính có quyền riêng để vai trò bỏ tích thì không vào được.
+  'room-map': ['fo.room_map.view'],
+  available: ['fo.room_availability.view'],
+  'room-plan': ['fo.room_plan.view'],
+  'manage-rooms': ['fo.room_manage.view'],
+  'shift-work': ['fo.shift_work.view'],
   'create-res': ['fo.booking.view'],
   allotment: ['fo.allotment.view'],
   'allotment-detail': ['fo.allotment.view'],
   'allotment-report': ['fo.allotment.view'],
   'lock-room': ['fo.room_lock.view'],
   company: ['fo.company.view'],
-  search: ['fo.guest.view'],
+  search: ['fo.general_search.view'],
   customers: ['fo.guest.view'],
   'residence-declaration': ['fo.guest.view'],
   checkin: ['fo.checkin'],
-  checkout: ['fo.payment.view', 'fo.bill.view', 'fo.checkout'],
+  // Task 473 (note 4/12): màn Hóa đơn chỉ hiện khi vai trò được check View "Hóa đơn phòng"; quyền thanh toán / trả phòng không thay thế.
+  checkout: ['fo.bill.view'],
   'day-close': ['fo.night_audit'],
+  // 08/12: các mục menu này có quyền riêng (backend ModuleScreens) - mã gốc được đổi theo phân hệ / tab
+  'print-breakfast': ['fo.print_breakfast.view'],
   'split-old-services': ['fo.night_audit'],
   history: ['mgmt.activity_log'],
 }
 
 const HK_TAB_PERMISSIONS = {
+  'room-map': ['fo.room_map.view'],
+  'room-plan': ['fo.room_plan.view'],
   'lock-room': ['fo.room_lock.view', 'hk.room.status'],
   'print-tasks': ['hk.assign.view', 'hk.assign'],
   'add-service': ['hk.service.view', 'hk.service.bill'],
@@ -76,7 +93,7 @@ const HK_TAB_PERMISSIONS = {
   compensation: ['hk.service.view', 'hk.service.bill'],
   'invoice-search': ['hk.service.view', 'hk.service.bill'],
   inventory: ['hk.warehouse.view'],
-  'create-menu': ['hk.warehouse.manage', 'config.housekeeping.view'],
+  'create-menu': ['hk.create_menu.view'],
   'lost-found': ['hk.lost_found.view', 'hk.lost_found.create', 'hk.lost_found.manage', 'hk.lost_found.delete'],
   history: ['mgmt.activity_log'],
   reports: ['hk.report.view', 'mgmt.report.view'],
@@ -90,9 +107,12 @@ export const TAB_PERMISSIONS = {
 }
 
 /** Danh sách quyền cần cho 1 màn hình (path + tab/view). Trả về [] nếu màn hình không giới hạn. */
+// Vào module không chọn tab thì hiển thị tab mặc định (Sơ đồ phòng) nên cũng cần quyền của tab đó.
+const DEFAULT_TABS = { '/reservation': 'room-map', '/frontdesk': 'room-map' }
+
 export function screenPermissions(path, query = {}) {
   const codes = [...(ROUTE_PERMISSIONS[path] || [])]
-  const tabCodes = TAB_PERMISSIONS[path]?.[query.tab]
+  const tabCodes = TAB_PERMISSIONS[path]?.[query.tab || DEFAULT_TABS[path]]
   if (path === '/config' && query.view && CONFIG_VIEW_PERMISSIONS[query.view]) {
     return { route: codes, screen: CONFIG_VIEW_PERMISSIONS[query.view] }
   }
@@ -106,10 +126,12 @@ export function requiredApplication(path = '') {
   return null
 }
 
-/** auth: { isSuperAdmin, applications } - applications null = user cũ chưa gán vị trí, không giới hạn. */
+/**
+ * auth: { applications } - applications null = user cũ chưa gán vị trí, không giới hạn.
+ * Task 471 (note 4/12): Super Admin đã gán vị trí cũng chỉ vào ứng dụng được gán (backend trả đủ ứng dụng cho Super Admin chưa gán vị trí).
+ */
 export function hasApplication(auth, code) {
   if (!code) return true
-  if (auth.isSuperAdmin) return true
   if (!Array.isArray(auth.applications)) return true
   return auth.applications.map(item => String(item).toUpperCase()).includes(String(code).toUpperCase())
 }
@@ -125,8 +147,27 @@ export function hasAccess(auth, codes) {
 }
 
 export function canOpenScreen(auth, path, query = {}) {
+  // Task 575: màn hình được cấu hình mở trong module -> cần quyền vào module + quyền Xem của chính màn hình đó.
+  const tab = query.tab || DEFAULT_TABS[path]
+  // 08/12: quyền xét theo bộ quyền riêng của phân hệ đích (Sales / Lễ tân / Buồng phòng), không theo trang đang đứng.
+  const scope = (codes) => scopedCodes(auth.permissionAliases, codes, path, tab)
+  if (findModuleMenuItem(auth.moduleMenuItems, path, tab)) {
+    return hasAccess(auth, scope(ROUTE_PERMISSIONS[path])) && hasAccess(auth, scope(MODULE_MENU_SCREENS[tab]?.permissions))
+  }
+  if (isBorrowOnlyScreen(path, tab)) return false
+  // Phân quyền màn hình 08/12: màn hình được thêm vào danh mục từ menu -> xét quyền Xem của chính màn hình đó.
+  const customCode = customScreenCode(auth, path, query)
+  if (customCode) return hasAccess(auth, scope(ROUTE_PERMISSIONS[path])) && hasAccess(auth, [customCode])
   const { route, screen } = screenPermissions(path, query)
-  return hasAccess(auth, route) && hasAccess(auth, screen)
+  return hasAccess(auth, scope(route)) && hasAccess(auth, scope(screen))
+}
+
+/** Đường dẫn của một mục menu trong danh mục màn hình, vd "/housekeeping?tab=minibar". */
+export const menuScreenPath = (path, tab) => (tab ? `${path}?tab=${tab}` : path)
+
+export function customScreenCode(auth, path, query = {}) {
+  const paths = auth?.screenPaths || {}
+  return paths[menuScreenPath(path, query.tab || DEFAULT_TABS[path])] || null
 }
 
 function splitRoute(target, fallbackPath) {
@@ -152,7 +193,7 @@ export function filterMenuByPermission(items, auth, parentPath = '') {
     const { path, query } = splitRoute(item.route, parentPath)
     const screenQuery = { ...query, ...(item.tab ? { tab: item.tab } : {}) }
     const allowed = item.permission
-      ? hasAccess(auth, item.permission)
+      ? hasAccess(auth, scopedCodes(auth.permissionAliases, [].concat(item.permission), path, screenQuery.tab))
       : canOpenScreen(auth, path, screenQuery)
     if (!allowed) return result
 
@@ -174,6 +215,12 @@ export const FO_SALES_SCREENS = ['fo.booking', 'fo.deposit', 'fo.company', 'fo.a
 export const PERMISSION_MODULE_LABELS = {
   [FO_SALES_MODULE]: 'FO - Đặt phòng (Sales)',
   FO: 'FO - Lễ tân (Front Desk)',
+  HK: 'HK - Buồng phòng',
+  MGMT: 'MGMT - Báo cáo quản lý',
+  CONFIG: 'CONFIG - Cấu hình hệ thống',
+  PMS: 'PMS - Chức năng chung',
+  SYSTEM: 'SYSTEM - Hệ thống (người dùng, vai trò, chi nhánh)',
+  FB: 'FB - Nhà hàng (F&B)',
 }
 
 export function splitFrontOfficeModules(groups = {}) {

@@ -409,7 +409,7 @@ onMounted(async () => {
           </button>
         </div>
 
-        <button v-if="canCreate" class="btn-pms-primary h-8 px-4 text-xs flex items-center gap-1.5 cursor-pointer shrink-0" type="button" @click="openCreateModal">
+        <button v-feature="['hk.lost_found.create', 'Tiếp nhận đồ thất lạc']" class="btn-pms-primary h-8 px-4 text-xs flex items-center gap-1.5 cursor-pointer shrink-0" type="button" @click="openCreateModal">
           <Plus :size="14" />
           <span>Thêm phiếu</span>
         </button>
@@ -463,10 +463,10 @@ onMounted(async () => {
               <td class="py-2 px-3 align-middle text-[#000000D9] font-normal">{{ item.created_by || '—' }}</td>
               <td class="py-2 px-3 text-center align-middle">
                 <div class="flex items-center justify-center gap-1.5">
-                  <button v-if="canManage" class="w-7 h-7 rounded text-blue-600 hover:bg-blue-100 flex items-center justify-center transition-colors cursor-pointer border-none bg-transparent" type="button" title="Sửa" @click="openEditModal(item)">
+                  <button v-feature="['hk.lost_found.manage', 'Sửa / trả đồ thất lạc']" class="w-7 h-7 rounded text-blue-600 hover:bg-blue-100 flex items-center justify-center transition-colors cursor-pointer border-none bg-transparent" type="button" title="Sửa" @click="openEditModal(item)">
                     <Pencil :size="14" />
                   </button>
-                  <button v-if="canDelete" class="w-7 h-7 rounded text-rose-500 hover:bg-rose-100 flex items-center justify-center transition-colors cursor-pointer border-none bg-transparent" type="button" title="Xóa" @click="deleteItem(item)">
+                  <button v-feature="['hk.lost_found.delete', 'Xóa đồ thất lạc']" class="w-7 h-7 rounded text-rose-500 hover:bg-rose-100 flex items-center justify-center transition-colors cursor-pointer border-none bg-transparent" type="button" title="Xóa" @click="deleteItem(item)">
                     <Trash2 :size="14" />
                   </button>
                 </div>

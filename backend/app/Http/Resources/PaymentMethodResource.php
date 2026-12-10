@@ -13,6 +13,7 @@ class PaymentMethodResource extends JsonResource
             'id' => $this->id,
             'code' => $this->code,
             'name' => $this->name,
+            'order' => $this->order,
             'account' => $this->account,
             'account_name' => $this->account_name,
             'bank_name' => $this->bank_name,

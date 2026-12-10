@@ -4,7 +4,7 @@ import http from '@/services/http'
 import { useUiStore } from '@/stores/ui-store'
 import { useAuthStore } from '@/stores/auth-store'
 import SingleDatePicker from '@/components/SingleDatePicker.vue'
-import { normalizeRateMatrix } from '@/utils/rate-matrix'
+import { normalizeRateMatrix, buildSnapshotMatrices, dailyMappingCellPrice } from '@/utils/rate-matrix'
 
 const uiStore = useUiStore()
 const authStore = useAuthStore()
@@ -460,8 +460,16 @@ const saveModalPlan = async () => {
       if (updatedCode) {
         selectedRateCode.value.rate_plans = updatedCode.rate_plans;
         loadRateMatrixFromPlans(selectedRateCode.value.Ma, updatedCode.rate_plans);
+        // Task 526 (Th note 4/12): nạp lại lịch ngày để thấy giá đã chụp của các ngày trước ngày điều chỉnh.
+        selectedRateCode.value.daily_mappings = updatedCode.daily_mappings;
+        dailyMappingsList.value = JSON.parse(JSON.stringify(updatedCode.daily_mappings || []));
+        markDailyMappingsPersisted();
         const plans = updatedCode.rate_plans || [];
         modalRatePlans.value = JSON.parse(JSON.stringify(plans.filter(p => p.Code !== 'DEFAULT')));
+        // Lấy lại lịch giá theo ngày: các ngày trước ngày điều chỉnh đã được giữ giá cũ.
+        selectedRateCode.value.daily_mappings = updatedCode.daily_mappings;
+        dailyMappingsList.value = JSON.parse(JSON.stringify(updatedCode.daily_mappings || []));
+        markDailyMappingsPersisted();
 
         // Update state string after save
         initialModalStateString.value = JSON.stringify({ form: modalFormState, matrix: modalRateMatrix });
@@ -744,6 +752,9 @@ const displayedDailyMappings = computed(() => {
   }
   return list;
 });
+
+// Task 526 (Th note 4/12): giá đã chụp của các ngày trước lần điều chỉnh giá.
+const dailySnapshotMatrices = computed(() => buildSnapshotMatrices(dailyMappingsList.value, roomTypes.value, occupanciesList.value));
 
 const dailyPagination = reactive({
   page: 1,
@@ -1255,7 +1266,7 @@ const deleteServicePackage = async () => {
               <span class="text-xs font-semibold text-[#000000D9]">Chi Tiết Thiết Lập Giá</span>
               <div class="flex items-center gap-1.5">
                 <!-- Add Button -->
-                <button @click="handleAdd"
+                <button v-feature="['config.rates.create', 'Thêm bảng giá']" @click="handleAdd"
                   class="btn-pms-primary h-7.5 px-2.5 text-xs flex items-center gap-1.5 cursor-pointer shadow-xs">
                   <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
@@ -1271,7 +1282,7 @@ const deleteServicePackage = async () => {
                   {{ isEditing ? 'Cập Nhật' : 'Lưu' }}
                 </button>
                 <!-- Delete Button -->
-                <button @click="handleDelete"
+                <button v-feature="['config.rates.delete', 'Xóa bảng giá']" @click="handleDelete"
                   class="btn-pms-danger h-7.5 px-2.5 text-xs flex items-center gap-1.5 cursor-pointer shadow-xs">
                   <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round"
@@ -1537,7 +1548,7 @@ const deleteServicePackage = async () => {
                       class="p-0.5 border border-slate-100">
                       <span class="block text-center text-[11px] py-1"
                         :class="[getDayOfWeekFromDate(mapping.Date) === 0 || getDayOfWeekFromDate(mapping.Date) === 6 ? 'text-red-600 font-normal' : 'text-[#000000D9] font-normal']">
-                        {{ mapping.Code !== '-' ? (formatCurrencyInput(rateMatrix[`${mapping.Code}_${rt.code}_${occ}`],
+                        {{ mapping.Code !== '-' ? (formatCurrencyInput(dailyMappingCellPrice(mapping, rateMatrix, dailySnapshotMatrices, rt.code, occ),
                           rateFormState.Currency) || '-') : '-' }}
                       </span>
                     </td>
@@ -1592,13 +1603,13 @@ const deleteServicePackage = async () => {
               <button @click="fetchServicePackages" class="btn-pms-secondary h-8 px-2.5 text-xs flex items-center justify-center cursor-pointer" title="Tải lại">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2a8.001 8.001 0 00-15.356-2M20 20v-5h-.581m0 0a8.003 8.003 0 01-15.357 2" /></svg>
               </button>
-              <button @click="openNewServicePackage" class="btn-pms-primary h-8 px-3 text-xs flex items-center gap-1.5 cursor-pointer shadow-xs">
+              <button v-feature="['config.rates.create', 'Thêm bảng giá']" @click="openNewServicePackage" class="btn-pms-primary h-8 px-3 text-xs flex items-center gap-1.5 cursor-pointer shadow-xs">
                 <span class="text-sm">+</span> Thêm
               </button>
-              <button @click="openEditServicePackage" :disabled="!selectedPackage" class="btn-pms-primary h-8 px-3 text-xs flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50">
+              <button v-feature="['config.rates.edit', 'Sửa bảng giá']" @click="openEditServicePackage" :disabled="!selectedPackage" class="btn-pms-primary h-8 px-3 text-xs flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50">
                 Sửa
               </button>
-              <button @click="deleteServicePackage" :disabled="!selectedPackage" class="btn-pms-danger h-8 px-3 text-xs flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50">
+              <button v-feature="['config.rates.delete', 'Xóa bảng giá']" @click="deleteServicePackage" :disabled="!selectedPackage" class="btn-pms-danger h-8 px-3 text-xs flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50">
                 Xóa
               </button>
             </div>
@@ -1653,7 +1664,7 @@ const deleteServicePackage = async () => {
           <div class="flex items-center justify-between pb-2.5 border-b border-slate-100 shrink-0">
             <h3 class="text-xs font-semibold text-[#000000D9] tracking-wide m-0">Chi Tiết Gói Dịch Vụ</h3>
             <div class="flex items-center gap-1.5">
-              <button @click="openEditServicePackage" :disabled="!selectedPackage" class="btn-pms-primary h-8 px-3 text-xs flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50">Sửa Chi Tiết</button>
+              <button v-feature="['config.rates.edit', 'Sửa bảng giá']" @click="openEditServicePackage" :disabled="!selectedPackage" class="btn-pms-primary h-8 px-3 text-xs flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50">Sửa Chi Tiết</button>
             </div>
           </div>
 
@@ -1835,7 +1846,7 @@ const deleteServicePackage = async () => {
                     <td class="p-2 border border-slate-200 text-center font-normal text-[#000000D9]">{{
                       formatDateVN(plan.EndDate) }}</td>
                     <td class="p-2 border border-slate-200 text-center" @click.stop>
-                      <button @click="deletePlanItem(plan)" title="Xóa loại giá"
+                      <button v-feature="['config.rates.delete', 'Xóa bảng giá']" @click="deletePlanItem(plan)" title="Xóa loại giá"
                         class="p-1 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded transition-colors inline-flex items-center justify-center">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -1861,7 +1872,7 @@ const deleteServicePackage = async () => {
                   </svg>
                   <span>Thêm Mới</span>
                 </button>
-                <button v-if="isModalEditing" @click="deleteModalPlan" type="button"
+                <button v-if="isModalEditing" v-feature="['config.rates.delete', 'Xóa bảng giá']" @click="deleteModalPlan" type="button"
                   class="btn-pms-danger h-8 px-3 text-xs flex items-center gap-1.5 font-medium cursor-pointer shadow-xs">
                   <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />

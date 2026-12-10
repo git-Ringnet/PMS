@@ -183,7 +183,7 @@ const handleDelete = async (item) => {
     <!-- Toolbar -->
     <div class="flex items-center mb-3">
       <button 
-        @click="openAddModal"
+        v-feature="['fo.company.create', 'Thêm chi nhánh công ty']" @click="openAddModal"
         class="btn-pms-primary"
       >
         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
@@ -288,7 +288,7 @@ const handleDelete = async (item) => {
             <td class="p-2 text-slate-700 font-normal whitespace-nowrap">{{ item.name }}</td>
             <td class="p-2 text-center whitespace-nowrap">
               <button 
-                @click.stop="handleDelete(item)"
+                v-feature="['fo.company.delete', 'Xóa chi nhánh công ty']" @click.stop="handleDelete(item)"
                 class="w-7 h-7 bg-red-600 hover:bg-red-700 text-white rounded cursor-pointer border-none transition-colors inline-flex items-center justify-center shadow-xs"
                 title="Xóa chi nhánh"
               >

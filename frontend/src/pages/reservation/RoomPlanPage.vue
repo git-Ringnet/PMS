@@ -5799,12 +5799,14 @@ function getRoomStatusIconName(item) {
           Tạo
         </button>
         <button 
+          v-feature="['fo.room_lock.create', 'Khóa phòng']"
           @click="triggerMenuAction('Khóa phòng OOO')"
           class="w-full text-left px-4 py-2.5 text-xs font-normal text-[#000000D9] hover:bg-slate-50 border-none bg-transparent cursor-pointer transition-colors"
         >
           Khóa phòng OOO
         </button>
         <button 
+          v-feature="['fo.room_lock.create', 'Khóa phòng']"
           @click="triggerMenuAction('Khóa phòng OOS')"
           class="w-full text-left px-4 py-2.5 text-xs font-normal text-[#000000D9] hover:bg-slate-50 border-none bg-transparent cursor-pointer transition-colors"
         >
@@ -5890,6 +5892,7 @@ function getRoomStatusIconName(item) {
       <!-- Options for Room Lock -->
       <template v-else-if="contextMenu.type === 'lock-actions'">
         <button 
+          v-feature="['fo.room_lock.delete', 'Mở khóa phòng']"
           @click="triggerMenuAction('Mở khóa phòng')"
           class="w-full text-left px-4 py-2.5 text-xs font-normal text-rose-600 hover:bg-rose-50 border-none bg-transparent cursor-pointer transition-colors"
         >

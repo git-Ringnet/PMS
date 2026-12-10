@@ -6,10 +6,11 @@ import { fetchSystemBranches } from '@/services/company-service'
 import http from '@/services/http'
 import { t, currentLang } from '@/utils/i18n'
 import { filterMenuByPermission } from '@/utils/screen-permissions'
+import { extraModuleMenuEntries, viewOnlyForLocation } from '@/utils/module-menu'
 import { languages } from '@/utils/i18n-dictionary'
 import { isEditMode as isTranslationMode, toggleEditMode as toggleTranslationMode, setTranslationEditAllowed, registerMenu } from '@/utils/translator'
 import { fetchOutlets } from '@/services/outlet-service'
-import { menuNewTabLocation } from '@/utils/menu-new-tab'
+import { menuNewTabLocation, pinHoverMenus } from '@/utils/menu-new-tab'
 import ActivityLogTab from '@/pages/system/components/ActivityLogTab.vue'
 import SystemSearchModal from '@/pages/reservation/components/SystemSearchModal.vue'
 import HeaderAlertList from '@/components/HeaderAlertList.vue'
@@ -446,6 +447,7 @@ function toggleDarkMode() {
 let timeInterval = null
 
 onMounted(() => {
+  authStore.loadModuleMenu()
   window.addEventListener('click', closeDropdown)
   window.addEventListener('keydown', handleGlobalKeydown)
   
@@ -763,6 +765,8 @@ const getQueryParam = (name) => {
   return params.get(name)
 }
 
+const isViewOnlyScreen = computed(() => viewOnlyForLocation(authStore.moduleMenuItems, route.path, route.fullPath.includes('?') ? route.fullPath.slice(route.fullPath.indexOf('?')) : ''))
+
 const rawSubMenuItems = computed(() => {
   const currentTab = route.path.startsWith('/reports')
     ? (route.query.tab || getQueryParam('tab') || 'overview')
@@ -801,7 +805,7 @@ const rawSubMenuItems = computed(() => {
   }
   
   if (route.path.startsWith('/housekeeping')) {
-    return [
+    const housekeepingItems = [
       { name: t('submenu.roomMap'), icon: 'grid', tab: 'room-map', active: currentTab === 'room-map' },
       { name: t('submenu.roomPlan'), icon: 'calendar-range', tab: 'room-plan', active: currentTab === 'room-plan' },
       { name: t('submenu.printRoomAssign'), icon: 'printer', tab: 'print-tasks', active: currentTab === 'print-tasks' },
@@ -814,6 +818,10 @@ const rawSubMenuItems = computed(() => {
       { name: t('submenu.actionHistory'), icon: 'clock', tab: 'history', active: currentTab === 'history' },
       { name: t('submenu.reports'), icon: 'bar-chart', tab: 'reports', active: currentTab === 'reports' },
     ]
+    // Task 575: màn hình mượn từ module khác theo Cấu hình menu
+    const borrowed = extraModuleMenuEntries(authStore.moduleMenuItems, '/housekeeping', housekeepingItems.map(item => item.tab))
+      .map(entry => ({ name: entry.name, icon: entry.icon, tab: entry.tab, active: currentTab === entry.tab }))
+    return [...housekeepingItems, ...borrowed]
   }
   
   if (route.path.startsWith('/reports')) {
@@ -950,20 +958,29 @@ async function navigateTo(menuRoute) {
 
 // Dòng 499: chuột phải vào mục trên thanh menu -> nút "Mở tab mới" ngay tại vị trí chuột
 const menuNewTab = ref(null)
+let unpinMenus = null
 function openMenuNewTab(event, kind, item) {
   const location = menuNewTabLocation(kind, item, route.path)
   if (!location) return
   event.preventDefault()
+  closeMenuNewTab()
+  // Task 499 (note 03/12): giữ menu (báo cáo) đang mở khi hiện nút Mở tab mới
+  unpinMenus = pinHoverMenus(event.target)
   const x = Math.min(event.clientX, window.innerWidth - 140)
   const y = Math.min(event.clientY, window.innerHeight - 44)
   menuNewTab.value = { x, y, href: router.resolve(location).href }
 }
 function closeMenuNewTab() {
+  if (unpinMenus) { unpinMenus(); unpinMenus = null }
   menuNewTab.value = null
 }
 function confirmMenuNewTab() {
   if (!menuNewTab.value) return
   window.open(menuNewTab.value.href, '_blank', 'noopener')
+  closeMenuNewTab()
+}
+function handleMenuNewTabOutside(event) {
+  if (event.target?.closest?.('[data-testid="menu-open-new-tab"]')) return
   closeMenuNewTab()
 }
 function handleMenuNewTabKeydown(event) {
@@ -972,10 +989,12 @@ function handleMenuNewTabKeydown(event) {
 watch(menuNewTab, (open) => {
   if (open) {
     window.addEventListener('keydown', handleMenuNewTabKeydown)
+    document.addEventListener('mousedown', handleMenuNewTabOutside, true)
     window.addEventListener('scroll', closeMenuNewTab, true)
     window.addEventListener('resize', closeMenuNewTab)
   } else {
     window.removeEventListener('keydown', handleMenuNewTabKeydown)
+    document.removeEventListener('mousedown', handleMenuNewTabOutside, true)
     window.removeEventListener('scroll', closeMenuNewTab, true)
     window.removeEventListener('resize', closeMenuNewTab)
   }
@@ -1619,6 +1638,9 @@ function handleHeaderBookingSelected(booking) {
 
     <!-- Main Content Area -->
     <main class="flex-1 min-h-0 min-w-0 overflow-hidden flex flex-col bg-white">
+      <div v-if="isViewOnlyScreen" data-testid="view-only-banner" class="shrink-0 px-4 py-1.5 bg-amber-50 border-b border-amber-200 text-xs font-semibold text-amber-800">
+        Màn hình này đang ở chế độ chỉ xem, không thao tác thay đổi dữ liệu được.
+      </div>
       <ActivityLogTab v-if="route.query.tab === 'history' && !usesOwnActivityLog" />
       <slot v-else />
     </main>
@@ -1732,7 +1754,6 @@ function handleHeaderBookingSelected(booking) {
     </div>
     <!-- Dòng 499: chuột phải vào mục menu -> Mở tab mới -->
     <Teleport to="body">
-      <div v-if="menuNewTab" class="fixed inset-0 z-[9998]" @click="closeMenuNewTab" @contextmenu.prevent="closeMenuNewTab"></div>
       <button
         v-if="menuNewTab"
         type="button"

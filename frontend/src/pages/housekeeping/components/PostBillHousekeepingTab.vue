@@ -354,14 +354,15 @@
                     <!-- Pct Stepper -->
                     <div class="flex h-7 overflow-hidden rounded-lg border border-slate-300 bg-white shadow-xs" :class="{ 'opacity-40 pointer-events-none bg-slate-100': form.isFree }">
                       <button type="button" title="Giảm 1%" @click="item.discPct = Math.max(0, Number(item.discPct || 0) - 1); refreshCart()" class="flex w-5 items-center justify-center text-slate-500 hover:bg-slate-100 cursor-pointer"><Minus class="h-3 w-3" /></button>
+                      <!-- Dòng 545: tick Miễn phí thì % giảm hiện 100% (bill post giảm 100%); bỏ tick trở lại % đã nhập -->
                       <input 
                         type="number" 
-                        v-model.number="item.discPct" 
+                        :value="form.isFree ? 100 : item.discPct" 
                         min="0" 
                         max="100" 
                         :disabled="form.isFree"
                         :placeholder="globalPct ? `${globalPct}` : '0'"
-                        @input="refreshCart"
+                        @input="item.discPct = $event.target.value === '' ? '' : Number($event.target.value); refreshCart()"
                         class="min-w-0 flex-1 border-x border-slate-200 text-center text-xs text-[#000000D9] outline-none disabled:bg-slate-100 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                       />
                       <button type="button" title="Tăng 1%" @click="item.discPct = Math.min(100, Number(item.discPct || 0) + 1); refreshCart()" class="flex w-5 items-center justify-center text-slate-500 hover:bg-slate-100 cursor-pointer"><Plus class="h-3 w-3" /></button>
@@ -422,7 +423,7 @@
             <RotateCcw class="h-3.5 w-3.5" />
             <span>Undo</span>
           </button>
-          <button v-if="canPostHousekeepingBill" @click="sendToRoom" :disabled="isSending || isPostBlocked" class="btn-pms-primary h-8 px-4 text-xs flex items-center gap-1.5 disabled:cursor-not-allowed disabled:opacity-50">
+          <button v-feature="'hk.service.post_bill'" @click="sendToRoom" :disabled="isSending || isPostBlocked" class="btn-pms-primary h-8 px-4 text-xs flex items-center gap-1.5 disabled:cursor-not-allowed disabled:opacity-50">
             <span v-if="isSending" class="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
             <Save v-else class="h-3.5 w-3.5" />
             <span>Gửi về phòng</span>

@@ -22,10 +22,18 @@ test('row 471: user with only PMS cannot open the F&B application', () => {
   assert.equal(hasApplication({ isSuperAdmin: false, applications: ['pms', 'pos'] }, 'POS'), true)
 })
 
-test('row 471: super admin and legacy users without positions are not restricted', () => {
-  assert.equal(hasApplication({ isSuperAdmin: true, applications: ['PMS'] }, 'POS'), true)
+test('row 471 (note 4/12): super admin đã gán vị trí chỉ vào ứng dụng được gán; user cũ chưa có vị trí không bị giới hạn', () => {
+  assert.equal(hasApplication({ isSuperAdmin: true, applications: ['PMS'] }, 'POS'), false)
+  assert.equal(hasApplication({ isSuperAdmin: true, applications: ['PMS', 'POS', 'SYS'] }, 'POS'), true)
+  assert.equal(hasApplication({ isSuperAdmin: true, applications: null }, 'POS'), true)
   assert.equal(hasApplication({ isSuperAdmin: false, applications: null }, 'POS'), true)
   assert.equal(hasApplication({ isSuperAdmin: false, applications: [] }, 'PMS'), false)
+})
+
+test('row 471 (note 4/12): thẻ ứng dụng trang chủ không cho Super Admin bỏ qua kiểm tra ứng dụng', () => {
+  const home = read('../src/pages/HomePage.vue')
+  assert.doesNotMatch(home, /isSuperAdmin \|\| \(authStore\.hasApplication/)
+  assert.doesNotMatch(read('../src/stores/auth-store.js'), /hasApplication: \(state\) => \(code\) => \{\s*if \(!code \|\| state\.roles\.some/)
 })
 
 test('row 471: home cards and router guard use the assigned applications', () => {
