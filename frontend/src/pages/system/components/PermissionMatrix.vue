@@ -1,99 +1,168 @@
 <script setup>
-// Task 473 (note 4/12): bảng ma trận phân quyền dùng chung cho "Vai trò & Phân quyền" và "Sửa ứng dụng → Cấu hình",
-// để hai màn luôn giống nhau (tách Đặt phòng / Lễ tân, ô "Được truy cập phân hệ", mô tả từng ô quyền).
+// Task 473 (note 4/12): bảng ma trận phân quyền dùng chung cho "Vai trò & Phân quyền" và "Sửa ứng dụng → Cấu hình".
+// Phân quyền màn hình 08/12 (góp ý lần 3, theo khung hệ thống cũ): mỗi phân hệ có danh sách màn hình và quyền riêng;
+// mỗi màn: Xem / Thêm / Sửa / Xóa + "Chức năng khác"; nút "+ Thêm màn hình" cạnh từng phân hệ.
 import { computed, ref } from 'vue'
-import { PERMISSION_MODULE_LABELS } from '@/utils/screen-permissions'
-import { moduleAccessState, setModuleAccess } from '@/utils/role-module-access.js'
-import { buildScreenRows, actionCaption, filterScreenRows, togglePermissionAction } from '@/utils/permission-matrix.js'
+import {
+  buildModuleMatrix, filterModuleMatrix, toggleCell, featureState, toggleAllFeatures, sectionState, setSectionState, MATRIX_ACTIONS, hasAccessMode,
+} from '@/utils/permission-menu-matrix.js'
 
 const props = defineProps({
-  // { [module]: [permission] } - các permission được sửa trực tiếp (trường granted), giống cách hai màn cũ đang làm.
+  // { [module]: [permission] } - các permission được sửa trực tiếp (trường granted).
   groups: { type: Object, default: () => ({}) },
+  // Hiện nút "+ Thêm màn hình" (màn Vai trò & Phân quyền).
+  canAddScreen: { type: Boolean, default: false },
+  // Cấu hình menu phân hệ (module_menu_items): chế độ Đầy đủ / Chỉ xem của màn mở ở phân hệ khác (task 575).
+  menuItems: { type: Array, default: () => [] },
 })
+const emit = defineEmits(['add-screen', 'set-mode', 'remove-screen'])
+const modeOf = (section, row) => props.menuItems.find(item => item.module_route === section.route && item.tab === row.tab)?.access_mode || 'full'
 
-const MODULE_LABELS = { REPORT: 'REPORT - Xem báo cáo (theo Danh mục báo cáo)', ...PERMISSION_MODULE_LABELS }
+const ACTION_HEADERS = { view: 'Xem', add: 'Thêm', edit: 'Sửa', delete: 'Xóa' }
 const query = ref('')
-
-const sections = computed(() => Object.entries(props.groups || {}).map(([module, permissions]) => {
-  const rows = buildScreenRows(permissions)
-  return { module, permissions, rows, visibleRows: filterScreenRows(rows, query.value) }
-}).filter(section => !query.value.trim() || section.visibleRows.length))
-
-const access = (section) => moduleAccessState(section.permissions)
+const collapsed = ref({})
+const matrix = computed(() => buildModuleMatrix(props.groups))
+const sections = computed(() => filterModuleMatrix(matrix.value, query.value))
+const toggleCollapse = (key) => { collapsed.value = { ...collapsed.value, [key]: !collapsed.value[key] } }
+const headerTitle = (section) => (section.access
+  ? `Tích: được vào phân hệ ${section.label}. Bỏ tích: không thấy phân hệ ${section.label}.`
+  : 'Tích / bỏ tích quyền Xem mọi màn hình trong nhóm này')
 </script>
 
 <template>
-  <div class="space-y-4">
-    <div class="flex items-center gap-2">
-      <input
-        v-model="query"
-        type="text"
-        data-testid="permission-matrix-search"
-        placeholder="Tìm màn hình hoặc quyền..."
-        class="w-72 border border-slate-300 rounded-md px-2 py-1.5 text-xs bg-white focus:outline-sky-500"
-      />
-    </div>
+  <div class="space-y-3">
+    <input
+      v-model="query"
+      type="text"
+      data-testid="permission-matrix-search"
+      placeholder="Tìm màn hình hoặc chức năng..."
+      class="w-72 border border-slate-300 rounded-md px-2 py-1.5 text-xs bg-white focus:outline-sky-500"
+    />
 
     <section
       v-for="section in sections"
-      :key="section.module"
+      :key="section.key"
       class="border border-slate-200 rounded-md overflow-hidden bg-white shadow-2xs"
+      data-testid="permission-section"
     >
       <div class="flex items-center gap-2.5 px-3 py-2 bg-slate-100/90 border-b border-slate-200">
-        <span class="w-3.5 h-3.5 rounded-xs bg-[#72c6e6] text-white flex items-center justify-center font-black text-[10px] shrink-0 leading-none">-</span>
-        <span class="font-bold text-slate-800 text-xs uppercase tracking-wide">{{ MODULE_LABELS[section.module] || section.module }}</span>
-        <label class="ml-auto flex items-center gap-1.5 text-xs font-semibold text-[#000000D9] cursor-pointer" :title="section.module === 'REPORT' ? 'Cho xem tất cả báo cáo' : 'Tích: vai trò được vào phân hệ này (xem tất cả màn hình). Bỏ tích: không được vào phân hệ.'">
+        <button
+          type="button"
+          class="w-4 h-4 rounded-xs bg-[#72c6e6] text-white flex items-center justify-center font-black text-xs shrink-0 leading-none border-none cursor-pointer"
+          @click="toggleCollapse(section.key)"
+        >{{ collapsed[section.key] ? '+' : '-' }}</button>
+        <label class="flex items-center gap-2 cursor-pointer" :title="headerTitle(section)">
           <input
             type="checkbox"
             data-testid="module-access-toggle"
-            class="w-3.5 h-3.5 accent-sky-500"
-            :checked="access(section) === 'all'"
-            :indeterminate.prop="access(section) === 'some'"
-            @change="setModuleAccess(section.permissions, $event.target.checked)"
+            class="w-4 h-4 accent-sky-500 cursor-pointer"
+            :checked="sectionState(section) === 'all'"
+            :indeterminate.prop="sectionState(section) === 'some'"
+            @change="setSectionState(section, $event.target.checked)"
           />
-          <span v-if="section.module === 'REPORT'">Cho xem tất cả báo cáo</span>
-          <span v-else>Được truy cập phân hệ</span>
+          <span class="font-bold text-slate-800 text-xs uppercase tracking-wide">{{ section.label }}</span>
         </label>
+        <button
+          v-if="canAddScreen && section.route"
+          type="button"
+          data-testid="add-module-screen-btn"
+          class="btn-pms-secondary h-7 px-2.5 text-xs"
+          :disabled="!section.borrowable?.length"
+          :class="{ 'opacity-50 cursor-not-allowed': !section.borrowable?.length }"
+          :title="section.borrowable?.length ? 'Thêm màn hình của phân hệ khác vào phân hệ này' : 'Phân hệ này đã có đủ các màn hình có thể thêm.'"
+          @click="emit('add-screen', section)"
+        >+ Thêm màn hình</button>
       </div>
 
-      <table class="w-full border-collapse text-xs">
+      <table v-if="!collapsed[section.key]" class="w-full border-collapse text-xs table-fixed">
+        <colgroup>
+          <col class="w-[24%]" />
+          <col class="w-14" /><col class="w-14" /><col class="w-14" /><col class="w-14" />
+          <col />
+        </colgroup>
         <thead>
-          <tr class="bg-slate-50 text-slate-600 font-bold border-b border-slate-100">
-            <th class="text-center p-2.5 pl-6 align-middle border-r border-slate-200 border">Màn Hình</th>
-            <th class="w-20 text-center p-2.5 align-middle border-r border-slate-200 border">View</th>
-            <th class="w-20 text-center p-2.5 align-middle border-r border-slate-200 border">Add</th>
-            <th class="w-20 text-center p-2.5 align-middle border-r border-slate-200 border">Delete</th>
-            <th class="w-20 text-center p-2.5 align-middle border-r border-slate-200 border">Edit</th>
+          <tr class="bg-slate-50 text-[#000000D9] font-semibold">
+            <th class="text-left p-2 pl-4 border border-slate-200">Màn hình</th>
+            <th v-for="action in MATRIX_ACTIONS" :key="action" class="text-center p-2 border border-slate-200">{{ ACTION_HEADERS[action] }}</th>
+            <th class="text-left p-2 border border-slate-200">Chức năng khác</th>
           </tr>
         </thead>
-        <tbody class="divide-y divide-slate-100">
-          <tr v-for="row in section.visibleRows" :key="row.key" class="hover:bg-slate-50/80 transition-colors">
-            <td class="p-2.5 pl-6 border-slate-200">
-              <span class="font-semibold text-slate-800">{{ row.name }}</span>
-              <small v-if="row.path" class="block text-slate-400 text-[10px]">{{ row.path }}</small>
-              <span v-if="actionCaption(row)" class="block text-slate-500 text-xs font-normal">{{ actionCaption(row) }}</span>
+        <tbody>
+          <tr v-for="row in section.rows" :key="row.key" class="align-top hover:bg-slate-50/80" data-testid="permission-screen-line">
+            <td class="p-2 pl-4 border border-slate-200 font-semibold text-[#000000D9]">
+              <div>{{ row.label }}</div>
+              <div v-if="canAddScreen && (hasAccessMode(section, row) || row.added)" class="flex items-center gap-2 mt-1 font-normal">
+                <select
+                  v-if="hasAccessMode(section, row)"
+                  :value="modeOf(section, row)"
+                  data-testid="screen-access-mode"
+                  title="Áp dụng cho mọi vai trò: Chỉ xem = xem được dữ liệu, mọi thao tác thay đổi dữ liệu từ màn này đều bị chặn."
+                  class="h-7 border border-slate-300 rounded-md px-1 text-xs bg-white text-[#000000D9]"
+                  @change="emit('set-mode', section, row, $event.target.value)"
+                >
+                  <option value="full">Đầy đủ thao tác</option>
+                  <option value="view_only">Chỉ xem, không thao tác</option>
+                </select>
+                <button
+                  v-if="row.added"
+                  type="button"
+                  data-testid="remove-module-screen-btn"
+                  class="btn-pms-danger h-7 px-2 text-xs"
+                  @click="emit('remove-screen', section, row)"
+                >Gỡ</button>
+              </div>
             </td>
-            <td v-for="action in ['view', 'add', 'delete', 'edit']" :key="action" class="text-center p-2.5 border-slate-200">
+            <td v-for="action in MATRIX_ACTIONS" :key="action" class="text-center p-2 border border-slate-200">
               <input
                 v-if="row.actions[action]"
                 type="checkbox"
+                :data-testid="'permission-action-' + action"
+                class="w-4 h-4 accent-sky-500 cursor-pointer"
                 :checked="row.actions[action].granted"
                 :title="row.actions[action].name"
-                @change="togglePermissionAction(row, action, $event.target.checked)"
-                class="w-4 h-4 rounded border-slate-300 text-sky-500 accent-sky-500 cursor-pointer"
+                @change="toggleCell(section, row, row.actions[action], $event.target.checked)"
               />
-              <span v-else class="text-slate-200 text-xs">—</span>
+              <span v-else class="text-slate-300">—</span>
             </td>
-          </tr>
-          <tr v-if="!section.rows.length">
-            <td colspan="5" class="p-4 text-center text-slate-400 text-xs italic border-slate-200">Chưa có màn hình nào trong phân hệ này</td>
+            <td class="p-2 border border-slate-200">
+              <div v-if="row.features.length" class="flex flex-wrap items-center gap-x-3 gap-y-1.5" data-testid="permission-feature-list">
+                <label v-if="row.features.length > 1" class="inline-flex items-center gap-1 cursor-pointer font-semibold text-sky-700 pr-2 border-r border-slate-200">
+                  <input
+                    type="checkbox"
+                    data-testid="permission-feature-all"
+                    class="w-3.5 h-3.5 accent-sky-500 cursor-pointer"
+                    :checked="featureState(row) === 'all'"
+                    :indeterminate.prop="featureState(row) === 'some'"
+                    @change="toggleAllFeatures(section, row, $event.target.checked)"
+                  />
+                  Tất cả
+                </label>
+                <label
+                  v-for="permission in row.features"
+                  :key="permission.id || permission.code"
+                  data-testid="permission-feature-chip"
+                  class="inline-flex items-center gap-1 cursor-pointer"
+                  :class="permission.granted ? 'text-[#000000D9]' : 'text-slate-500'"
+                >
+                  <input
+                    type="checkbox"
+                    data-testid="permission-feature-checkbox"
+                    class="w-3.5 h-3.5 accent-sky-500 cursor-pointer"
+                    :checked="permission.granted"
+                    @change="toggleCell(section, row, permission, $event.target.checked)"
+                  />
+                  {{ permission.name }}
+                </label>
+              </div>
+              <span v-else class="text-slate-300">—</span>
+            </td>
           </tr>
         </tbody>
       </table>
     </section>
 
     <div v-if="!sections.length" class="p-12 text-center text-slate-400 font-medium">
-      {{ query.trim() ? 'Không tìm thấy màn hình hoặc quyền phù hợp' : 'Ứng dụng chưa có phân hệ hoặc màn hình nào được cấu hình' }}
+      {{ query.trim() ? 'Không tìm thấy màn hình hoặc chức năng phù hợp' : 'Ứng dụng chưa có phân hệ hoặc màn hình nào được cấu hình' }}
     </div>
   </div>
 </template>

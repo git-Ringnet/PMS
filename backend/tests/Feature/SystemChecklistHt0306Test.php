@@ -80,8 +80,10 @@ class SystemChecklistHt0306Test extends TestCase
     public function test_row_37_activity_log_export_is_real_xlsx_with_one_value_per_cell(): void
     {
         $user = $this->admin();
-        $permission = Permission::firstOrCreate(['code' => 'mgmt.activity_log'], ['name' => 'Lịch sử thao tác', 'module' => 'MGMT']);
-        $user->roles()->first()->permissions()->syncWithoutDetaching([$permission->id]);
+        // 09/12: xuất lịch sử cần ô Xuất riêng (mgmt.activity_log.export)
+        $permissions = collect(['mgmt.activity_log' => 'Lịch sử thao tác', 'mgmt.activity_log.export' => 'Xuất lịch sử thao tác'])
+            ->map(fn ($name, $code) => Permission::firstOrCreate(['code' => $code], ['name' => $name, 'module' => 'MGMT'])->id)->values();
+        $user->roles()->first()->permissions()->syncWithoutDetaching($permissions);
 
         $response = $this->actingAs($user)->post('/api/activity-logs/export', [
             'headers' => ['ID', 'Người dùng', 'Mô tả'],

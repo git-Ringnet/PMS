@@ -295,11 +295,11 @@ onMounted(() => { reset(); load(); fetchHotelServices() })
                   </button>
                 </td>
                 <td class="p-2 text-center whitespace-nowrap">
-                  <button @click="edit(item)" title="Sửa outlet"
+                  <button v-feature="['config.housekeeping.edit', 'Sửa định nghĩa buồng phòng']" @click="edit(item)" title="Sửa outlet"
                     class="inline-flex p-1 text-sky-600 hover:bg-sky-50 rounded transition-colors cursor-pointer mr-1">
                     <Pencil class="w-3.5 h-3.5" />
                   </button>
-                  <button @click="forceRemove(item)" title="Xóa vĩnh viễn"
+                  <button v-feature="['config.housekeeping.delete', 'Xóa định nghĩa buồng phòng']" @click="forceRemove(item)" title="Xóa vĩnh viễn"
                     class="inline-flex p-1 text-rose-500 hover:bg-rose-50 rounded transition-colors cursor-pointer">
                     <Trash2 class="w-3.5 h-3.5" />
                   </button>

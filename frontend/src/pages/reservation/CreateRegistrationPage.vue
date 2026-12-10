@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, onBeforeUnmount, onActivated, onDeactivated, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUiStore } from '@/stores/ui-store'
+import { lockMessage } from '@/utils/screen-features'
 import http from '@/services/http'
 import { buildRateCodeDailyPrices, resolveRateCodePrice } from '@/utils/rate-code-pricing'
 import { rateCodeAllowsNightEdit, nightRateLockMessage } from '@/utils/rate-code-night-edit'
@@ -4835,6 +4836,7 @@ async function openEditModal() {
 }
 // Task 580 (07/12): icon cạnh ô Người đặt phòng -> thêm mới người đặt, lưu xong tự chọn và điền thông tin liên hệ.
 const showBookerQuickAdd = ref(false)
+const selectedBooker = computed(() => bookers.value.find(b => b.id === Number(modalForm.value.bookerId)) || null)
 function handleBookerQuickAdded(booker) {
   showBookerQuickAdd.value = false
   if (!booker || booker.id == null) return
@@ -6253,7 +6255,37 @@ async function exportRegistrationRoomsExcel() {
   }
 }
 
+// Phân quyền màn hình 08/12: thao tác trên màn đăng ký -> quyền chức năng fo.booking.<chức năng>.
+const BOOKING_ACTION_FEATURES = {
+  'Sửa': 'edit_booking',
+  'Lưu': 'edit_booking',
+  'Cập nhật': 'edit_booking',
+  'Nhân bản': 'copy_booking',
+  'Khôi phục BK': 'restore_booking',
+  'Xóa': 'delete_booking',
+  'Thông báo': 'notice',
+  'Hóa đơn': 'open_bill',
+  'Tự động gán phòng': 'assign_room',
+  'Gỡ số phòng': 'assign_room',
+  'Nâng hạng phòng': 'upgrade_room',
+  'Khôi phục phòng hủy': 'restore_booking',
+  'Khôi phục phòng noshow': 'noshow_charge',
+  'Charge noshow': 'noshow_charge',
+  'Dịch vụ bổ sung': 'extra_service',
+  'Xóa dịch vụ bổ sung': 'extra_service',
+  'Hủy phòng': 'cancel_room',
+  'Khóa chuyển phòng': 'lock_move',
+  'Mở chuyển phòng': 'lock_move',
+  'Xuất Excel': 'export_excel',
+}
+
 async function triggerAction(actionName) {
+  // Phân quyền màn hình 08/12: thao tác không được cấp quyền chức năng thì không thực hiện.
+  const featureKey = BOOKING_ACTION_FEATURES[actionName]
+  if (featureKey && !authStore.hasPermission(`fo.booking.${featureKey}`)) {
+    uiStore.showToast(lockMessage(`fo.booking.${featureKey}`), 'warning')
+    return
+  }
   if (actionName === 'Sửa') {
     if (isInlineEditLocked.value) {
       uiStore.showToast('Booking đang ở hoặc có phòng đã ở/đã trả/chuyển/hủy, không được phép chỉnh sửa.', 'warning')
@@ -7596,7 +7628,7 @@ defineExpose({
 
         <!-- ADD TAB BUTTON -->
         <button
-          @click="handleAddTabClick"
+          v-feature="'fo.booking.new_booking'" @click="handleAddTabClick"
           class="add-booking-btn shrink-0"
           title="Tạo đăng ký mới"
         >
@@ -7615,7 +7647,7 @@ defineExpose({
         <button
           v-if="!isEditing"
           class="btn"
-          @click="triggerAction('Sửa')"
+          v-feature="'fo.booking.edit_booking'" @click="triggerAction('Sửa')"
           :disabled="isInlineEditLocked"
           :title="isInlineEditLocked ? 'Booking/phòng đã phát sinh, không được chỉnh sửa' : 'Sửa booking'"
           :class="{ 'opacity-50 cursor-not-allowed': isInlineEditLocked }"
@@ -7630,7 +7662,7 @@ defineExpose({
 
         <button 
           class="btn blue" 
-          @click="triggerAction('Lưu')"
+          v-feature="'fo.booking.edit_booking'" @click="triggerAction('Lưu')"
           :disabled="!isEditing"
           :class="{ 'opacity-50 cursor-not-allowed': !isEditing }"
         >
@@ -7638,7 +7670,7 @@ defineExpose({
           Lưu
         </button>
 
-        <button class="btn" @click="triggerAction('Nhân bản')">
+        <button class="btn" v-feature="'fo.booking.copy_booking'" @click="triggerAction('Nhân bản')">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
           Nhân bản
         </button>
@@ -7646,7 +7678,7 @@ defineExpose({
         <button 
           v-if="activeTab && activeTab.dbId && (isCancelledBooking || Number(activeTab.status) === 4 || isAllRoomsNoshow)"
           class="btn blue" 
-          @click="triggerAction('Khôi phục BK')"
+          v-feature="'fo.booking.restore_booking'" @click="triggerAction('Khôi phục BK')"
         >
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
@@ -7658,7 +7690,7 @@ defineExpose({
         <button 
           v-if="activeTab && !isCancelledBooking && ![4].includes(Number(activeTab.status)) && !isAllRoomsNoshow"
           class="btn red" 
-          @click="triggerAction('Xóa')"
+          v-feature="'fo.booking.delete_booking'" @click="triggerAction('Xóa')"
         >
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m3 0l-1 14a2 2 0 01-2 2H7a2 2 0 01-2-2L4 6"/></svg>
           Xoá
@@ -7761,7 +7793,7 @@ defineExpose({
           </div>
         </div>
 
-        <button class="btn" @click="triggerAction('Thông báo')">
+        <button class="btn" v-feature="'fo.booking.notice'" @click="triggerAction('Thông báo')">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 00-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg>
           Thông báo
         </button>
@@ -7839,7 +7871,7 @@ defineExpose({
       </svg>
       <div class="text-slate-400 text-sm font-medium">Chưa có đăng ký nào đang mở</div>
       <button
-        @click="handleAddTabClick"
+        v-feature="'fo.booking.new_booking'" @click="handleAddTabClick"
         class="flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold text-white transition-all cursor-pointer hover:brightness-110 hover:shadow-lg hover:-translate-y-0.5 active:translate-y-0 active:scale-95 duration-200"
         style="background: linear-gradient(135deg, #006bdb, #0050a8); box-shadow: 0 2px 8px rgba(0,107,219,0.3);"
       >
@@ -7924,7 +7956,7 @@ defineExpose({
         <div><span class="label">Xác nhận:</span><b class="font-normal text-[#000000D9]">{{ formatDateVi(activeTab.confirmDate) || '---' }}</b></div>
         
         <div class="flex items-center gap-2" style="margin-left:auto;">
-          <button class="chip-plain primary font-black" style="border-radius: 20px; padding: 7px 16px; background: var(--teal) !important; color: #fff !important;" @click.stop="triggerAction('Hóa đơn')">Hoá đơn</button>
+          <button class="chip-plain primary font-black" style="border-radius: 20px; padding: 7px 16px; background: var(--teal) !important; color: #fff !important;" v-feature="'fo.booking.open_bill'" @click.stop="triggerAction('Hóa đơn')">Hoá đơn</button>
         </div>
       </div>
 
@@ -9427,19 +9459,19 @@ defineExpose({
 
           <div class="dock-group">
             <div class="dock-group-label">Cập nhật đăng ký</div>
-            <div class="dock-item" @click="triggerAction('Cập nhật')">
+            <div class="dock-item" v-feature="'fo.booking.edit_booking'" @click="triggerAction('Cập nhật')">
               <span class="di">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="17" height="17"><path d="M21 12a9 9 0 11-3-6.7"/><path d="M21 3v6h-6"/></svg>
               </span>
               <span class="lbl">Cập nhật</span>
             </div>
-            <div class="dock-item" @click="triggerAction('Tự động gán phòng')">
+            <div class="dock-item" v-feature="'fo.booking.assign_room'" @click="triggerAction('Tự động gán phòng')">
               <span class="di">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="17" height="17"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h.01M15 9h.01M9 15h6"/></svg>
               </span>
               <span class="lbl">Tự động gán phòng</span>
             </div>
-            <div class="dock-item" @click="triggerAction('Nâng hạng phòng')">
+            <div class="dock-item" v-feature="'fo.booking.upgrade_room'" @click="triggerAction('Nâng hạng phòng')">
               <span class="di">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="17" height="17"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>
               </span>
@@ -9461,7 +9493,7 @@ defineExpose({
               :class="{ 'opacity-50 pointer-events-none cursor-not-allowed': isCheckInDisabled || currentBookingModule === 'SALE' }"
               :title="currentBookingModule === 'SALE' ? 'Module Sale không cho phép giao phòng (check in)' : ''"
               :aria-disabled="isCheckInDisabled || currentBookingModule === 'SALE'"
-              @click="!isCheckInDisabled && currentBookingModule !== 'SALE' && triggerAction('GIAO PHÒNG')"
+              v-feature="'fo.booking.checkin'" @click="!isCheckInDisabled && currentBookingModule !== 'SALE' && triggerAction('GIAO PHÒNG')"
             >
               <span class="di">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="17" height="17"><rect x="5" y="11" width="14" height="9" rx="1"/><path d="M8 11V7a4 4 0 118 0v4"/></svg>
@@ -9472,7 +9504,7 @@ defineExpose({
 
           <div v-if="hasNoshowRoomSelected" class="dock-group">
             <div class="dock-group-label">Khôi phục phòng</div>
-            <div class="dock-item" @click="triggerAction('Khôi phục phòng hủy')">
+            <div class="dock-item" v-feature="'fo.booking.restore_booking'" @click="triggerAction('Khôi phục phòng hủy')">
               <span class="di">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="17" height="17">
                   <path d="M3 12a9 9 0 109-9 9.75 9.75 0 00-6.74 2.74L3 8"/>
@@ -9481,7 +9513,7 @@ defineExpose({
               </span>
               <span class="lbl">Khôi phục phòng hủy</span>
             </div>
-            <div class="dock-item" @click="triggerAction('Khôi phục phòng noshow')">
+            <div class="dock-item" v-feature="'fo.booking.noshow_charge'" @click="triggerAction('Khôi phục phòng noshow')">
               <span class="di">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="17" height="17">
                   <path d="M3 12a9 9 0 109-9 9.75 9.75 0 00-6.74 2.74L3 8"/>
@@ -9490,7 +9522,7 @@ defineExpose({
               </span>
               <span class="lbl">Khôi phục phòng noshow</span>
             </div>
-            <div class="dock-item" @click="triggerAction('Charge noshow')">
+            <div class="dock-item" v-feature="'fo.booking.noshow_charge'" @click="triggerAction('Charge noshow')">
               <span class="di">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="17" height="17">
                   <path d="M12 2v20M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>
@@ -9502,13 +9534,13 @@ defineExpose({
 
           <div class="dock-group">
             <div class="dock-group-label">Dịch vụ bổ sung</div>
-            <div class="dock-item" @click="triggerAction('Dịch vụ bổ sung')">
+            <div class="dock-item" v-feature="'fo.booking.extra_service'" @click="triggerAction('Dịch vụ bổ sung')">
               <span class="di">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="17" height="17"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
               </span>
               <span class="lbl">Thêm dịch vụ bổ sung</span>
             </div>
-            <div class="dock-item danger" @click="triggerAction('Xóa dịch vụ bổ sung')">
+            <div class="dock-item danger" v-feature="'fo.booking.extra_service'" @click="triggerAction('Xóa dịch vụ bổ sung')">
               <span class="di">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="17" height="17"><path d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m3 0l-1 14a2 2 0 01-2 2H7a2 2 0 01-2-2L4 6"/></svg>
               </span>
@@ -9518,13 +9550,13 @@ defineExpose({
 
           <div class="dock-group">
             <div class="dock-group-label">Tác vụ phòng</div>
-            <div class="dock-item" @click="triggerAction('Gỡ số phòng')">
+            <div class="dock-item" v-feature="'fo.booking.assign_room'" @click="triggerAction('Gỡ số phòng')">
               <span class="di">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="17" height="17"><path d="M18 6L6 18M6 6l12 12"/></svg>
               </span>
               <span class="lbl">Gỡ số phòng</span>
             </div>
-            <div class="dock-item danger" @click="triggerAction('Hủy phòng')">
+            <div class="dock-item danger" v-feature="'fo.booking.cancel_room'" @click="triggerAction('Hủy phòng')">
               <span class="di">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="17" height="17"><circle cx="12" cy="12" r="9"/><path d="M9 15l6-6M9 9l6 6"/></svg>
               </span>
@@ -9534,13 +9566,13 @@ defineExpose({
 
           <div class="dock-group">
             <div class="dock-group-label">Chuyển phòng</div>
-            <div class="dock-item" @click="triggerAction('Khóa chuyển phòng')">
+            <div class="dock-item" v-feature="'fo.booking.lock_move'" @click="triggerAction('Khóa chuyển phòng')">
               <span class="di">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="17" height="17"><rect x="5" y="11" width="14" height="9" rx="1"/><path d="M8 11V7a4 4 0 118 0v4"/></svg>
               </span>
               <span class="lbl">Khóa chuyển phòng</span>
             </div>
-            <div class="dock-item" @click="triggerAction('Mở chuyển phòng')">
+            <div class="dock-item" v-feature="'fo.booking.lock_move'" @click="triggerAction('Mở chuyển phòng')">
               <span class="di">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="17" height="17"><rect x="5" y="11" width="14" height="9" rx="1"/><path d="M8 11V9a4 4 0 018 0"/></svg>
               </span>
@@ -9550,7 +9582,7 @@ defineExpose({
 
           <div class="dock-group">
             <div class="dock-group-label">Xuất / In ấn</div>
-            <div class="dock-item" @click="triggerAction('Xuất Excel')">
+            <div class="dock-item" v-feature="'fo.booking.export_excel'" @click="triggerAction('Xuất Excel')">
               <span class="di">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="17" height="17"><path d="M8 3H4v18h16V9l-6-6H8z"/><path d="M8 13l2 2 4-4"/></svg>
               </span>
@@ -9609,7 +9641,7 @@ defineExpose({
     </Teleport>
 
     <!-- Task 580: thêm nhanh người đặt phòng -->
-    <BookerQuickAddModal :show="showBookerQuickAdd" @close="showBookerQuickAdd = false" @saved="handleBookerQuickAdded" />
+    <BookerQuickAddModal :show="showBookerQuickAdd" :booker="selectedBooker" @close="showBookerQuickAdd = false" @saved="handleBookerQuickAdded" />
 
     <!-- MOCKUP CREATE REGISTRATION MODAL (Image 2 Match) -->
     <Teleport to="body">
@@ -10101,7 +10133,7 @@ defineExpose({
                             <i class="fa-solid fa-xmark"></i>
                           </button>
                         </div>
-                        <button type="button" @click="showBookerQuickAdd = true" data-testid="booker-quick-add-btn" class="bg-slate-100 border border-slate-300 px-3 rounded-lg text-slate-600 hover:bg-slate-200 transition cursor-pointer flex-shrink-0 flex items-center gap-1 text-xs font-bold shadow-2xs" title="Thêm người đặt mới">
+                        <button type="button" @click="showBookerQuickAdd = true" data-testid="booker-quick-add-btn" class="bg-slate-100 border border-slate-300 px-3 rounded-lg text-slate-600 hover:bg-slate-200 transition cursor-pointer flex-shrink-0 flex items-center gap-1 text-xs font-bold shadow-2xs" title="Thêm / xem thông tin người đặt">
                           <i class="fa-solid fa-user-plus text-xs"></i>
                         </button>
                       </div>
@@ -10152,7 +10184,7 @@ defineExpose({
                     </div>
                     <button 
                       v-if="authStore.hasPermission('fo.deposit.view') || authStore.hasPermission('fo.deposit.create')"
-                      @click="openDepositModal" 
+                      v-feature="'fo.booking.deposit'" @click="openDepositModal" 
                       :disabled="!modalForm.dbId"
                       type="button" 
                       class="btn-pms-primary h-7 px-2.5 text-xs font-semibold flex items-center gap-1.5"
@@ -10735,7 +10767,7 @@ defineExpose({
                   </button>
                   <button 
                     v-if="!isModalReadonly"
-                    @click="handleSaveNewBooking"
+                    v-feature="'fo.booking.new_booking'" @click="handleSaveNewBooking"
                     :disabled="isSavingModal || (!!modalForm.dbId && !isModalFormDirty)"
                     class="px-4 py-1.5 font-bold rounded-xl transition flex items-center space-x-1.5 text-xs border-none"
                     :class="(modalForm.dbId && !isModalFormDirty)

@@ -210,7 +210,7 @@
             <span>Xem</span>
           </button>
           <button 
-            v-if="canPostHousekeepingBill"
+            v-feature="'hk.service.post_bill'" 
             @click="openAddModal"
             class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 h-8 rounded-lg flex items-center transition-all text-xs font-semibold shadow-sm gap-1.5 cursor-pointer"
           >
@@ -405,7 +405,7 @@
                 <div class="flex items-center justify-center gap-1.5">
                   <button 
                     type="button"
-                    @click.stop="printInvoice(inv)"
+                    v-feature="'hk.service.print_bill'" @click.stop="printInvoice(inv)"
                     title="In hóa đơn"
                     class="p-1.5 rounded-md bg-white text-slate-700 hover:bg-slate-50 border border-slate-300 transition-colors cursor-pointer flex items-center justify-center shadow-xs"
                   >
@@ -414,7 +414,7 @@
                   <button 
                     type="button"
                     v-if="inv.canCancel && !inv.isDeleted"
-                    @click.stop="openCancelModal(inv)"
+                    v-feature="'hk.service.cancel_bill'" @click.stop="openCancelModal(inv)"
                     title="Hủy hóa đơn"
                     class="p-1.5 rounded-md bg-red-50 text-red-600 hover:bg-red-100 transition-colors border border-red-200 cursor-pointer flex items-center justify-center shadow-xs"
                   >
@@ -546,13 +546,13 @@
             <button 
               type="button" 
               class="btn-pms-primary h-8 px-4 text-xs font-semibold" 
-              @click="printInvoice(detailTarget)"
+              v-feature="'hk.service.print_bill'" @click="printInvoice(detailTarget)"
             >
               <Printer class="w-3.5 h-3.5" />
               <span>In</span>
             </button>
             <button 
-              v-if="detailTarget.canCancel && !detailTarget.isDeleted && canCancelHousekeepingBill" 
+              v-if="detailTarget.canCancel && !detailTarget.isDeleted" v-feature="'hk.service.cancel_bill'"  
               type="button" 
               class="btn-pms-danger h-8 px-4 text-xs font-semibold" 
               @click="openCancelModal(detailTarget)"

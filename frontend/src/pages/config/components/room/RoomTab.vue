@@ -524,7 +524,7 @@ const toggleRoomInternal = async (room) => {
     <!-- Toolbar -->
     <div class="flex justify-between items-center mb-2 shrink-0">
       <div class="flex items-center gap-2 relative popover-container">
-        <button @click="openAddRoomModal"
+        <button v-feature="['config.rooms.create', 'Thêm phòng']" @click="openAddRoomModal"
           class="btn-pms-primary h-8 px-3 text-xs flex items-center gap-1.5 cursor-pointer shadow-xs">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
@@ -632,7 +632,7 @@ const toggleRoomInternal = async (room) => {
 
             <!-- Expanded Sub-rows -->
             <template v-if="expandedRoomClasses[g.roomClass.id] || roomSearchQuery">
-              <tr v-for="r in g.rooms" :key="r.id" @click="openEditRoomModal(r)"
+              <tr v-for="r in g.rooms" :key="r.id" v-feature.row="['config.rooms.edit', 'Sửa phòng']" @click="openEditRoomModal(r)"
                 class="border-b border-slate-100 hover:bg-slate-50/70 cursor-pointer transition-colors">
                 <td v-if="isRoomColumnVisible('room_number')" class="p-2.5 font-semibold text-[#000000D9] pl-10">
                   {{ r.room_number }}
@@ -691,7 +691,7 @@ const toggleRoomInternal = async (room) => {
                 </td>
 
                 <td v-if="isRoomColumnVisible('action')" class="p-2.5 text-center" @click.stop>
-                  <button @click="deleteRoom(r.id)"
+                  <button v-feature="['config.rooms.delete', 'Xóa phòng']" @click="deleteRoom(r.id)"
                     class="p-1 hover:bg-red-50 rounded text-red-500 bg-transparent border-none cursor-pointer transition-colors"
                     title="Xóa phòng">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">

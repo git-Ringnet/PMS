@@ -6,6 +6,7 @@ use App\Models\BookingChild;
 use App\Models\BookingChildBreakfastDetail;
 use App\Models\BookingRoom;
 use App\Models\BookingRoomChild;
+use App\Models\BookingRoomGuest;
 use App\Models\BookingRoomService;
 use App\Models\HotelConfig;
 use App\Models\HotelService;
@@ -184,6 +185,31 @@ class ChildBreakfastService
     }
 
     /**
+     * Dòng 552: số người lớn thực tế ở phòng trong đêm $date theo booking_room_guests
+     * (khách đã check out sớm vẫn tính cho các đêm trước ngày họ rời đi).
+     * Trả null khi phòng chưa gán khách nào để nơi gọi dùng số người lớn của phòng như cũ.
+     */
+    public function adultsForNight(BookingRoom $room, Carbon|string $date): ?int
+    {
+        $dateStr = Carbon::parse($date)->toDateString();
+        $guests = BookingRoomGuest::where('booking_room_id', $room->id)
+            ->where('status', '!=', BookingRoomGuest::STATUS_CANCELLED)
+            ->get();
+        if ($guests->isEmpty()) {
+            return null;
+        }
+
+        $count = $guests->filter(function (BookingRoomGuest $guest) use ($dateStr): bool {
+            $arrived = !$guest->actual_arrival_date || $guest->actual_arrival_date->toDateString() <= $dateStr;
+            $notLeft = !$guest->actual_checkout_date || $guest->actual_checkout_date->toDateString() > $dateStr;
+
+            return $arrived && $notLeft;
+        })->count();
+
+        return max(1, $count);
+    }
+
+    /**
      * Dòng 417: tình trạng ăn sáng của trẻ phụ thuộc tình trạng ăn sáng của phòng. Khi phòng đổi bật/tắt ăn sáng
      * thì các đêm từ ngày hệ thống trở đi của trẻ trong phòng đổi theo (đêm quá khứ giữ nguyên).
      * - Tắt: không ăn sáng, phụ thu 0đ.
@@ -284,6 +310,13 @@ class ChildBreakfastService
         }
 
         foreach ($this->childrenForRoom($room) as $child) {
+            // Dòng 552: trẻ chưa đến / đã check out trước đêm này (booking_room_children) thì không tính.
+            $stay = BookingRoomChild::where('booking_room_id', $room->id)->where('booking_child_id', $child->id)->first();
+            if ($stay
+                && (($stay->actual_arrival_date && $stay->actual_arrival_date->toDateString() > $dateStr)
+                    || ($stay->actual_checkout_date && $stay->actual_checkout_date->toDateString() <= $dateStr))) {
+                continue;
+            }
             $detail = $child->breakfastDetails()->whereDate('service_date', $dateStr)->first();
             if (!$detail || !$detail->breakfast || $detail->is_free || $detail->is_extra_charge || (float) $detail->amount <= 0) {
                 continue;

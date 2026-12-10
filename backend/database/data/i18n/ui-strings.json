@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-09T03:38:17.121Z",
- "count": 6343,
+ "generated_at": "2026-12-10T03:33:23.522Z",
+ "count": 6469,
  "items": [
   {
    "source": "- Bảo mật nâng cao",
@@ -767,6 +767,16 @@
    ]
   },
   {
+   "source": "\"{0}\" ở {1}: {2}",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › RoleManageTab",
+     "route": "/system"
+    }
+   ]
+  },
+  {
    "source": "({0} bé)",
    "is_pattern": true,
    "locations": [
@@ -951,6 +961,16 @@
     {
      "area": "Đặt phòng › DepositModal",
      "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "(đang ẩn)",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › PermissionScreensModal",
+     "route": "/system"
     }
    ]
   },
@@ -1393,6 +1413,16 @@
     {
      "area": "Đặt phòng › RoomMapPage",
      "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "{0} + {1} chức năng",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › PermissionScreensModal",
+     "route": "/system"
     }
    ]
   },
@@ -2375,6 +2405,16 @@
    ]
   },
   {
+   "source": "+ Thêm màn hình",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › PermissionMatrix",
+     "route": "/system"
+    }
+   ]
+  },
+  {
    "source": "+ Thêm người lớn",
    "is_pattern": false,
    "locations": [
@@ -3325,6 +3365,16 @@
    ]
   },
   {
+   "source": "Áp dụng cho mọi vai trò: Chỉ xem = xem được dữ liệu, mọi thao tác thay đổi dữ liệu từ màn này đều bị chặn.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › PermissionMatrix",
+     "route": "/system"
+    }
+   ]
+  },
+  {
    "source": "Áp dụng theo khung giờ",
    "is_pattern": false,
    "locations": [
@@ -3382,6 +3432,10 @@
     },
     {
      "area": "Đặt phòng › BookingPrintPreviewModal",
+     "route": "/reservation"
+    },
+    {
+     "area": "Đặt phòng › QuickAssignModal",
      "route": "/reservation"
     }
    ]
@@ -4941,6 +4995,16 @@
    ]
   },
   {
+   "source": "Bạn không có quyền: {0}",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Bạn không thể tự xóa tài khoản của chính mình!",
    "is_pattern": false,
    "locations": [
@@ -5159,14 +5223,6 @@
     {
      "area": "Lễ tân › DayClosePage",
      "route": "/frontdesk"
-    },
-    {
-     "area": "Cấu hình hệ thống › PermissionScreensModal",
-     "route": "/system"
-    },
-    {
-     "area": "Cấu hình hệ thống › RoleManageTab",
-     "route": "/system"
     }
    ]
   },
@@ -5190,6 +5246,36 @@
    "locations": [
     {
      "area": "Thông báo hệ thống › index",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Báo cáo (theo Danh mục báo cáo)",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › permission-menu-matrix",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Báo cáo allotment",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › menu-screens",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Báo cáo buồng phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › menu-screens",
      "route": "/frontdesk"
     }
    ]
@@ -6571,6 +6657,10 @@
     {
      "area": "Cấu hình hệ thống › LanguageTab",
      "route": "/system"
+    },
+    {
+     "area": "Cấu hình hệ thống › RoleManageTab",
+     "route": "/system"
     }
    ]
   },
@@ -6580,6 +6670,16 @@
    "locations": [
     {
      "area": "Cấu hình hệ thống › LanguageTab",
+     "route": "/system"
+    }
+   ]
+  },
+  {
+   "source": "Bỏ tích: ẩn màn hình khỏi bảng phân quyền (không mất dữ liệu, tích lại để hiện)",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › PermissionScreensModal",
      "route": "/system"
     }
    ]
@@ -7031,6 +7131,10 @@
     {
      "area": "Đặt phòng › RoomMapPage",
      "route": "/reservation"
+    },
+    {
+     "area": "Thông báo hệ thống › menu-screens",
+     "route": "/frontdesk"
     },
     {
      "area": "Thông báo hệ thống › module-menu",
@@ -7715,6 +7819,16 @@
    ]
   },
   {
+   "source": "Cấn trừ công nợ",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › menu-screens",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Cần xác minh cấu hình phòng ảo",
    "is_pattern": false,
    "locations": [
@@ -8323,6 +8437,10 @@
     {
      "area": "Cấu hình › BookerTab",
      "route": "/config"
+    },
+    {
+     "area": "Đặt phòng › BookerQuickAddModal",
+     "route": "/reservation"
     }
    ]
   },
@@ -8835,16 +8953,6 @@
    ]
   },
   {
-   "source": "Cấu hình menu",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình › ConfigPage",
-     "route": "/config"
-    }
-   ]
-  },
-  {
    "source": "Cấu hình menu báo cáo",
    "is_pattern": false,
    "locations": [
@@ -8891,6 +8999,16 @@
     {
      "area": "F&B › OutletDefinition",
      "route": "/fnb"
+    }
+   ]
+  },
+  {
+   "source": "Charge / khôi phục noshow",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -9049,8 +9167,8 @@
    "is_pattern": false,
    "locations": [
     {
-     "area": "Cấu hình › ModuleMenuConfig",
-     "route": "/config"
+     "area": "Cấu hình hệ thống › AddModuleScreenModal",
+     "route": "/system"
     }
    ]
   },
@@ -9549,6 +9667,16 @@
    ]
   },
   {
+   "source": "Chi tiết allotment",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › menu-screens",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Chi Tiết Ăn Sáng - Phòng {0} ({1})",
    "is_pattern": true,
    "locations": [
@@ -9763,8 +9891,28 @@
    "is_pattern": false,
    "locations": [
     {
-     "area": "Cấu hình › ModuleMenuConfig",
-     "route": "/config"
+     "area": "Cấu hình hệ thống › RoleManageTab",
+     "route": "/system"
+    }
+   ]
+  },
+  {
+   "source": "Chỉ xem (chặn mọi thao tác thay đổi dữ liệu)",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › AddModuleScreenModal",
+     "route": "/system"
+    }
+   ]
+  },
+  {
+   "source": "Chỉ xem, không thao tác",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › PermissionMatrix",
+     "route": "/system"
     }
    ]
   },
@@ -10322,16 +10470,6 @@
    "locations": [
     {
      "area": "Cấu hình hệ thống › RoleManageTab",
-     "route": "/system"
-    }
-   ]
-  },
-  {
-   "source": "Cho xem tất cả báo cáo",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình hệ thống › PermissionMatrix",
      "route": "/system"
     }
    ]
@@ -11921,6 +12059,16 @@
    ]
   },
   {
+   "source": "Chuyển dịch vụ / chuyển cọc / kéo chuyển folio",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Chuyển dịch vụ thành công!",
    "is_pattern": false,
    "locations": [
@@ -11997,6 +12145,10 @@
     {
      "area": "Buồng phòng › InventoryTab",
      "route": "/housekeeping"
+    },
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -12079,6 +12231,14 @@
     {
      "area": "Đặt phòng › CreateRegistrationPage",
      "route": "/reservation"
+    },
+    {
+     "area": "Thông báo hệ thống › menu-screens",
+     "route": "/frontdesk"
+    },
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -12619,16 +12779,6 @@
    ]
   },
   {
-   "source": "Chưa có cấu hình nào. Mỗi module vẫn dùng menu mặc định.",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình › ModuleMenuConfig",
-     "route": "/config"
-    }
-   ]
-  },
-  {
    "source": "Chưa có dòng thanh toán để in phiếu thu.",
    "is_pattern": false,
    "locations": [
@@ -12907,16 +13057,6 @@
     {
      "area": "Cấu hình › RateSetup",
      "route": "/config"
-    }
-   ]
-  },
-  {
-   "source": "Chưa có màn hình nào trong phân hệ này",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình hệ thống › PermissionMatrix",
-     "route": "/system"
     }
    ]
   },
@@ -13445,6 +13585,16 @@
    ]
   },
   {
+   "source": "Chưa lưu",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › RoleManageTab",
+     "route": "/system"
+    }
+   ]
+  },
+  {
    "source": "Chưa lưu cấu hình",
    "is_pattern": false,
    "locations": [
@@ -13691,14 +13841,6 @@
     {
      "area": "Đặt phòng › CreateRegistrationPage",
      "route": "/reservation"
-    },
-    {
-     "area": "Cấu hình hệ thống › PermissionScreensModal",
-     "route": "/system"
-    },
-    {
-     "area": "Cấu hình hệ thống › RoleManageTab",
-     "route": "/system"
     }
    ]
   },
@@ -13733,6 +13875,16 @@
     {
      "area": "Cấu hình › TemplateTab",
      "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Chức năng khác",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › PermissionMatrix",
+     "route": "/system"
     }
    ]
   },
@@ -13801,6 +13953,16 @@
     {
      "area": "F&B › GenericCategoryTab",
      "route": "/fnb"
+    }
+   ]
+  },
+  {
+   "source": "Chức năng: {0}",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › PermissionScreensModal",
+     "route": "/system"
     }
    ]
   },
@@ -14803,6 +14965,16 @@
    ]
   },
   {
+   "source": "CONFIG - Cấu hình hệ thống",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-permissions",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Copy phân quyền",
    "is_pattern": false,
    "locations": [
@@ -15029,6 +15201,16 @@
     {
      "area": "Cấu hình › ReportDefinitionManagerModal",
      "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Công ty & đại lý",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › menu-screens",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -15663,6 +15845,16 @@
    ]
   },
   {
+   "source": "Danh mục màn hình",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › RoleManageTab",
+     "route": "/system"
+    }
+   ]
+  },
+  {
    "source": "Danh mục màn hình phân quyền",
    "is_pattern": false,
    "locations": [
@@ -15743,6 +15935,16 @@
     {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Danh sách công việc",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › menu-screens",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -16467,6 +16669,16 @@
    ]
   },
   {
+   "source": "Dịch vụ phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › menu-screens",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Dịch vụ phòng nghỉ",
    "is_pattern": false,
    "locations": [
@@ -17151,6 +17363,16 @@
    ]
   },
   {
+   "source": "Đã ẩn màn hình khỏi bảng phân quyền",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › PermissionScreensModal",
+     "route": "/system"
+    }
+   ]
+  },
+  {
    "source": "Đã ẩn nhân viên!",
    "is_pattern": false,
    "locations": [
@@ -17803,12 +18025,12 @@
    ]
   },
   {
-   "source": "Đã gỡ màn hình khỏi module",
-   "is_pattern": false,
+   "source": "Đã gỡ \"{0}\" khỏi {1}",
+   "is_pattern": true,
    "locations": [
     {
-     "area": "Cấu hình › ModuleMenuConfig",
-     "route": "/config"
+     "area": "Cấu hình hệ thống › RoleManageTab",
+     "route": "/system"
     }
    ]
   },
@@ -17893,6 +18115,16 @@
     {
      "area": "Buồng phòng › InventoryTab",
      "route": "/housekeeping"
+    }
+   ]
+  },
+  {
+   "source": "Đã hiện màn hình trong bảng phân quyền",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › PermissionScreensModal",
+     "route": "/system"
     }
    ]
   },
@@ -18795,6 +19027,16 @@
    ]
   },
   {
+   "source": "Đã thêm \"{0}\" vào {1}. Tích quyền cho vai trò rồi bấm Lưu.",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › AddModuleScreenModal",
+     "route": "/system"
+    }
+   ]
+  },
+  {
    "source": "Đã thêm {0} báo cáo vào danh mục.",
    "is_pattern": true,
    "locations": [
@@ -18901,26 +19143,6 @@
     {
      "area": "Lễ tân › DebtSettlementModal",
      "route": "/frontdesk"
-    }
-   ]
-  },
-  {
-   "source": "Đã thêm màn hình và các quyền View/Add/Edit/Delete",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình hệ thống › RoleManageTab",
-     "route": "/system"
-    }
-   ]
-  },
-  {
-   "source": "Đã thêm màn hình vào module",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình › ModuleMenuConfig",
-     "route": "/config"
     }
    ]
   },
@@ -19109,6 +19331,16 @@
     {
      "area": "Lễ tân › CheckoutPage",
      "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Đã tự động lưu phân quyền",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › RoleManageTab",
+     "route": "/system"
     }
    ]
   },
@@ -19593,10 +19825,6 @@
     {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
-    },
-    {
-     "area": "Cấu hình › ModuleMenuConfig",
-     "route": "/config"
     }
    ]
   },
@@ -19758,6 +19986,10 @@
    "locations": [
     {
      "area": "Cấu hình hệ thống › LanguageTab",
+     "route": "/system"
+    },
+    {
+     "area": "Cấu hình hệ thống › PermissionScreensModal",
      "route": "/system"
     }
    ]
@@ -20631,10 +20863,6 @@
      "route": "/config"
     },
     {
-     "area": "Cấu hình › ModuleMenuConfig",
-     "route": "/config"
-    },
-    {
      "area": "F&B › PosProductSelector",
      "route": "/fnb"
     },
@@ -21283,6 +21511,14 @@
     {
      "area": "Đặt phòng › RoomMapPage",
      "route": "/reservation"
+    },
+    {
+     "area": "Thông báo hệ thống › menu-screens",
+     "route": "/frontdesk"
+    },
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -21483,6 +21719,16 @@
    ]
   },
   {
+   "source": "Đặt phòng (Sales)",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › menu-screens",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Đặt phòng đảm bảo",
    "is_pattern": false,
    "locations": [
@@ -21575,8 +21821,22 @@
    "is_pattern": false,
    "locations": [
     {
-     "area": "Cấu hình › ModuleMenuConfig",
-     "route": "/config"
+     "area": "Cấu hình hệ thống › AddModuleScreenModal",
+     "route": "/system"
+    },
+    {
+     "area": "Cấu hình hệ thống › RoleManageTab",
+     "route": "/system"
+    }
+   ]
+  },
+  {
+   "source": "Đầy đủ thao tác",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › PermissionMatrix",
+     "route": "/system"
     }
    ]
   },
@@ -21902,6 +22162,16 @@
    "locations": [
     {
      "area": "Lễ tân › GeneralSearchPage",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Đền bù",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › menu-screens",
      "route": "/frontdesk"
     }
    ]
@@ -23363,6 +23633,10 @@
     {
      "area": "Buồng phòng › HousekeepingPage",
      "route": "/housekeeping"
+    },
+    {
+     "area": "Thông báo hệ thống › menu-screens",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -23481,6 +23755,16 @@
    ]
   },
   {
+   "source": "Đổi tên",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › PermissionScreensModal",
+     "route": "/system"
+    }
+   ]
+  },
+  {
    "source": "Đổi Tên",
    "is_pattern": false,
    "locations": [
@@ -23491,11 +23775,31 @@
    ]
   },
   {
+   "source": "Đổi tên màn hình",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › PermissionScreensModal",
+     "route": "/system"
+    }
+   ]
+  },
+  {
    "source": "Đổi trạng thái phòng",
    "is_pattern": false,
    "locations": [
     {
      "area": "Dùng chung › RoomDetailModal",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Đổi trạng thái phòng / chỉ báo buồng phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
      "route": "/frontdesk"
     }
    ]
@@ -23969,42 +24273,12 @@
    ]
   },
   {
-   "source": "Được truy cập phân hệ",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình hệ thống › PermissionMatrix",
-     "route": "/system"
-    }
-   ]
-  },
-  {
    "source": "Đường chấm (dotted)",
    "is_pattern": false,
    "locations": [
     {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
-    }
-   ]
-  },
-  {
-   "source": "Đường dẫn",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình hệ thống › PermissionScreensModal",
-     "route": "/system"
-    }
-   ]
-  },
-  {
-   "source": "Đường dẫn (Route Path)",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình hệ thống › RoleManageTab",
-     "route": "/system"
     }
    ]
   },
@@ -24237,6 +24511,16 @@
    ]
   },
   {
+   "source": "FB - Nhà hàng (F&B)",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-permissions",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "File không có dòng khách hợp lệ (cần cột \"Họ Và Tên\").",
    "is_pattern": false,
    "locations": [
@@ -24363,6 +24647,16 @@
     {
      "area": "Đặt phòng › RoomPlanPage",
      "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Gán / gỡ số phòng, tự động gán phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -25585,6 +25879,16 @@
    ]
   },
   {
+   "source": "Giao phòng (check-in)",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Giao phòng (Check-in)",
    "is_pattern": false,
    "locations": [
@@ -25651,6 +25955,10 @@
     {
      "area": "Buồng phòng › SearchInvoiceTab",
      "route": "/housekeeping"
+    },
+    {
+     "area": "Thông báo hệ thống › menu-screens",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -26205,6 +26513,24 @@
     {
      "area": "Cấu hình hệ thống › OrgStructureTab",
      "route": "/system"
+    },
+    {
+     "area": "Cấu hình hệ thống › PermissionMatrix",
+     "route": "/system"
+    },
+    {
+     "area": "Cấu hình hệ thống › RoleManageTab",
+     "route": "/system"
+    }
+   ]
+  },
+  {
+   "source": "Gỡ \"{0}\" khỏi {1}? Màn hình biến mất khỏi menu và quyền của màn này bị xóa khỏi mọi vai trò.",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › RoleManageTab",
+     "route": "/system"
     }
    ]
   },
@@ -26229,12 +26555,12 @@
    ]
   },
   {
-   "source": "Gỡ màn hình \"{0}\" khỏi module {1}?",
-   "is_pattern": true,
+   "source": "Gỡ màn hình",
+   "is_pattern": false,
    "locations": [
     {
-     "area": "Cấu hình › ModuleMenuConfig",
-     "route": "/config"
+     "area": "Cấu hình hệ thống › RoleManageTab",
+     "route": "/system"
     }
    ]
   },
@@ -27333,6 +27659,16 @@
    ]
   },
   {
+   "source": "HK - Buồng phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-permissions",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Họ tên",
    "is_pattern": false,
    "locations": [
@@ -27444,6 +27780,16 @@
     },
     {
      "area": "Lễ tân › GeneralSearchPage",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Hóa đơn / thanh toán",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › menu-screens",
      "route": "/frontdesk"
     }
    ]
@@ -27999,10 +28345,6 @@
      "route": "/config"
     },
     {
-     "area": "Cấu hình › ModuleMenuConfig",
-     "route": "/config"
-    },
-    {
      "area": "Cấu hình › RateSetup",
      "route": "/config"
     },
@@ -28361,6 +28703,16 @@
    ]
   },
   {
+   "source": "Hủy hóa đơn buồng phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Hủy nhận phòng",
    "is_pattern": false,
    "locations": [
@@ -28371,6 +28723,10 @@
     {
      "area": "Đặt phòng › RoomMapPage",
      "route": "/reservation"
+    },
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -28425,6 +28781,10 @@
     {
      "area": "Đặt phòng › RoomPlanPage",
      "route": "/reservation"
+    },
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -28478,6 +28838,10 @@
    "locations": [
     {
      "area": "Lễ tân › CheckoutPage",
+     "route": "/frontdesk"
+    },
+    {
+     "area": "Thông báo hệ thống › screen-features",
      "route": "/frontdesk"
     }
    ]
@@ -28675,6 +29039,26 @@
    ]
   },
   {
+   "source": "In hóa đơn / in bill",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "In hóa đơn buồng phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "In Hóa Đơn Folio",
    "is_pattern": false,
    "locations": [
@@ -28827,6 +29211,10 @@
     {
      "area": "Đặt phòng › RoomMapPage",
      "route": "/reservation"
+    },
+    {
+     "area": "Thông báo hệ thống › menu-screens",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -28841,12 +29229,32 @@
    ]
   },
   {
+   "source": "In phiếu ăn sáng / mẫu đăng ký",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "In phiếu đăng ký khách",
    "is_pattern": false,
    "locations": [
     {
      "area": "Đặt phòng › CreateRegistrationPage",
      "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "In phiếu phân công",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -29166,6 +29574,10 @@
    "locations": [
     {
      "area": "Lễ tân › DayClosePage",
+     "route": "/frontdesk"
+    },
+    {
+     "area": "Thông báo hệ thống › menu-screens",
      "route": "/frontdesk"
     },
     {
@@ -29591,6 +30003,10 @@
     {
      "area": "Đặt phòng › QuickAssignModal",
      "route": "/reservation"
+    },
+    {
+     "area": "Thông báo hệ thống › menu-screens",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -29761,26 +30177,6 @@
    ]
   },
   {
-   "source": "Khách lẻ (P.{0})",
-   "is_pattern": true,
-   "locations": [
-    {
-     "area": "Đặt phòng › QuickAssignModal",
-     "route": "/reservation"
-    }
-   ]
-  },
-  {
-   "source": "Khách lẻ (Phòng {0})",
-   "is_pattern": true,
-   "locations": [
-    {
-     "area": "Đặt phòng › QuickAssignModal",
-     "route": "/reservation"
-    }
-   ]
-  },
-  {
    "source": "Khách lẻ / FIT",
    "is_pattern": false,
    "locations": [
@@ -29917,6 +30313,16 @@
    ]
   },
   {
+   "source": "Khai báo tạm trú",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › menu-screens",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "KHAI KHOÁNG",
    "is_pattern": false,
    "locations": [
@@ -29943,6 +30349,16 @@
     {
      "area": "Cấu hình hệ thống › ActivityLogTab",
      "route": "/system"
+    }
+   ]
+  },
+  {
+   "source": "Kho buồng phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › menu-screens",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -30033,6 +30449,16 @@
     {
      "area": "Buồng phòng › InventoryTab",
      "route": "/housekeeping"
+    }
+   ]
+  },
+  {
+   "source": "Khóa / mở chuyển phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -30161,6 +30587,14 @@
     {
      "area": "Đặt phòng › RoomMapPage",
      "route": "/reservation"
+    },
+    {
+     "area": "Đặt phòng › RoomPlanPage",
+     "route": "/reservation"
+    },
+    {
+     "area": "Thông báo hệ thống › menu-screens",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -30171,6 +30605,16 @@
     {
      "area": "Cấu hình hệ thống › ActivityLogTab",
      "route": "/system"
+    }
+   ]
+  },
+  {
+   "source": "Khóa phòng (trên sơ đồ / kế hoạch phòng)",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › menu-screens",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -30511,6 +30955,16 @@
     {
      "area": "Cấu hình › DatabaseBackupTab",
      "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Khôi phục đăng ký / phòng hủy",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -32345,16 +32799,6 @@
    ]
   },
   {
-   "source": "Không thể cập nhật",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình › ModuleMenuConfig",
-     "route": "/config"
-    }
-   ]
-  },
-  {
    "source": "Không thể cập nhật chỉ báo buồng phòng.",
    "is_pattern": false,
    "locations": [
@@ -32823,6 +33267,16 @@
    ]
   },
   {
+   "source": "Không thể đổi chế độ",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › RoleManageTab",
+     "route": "/system"
+    }
+   ]
+  },
+  {
    "source": "Không thể đổi giai đoạn cùng lúc vì có phòng không trống, đang khóa hoặc đã được chọn ở vùng khác.",
    "is_pattern": false,
    "locations": [
@@ -32839,6 +33293,16 @@
     {
      "area": "Báo cáo quản lý › ReportsPage",
      "route": "/reports"
+    }
+   ]
+  },
+  {
+   "source": "Không thể gỡ màn hình",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › RoleManageTab",
+     "route": "/system"
     }
    ]
   },
@@ -33487,16 +33951,6 @@
    ]
   },
   {
-   "source": "Không thể tải cấu hình menu",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình › ModuleMenuConfig",
-     "route": "/config"
-    }
-   ]
-  },
-  {
    "source": "Không thể tải cấu hình menu báo cáo",
    "is_pattern": false,
    "locations": [
@@ -34071,8 +34525,8 @@
    "is_pattern": false,
    "locations": [
     {
-     "area": "Cấu hình › ModuleMenuConfig",
-     "route": "/config"
+     "area": "Cấu hình hệ thống › AddModuleScreenModal",
+     "route": "/system"
     }
    ]
   },
@@ -34127,21 +34581,21 @@
    ]
   },
   {
+   "source": "Không thể tự động lưu phân quyền, vui lòng bấm Lưu.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › RoleManageTab",
+     "route": "/system"
+    }
+   ]
+  },
+  {
    "source": "Không thể xem thử mẫu in",
    "is_pattern": false,
    "locations": [
     {
      "area": "Cấu hình › TemplateTab",
-     "route": "/config"
-    }
-   ]
-  },
-  {
-   "source": "Không thể xóa",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình › ModuleMenuConfig",
      "route": "/config"
     }
    ]
@@ -34965,7 +35419,7 @@
    ]
   },
   {
-   "source": "Không tìm thấy màn hình hoặc quyền phù hợp",
+   "source": "Không tìm thấy màn hình hoặc chức năng phù hợp",
    "is_pattern": false,
    "locations": [
     {
@@ -35643,6 +36097,16 @@
    ]
   },
   {
+   "source": "Kiểm kê định kỳ",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Kiểm Kê Định Kỳ",
    "is_pattern": false,
    "locations": [
@@ -36137,6 +36601,10 @@
      "route": "/frontdesk"
     },
     {
+     "area": "Thông báo hệ thống › menu-screens",
+     "route": "/frontdesk"
+    },
+    {
      "area": "Thông báo hệ thống › module-menu",
      "route": "/frontdesk"
     }
@@ -36305,6 +36773,10 @@
      "route": "/frontdesk"
     },
     {
+     "area": "Thông báo hệ thống › menu-screens",
+     "route": "/frontdesk"
+    },
+    {
      "area": "Thông báo hệ thống › module-menu",
      "route": "/frontdesk"
     }
@@ -36369,10 +36841,6 @@
     {
      "area": "F&B › GenericCategoryTab",
      "route": "/fnb"
-    },
-    {
-     "area": "Cấu hình hệ thống › PermissionScreensModal",
-     "route": "/system"
     }
    ]
   },
@@ -36453,16 +36921,6 @@
     {
      "area": "Cấu hình › HkConfigTab",
      "route": "/config"
-    }
-   ]
-  },
-  {
-   "source": "Loại chức năng *",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình hệ thống › RoleManageTab",
-     "route": "/system"
     }
    ]
   },
@@ -38601,6 +39059,10 @@
      "route": "/reservation"
     },
     {
+     "area": "Cấu hình hệ thống › AddModuleScreenModal",
+     "route": "/system"
+    },
+    {
      "area": "Cấu hình hệ thống › BankAccountTab",
      "route": "/system"
     },
@@ -40157,16 +40619,6 @@
    ]
   },
   {
-   "source": "Mã kỹ thuật *",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình hệ thống › RoleManageTab",
-     "route": "/system"
-    }
-   ]
-  },
-  {
    "source": "Mã Loại",
    "is_pattern": false,
    "locations": [
@@ -40213,26 +40665,6 @@
     {
      "area": "Đặt phòng › RestoreCancelledRoomsModal",
      "route": "/reservation"
-    }
-   ]
-  },
-  {
-   "source": "Mã màn hình",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình hệ thống › PermissionScreensModal",
-     "route": "/system"
-    }
-   ]
-  },
-  {
-   "source": "Mã màn hình không được sửa",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình hệ thống › PermissionScreensModal",
-     "route": "/system"
     }
    ]
   },
@@ -40831,10 +41263,6 @@
    "is_pattern": false,
    "locations": [
     {
-     "area": "Cấu hình › ModuleMenuConfig",
-     "route": "/config"
-    },
-    {
      "area": "F&B › LogTab",
      "route": "/fnb"
     },
@@ -40847,11 +41275,15 @@
      "route": "/system"
     },
     {
+     "area": "Cấu hình hệ thống › AddModuleScreenModal",
+     "route": "/system"
+    },
+    {
      "area": "Cấu hình hệ thống › OrgStructureTab",
      "route": "/system"
     },
     {
-     "area": "Cấu hình hệ thống › PermissionScreensModal",
+     "area": "Cấu hình hệ thống › PermissionMatrix",
      "route": "/system"
     },
     {
@@ -40877,10 +41309,6 @@
      "route": "/system"
     },
     {
-     "area": "Cấu hình hệ thống › PermissionMatrix",
-     "route": "/system"
-    },
-    {
      "area": "Thông báo hệ thống › activity-log-columns",
      "route": "/frontdesk"
     }
@@ -40897,22 +41325,22 @@
    ]
   },
   {
+   "source": "Màn hình hiện lên menu {0} và có dòng quyền riêng (chưa cấp cho vai trò nào).",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › AddModuleScreenModal",
+     "route": "/system"
+    }
+   ]
+  },
+  {
    "source": "Màn hình hiện tại",
    "is_pattern": false,
    "locations": [
     {
      "area": "Dùng chung › TranslationEditor",
      "route": "/frontdesk"
-    }
-   ]
-  },
-  {
-   "source": "Màn hình mặc định của hệ thống không xóa được",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình hệ thống › PermissionScreensModal",
-     "route": "/system"
     }
    ]
   },
@@ -41209,10 +41637,6 @@
     {
      "area": "Đặt phòng › RoomMapPage",
      "route": "/reservation"
-    },
-    {
-     "area": "Cấu hình hệ thống › PermissionScreensModal",
-     "route": "/system"
     }
    ]
   },
@@ -41243,16 +41667,6 @@
     {
      "area": "Cấu hình hệ thống › EmployeeTab",
      "route": "/system"
-    }
-   ]
-  },
-  {
-   "source": "Mặc định theo màn hình",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình › ModuleMenuConfig",
-     "route": "/config"
     }
    ]
   },
@@ -41567,6 +41981,16 @@
     {
      "area": "Cấu hình › ReportMenuConfigModal",
      "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "MGMT - Báo cáo quản lý",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-permissions",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -42241,6 +42665,36 @@
    ]
   },
   {
+   "source": "Mở đăng ký",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Mở hóa đơn",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Mở hóa đơn / nhóm hóa đơn",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Mở hóa đơn / thu ngân",
    "is_pattern": false,
    "locations": [
@@ -42425,16 +42879,6 @@
     {
      "area": "Khung giao diện › MainLayout",
      "route": "/frontdesk"
-    }
-   ]
-  },
-  {
-   "source": "Mở thêm màn hình cho một module (ví dụ mở Phòng trống ở Buồng phòng). Chế độ \"Chỉ xem\": xem được dữ liệu nhưng mọi thao tác thay đổi dữ liệu từ màn hình đó đều bị chặn ở máy chủ. Người dùng cần có quyền Xem của màn hình đó (Vai trò & Phân quyền) mới thấy mục menu.",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình › ModuleMenuConfig",
-     "route": "/config"
     }
    ]
   },
@@ -42651,6 +43095,10 @@
     {
      "area": "Đặt phòng › CreateRegistrationPage",
      "route": "/reservation"
+    },
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -45395,6 +45843,10 @@
     {
      "area": "Lễ tân › GeneralSearchPage",
      "route": "/frontdesk"
+    },
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -45491,6 +45943,16 @@
    ]
   },
   {
+   "source": "Nhận phòng / trả phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › menu-screens",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Nhận phòng nhanh",
    "is_pattern": false,
    "locations": [
@@ -45525,6 +45987,16 @@
     {
      "area": "Đặt phòng › RoomMapPage",
      "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Nhận phòng nhanh / giao phòng nhanh",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -45673,6 +46145,16 @@
    ]
   },
   {
+   "source": "Nhập / xuất kho hằng ngày",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Nhấp Chuột Hoặc Kéo Thả",
    "is_pattern": false,
    "locations": [
@@ -45689,6 +46171,16 @@
     {
      "area": "Lễ tân › GeneralSearchPage",
      "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Nhập công ty / đại lý từ Excel",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › CompanyTab",
+     "route": "/config"
     }
    ]
   },
@@ -47007,6 +47499,16 @@
    ]
   },
   {
+   "source": "Nhập thông tin khách",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Đặt phòng › GuestInfoModal",
+     "route": "/reservation"
+    }
+   ]
+  },
+  {
    "source": "Nhập thông tin khách từ file Excel/CSV",
    "is_pattern": false,
    "locations": [
@@ -47729,6 +48231,10 @@
     {
      "area": "Cấu hình › ReportMenuConfigModal",
      "route": "/config"
+    },
+    {
+     "area": "Cấu hình hệ thống › RoleManageTab",
+     "route": "/system"
     }
    ]
   },
@@ -48041,6 +48547,26 @@
    ]
   },
   {
+   "source": "Phân công / sửa nhóm dọn phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Phân công dọn phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › menu-screens",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Phân công phòng thành công!",
    "is_pattern": false,
    "locations": [
@@ -48071,16 +48597,6 @@
    ]
   },
   {
-   "source": "Phân hệ (Module) *",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình hệ thống › RoleManageTab",
-     "route": "/system"
-    }
-   ]
-  },
-  {
    "source": "Phân hệ / Màn hình",
    "is_pattern": false,
    "locations": [
@@ -48091,11 +48607,35 @@
    ]
   },
   {
+   "source": "Phân hệ này đã có đủ các màn hình có thể thêm.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › AddModuleScreenModal",
+     "route": "/system"
+    },
+    {
+     "area": "Cấu hình hệ thống › PermissionMatrix",
+     "route": "/system"
+    }
+   ]
+  },
+  {
    "source": "Phân Quyền",
    "is_pattern": false,
    "locations": [
     {
      "area": "Cấu hình hệ thống › OrgStructureTab",
+     "route": "/system"
+    }
+   ]
+  },
+  {
+   "source": "Phân quyền đang sửa chưa được lưu. Bỏ thay đổi và chuyển vai trò?",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › RoleManageTab",
      "route": "/system"
     }
    ]
@@ -50029,6 +50569,10 @@
      "route": "/reservation"
     },
     {
+     "area": "Thông báo hệ thống › menu-screens",
+     "route": "/frontdesk"
+    },
+    {
      "area": "Thông báo hệ thống › module-menu",
      "route": "/frontdesk"
     }
@@ -50471,11 +51015,31 @@
    ]
   },
   {
+   "source": "PMS - Chức năng chung",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-permissions",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "PMS - Hệ thống Quản lý Khách sạn",
    "is_pattern": false,
    "locations": [
     {
      "area": "Thông báo hệ thống › index",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Post bill dịch vụ buồng phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
      "route": "/frontdesk"
     }
    ]
@@ -50615,16 +51179,6 @@
    ]
   },
   {
-   "source": "Quản lý màn hình",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình hệ thống › RoleManageTab",
-     "route": "/system"
-    }
-   ]
-  },
-  {
    "source": "Quản lý món ăn, đồ uống và giá bán",
    "is_pattern": false,
    "locations": [
@@ -50641,6 +51195,16 @@
     {
      "area": "Cấu hình hệ thống › LanguageTab",
      "route": "/system"
+    }
+   ]
+  },
+  {
+   "source": "Quản lý nhân viên buồng phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -50670,6 +51234,10 @@
    "locations": [
     {
      "area": "Lễ tân › DayClosePage",
+     "route": "/frontdesk"
+    },
+    {
+     "area": "Thông báo hệ thống › menu-screens",
      "route": "/frontdesk"
     }
    ]
@@ -51079,6 +51647,16 @@
    ]
   },
   {
+   "source": "Quyền khác",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › permission-menu-matrix",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Quyền xem",
    "is_pattern": false,
    "locations": [
@@ -51193,16 +51771,6 @@
     {
      "area": "Cấu hình › ReportDefinitionManagerModal",
      "route": "/config"
-    }
-   ]
-  },
-  {
-   "source": "REPORT - Xem báo cáo (theo Danh mục báo cáo)",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình hệ thống › PermissionMatrix",
-     "route": "/system"
     }
    ]
   },
@@ -51498,6 +52066,10 @@
    "locations": [
     {
      "area": "Lễ tân › DayClosePage",
+     "route": "/frontdesk"
+    },
+    {
+     "area": "Thông báo hệ thống › menu-screens",
      "route": "/frontdesk"
     }
    ]
@@ -53417,6 +53989,10 @@
      "route": "/frontdesk"
     },
     {
+     "area": "Thông báo hệ thống › menu-screens",
+     "route": "/frontdesk"
+    },
+    {
      "area": "Thông báo hệ thống › module-menu",
      "route": "/frontdesk"
     }
@@ -53699,6 +54275,10 @@
      "route": "/system"
     },
     {
+     "area": "Cấu hình hệ thống › PermissionMatrix",
+     "route": "/system"
+    },
+    {
      "area": "Cấu hình hệ thống › PermissionScreensModal",
      "route": "/system"
     },
@@ -53709,6 +54289,26 @@
     {
      "area": "Thông báo hệ thống › permission-matrix",
      "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Sửa / cập nhật đăng ký",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Sửa / trả đồ thất lạc",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Buồng phòng › LostAndFound",
+     "route": "/housekeeping"
     }
    ]
   },
@@ -53729,6 +54329,16 @@
     {
      "area": "Dùng chung › TranslationEditor",
      "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Sửa bảng giá",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › RateSetup",
+     "route": "/config"
     }
    ]
   },
@@ -53773,6 +54383,26 @@
    ]
   },
   {
+   "source": "Sửa ca làm việc",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › WorkShiftTab",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Sửa cấu hình khách sạn",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › HotelConfigTab",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Sửa Chi Nhánh",
    "is_pattern": false,
    "locations": [
@@ -53813,11 +54443,41 @@
    ]
   },
   {
+   "source": "Sửa công ty / đại lý",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › CompanyTab",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Sửa dịch vụ bộ phận",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › ServiceDepartmentTab",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Sửa Dịch Vụ Bộ Phận",
    "is_pattern": false,
    "locations": [
     {
      "area": "Cấu hình › ServiceDepartmentTab",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Sửa dịch vụ khách sạn",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › HotelServiceTab",
      "route": "/config"
     }
    ]
@@ -53853,12 +54513,62 @@
    ]
   },
   {
+   "source": "Sửa định nghĩa buồng phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › HousekeepingMenuDefinition",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Sửa định nghĩa hệ thống",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › SystemDefinition",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Sửa đơn",
    "is_pattern": false,
    "locations": [
     {
      "area": "F&B › SearchPage",
      "route": "/fnb"
+    }
+   ]
+  },
+  {
+   "source": "Sửa đơn vị tính",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › UnitTab",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Sửa ghi chú công việc",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Đặt phòng › ShiftWorkPage",
+     "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Sửa giá chuẩn",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › StandardRateTab",
+     "route": "/config"
     }
    ]
   },
@@ -53873,12 +54583,52 @@
    ]
   },
   {
-   "source": "Sửa màn hình",
+   "source": "Sửa hạng phòng",
    "is_pattern": false,
    "locations": [
     {
-     "area": "Cấu hình hệ thống › PermissionScreensModal",
-     "route": "/system"
+     "area": "Cấu hình › RoomClassTab",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Sửa hình thức thanh toán",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › PaymentMethodTab",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Sửa lệnh khóa phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Đặt phòng › LockRoomPage",
+     "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Sửa loại phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › RoomFormTab",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Sửa mã giá phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › RoomRateCodeTab",
+     "route": "/config"
     }
    ]
   },
@@ -53889,6 +54639,26 @@
     {
      "area": "F&B › AddPrinterModal",
      "route": "/fnb"
+    }
+   ]
+  },
+  {
+   "source": "Sửa menu buồng phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Buồng phòng › CreateMenuTab",
+     "route": "/housekeeping"
+    }
+   ]
+  },
+  {
+   "source": "Sửa mô tả bill",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -53947,6 +54717,16 @@
    ]
   },
   {
+   "source": "Sửa phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › RoomTab",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Sửa Thị Trường",
    "is_pattern": false,
    "locations": [
@@ -53967,12 +54747,32 @@
    ]
   },
   {
+   "source": "Sửa thông tin khách",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Đặt phòng › GuestInfoModal",
+     "route": "/reservation"
+    }
+   ]
+  },
+  {
    "source": "Sửa thời gian",
    "is_pattern": false,
    "locations": [
     {
      "area": "Cấu hình hệ thống › SecurityTab",
      "route": "/system"
+    }
+   ]
+  },
+  {
+   "source": "Sửa tiền tệ",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › CurrencyTab",
+     "route": "/config"
     }
    ]
   },
@@ -54013,6 +54813,16 @@
     {
      "area": "Cấu hình › DatabaseBackupTab",
      "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "SYSTEM - Hệ thống (người dùng, vai trò, chi nhánh)",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-permissions",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -54137,11 +54947,25 @@
    ]
   },
   {
+   "source": "Tách dịch vụ / tách cọc",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Tách dịch vụ ngày cũ",
    "is_pattern": false,
    "locations": [
     {
      "area": "Lễ tân › SplitOldServicesModal",
+     "route": "/frontdesk"
+    },
+    {
+     "area": "Thông báo hệ thống › menu-screens",
      "route": "/frontdesk"
     }
    ]
@@ -54799,6 +55623,10 @@
     {
      "area": "Đặt phòng › CreateRegistrationPage",
      "route": "/reservation"
+    },
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -54869,6 +55697,16 @@
     {
      "area": "Cấu hình › DesignTemplateTab",
      "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Tạo menu",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › menu-screens",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -55279,6 +56117,16 @@
    ]
   },
   {
+   "source": "Tập hợp dịch vụ",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Tập Hợp Dịch Vụ",
    "is_pattern": false,
    "locations": [
@@ -55388,6 +56236,10 @@
     },
     {
      "area": "Cấu hình hệ thống › LanguageTab",
+     "route": "/system"
+    },
+    {
+     "area": "Cấu hình hệ thống › PermissionMatrix",
      "route": "/system"
     },
     {
@@ -56513,31 +57365,27 @@
      "route": "/config"
     },
     {
-     "area": "Cấu hình › ModuleMenuConfig",
-     "route": "/config"
-    },
-    {
      "area": "Cấu hình hệ thống › LanguageTab",
      "route": "/system"
     }
    ]
   },
   {
-   "source": "Tên hiển thị (tùy chọn)",
+   "source": "Tên hiển thị trên menu",
    "is_pattern": false,
    "locations": [
     {
-     "area": "Cấu hình › ModuleMenuConfig",
-     "route": "/config"
+     "area": "Cấu hình hệ thống › AddModuleScreenModal",
+     "route": "/system"
     }
    ]
   },
   {
-   "source": "Tên hiển thị *",
+   "source": "Tên hiển thị trong bảng phân quyền. Mã kỹ thuật do hệ thống quản lý nên không cần nhập.",
    "is_pattern": false,
    "locations": [
     {
-     "area": "Cấu hình hệ thống › RoleManageTab",
+     "area": "Cấu hình hệ thống › PermissionScreensModal",
      "route": "/system"
     }
    ]
@@ -57799,6 +58647,10 @@
     {
      "area": "Báo cáo quản lý › DashboardOverview",
      "route": "/reports"
+    },
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -57869,6 +58721,16 @@
    ]
   },
   {
+   "source": "Thanh toán & thu tiền",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › menu-screens",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Thanh toán cho đặt phòng mã {0}",
    "is_pattern": true,
    "locations": [
@@ -57884,6 +58746,10 @@
    "locations": [
     {
      "area": "Lễ tân › CheckoutPage",
+     "route": "/frontdesk"
+    },
+    {
+     "area": "Thông báo hệ thống › screen-features",
      "route": "/frontdesk"
     }
    ]
@@ -57934,6 +58800,10 @@
    "locations": [
     {
      "area": "Lễ tân › CheckoutPage",
+     "route": "/frontdesk"
+    },
+    {
+     "area": "Thông báo hệ thống › screen-features",
      "route": "/frontdesk"
     }
    ]
@@ -58002,10 +58872,6 @@
     },
     {
      "area": "Cấu hình › SynthesisReportTab",
-     "route": "/config"
-    },
-    {
-     "area": "Cấu hình › ModuleMenuConfig",
      "route": "/config"
     },
     {
@@ -58078,6 +58944,16 @@
    "locations": [
     {
      "area": "Dùng chung › RoomMoveModal",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Thao tác nhanh trên sơ đồ",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › menu-screens",
      "route": "/frontdesk"
     }
    ]
@@ -58373,10 +59249,6 @@
      "route": "/config"
     },
     {
-     "area": "Cấu hình › ModuleMenuConfig",
-     "route": "/config"
-    },
-    {
      "area": "Cấu hình › RateSetup",
      "route": "/config"
     },
@@ -58521,11 +59393,11 @@
      "route": "/system"
     },
     {
-     "area": "Cấu hình hệ thống › PermissionScreensModal",
+     "area": "Cấu hình hệ thống › PermissionMatrix",
      "route": "/system"
     },
     {
-     "area": "Cấu hình hệ thống › RoleManageTab",
+     "area": "Cấu hình hệ thống › PermissionScreensModal",
      "route": "/system"
     },
     {
@@ -58551,6 +59423,36 @@
     {
      "area": "Đặt phòng › CreateRegistrationPage",
      "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Thêm / sửa / ẩn / xóa kho",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Thêm / xem thông tin người đặt",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Đặt phòng › CreateRegistrationPage",
+     "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Thêm / xóa dịch vụ bổ sung",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -58603,6 +59505,16 @@
    ]
   },
   {
+   "source": "Thêm bảng giá",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › RateSetup",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Thêm Báo Cáo",
    "is_pattern": false,
    "locations": [
@@ -58643,6 +59555,16 @@
    ]
   },
   {
+   "source": "Thêm báo cáo tổng hợp",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › SynthesisReportTab",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Thêm Báo Cáo Vào Danh Mục",
    "is_pattern": false,
    "locations": [
@@ -58659,6 +59581,16 @@
     {
      "area": "Cấu hình hệ thống › OrgStructureTab",
      "route": "/system"
+    }
+   ]
+  },
+  {
+   "source": "Thêm ca làm việc",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › WorkShiftTab",
+     "route": "/config"
     }
    ]
   },
@@ -58693,6 +59625,16 @@
    ]
   },
   {
+   "source": "Thêm cấu hình khách sạn",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › HotelConfigTab",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Thêm cấu hình mới thành công!",
    "is_pattern": false,
    "locations": [
@@ -58717,6 +59659,16 @@
     {
      "area": "Cấu hình hệ thống › BranchManageTab",
      "route": "/system"
+    }
+   ]
+  },
+  {
+   "source": "Thêm chi nhánh công ty",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › BranchTab",
+     "route": "/config"
     }
    ]
   },
@@ -58770,6 +59722,16 @@
   },
   {
    "source": "Thêm Công Ty",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › CompanyTab",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Thêm công ty / đại lý",
    "is_pattern": false,
    "locations": [
     {
@@ -58885,6 +59847,10 @@
     {
      "area": "Lễ tân › CheckoutPage",
      "route": "/frontdesk"
+    },
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -58903,6 +59869,16 @@
     {
      "area": "Lễ tân › AddServiceModal",
      "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Thêm dịch vụ bộ phận",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › ServiceDepartmentTab",
+     "route": "/config"
     }
    ]
   },
@@ -58943,6 +59919,14 @@
     {
      "area": "Đặt phòng › RoomMapPage",
      "route": "/reservation"
+    },
+    {
+     "area": "Thông báo hệ thống › menu-screens",
+     "route": "/frontdesk"
+    },
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -58953,6 +59937,16 @@
     {
      "area": "Lễ tân › AddHousekeepingServiceModal",
      "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Thêm dịch vụ khách sạn",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › HotelServiceTab",
+     "route": "/config"
     }
    ]
   },
@@ -59061,6 +60055,16 @@
    ]
   },
   {
+   "source": "Thêm định nghĩa hệ thống",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › SystemDefinition",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Thêm đơn vị tính",
    "is_pattern": false,
    "locations": [
@@ -59097,6 +60101,16 @@
     {
      "area": "F&B › TableDetail",
      "route": "/fnb"
+    }
+   ]
+  },
+  {
+   "source": "Thêm giá chuẩn",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › StandardRateTab",
+     "route": "/config"
     }
    ]
   },
@@ -59203,11 +60217,31 @@
    ]
   },
   {
+   "source": "Thêm hạng phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › RoomClassTab",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Thêm Hình Thức",
    "is_pattern": false,
    "locations": [
     {
      "area": "Cấu hình › SystemDefinition",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Thêm hình thức thanh toán",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › PaymentMethodTab",
      "route": "/config"
     }
    ]
@@ -59337,6 +60371,16 @@
    ]
   },
   {
+   "source": "Thêm loại phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › RoomFormTab",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Thêm Loại Phòng",
    "is_pattern": false,
    "locations": [
@@ -59401,11 +60445,31 @@
    ]
   },
   {
-   "source": "Thêm màn hình",
+   "source": "Thêm mã giá phòng",
    "is_pattern": false,
    "locations": [
     {
-     "area": "Cấu hình hệ thống › RoleManageTab",
+     "area": "Cấu hình › RoomRateCodeTab",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Thêm màn hình – {0}",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › AddModuleScreenModal",
+     "route": "/system"
+    }
+   ]
+  },
+  {
+   "source": "Thêm màn hình của phân hệ khác vào phân hệ này",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › PermissionMatrix",
      "route": "/system"
     }
    ]
@@ -59437,6 +60501,16 @@
     {
      "area": "F&B › PrinterTab",
      "route": "/fnb"
+    }
+   ]
+  },
+  {
+   "source": "Thêm mẫu in",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignTemplateTab",
+     "route": "/config"
     }
    ]
   },
@@ -59543,6 +60617,16 @@
    ]
   },
   {
+   "source": "Thêm nguồn khách",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › CustomerSourceTab",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Thêm Nguồn Khách",
    "is_pattern": false,
    "locations": [
@@ -59581,12 +60665,12 @@
    ]
   },
   {
-   "source": "Thêm người đặt mới",
+   "source": "Thêm người đặt phòng",
    "is_pattern": false,
    "locations": [
     {
-     "area": "Đặt phòng › CreateRegistrationPage",
-     "route": "/reservation"
+     "area": "Cấu hình › BookerTab",
+     "route": "/config"
     }
    ]
   },
@@ -59859,6 +60943,10 @@
    "is_pattern": false,
    "locations": [
     {
+     "area": "Cấu hình › RoomTab",
+     "route": "/config"
+    },
+    {
      "area": "Đặt phòng › CreateRegistrationPage",
      "route": "/reservation"
     }
@@ -59955,6 +61043,16 @@
    ]
   },
   {
+   "source": "Thêm thị trường",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › MarketTab",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Thêm Thị Trường",
    "is_pattern": false,
    "locations": [
@@ -60037,6 +61135,16 @@
     {
      "area": "F&B › AddSubPartyModal",
      "route": "/fnb"
+    }
+   ]
+  },
+  {
+   "source": "Thêm tiền tệ",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › CurrencyTab",
+     "route": "/config"
     }
    ]
   },
@@ -60390,6 +61498,10 @@
     },
     {
      "area": "Thông báo hệ thống › ui-store",
+     "route": "/frontdesk"
+    },
+    {
+     "area": "Thông báo hệ thống › screen-features",
      "route": "/frontdesk"
     }
    ]
@@ -60881,6 +61993,16 @@
     {
      "area": "Dùng chung › BookingDetailModal",
      "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Thông Tin Người Đặt Phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Đặt phòng › BookerQuickAddModal",
+     "route": "/reservation"
     }
    ]
   },
@@ -61787,8 +62909,18 @@
    ]
   },
   {
-   "source": "Tích: vai trò được vào phân hệ này (xem tất cả màn hình). Bỏ tích: không được vào phân hệ.",
+   "source": "Tích / bỏ tích quyền Xem mọi màn hình trong nhóm này",
    "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › PermissionMatrix",
+     "route": "/system"
+    }
+   ]
+  },
+  {
+   "source": "Tích: được vào phân hệ {0}. Bỏ tích: không thấy phân hệ {1}.",
+   "is_pattern": true,
    "locations": [
     {
      "area": "Cấu hình hệ thống › PermissionMatrix",
@@ -62231,6 +63363,16 @@
    ]
   },
   {
+   "source": "Tiếp nhận đồ thất lạc",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Buồng phòng › LostAndFound",
+     "route": "/housekeeping"
+    }
+   ]
+  },
+  {
    "source": "Tiếp tục",
    "is_pattern": false,
    "locations": [
@@ -62593,6 +63735,10 @@
     {
      "area": "Cấu hình hệ thống › ActivityLogTab",
      "route": "/system"
+    },
+    {
+     "area": "Thông báo hệ thống › menu-screens",
+     "route": "/frontdesk"
     },
     {
      "area": "Thông báo hệ thống › module-menu",
@@ -62977,7 +64123,7 @@
    ]
   },
   {
-   "source": "Tìm màn hình hoặc quyền...",
+   "source": "Tìm màn hình hoặc chức năng...",
    "is_pattern": false,
    "locations": [
     {
@@ -64483,6 +65629,16 @@
    ]
   },
   {
+   "source": "Tổng quan buồng phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › menu-screens",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Tổng Quan Cơ Sở Dữ Liệu Hệ Thống & Các Chi Nhánh",
    "is_pattern": false,
    "locations": [
@@ -64887,6 +66043,16 @@
    ]
   },
   {
+   "source": "Tra cứu hóa đơn buồng phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › menu-screens",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Trả phòng",
    "is_pattern": false,
    "locations": [
@@ -64911,6 +66077,16 @@
     {
      "area": "Cấu hình hệ thống › ActivityLogTab",
      "route": "/system"
+    }
+   ]
+  },
+  {
+   "source": "Trả phòng (kể cả trả phòng sớm)",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -65181,6 +66357,10 @@
     {
      "area": "Đặt phòng › RoomMapPage",
      "route": "/reservation"
+    },
+    {
+     "area": "Thông báo hệ thống › menu-screens",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -66413,16 +67593,6 @@
    ]
   },
   {
-   "source": "Tự thêm",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình hệ thống › PermissionScreensModal",
-     "route": "/system"
-    }
-   ]
-  },
-  {
    "source": "Tự tổng hợp từ cọc của các tiệc con",
    "is_pattern": false,
    "locations": [
@@ -66529,6 +67699,16 @@
     {
      "area": "Đặt phòng › RoomMapPage",
      "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Vai trò Super Admin luôn có toàn quyền trên mọi màn hình và chức năng, các ô tick bên dưới không có tác dụng. Muốn kiểm tra phân quyền, hãy đăng nhập bằng tài khoản thuộc vai trò khác.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › RoleManageTab",
+     "route": "/system"
     }
    ]
   },
@@ -66733,16 +67913,6 @@
    ]
   },
   {
-   "source": "Ví dụ: /reservation/plan...",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình hệ thống › RoleManageTab",
-     "route": "/system"
-    }
-   ]
-  },
-  {
    "source": "Ví dụ: 0, 1, 2, Hành chính",
    "is_pattern": false,
    "locations": [
@@ -66793,16 +67963,6 @@
    ]
   },
   {
-   "source": "Ví dụ: booking_plan...",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình hệ thống › RoleManageTab",
-     "route": "/system"
-    }
-   ]
-  },
-  {
    "source": "Ví dụ: Bộ phận Lễ Tân",
    "is_pattern": false,
    "locations": [
@@ -66824,16 +67984,6 @@
   },
   {
    "source": "Ví dụ: FO, HK...",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình hệ thống › RoleManageTab",
-     "route": "/system"
-    }
-   ]
-  },
-  {
-   "source": "Ví dụ: FO, Reservation...",
    "is_pattern": false,
    "locations": [
     {
@@ -66878,16 +68028,6 @@
    "locations": [
     {
      "area": "Cấu hình hệ thống › BranchManageTab",
-     "route": "/system"
-    }
-   ]
-  },
-  {
-   "source": "Ví dụ: Kế hoạch phòng...",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình hệ thống › RoleManageTab",
      "route": "/system"
     }
    ]
@@ -67221,6 +68361,26 @@
     {
      "area": "Đặt phòng › QuickAssignModal",
      "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Vui lòng bấm Lưu phân quyền đang sửa trước khi gỡ màn hình.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › RoleManageTab",
+     "route": "/system"
+    }
+   ]
+  },
+  {
+   "source": "Vui lòng bấm Lưu phân quyền đang sửa trước khi thêm màn hình.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › RoleManageTab",
+     "route": "/system"
     }
    ]
   },
@@ -67885,6 +69045,16 @@
     {
      "area": "Cấu hình › RateSetup",
      "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Vui lòng chọn màn hình.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › AddModuleScreenModal",
+     "route": "/system"
     }
    ]
   },
@@ -69135,16 +70305,6 @@
     {
      "area": "Dùng chung › HeaderSystemUpdates",
      "route": "/frontdesk"
-    }
-   ]
-  },
-  {
-   "source": "Vui lòng nhập Phân hệ, Loại chức năng, Mã kỹ thuật và Tên hiển thị.",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình hệ thống › RoleManageTab",
-     "route": "/system"
     }
    ]
   },
@@ -70475,10 +71635,6 @@
      "route": "/config"
     },
     {
-     "area": "Cấu hình › ModuleMenuConfig",
-     "route": "/config"
-    },
-    {
      "area": "Cấu hình › RateSetup",
      "route": "/config"
     },
@@ -70717,6 +71873,10 @@
     {
      "area": "Buồng phòng › SearchInvoiceTab",
      "route": "/housekeeping"
+    },
+    {
+     "area": "Cấu hình hệ thống › PermissionMatrix",
+     "route": "/system"
     },
     {
      "area": "Cấu hình hệ thống › PermissionScreensModal",
@@ -70959,6 +72119,16 @@
    ]
   },
   {
+   "source": "Xem thông tin phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Xem Thử",
    "is_pattern": false,
    "locations": [
@@ -71143,10 +72313,6 @@
      "route": "/config"
     },
     {
-     "area": "Cấu hình › ModuleMenuConfig",
-     "route": "/config"
-    },
-    {
      "area": "Cấu hình › RateSetup",
      "route": "/config"
     },
@@ -71323,6 +72489,10 @@
      "route": "/system"
     },
     {
+     "area": "Cấu hình hệ thống › PermissionMatrix",
+     "route": "/system"
+    },
+    {
      "area": "Cấu hình hệ thống › PermissionScreensModal",
      "route": "/system"
     },
@@ -71413,6 +72583,16 @@
    ]
   },
   {
+   "source": "Xóa bảng giá",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › RateSetup",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Xóa báo cáo",
    "is_pattern": false,
    "locations": [
@@ -71434,6 +72614,16 @@
   },
   {
    "source": "Xóa báo cáo thành công!",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › SynthesisReportTab",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Xóa báo cáo tổng hợp",
    "is_pattern": false,
    "locations": [
     {
@@ -71483,11 +72673,31 @@
    ]
   },
   {
+   "source": "Xóa ca làm việc",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › WorkShiftTab",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Xóa ca làm việc thành công!",
    "is_pattern": false,
    "locations": [
     {
      "area": "Cấu hình › WorkShiftTab",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Xóa cấu hình khách sạn",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › HotelConfigTab",
      "route": "/config"
     }
    ]
@@ -71537,6 +72747,16 @@
    ]
   },
   {
+   "source": "Xóa chi nhánh công ty",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › BranchTab",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Xóa chi nhánh thành công!",
    "is_pattern": false,
    "locations": [
@@ -71568,6 +72788,16 @@
   },
   {
    "source": "Xóa công ty",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › CompanyTab",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Xóa công ty / đại lý",
    "is_pattern": false,
    "locations": [
     {
@@ -71671,6 +72901,10 @@
     {
      "area": "Đặt phòng › CreateRegistrationPage",
      "route": "/reservation"
+    },
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -71685,6 +72919,16 @@
     {
      "area": "Lễ tân › CancelServiceModal",
      "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Xóa dịch vụ bộ phận",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › ServiceDepartmentTab",
+     "route": "/config"
     }
    ]
   },
@@ -71715,6 +72959,16 @@
     {
      "area": "Đặt phòng › DeleteServiceModal",
      "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Xóa dịch vụ khách sạn",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › HotelServiceTab",
+     "route": "/config"
     }
    ]
   },
@@ -71785,6 +73039,16 @@
    ]
   },
   {
+   "source": "Xóa đăng ký",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Xóa đặt cọc",
    "is_pattern": false,
    "locations": [
@@ -71835,6 +73099,36 @@
    ]
   },
   {
+   "source": "Xóa định nghĩa buồng phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › HousekeepingMenuDefinition",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Xóa định nghĩa hệ thống",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › SystemDefinition",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Xóa đồ thất lạc",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Buồng phòng › LostAndFound",
+     "route": "/housekeeping"
+    }
+   ]
+  },
+  {
    "source": "Xóa đối tác",
    "is_pattern": false,
    "locations": [
@@ -71872,6 +73166,10 @@
    "source": "Xóa đơn vị tính",
    "is_pattern": false,
    "locations": [
+    {
+     "area": "Cấu hình › UnitTab",
+     "route": "/config"
+    },
     {
      "area": "Cấu hình › SystemDefinition",
      "route": "/config"
@@ -71947,6 +73245,16 @@
     {
      "area": "Buồng phòng › CreateMenuTab",
      "route": "/housekeeping"
+    }
+   ]
+  },
+  {
+   "source": "Xóa giá chuẩn",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › StandardRateTab",
+     "route": "/config"
     }
    ]
   },
@@ -72061,9 +73369,23 @@
    ]
   },
   {
+   "source": "Xóa hạng phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › RoomClassTab",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Xóa hình thức thanh toán",
    "is_pattern": false,
    "locations": [
+    {
+     "area": "Cấu hình › PaymentMethodTab",
+     "route": "/config"
+    },
     {
      "area": "Cấu hình › SystemDefinition",
      "route": "/config"
@@ -72239,6 +73561,10 @@
     {
      "area": "Cấu hình › RoomClassTab",
      "route": "/config"
+    },
+    {
+     "area": "Cấu hình › RoomFormTab",
+     "route": "/config"
     }
    ]
   },
@@ -72349,6 +73675,16 @@
    ]
   },
   {
+   "source": "Xóa mã giá phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › RoomRateCodeTab",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Xóa mã giá phòng thành công!",
    "is_pattern": false,
    "locations": [
@@ -72359,8 +73695,8 @@
    ]
   },
   {
-   "source": "Xóa màn hình",
-   "is_pattern": false,
+   "source": "Xóa màn hình \"{0}\"?",
+   "is_pattern": true,
    "locations": [
     {
      "area": "Cấu hình hệ thống › PermissionScreensModal",
@@ -72369,8 +73705,8 @@
    ]
   },
   {
-   "source": "Xóa màn hình \"{0}\"?",
-   "is_pattern": true,
+   "source": "Xóa màn hình tự thêm",
+   "is_pattern": false,
    "locations": [
     {
      "area": "Cấu hình hệ thống › PermissionScreensModal",
@@ -72430,6 +73766,16 @@
   },
   {
    "source": "Xóa mẫu biểu thành công!",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignTemplateTab",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Xóa mẫu in",
    "is_pattern": false,
    "locations": [
     {
@@ -72709,6 +74055,16 @@
    ]
   },
   {
+   "source": "Xóa nhóm / bỏ phòng khỏi nhóm",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Xóa nhóm món",
    "is_pattern": false,
    "locations": [
@@ -72795,6 +74151,16 @@
     {
      "area": "Buồng phòng › LostAndFound",
      "route": "/housekeeping"
+    }
+   ]
+  },
+  {
+   "source": "Xóa phiếu kiểm kê",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -73041,6 +74407,10 @@
     {
      "area": "Lễ tân › CheckoutPage",
      "route": "/frontdesk"
+    },
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -73112,6 +74482,10 @@
    "source": "Xóa tiền tệ",
    "is_pattern": false,
    "locations": [
+    {
+     "area": "Cấu hình › CurrencyTab",
+     "route": "/config"
+    },
     {
      "area": "Cấu hình › SystemDefinition",
      "route": "/config"
@@ -73319,6 +74693,16 @@
    ]
   },
   {
+   "source": "Xuất báo cáo buồng phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › ReportsPage",
+     "route": "/reports"
+    }
+   ]
+  },
+  {
    "source": "Xuất báo cáo Excel thành công!",
    "is_pattern": false,
    "locations": [
@@ -73423,6 +74807,26 @@
    ]
   },
   {
+   "source": "Xuất Excel / in đăng ký",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Xuất Excel / thống kê kho",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Xuất excel nhật ký kho cả tháng",
    "is_pattern": false,
    "locations": [
@@ -73478,6 +74882,16 @@
   },
   {
    "source": "Xuất file thành công!",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › ActivityLogTab",
+     "route": "/system"
+    }
+   ]
+  },
+  {
+   "source": "Xuất lịch sử thao tác",
    "is_pattern": false,
    "locations": [
     {
@@ -73563,6 +74977,16 @@
     {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Xử lý No-show",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › menu-screens",
+     "route": "/frontdesk"
     }
    ]
   },

@@ -919,3 +919,20 @@ html.dark textarea[required] {
 
 
 
+
+/* Phân quyền chức năng trong màn hình (08/12): nút/mục không có quyền -> tô xám, không bấm được. */
+.pms-feature-locked {
+  opacity: 0.45 !important;
+  filter: grayscale(1);
+  cursor: not-allowed !important;
+}
+.pms-feature-locked * {
+  cursor: not-allowed !important;
+}
+.pms-feature-locked .group-hover\:block {
+  display: none !important;
+}
+.pms-feature-row-locked,
+.pms-feature-row-locked td {
+  cursor: not-allowed !important;
+}

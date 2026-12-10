@@ -337,7 +337,7 @@ const formatCurrency = (val) => {
     <div class="flex justify-between items-center mb-4">
       <h3 class="text-xs font-semibold text-[#000000D9] uppercase tracking-wide">Danh Sách Giá Phòng Chuẩn</h3>
       <div class="flex items-center gap-2 relative popover-container">
-        <button @click="openAddStandardRateModal" class="btn-pms-primary h-8 px-3 text-xs flex items-center gap-1.5 cursor-pointer">
+        <button v-feature="['config.rates.create', 'Thêm giá chuẩn']" @click="openAddStandardRateModal" class="btn-pms-primary h-8 px-3 text-xs flex items-center gap-1.5 cursor-pointer">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
           </svg>
@@ -378,7 +378,7 @@ const formatCurrency = (val) => {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="rate in paginatedStandardRates" :key="rate.id" @click="openEditStandardRateModal(rate)"
+          <tr v-for="rate in paginatedStandardRates" :key="rate.id" v-feature.row="['config.rates.edit', 'Sửa giá chuẩn']" @click="openEditStandardRateModal(rate)"
             class="border-b border-slate-100 hover:bg-slate-50/70 cursor-pointer transition-colors">
             <td v-if="isRateColumnVisible('room_class')" class="p-2.5 font-semibold text-[#000000D9]">{{
               rate.room_class?.name }}</td>
@@ -388,7 +388,7 @@ const formatCurrency = (val) => {
             <td v-if="isRateColumnVisible('extra_bed_price')" class="p-2.5 text-amber-700">{{
               formatCurrency(rate.extra_bed_price) }}</td>
             <td v-if="isRateColumnVisible('action')" class="p-2.5 text-center" @click.stop>
-              <button @click="deleteStandardRate(rate.id)"
+              <button v-feature="['config.rates.delete', 'Xóa giá chuẩn']" @click="deleteStandardRate(rate.id)"
                 class="p-1 hover:bg-red-50 rounded text-red-500 bg-transparent border-none cursor-pointer transition-colors"
                 title="Xóa giá phòng chuẩn">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">

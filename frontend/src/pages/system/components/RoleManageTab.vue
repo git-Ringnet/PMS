@@ -1,15 +1,21 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   fetchRoles, fetchModules, fetchSystemBranchesList, createRole, updateRole, deleteRole,
-  fetchBranchRoleMatrix, syncBranchRoleMatrix, copyRole, createPermissionScreen,
+  fetchBranchRoleMatrix, syncBranchRoleMatrix, copyRole,
+  fetchModuleMenuItems, createModuleMenuItem, updateModuleMenuItem, deletePermissionScreen,
 } from '@/services/company-service'
 import { useUiStore } from '@/stores/ui-store'
+import { useAuthStore } from '@/stores/auth-store'
 import { splitFrontOfficeModules } from '@/utils/screen-permissions'
 import PermissionMatrix from './PermissionMatrix.vue'
 import PermissionScreensModal from './PermissionScreensModal.vue'
+import AddModuleScreenModal from './AddModuleScreenModal.vue'
 
 const uiStore = useUiStore()
+const authStore = useAuthStore()
+// Cấu hình menu phân hệ (task 575 gộp vào đây): chế độ Đầy đủ / Chỉ xem của màn mở ở phân hệ khác
+const menuItems = ref([])
 const roles = ref([])
 const branches = ref([])
 const applications = ref([])
@@ -21,13 +27,20 @@ const loading = ref(false)
 const createModal = ref(false)
 const editingRoleId = ref(null)
 const copyModal = ref(false)
-const screenModal = ref(false)
 const screensListModal = ref(false)
+// Phân quyền màn hình 08/12 (góp ý lần 3): phân hệ đang mở hộp "+ Thêm màn hình".
+const addScreenSection = ref(null)
+const savedSnapshot = ref('')
 const roleForm = ref({ code: '', name: '', level: 3, department_scope: '', description: '', allow_historical_date_actions: false })
 const copyForm = ref({ code: '', name: '', description: '' })
-const screenForm = ref({ module: 'FO', screen_code: '', screen_name: '', path: '', screen_type: 'screen' })
 
-const selectedCount = computed(() => Object.values(groups.value).flat().filter(item => item.granted).length)
+const allPermissions = () => Object.values(groups.value).flat()
+const grantedSnapshot = () => allPermissions().filter(item => item.granted).map(item => item.id).sort().join(',')
+const selectedCount = computed(() => allPermissions().filter(item => item.granted).length)
+// Có ô đã đổi mà chưa bấm Lưu
+// Super Admin luôn có toàn quyền (bỏ qua các ô tick) để không ai tự khóa mình ra khỏi hệ thống.
+const isSuperAdminRole = computed(() => selectedRole.value?.code === 'super_admin')
+const dirty = computed(() => Boolean(selectedRole.value) && grantedSnapshot() !== savedSnapshot.value)
 async function loadBase() {
   loading.value = true
   try {
@@ -51,19 +64,108 @@ async function loadMatrix() {
   })
   if (requestId !== matrixRequestId) return
   groups.value = splitFrontOfficeModules(response.data.data.permissions || {})
+  savedSnapshot.value = grantedSnapshot()
 }
-onMounted(loadBase)
+onMounted(() => { loadBase(); loadMenuItems() })
 watch([selectedBranchId, applicationCode], loadMatrix)
 
-function chooseRole(role) { selectedRole.value = role; loadMatrix() }
-async function saveMatrix() {
+async function chooseRole(role) {
+  if (role.id === selectedRole.value?.id) return
+  await autoSave()
+  if (dirty.value && !(await uiStore.confirm({ title: 'Chưa lưu', message: 'Phân quyền đang sửa chưa được lưu. Bỏ thay đổi và chuyển vai trò?', confirmText: 'Bỏ thay đổi', cancelText: 'Ở lại' }))) return
+  selectedRole.value = role
+  loadMatrix()
+}
+// Tự lưu (sau khi tick, khi rê chuột ra khỏi bảng quyền hoặc khi chuyển vai trò) để không bị quên bấm Lưu.
+let autoSaving = false
+let autoSaveFailed = false
+async function autoSave() {
+  if (autoSaving || isSuperAdminRole.value || !dirty.value || !selectedRole.value || !selectedBranchId.value) return
+  autoSaving = true
+  try {
+    await saveMatrix('Đã tự động lưu phân quyền')
+    autoSaveFailed = false
+  } catch (error) {
+    autoSaveFailed = true
+    uiStore.showToast(error.response?.data?.message || 'Không thể tự động lưu phân quyền, vui lòng bấm Lưu.', 'error')
+  } finally {
+    autoSaving = false
+    // Có ô tick thêm trong lúc đang lưu -> lưu tiếp
+    if (dirty.value && !autoSaveFailed) autoSaveTimer = setTimeout(autoSave, 700)
+  }
+}
+// Tick xong là lưu (đợi 0,7 giây để gom nhiều ô tick liên tiếp thành một lần lưu).
+let autoSaveTimer = null
+watch(() => grantedSnapshot(), () => {
+  clearTimeout(autoSaveTimer)
+  autoSaveFailed = false
+  if (dirty.value) autoSaveTimer = setTimeout(autoSave, 700)
+})
+onBeforeUnmount(() => clearTimeout(autoSaveTimer))
+async function saveMatrix(message = 'Đã lưu phân quyền theo chi nhánh') {
+  // Chụp trạng thái lúc gửi: ô tick thêm trong lúc đang lưu vẫn tính là "chưa lưu" và được lưu ở lần sau.
+  const sentSnapshot = grantedSnapshot()
   await syncBranchRoleMatrix(selectedRole.value.id, {
     system_branch_id: Number(selectedBranchId.value),
     application_code: applicationCode.value,
-    permission_ids: Object.values(groups.value).flat().filter(item => item.granted).map(item => item.id),
+    permission_ids: allPermissions().filter(item => item.granted).map(item => item.id),
   })
-  uiStore.showToast('Đã lưu phân quyền theo chi nhánh', 'success')
+  savedSnapshot.value = sentSnapshot
+  uiStore.showToast(message, 'success')
 }
+
+// "+ Thêm màn hình" cạnh phân hệ: lưu phân quyền đang sửa trước, để nạp lại ma trận không làm mất ô đã tích.
+async function loadMenuItems() {
+  try {
+    const response = await fetchModuleMenuItems({ all: 1 })
+    menuItems.value = response.data?.data || []
+  } catch (_) { menuItems.value = [] }
+}
+// Thêm / gỡ màn hình: nạp lại ma trận, menu phân hệ và bảng quyền riêng của phiên đang dùng (không cần đăng nhập lại)
+async function screenChanged() {
+  await Promise.all([loadMatrix(), loadMenuItems(), authStore.loadModuleMenu(), authStore.initialize()])
+}
+
+// Task 575: Đầy đủ / Chỉ xem áp dụng cho mọi vai trò (chặn cả API thay đổi dữ liệu từ màn đó)
+async function setScreenMode(section, row, mode) {
+  const item = menuItems.value.find(entry => entry.module_route === section.route && entry.tab === row.tab)
+  try {
+    if (item) await updateModuleMenuItem(item.id, { access_mode: mode })
+    else await createModuleMenuItem({ module_route: section.route, tab: row.tab, access_mode: mode, label: null })
+    await Promise.all([loadMenuItems(), authStore.loadModuleMenu()])
+    uiStore.showToast(`"${row.label}" ở ${section.label}: ${mode === 'view_only' ? 'Chỉ xem' : 'Đầy đủ'}`, 'success')
+  } catch (error) {
+    const errors = error.response?.data?.errors
+    uiStore.showToast(errors ? Object.values(errors).flat()[0] : (error.response?.data?.message || 'Không thể đổi chế độ'), 'error')
+  }
+}
+
+// Task 574: gỡ màn đã thêm khỏi phân hệ (xóa dòng quyền, gỡ khỏi menu)
+async function removeScreen(section, row) {
+  if (dirty.value) {
+    uiStore.showToast('Vui lòng bấm Lưu phân quyền đang sửa trước khi gỡ màn hình.', 'warning')
+    return
+  }
+  const ok = await uiStore.confirm({
+    title: 'Gỡ màn hình', message: `Gỡ "${row.label}" khỏi ${section.label}? Màn hình biến mất khỏi menu và quyền của màn này bị xóa khỏi mọi vai trò.`,
+    confirmText: 'Gỡ', cancelText: 'Hủy',
+  })
+  if (!ok) return
+  try {
+    await deletePermissionScreen(row.screen.key, { force: 1 })
+    await screenChanged()
+    uiStore.showToast(`Đã gỡ "${row.label}" khỏi ${section.label}`, 'success')
+  } catch (error) { uiStore.showToast(error.response?.data?.message || 'Không thể gỡ màn hình', 'error') }
+}
+
+function openAddScreen(section) {
+  if (dirty.value) {
+    uiStore.showToast('Vui lòng bấm Lưu phân quyền đang sửa trước khi thêm màn hình.', 'warning')
+    return
+  }
+  addScreenSection.value = section
+}
+
 function openCreate() {
   editingRoleId.value = null
   roleForm.value = { code: '', name: '', level: 3, department_scope: '', description: '', allow_historical_date_actions: false }
@@ -100,9 +202,11 @@ async function saveRole() {
     return
   }
   try {
-    await createRole({ ...roleForm.value, department_scope: roleForm.value.department_scope || null })
+    const response = await createRole({ ...roleForm.value, department_scope: roleForm.value.department_scope || null })
     createModal.value = false
     roleForm.value = { code: '', name: '', level: 3, department_scope: '', description: '', allow_historical_date_actions: false }
+    const created = response?.data?.data
+    if (created?.id) selectedRole.value = created
     await loadBase()
     uiStore.showToast('Đã tạo vai trò', 'success')
   } catch (error) { uiStore.showToast(error.response?.data?.message || 'Không thể tạo vai trò', 'error') }
@@ -146,18 +250,6 @@ async function saveCopy() {
   if (created?.id) selectedRole.value = created
   await loadBase()
   uiStore.showToast('Đã copy vai trò và quyền tại chi nhánh đang chọn', 'success')
-}
-async function saveScreen() {
-  if (!String(screenForm.value.module || '').trim() || !String(screenForm.value.screen_type || '').trim()
-    || !String(screenForm.value.screen_code || '').trim() || !String(screenForm.value.screen_name || '').trim()) {
-    uiStore.showToast('Vui lòng nhập Phân hệ, Loại chức năng, Mã kỹ thuật và Tên hiển thị.', 'warning')
-    return
-  }
-  await createPermissionScreen({ ...screenForm.value, application_code: applicationCode.value })
-  screenModal.value = false
-  screenForm.value = { module: 'FO', screen_code: '', screen_name: '', path: '', screen_type: 'screen' }
-  await loadMatrix()
-  uiStore.showToast('Đã thêm màn hình và các quyền View/Add/Edit/Delete', 'success')
 }
 </script>
 
@@ -248,21 +340,16 @@ async function saveScreen() {
           </button>
           <button
             class="px-3 py-1.5 border border-slate-300 hover:bg-slate-100 text-slate-700 rounded-md text-xs font-semibold cursor-pointer bg-white transition-colors"
-            @click="screenModal = true"
-          >
-            Thêm màn hình
-          </button>
-          <button
-            class="px-3 py-1.5 border border-slate-300 hover:bg-slate-100 text-slate-700 rounded-md text-xs font-semibold cursor-pointer bg-white transition-colors"
             data-testid="manage-screens-btn"
             @click="screensListModal = true"
           >
-            Quản lý màn hình
+            Danh mục màn hình
           </button>
+          <span v-if="dirty" class="text-amber-600 font-semibold text-[11px]" data-testid="matrix-dirty">Chưa lưu</span>
           <button
             class="px-5 py-1.5 bg-[#72c6e6] hover:bg-[#5db3d4] text-white rounded-md font-bold text-xs border-none cursor-pointer shadow-xs transition-colors"
             :disabled="!selectedRole"
-            @click="saveMatrix"
+            @click="saveMatrix()"
           >
             Lưu
           </button>
@@ -279,12 +366,16 @@ async function saveScreen() {
       <div v-if="loading" class="flex-1 grid place-items-center text-slate-400 font-medium">
         Đang tải ma trận quyền...
       </div>
-      <div v-else class="flex-1 overflow-auto p-4 space-y-4">
-        <PermissionMatrix :groups="groups" />
+      <div v-else class="flex-1 overflow-auto p-4 space-y-4" data-testid="matrix-area" @mouseleave="autoSave">
+        <div v-if="isSuperAdminRole" class="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800 font-semibold" data-testid="super-admin-note">
+          Vai trò Super Admin luôn có toàn quyền trên mọi màn hình và chức năng, các ô tick bên dưới không có tác dụng. Muốn kiểm tra phân quyền, hãy đăng nhập bằng tài khoản thuộc vai trò khác.
+        </div>
+        <PermissionMatrix :class="{ 'pointer-events-none opacity-60 select-none': isSuperAdminRole }" :groups="groups" :menu-items="menuItems" :can-add-screen="!isSuperAdminRole" @add-screen="openAddScreen" @set-mode="setScreenMode" @remove-screen="removeScreen" />
       </div>
     </main>
 
     <Teleport to="body">
+      <AddModuleScreenModal v-if="addScreenSection" :section="addScreenSection" @close="addScreenSection = null" @changed="screenChanged" />
       <!-- Modal: Thêm vai trò -->
       <div v-if="createModal" class="fixed inset-0 z-[100] bg-black/50 grid place-items-center p-4">
         <div class="bg-white w-[480px] rounded-lg shadow-2xl overflow-hidden border border-slate-200 animate-in">
@@ -352,47 +443,7 @@ async function saveScreen() {
         </div>
       </div>
 
-      <PermissionScreensModal v-if="screensListModal" :application-code="applicationCode" @close="screensListModal = false" @changed="loadMatrix" />
-
-      <!-- Modal: Thêm màn hình -->
-      <div v-if="screenModal" class="fixed inset-0 z-[100] bg-black/50 grid place-items-center p-4">
-        <div class="bg-white w-[520px] rounded-lg shadow-2xl overflow-hidden border border-slate-200 animate-in">
-          <header class="px-5 py-3 bg-[#72c6e6] text-white font-bold text-sm flex items-center justify-between">
-            <span>Thêm màn hình</span>
-            <button @click="screenModal = false" class="text-white hover:text-slate-100 bg-transparent border-none cursor-pointer text-lg font-light leading-none">✕</button>
-          </header>
-          <div class="p-5 grid grid-cols-2 gap-3.5">
-            <div>
-              <label class="font-bold text-slate-700 text-xs block mb-1">Phân hệ (Module) *</label>
-              <input v-model="screenForm.module" required class="w-full border border-slate-300 rounded-md p-2 text-xs font-semibold focus:outline-sky-500 bg-[#fffbeb]" placeholder="Ví dụ: FO, Reservation..." />
-            </div>
-            <div>
-              <label class="font-bold text-slate-700 text-xs block mb-1">Loại chức năng *</label>
-              <select v-model="screenForm.screen_type" required class="w-full border border-slate-300 rounded-md p-2 text-xs font-semibold focus:outline-sky-500 bg-white">
-                <option value="screen">Màn hình</option>
-                <option value="report">Báo cáo</option>
-                <option value="feature">Chức năng</option>
-              </select>
-            </div>
-            <div>
-              <label class="font-bold text-slate-700 text-xs block mb-1">Mã kỹ thuật *</label>
-              <input v-model="screenForm.screen_code" required class="w-full border border-slate-300 rounded-md p-2 text-xs font-semibold focus:outline-sky-500 bg-white" placeholder="Ví dụ: booking_plan..." />
-            </div>
-            <div>
-              <label class="font-bold text-slate-700 text-xs block mb-1">Tên hiển thị *</label>
-              <input v-model="screenForm.screen_name" required class="w-full border border-slate-300 rounded-md p-2 text-xs font-semibold focus:outline-sky-500 bg-white" placeholder="Ví dụ: Kế hoạch phòng..." />
-            </div>
-            <div class="col-span-2">
-              <label class="font-bold text-slate-700 text-xs block mb-1">Đường dẫn (Route Path)</label>
-              <input v-model="screenForm.path" class="w-full border border-slate-300 rounded-md p-2 text-xs font-semibold focus:outline-sky-500 bg-white" placeholder="Ví dụ: /reservation/plan..." />
-            </div>
-          </div>
-          <footer class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2.5">
-            <button class="px-4 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-md font-bold text-xs border-none cursor-pointer" @click="screenModal = false">Cancel</button>
-            <button class="px-5 py-1.5 bg-[#72c6e6] hover:bg-[#5db3d4] text-white rounded-md font-bold text-xs border-none cursor-pointer shadow-xs" @click="saveScreen">Thêm</button>
-          </footer>
-        </div>
-      </div>
+      <PermissionScreensModal v-if="screensListModal" :application-code="applicationCode" @close="screensListModal = false" @changed="screenChanged" />
     </Teleport>
   </div>
 </template>

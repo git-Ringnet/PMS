@@ -11,7 +11,8 @@ const optionsStart = checkout.indexOf('const printMenuOptions = computed(')
 const options = checkout.slice(optionsStart, checkout.indexOf('\n])', optionsStart))
 
 test('Thanh bên chỉ còn một mục "In hóa đơn", rê chuột hiện danh sách lựa chọn', () => {
-  assert.match(menu, /@mouseenter="openPrintMenu"[\s\S]*?In hóa đơn/)
+  // 08/12: chỉ mở danh sách in khi có quyền chức năng "In hóa đơn / in bill".
+  assert.match(menu, /@mouseenter="invoiceCan\('print'\) && openPrintMenu\(\)"[\s\S]*?In hóa đơn/)
   assert.match(menu, /<Teleport to="body">[\s\S]*?v-for="option in printMenuOptions"/)
   assert.doesNotMatch(menu, /<span v-if="!isSidebarCollapsed" class="truncate">In Bill<\/span>/)
 })

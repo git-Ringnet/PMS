@@ -141,7 +141,7 @@
           <div class="border border-slate-300 rounded-lg p-2.5 flex flex-col gap-2 mt-0.5">
             <div class="font-bold text-slate-800 text-[11px]">Khách hàng</div>
             <div class="grid grid-cols-12 gap-2 items-center">
-              <div class="col-span-4 flex flex-col gap-1">
+              <div class="col-span-3 flex flex-col gap-1">
                 <label class="text-[10px] font-bold text-slate-500 flex items-center gap-1">
                   <span>N.Lớn</span>
                   <svg class="w-2.5 h-2.5 text-slate-700" viewBox="0 0 24 24" fill="currentColor">
@@ -155,7 +155,7 @@
                   class="w-full px-2 py-1 text-center rounded-lg border border-slate-300 bg-white font-bold text-slate-800 text-xs"
                 />
               </div>
-              <div class="col-span-4 flex flex-col gap-1">
+              <div class="col-span-3 flex flex-col gap-1">
                 <label class="text-[10px] font-bold text-slate-500 flex items-center gap-1">
                   <span>Trẻ em</span>
                   <svg class="w-2.5 h-2.5 text-slate-700" viewBox="0 0 24 24" fill="currentColor">
@@ -169,7 +169,14 @@
                   class="w-full px-2 py-1 text-center rounded-lg border border-slate-300 bg-white font-bold text-slate-800 text-xs"
                 />
               </div>
-              <div class="col-span-4 flex flex-col items-center justify-center gap-1">
+              <div class="col-span-3 flex flex-col items-center justify-center gap-1">
+                <label class="text-[10px] font-bold text-slate-500 whitespace-nowrap">Ăn sáng</label>
+                <label class="relative inline-flex items-center cursor-pointer">
+                  <input type="checkbox" v-model="breakfast" data-testid="quick-breakfast-toggle" class="sr-only peer" />
+                  <div class="w-9 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-sky-500"></div>
+                </label>
+              </div>
+              <div class="col-span-3 flex flex-col items-center justify-center gap-1">
                 <label class="text-[10px] font-bold text-slate-500 whitespace-nowrap">Ở theo giờ</label>
                 <label class="relative inline-flex items-center cursor-pointer">
                   <input
@@ -193,9 +200,11 @@
             <div class="flex flex-col gap-1">
               <label class="text-[11px] font-bold text-slate-600">Giá phòng</label>
               <input
-                type="number"
-                min="0"
-                v-model.number="roomRate"
+                type="text"
+                inputmode="numeric"
+                data-money-input
+                :value="formatThousands(roomRate)"
+                @input="roomRate = parseMoneyInput($event.target.value)"
                 class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold text-slate-800 text-xs focus:outline-none focus:ring-1 focus:ring-sky-400"
               />
             </div>
@@ -218,8 +227,11 @@
             <label class="text-[11px] font-bold text-slate-600">Tăng/Giảm giá</label>
             <div class="flex items-center gap-1.5">
               <input
-                type="number"
-                v-model.number="discountValue"
+                type="text"
+                inputmode="decimal"
+                data-money-input
+                :value="formatThousands(discountValue)"
+                @input="discountValue = parseMoneyInput($event.target.value)"
                 class="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold text-slate-800 text-xs focus:outline-none focus:ring-1 focus:ring-sky-400"
               />
               <select
@@ -246,9 +258,11 @@
             <div class="flex flex-col gap-1">
               <label class="text-[11px] font-bold text-slate-600">Giá thêm giường</label>
               <input
-                type="number"
-                min="0"
-                v-model.number="extraBedRate"
+                type="text"
+                inputmode="numeric"
+                data-money-input
+                :value="formatThousands(extraBedRate)"
+                @input="extraBedRate = parseMoneyInput($event.target.value)"
                 class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-slate-100 font-bold text-slate-800 text-xs"
               />
             </div>
@@ -310,6 +324,7 @@
 import { ref, computed, watch, nextTick } from 'vue'
 import { useUiStore } from '@/stores/ui-store'
 import { resolveRateCodePrice } from '@/utils/rate-code-pricing.js'
+import { formatThousands, parseMoneyInput, defaultBreakfastOn } from '@/utils/money-input.js'
 import { useRoomStore } from '@/stores/room-store'
 import { useAuthStore } from '@/stores/auth-store'
 import http from '@/services/http'
@@ -394,6 +409,7 @@ const nights = ref(1)
 const adults = ref(2)
 const children = ref(0)
 const isDayUse = ref(false)
+const breakfast = ref(true)
 
 const roomRate = ref(0)
 const selectedRateCode = ref('')
@@ -666,6 +682,7 @@ function initModalValues() {
   // Mặc định 1 đêm
   nights.value = 1
   isDayUse.value = false
+  breakfast.value = defaultBreakfastOn(props.hotelSettings)
 
   const d = new Date(today)
   d.setDate(d.getDate() + 1)
@@ -844,7 +861,7 @@ async function handleSave() {
     }
 
     const payload = {
-      booking_name: `Khách lẻ (P.${selectedRoomNumber.value})`,
+      booking_name: 'Guest 1',
       arrival_date: arrivalDate.value,
       departure_date: departureDate.value,
       num_of_days: isDayUse.value ? 0 : nights.value,
@@ -875,7 +892,8 @@ async function handleSave() {
               extraBedQty: extraBedQty.value,
               extraBedPrice: extraBedRate.value,
               is_day_use: isDayUse.value,
-              guestName: `Khách lẻ (Phòng ${selectedRoomNumber.value})`
+              guestName: 'Guest 1',
+              breakfast: breakfast.value
             }
           ]
         }

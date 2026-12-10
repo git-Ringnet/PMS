@@ -27,6 +27,6 @@ test('row 526 note 04/12: dates before the adjustment keep the old plan price', 
 
 test('row 526 note 04/12: rate setup grid reads the kept price of each date', () => {
   const source = readFileSync(new URL('../src/pages/config/components/RateSetup.vue', import.meta.url), 'utf8')
-  assert.match(source, /getDailyCellPrice\(mapping, rt\.code, occ\)/)
+  assert.match(source, /dailyMappingCellPrice\(mapping, rateMatrix, dailySnapshotMatrices, rt\.code, occ\)/)
   assert.match(source, /dailyMappingsList\.value = JSON\.parse\(JSON\.stringify\(updatedCode\.daily_mappings/)
 })

@@ -993,8 +993,8 @@ function printByRoom() {
                   @change="toggleGroupPrint(group.id)" />
                 <span>In lịch</span>
               </label>
-              <button class="btn-group-edit" title="Chỉnh sửa nhân viên" @click="openEditGroup(group.id)"><Pencil :size="12" /></button>
-              <button class="btn-group-del" title="Xóa nhóm" @click="confirmRemoveGroup(group.id)"><X :size="14" /></button>
+              <button class="btn-group-edit" title="Chỉnh sửa nhân viên" v-feature="'hk.assign.assign_rooms'" @click="openEditGroup(group.id)"><Pencil :size="12" /></button>
+              <button class="btn-group-del" title="Xóa nhóm" v-feature="'hk.assign.remove_assign'" @click="confirmRemoveGroup(group.id)"><X :size="14" /></button>
             </div>
           </div>
 
@@ -1015,7 +1015,7 @@ function printByRoom() {
               </div>
               <div class="gr-class-line">{{ r.room_class_name }}</div>
             </div>
-            <button class="btn-rm-room" @click="confirmRemoveRoom(group.id, r.room_id)"><X :size="11" /></button>
+            <button class="btn-rm-room" v-feature="'hk.assign.remove_assign'" @click="confirmRemoveRoom(group.id, r.room_id)"><X :size="11" /></button>
           </div>
 
           <!-- Drop hint -->
@@ -1071,17 +1071,17 @@ function printByRoom() {
         </div>
 
         <div class="bar-actions" style="flex-shrink: 0;">
-          <button class="btn-pms-primary" :disabled="!canAssign || hkStore.saving" @click="doAssign">
+          <button class="btn-pms-primary" :disabled="!canAssign || hkStore.saving" v-feature="'hk.assign.assign_rooms'" @click="doAssign">
             <Loader2 v-if="hkStore.saving" :size="14" class="spin" />
             <Plus v-else :size="14" />
             <span>Phân công</span>
           </button>
-          <button class="btn-pms-secondary" @click="showStaffModal = true">
+          <button class="btn-pms-secondary" v-feature="'hk.assign.manage_staff'" @click="showStaffModal = true">
             <UserCog :size="14" />
             <span>Quản lý NV</span>
           </button>
           <div class="print-split">
-            <button class="btn-pms-secondary !rounded-r-none !border-r-0" @click="doPrint">
+            <button class="btn-pms-secondary !rounded-r-none !border-r-0" v-feature="'hk.assign.print_assign'" @click="doPrint">
               <Printer :size="14" />
               <span>In lịch</span>
             </button>

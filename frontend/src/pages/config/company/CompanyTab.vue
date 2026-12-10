@@ -743,7 +743,7 @@ const handleDownloadTemplate = async () => {
     <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
       <div class="flex items-center gap-2 flex-wrap">
         <button 
-          @click="openAddModal"
+          v-feature="['fo.company.create', 'Thêm công ty / đại lý']" @click="openAddModal"
           class="btn-pms-primary"
         >
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
@@ -757,7 +757,7 @@ const handleDownloadTemplate = async () => {
           </svg>
           Xuất excel
         </button>
-        <button @click="triggerImport" class="btn-pms-secondary">
+        <button v-feature="['fo.company.create', 'Nhập công ty / đại lý từ Excel']" @click="triggerImport" class="btn-pms-secondary">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
           </svg>
@@ -1075,7 +1075,7 @@ const handleDownloadTemplate = async () => {
             <td v-if="isColumnVisible('is_active')" class="p-2 text-[#000000D9] font-normal text-center whitespace-nowrap">{{ item.is_active ? 'Đang sử dụng' : 'Không sử dụng' }}</td>
             <td class="p-2 text-center">
               <button 
-                @click.stop="handleDelete(item)"
+                v-feature="['fo.company.delete', 'Xóa công ty / đại lý']" @click.stop="handleDelete(item)"
                 class="btn-pms-danger !w-7 !h-7 !p-0 inline-flex items-center justify-center cursor-pointer shadow-xs"
                 title="Xóa công ty"
               >
@@ -1370,6 +1370,7 @@ const handleDownloadTemplate = async () => {
       <div class="bg-slate-50 px-5 py-3 flex items-center justify-end gap-2 border-t border-slate-100">
         <!-- Nút Lưu -->
         <button 
+          v-feature="[isEditMode ? 'fo.company.edit' : 'fo.company.create', isEditMode ? 'Sửa công ty / đại lý' : 'Thêm công ty / đại lý']"
           @click="saveItem" 
           class="btn-pms-primary"
           :style="{ background: 'var(--pms-custom-theme, #006bdb)', borderColor: 'var(--pms-custom-theme, #006bdb)' }"

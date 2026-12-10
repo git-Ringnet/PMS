@@ -624,7 +624,17 @@ class RoomOccupancyStatisticsTest extends TestCase
 
     public function test_bulk_unlock_cuts_end_date_when_wall_clock_is_before_lock_start(): void
     {
-        $this->actingAs(User::factory()->create());
+        // 09/12: mở khóa phòng cần quyền Xóa của màn Khóa phòng.
+        $user = User::factory()->create();
+        $role = \App\Models\Role::firstOrCreate(['code' => 'test_lock_admin'], ['name' => 'test_lock_admin', 'level' => 3, 'is_active' => true]);
+        $user->roles()->attach($role->id, ['system_branch_id' => null]);
+        foreach (['view' => 'view', 'add' => 'create', 'edit' => 'edit', 'delete' => 'delete'] as $action => $suffix) {
+            $permission = \App\Models\Permission::firstOrCreate(['code' => "fo.room_lock.$suffix"], [
+                'name' => "Khóa phòng $action", 'module' => 'FO', 'application_code' => 'PMS', 'screen_code' => 'fo.room_lock', 'action' => $action,
+            ]);
+            $role->permissions()->syncWithoutDetaching([$permission->id]);
+        }
+        $this->actingAs($user);
         \App\Models\SystemDateRoll::create(['system_date' => '2026-08-31', 'actual_date' => now(), 'shift' => '1', 'username' => 'test']);
         $form = RoomForm::create(['name' => 'Double']);
         $class = RoomClass::create(['code' => 'DLX', 'name' => 'Deluxe', 'is_active' => true]);

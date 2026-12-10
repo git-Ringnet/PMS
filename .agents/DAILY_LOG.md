@@ -8237,6 +8237,39 @@
 - Test: `frontend/tests/report-table-column-move.test.js` 5/5; 2 ca `TemplateEditorModal*.test.js` rớt sẵn trước khi sửa. Chưa UAT trình duyệt.
 - Bổ sung (cùng ngày): thêm cột bị co về 0 (tiêu đề không hiện, dữ liệu lệch) do tổng độ rộng % các cột cũ đã 100% còn cột mới `auto`. Thêm `appendTableColumn`: thu nhỏ các cột % theo tỉ lệ nhường chỗ cho cột mới; hàng tùy chỉnh đủ cột → thêm ô trống cho cột mới; tiêu đề nhóm (không tự gộp) đủ cột → nới ô cuối thêm 1 cột. Test 7/7, build đạt.
 - Bổ sung 2: ô "Biến dữ liệu ánh xạ" của ô dữ liệu đang chọn đổi từ ô gõ tay sang danh sách trường Store; panel trái thêm nhóm "Trường Dữ Liệu Của Dòng (Store)", bấm trường khi đang chọn ô bảng lặp → gán cho cột (ô hàng tùy chỉnh: binding/trường cộng/chèn nội dung). Test 8/8, build đạt.
+## 08/12/2026 – Phân quyền màn hình (sau call khách)
+- Bỏ form "Thêm màn hình" nhập mã/đường dẫn; nút "Quản lý màn hình" → "Danh mục màn hình" (chỉ Đổi tên + checkbox Đang dùng = ẩn thay xóa; Xóa chỉ cho màn tự thêm).
+- Nhãn module tiếng Việt (MGMT = Báo cáo quản lý, HK, CONFIG, PMS, SYSTEM, FB).
+- Bảng phân quyền dạng cây: Màn hình → "Chức năng trong màn hình (n)" + chọn tất cả.
+- Màn Hóa đơn: 15 quyền chức năng fo.bill.<key> (backend/app/Support/InvoiceFeatures.php); nút thiếu quyền tô xám + tooltip "Bạn không có quyền: …"; API gọi từ màn Hóa đơn (X-Screen=checkout) chặn 403 NO_FEATURE_PERMISSION.
+- Migration 2026_12_08_100000_add_invoice_feature_permissions (cột is_hidden, action 30, cấp sẵn chức năng theo quyền cũ) + seeder.
+- Test: BE InvoiceFeaturePermissionTest 6 pass, Row574 7 pass; FE invoice-feature-permissions 7 pass; Playwright .agents/scratch/pw/0812/.
+- Tiếp: Sơ đồ phòng → Đặt phòng → Buồng phòng → Kho → Cấu hình. Chưa commit.
+
+## 08/12/2026 (chiều) – Làm lại phân quyền màn hình theo góp ý (thay bản sáng)
+- Lõi chung `backend/app/Support/ScreenFeatures.php` (thay InvoiceFeatures): 55 quyền chức năng cho 6 màn: Hóa đơn (15), Sơ đồ phòng (11), Đặt phòng (16), Post bill HK (3), Phân công (4), Kho (6). Middleware `EnforceScreenFeatures` (nhóm route api) chặn 403 theo X-Screen; FE http gửi X-Screen=room-map khi không có tab.
+- Migration `2026_12_08_100000_add_screen_feature_permissions` (thay add_invoice_feature_permissions, local đã rollback bản cũ) cấp sẵn chức năng theo quyền cũ.
+- Bảng phân quyền: 1 dòng/màn (Xem/Thêm/Sửa/Xóa + cột "Chức năng trong màn hình" dạng ô tích ngang + Tất cả).
+- "Thêm màn hình" trở lại: chọn từ menu (AddMenuScreenModal + utils/menu-screens.js), tự cấp Xem cho vai trò đang vào được; /me trả screen_paths, router chặn đúng màn thêm.
+- Directive `v-feature` (tô xám + chặn bấm + tooltip); áp cho Sơ đồ phòng, Đặt phòng, HK (post bill, tra cứu, phân công, kho, đồ thất lạc), Cấu hình (Thêm/Sửa/Xóa ~22 tab, quyền system.setting cũ vẫn được).
+- API cấu hình store/update/destroy xét đúng quyền Thêm/Sửa/Xóa (RequireWritePermission).
+- Test: BE ScreenFeaturePermissionTest 10 + Row574 8 pass; full 22F/28E (=baseline, lỗi 565 do fallback X-Module đã sửa). FE 635 pass/6 cũ; build OK. Ảnh .agents/scratch/pw/0812/v2_*.png. Chưa commit.
+
+### 08/12/2026 (tối) – Phân quyền màn hình, góp ý lần 2: bảng theo menu + mẫu vai trò
+- Bảng phân quyền xếp đúng theo menu (Lễ tân / Đặt phòng / Buồng phòng → mục menu → việc được làm). Gộp Thêm/Sửa/Xóa cũ vào chức năng (tự bật quyền cũ khi tích chức năng tương ứng – FEATURE_LINKS). Mục dùng chung ghi "Dùng chung với …"; mục menu chưa có quyền riêng có nút "Phân quyền riêng" (thay hộp "Thêm màn hình", đã xóa AddMenuScreenModal.vue).
+- Mẫu vai trò (utils/role-templates.js): 7 mẫu, chọn khi tạo vai trò hoặc nút "Áp mẫu vai trò"; nhãn "Chưa lưu", hỏi trước khi đổi vai trò khi chưa lưu.
+- File mới: utils/permission-menu-matrix.js, utils/role-templates.js, tests/permission-menu-matrix.test.js. Không đổi backend / dữ liệu lưu.
+- Test: FE 640 pass (6 fail cũ), build OK. Playwright: tạo vai trò TC_LETAN bằng mẫu → user tcletan tạo được đăng ký NV32 (POST 201, không 403), các nút khác xám.
+- Hướng dẫn khách: .agents/HUONG_DAN_PHAN_QUYEN.md (không commit).
+- (tối, góp ý lần 3) Bỏ hẳn mẫu vai trò (xóa role-templates.js, nút Áp mẫu, ô chọn mẫu, bản dịch). FE 639 pass / 6 fail cũ, build OK. Chờ khách gửi ảnh phân quyền dự án cũ để chốt: tách Sales/Lễ tân, màn Minibar/Giặt ủi/Đền bù… có quyền riêng, nút "Thêm màn hình". HUONG_DAN_PHAN_QUYEN.md chưa cập nhật.
+
+### 08/12/2026 (khuya) – Phân quyền màn hình, góp ý lần 3: theo khung hệ thống cũ của khách
+- Bảng chia theo phân hệ (Lễ tân / Đặt phòng (Sales) / Buồng phòng / ...), mỗi màn: Xem / Thêm / Sửa / Xóa + "Chức năng khác"; bỏ "Phân quyền riêng", bỏ mẫu vai trò.
+- Backend: `ModuleScreens` (bản quyền riêng theo phân hệ: `permissions.alias_of/alias_scope`, tiền tố `sales.` / `hkm.`), `User::hasPermission` đổi mã theo X-Module + X-Screen; Minibar/Giặt ủi/Đền bù/Tra cứu hóa đơn có quyền riêng (`hk.minibar.*`...); quyền vào Sales `fo.reservation.view`; `/login` `/me` trả `permission_aliases`; API `POST permission-screens/module` ("+ Thêm màn hình" chọn từ danh sách, tự thêm vào menu phân hệ).
+- Migration `2026_12_09_100000_add_module_screen_permissions` (copy quyền cũ sang cả 2 phân hệ). Seeder RbacMatrixSeeder gọi `ModuleScreens::sync(true)`.
+- FE: `permission-scope.js`, auth-store scoping, `PermissionMatrix.vue` + `AddModuleScreenModal.vue` mới, `menu-screens.js` / `permission-menu-matrix.js` viết lại.
+- Test: FE 640 pass (6 lỗi cũ), build OK; BE ModuleScreenPermissionTest 6/6, full 21F+28E = baseline; Playwright tc_v4.py (admin + tcletan) OK, ảnh `.agents/scratch/pw/0812/v4_*.png`.
+- Hướng dẫn khách: `.agents/HUONG_DAN_PHAN_QUYEN.md` (viết lại).
 
 ### 08/12/2026 – Task 503 note 8/12 (Sang ngày, late check-in tính phí tất cả)
 - Late check-in "Tính phí tất cả" chưa post phụ thu ăn sáng trẻ em: `lateCheckIn` không gọi `ChildBreakfastService::postForDate`, và hàm này còn chặn đêm ngoài khoảng lưu trú (ngày đến đã dời sang hôm sau).
@@ -8253,3 +8286,34 @@
 - `BookerController@update`: sửa người đặt → cập nhật `bookings.contact_name/email/phone` của booking gắn người đó (chỉ ô còn giữ giá trị cũ hoặc trống; ô lễ tân sửa riêng giữ nguyên).
 - Lưu màn đăng ký vốn đã ghi `contact_*` (test xác nhận, không đổi).
 - Test: Row580BookerContactTest 4/4, FE booker-quick-add-580 4/4, build OK. Playwright `t580.py` NV14: POST bookers 201 → ô liên hệ tự điền → PUT bookings 200 → DB contact_* đúng; PUT bookers → contact_* đổi theo. Đã trả NV14 về như cũ, xóa booker TEST580. Chưa commit.
+
+### 08/12/2026 – Task 526 Th note 4/12 (Mã giá phòng – sửa giá loại giá CT)
+- Giá 1 ngày = giá hiện tại của loại giá gán ngày đó (không có lịch sử) → sửa CT thì mọi ngày CT, kể cả trước ngày điều chỉnh, đổi theo.
+- Sửa: migration `2026_12_09_120000_add_period_to_room_rate_daily_mappings` (cột `Period` giá chụp theo ngày). `saveRatePlan` đổi giá → chụp giá cũ vào các ngày dùng loại giá đó < ngày hệ thống (chưa có giá chụp). `saveDailyMappings` giữ giá chụp nếu ngày giữ loại giá, đổi loại giá thì bỏ. Đọc giá ưu tiên giá chụp: `RoomRateDailyMapping::effectivePeriod`, BookingController, BookingRoomStayChargeService, FE `rate-code-pricing.js`, lưới RateSetup (`rate-matrix.js` buildSnapshotMatrices/dailyMappingCellPrice); lưu loại giá xong nạp lại lịch ngày.
+- Test: Row526RatePlanEffectiveDateTest 5/5, FE rate-code-snapshot-526 3/3; liên quan 178 pass; full BE 21F+28E = baseline; FE 649/655 (6 lỗi cũ); build OK. Playwright `t526d.py`: 02/09 (CT, quá khứ) giữ 750k, 05-06/09 lên 760k, TT không đổi; đã trả ROH về như cũ. Migration đã chạy riêng trên pms_hkt1 (--path). Chưa commit.
+
+### 09/12/2026 – Gộp "Thêm màn hình" vào Vai trò & Phân quyền (task 574 ý xóa màn, task 575 chỉ xem)
+- "+ Thêm màn hình" có Chế độ Đầy đủ / Chỉ xem; dòng màn mở ở phân hệ khác có ô chế độ; màn đã thêm có nút Gỡ (xóa quyền + gỡ khỏi menu).
+- Bỏ màn Cấu hình › Cấu hình menu (ModuleMenuConfig.vue). Màn đã mở ở Cấu hình menu cũ được tạo bản quyền riêng và cấp cho vai trò đang có quyền gốc (`ModuleScreens::syncMenuItems`, chạy trong sync/migration).
+- Test: BE 34/34 nhóm phân quyền; FE 650 pass (6 lỗi cũ); build OK; Playwright tc_v5.py OK.
+
+## 09/12 — Phân quyền: màn "Chỉ Xem" không còn thao tác được + nút xám khi thiếu quyền
+- BE: room-locks (khóa/sửa/mở khóa) bắt quyền `fo.room_lock.create|edit|delete`; thêm alias Sales `sales.fo.room_lock` và dòng "Khóa phòng" ở Lễ tân; payments sửa/xóa/tách/chuyển folio theo `fo.payment.edit|delete` (+ deposit); xóa khách khỏi phòng theo `fo.guest.delete|fo.booking.edit`.
+- FE: `v-feature` phản ứng (xám + tooltip "Bạn không có quyền"); `refreshPermissions` tự nạp lại quyền khi quay lại cửa sổ (focus/visibility, 15s) và khi API trả 403 → admin đổi quyền, nhân viên không cần đăng nhập lại.
+- Nút đã gắn guard: LockRoomPage (8), RoomPlanPage, RoomMapPage (khóa OOO/OOS), GuestInfoModal (Sửa/Lưu bảng/Scan/Nhập Excel).
+- Test: FE 652 pass (6 fail cũ); BE còn đúng 21F+28E baseline (đã sửa RoomOccupancyStatisticsTest cần quyền khóa phòng). Playwright: chỉ Xem → 4 nút xám + API 403; cấp/bỏ quyền lúc đang mở màn → nút sáng/xám không tải lại.
+- Chưa làm (không ẩn ô quyền theo yêu cầu khách): CreateMenuTab, ShiftWork, PostBillHK, OperationHistory, Allotment, các ô Thêm/Sửa/Xóa chưa có tác dụng.
+- Server: chạy `php artisan migrate` (+ `db:seed --class=RbacMatrixSeeder` nếu reset DB).
+- 09/12 (bổ sung): làm nốt ô quyền có chức năng thật — Tạo menu (`hk.create_menu.edit`: 8 nút FE + API products/product-categories, RequireWritePermission::SINGLE_WRITE), Công ty/đại lý (Lưu theo Thêm/Sửa, Nhập Excel), Xuất lịch sử thao tác (`mgmt.activity_log.export` FE + API), Xuất báo cáo buồng phòng (`hk.report.create` FE), ghi chú Danh sách công việc. Test BE ModuleScreenPermissionTest 11/11, FE 653 pass. Ô không có chức năng tương ứng trong hệ thống (Allotment thêm/sửa/xóa, No-show, Chuyển phòng xem/sửa/xóa, Thao tác nhanh sơ đồ, xóa hồ sơ khách, xóa/sửa log...) giữ nguyên, báo khách.
+
+### 09/12/2026 – Task 580 bổ sung: bấm lại icon Người đặt phòng hiện thông tin người đang chọn để sửa
+- Hộp người đặt nhận người đang chọn: có -> đổ sẵn tên/email/sđt/địa chỉ/ghi chú và lưu bằng PUT /bookers/{id} (BE tự đồng bộ bookings.contact_*); chưa chọn -> thêm mới như cũ.
+- Test: FE booker-quick-add-580 5/5, build OK; Playwright t580b.py: mở lại thấy đủ thông tin, sửa tên -> PUT 200, DB đổi tên. Đã xóa dữ liệu TEST580.
+
+### 09/12/2026 – Task 577: Nhận phòng nhanh (Sơ đồ phòng)
+- QuickAssignModal: thêm công tắc Ăn sáng cạnh Ở theo giờ (mặc định theo thông số DefaultBreakfast, gửi breakfast từng phòng); tên khách mặc định Guest 1; Giá phòng / Tăng-giảm giá / Giá thêm giường hiện dấu , hàng nghìn (utils/money-input.js).
+- Test: FE quick-assign-577 4/4, build OK; Playwright t577.py: công tắc bật theo thông số, giá 650,000, tắt ăn sáng -> booking_rooms.breakfast=0, booking_name Guest 1. Đã xóa booking test, trả phòng 801 về vacant_clean.
+
+### 09/12/2026 – Task 552: tách lại tiền ăn sáng ngày cũ theo khách đã ở đêm đó
+- NightAuditController::splitOldServices: người lớn mỗi đêm lấy từ booking_room_guests (ChildBreakfastService::adultsForNight; khách check out sớm vẫn tính cho các đêm trước ngày rời), phòng chưa gán khách thì dùng booking_rooms.adults như cũ; trẻ em lọc theo booking_room_children (chưa đến / đã check out trước đêm đó thì bỏ).
+- Test: NightAuditTest 3 test row_552 mới (73 pass nhóm liên quan); full BE 21F+28E = baseline, FE 6 lỗi cũ.

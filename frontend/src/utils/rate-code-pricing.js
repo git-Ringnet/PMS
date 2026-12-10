@@ -76,8 +76,8 @@ export function resolveRateCodePrice(rateCodes, {
   const plan = plans.find(item => String(item.Code) === activePlanCode)
     || plans.find(item => String(item.Code) === 'DEFAULT')
     || plans[0]
-  // Ngày trước lần điều chỉnh bảng giá giữ giá cũ đã lưu trên ngày đó.
-  const period = parsePeriod(mapping?.Period ?? plan?.Period)
+  // Task 526 (Th note 4/12): ngày trước lần điều chỉnh giá dùng bảng giá đã chụp của ngày đó.
+  const period = parsePeriod(mapping?.Period) || parsePeriod(plan?.Period)
   if (!period || typeof period !== 'object') return fallbackPrice
 
   const normalizedRoomClassCode = String(roomClassCode || '').trim()

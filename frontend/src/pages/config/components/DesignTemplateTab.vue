@@ -229,7 +229,7 @@ onMounted(() => {
               class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs">✕</button>
           </div>
         </div>
-        <button @click="createTemplate" 
+        <button v-feature="['config.template.create', 'Thêm mẫu in']" @click="createTemplate" 
           class="btn-pms-primary h-8 px-4 text-xs flex items-center gap-1.5 font-medium cursor-pointer shadow-xs">
           <Plus class="w-3.5 h-3.5" />
           <span>Tạo Mẫu</span>
@@ -288,7 +288,7 @@ onMounted(() => {
                     title="Sao chép nhân bản">
                     <Copy class="w-3.5 h-3.5" />
                   </button>
-                  <button @click="deleteTemplate(t)" 
+                  <button v-feature="['config.template.delete', 'Xóa mẫu in']" @click="deleteTemplate(t)" 
                     class="p-1.5 bg-slate-50 hover:bg-rose-50 border border-slate-200 hover:border-rose-200 rounded text-rose-500 hover:text-rose-700 cursor-pointer transition-colors"
                     title="Xóa mẫu">
                     <Trash2 class="w-3.5 h-3.5" />

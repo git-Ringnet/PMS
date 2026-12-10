@@ -93,6 +93,7 @@ export const createModuleMenuItem = (data) => http.post('/module-menu-items', da
 export const updateModuleMenuItem = (id, data) => http.put(`/module-menu-items/${id}`, data)
 export const deleteModuleMenuItem = (id) => http.delete(`/module-menu-items/${id}`)
 export const createPermissionScreen = (data) => http.post('/permission-screens', data)
+export const createModuleScreen = (data) => http.post('/permission-screens/module', data)
 export const fetchPermissionScreens = (params) => http.get('/permission-screens', { params })
 export const updatePermissionScreen = (screenCode, data) => http.put(`/permission-screens/${encodeURIComponent(screenCode)}`, data)
 export const deletePermissionScreen = (screenCode, params) => http.delete(`/permission-screens/${encodeURIComponent(screenCode)}`, { params })

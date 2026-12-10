@@ -704,6 +704,30 @@ class RbacMatrixSeeder extends Seeder
             }
         }
 
+        // Phân quyền màn hình 08/12: các chức năng (nút) trong màn hình là quyền riêng nằm dưới màn hình đó.
+        foreach (\App\Support\ScreenFeatures::all() as [$featureScreen, $featureKey, $featureName]) {
+            $screenDef = collect($screenDefinitions)->firstWhere('screen_code', $featureScreen);
+            if (!$screenDef) {
+                continue;
+            }
+            $featureCode = \App\Support\ScreenFeatures::code($featureScreen, $featureKey);
+            $perm = Permission::on($system)->updateOrCreate(
+                ['code' => $featureCode],
+                [
+                    'name' => $featureName,
+                    'module' => $screenDef['module'],
+                    'application_code' => $screenDef['app'],
+                    'screen_code' => $screenDef['screen_code'],
+                    'screen_name' => $screenDef['screen_name'],
+                    'action' => $featureKey,
+                    'screen_type' => 'feature',
+                    'sort_order' => $order++,
+                ]
+            );
+            $createdPermissionIds[] = $perm->id;
+            $codeToIdMap[$featureCode] = $perm->id;
+        }
+
         $this->command?->info("Updated/Created " . count($createdPermissionIds) . " permissions across " . count($screenDefinitions) . " detailed screens.");
 
         // ── 2. Thiết lập ánh xạ quyền mặc định cho từng Role ──
@@ -863,6 +887,13 @@ class RbacMatrixSeeder extends Seeder
             }
         }
 
+        // Vai trò mặc định có quyền cũ nào thì được cấp chức năng trong màn hình tương ứng.
+        foreach ($roleMappings as $roleCode => $perms) {
+            if (is_array($perms) && !(isset($perms[0]) && is_int($perms[0]))) {
+                $roleMappings[$roleCode] = array_values(array_unique(array_merge($perms, \App\Support\ScreenFeatures::derive($perms))));
+            }
+        }
+
         // ── 3. Đồng bộ role_permissions (bảng gốc) ──
         $roles = Role::on($system)->get()->keyBy('code');
         foreach ($roleMappings as $roleCode => $perms) {
@@ -968,6 +999,9 @@ class RbacMatrixSeeder extends Seeder
                 }
             }
         }
+
+        // Phân quyền màn hình 08/12: bộ quyền riêng theo phân hệ (Sales, Buồng phòng, Minibar...) cấp theo quyền gốc.
+        \App\Support\ModuleScreens::sync(true);
 
         // ── 6. Gán Super Admin cho user Super Admin ──
         $superRole = $roles->get('super_admin');

@@ -2993,7 +2993,7 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
                 </svg>
               </button>
               <div v-if="showBulkStatusMenu" class="bulk-status-menu absolute right-0 top-full z-50 mt-2 w-60 rounded-xl border border-slate-300 bg-slate-100 p-1.5 shadow-lg" @click.stop>
-                <button v-for="option in bulkStatusOptions" :key="option.code" type="button" class="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left text-xs text-slate-700 hover:bg-white transition-colors cursor-pointer" @click="applyBulkStatusFromMenu(option.code)">
+                <button v-for="option in bulkStatusOptions" :key="option.code" type="button" class="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left text-xs text-slate-700 hover:bg-white transition-colors cursor-pointer" v-feature="['ooo', 'oos'].includes(option.code) ? ['fo.room_lock.create', 'Khóa phòng'] : null" @click="applyBulkStatusFromMenu(option.code)">
                   <RoomIcon :name="option.icon" :monochrome="false" :class="option.iconClass" class="h-5 w-5" />
                   <span>{{ option.label }}</span>
                 </button>
@@ -4724,7 +4724,7 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
           <template
             v-if="contextMenu.room.booking_code && contextMenu.room.booking_status !== 'occupied' && contextMenu.room.booking_status !== 'checkout'">
             <!-- Đăng ký -->
-            <button v-if="moduleContext !== 'housekeeping'" @click="triggerMenuItem('Đăng ký')"
+            <button v-if="moduleContext !== 'housekeeping'" v-feature="'fo.room_map.open_booking'" @click="triggerMenuItem('Đăng ký')"
               class="w-full flex items-center gap-2.5 px-3 py-2 text-xs hover:bg-slate-200 transition-colors text-left bg-transparent border-none cursor-pointer text-slate-800">
               <svg class="w-4.5 h-4.5 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -4739,7 +4739,7 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
             <div class="h-px bg-slate-300 my-1"></div>
 
             <!-- Nhận phòng -->
-            <button v-if="moduleContext === 'frontdesk' && can('fo.checkin')" @click="handleQuickCheckinFromMenu()"
+            <button v-if="moduleContext === 'frontdesk' && can('fo.checkin')" v-feature="'fo.room_map.quick_checkin'" @click="handleQuickCheckinFromMenu()"
               class="w-full flex items-center gap-2.5 px-3 py-2 text-xs hover:bg-slate-200 transition-colors text-left bg-transparent border-none cursor-pointer text-slate-800">
               <svg class="w-4.5 h-4.5 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -4749,7 +4749,7 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
             </button>
 
             <!-- In phiếu ăn sáng -->
-            <button v-if="moduleContext === 'frontdesk'" @click="triggerMenuItem('In phiếu ăn sáng')"
+            <button v-if="moduleContext === 'frontdesk'" v-feature="'fo.room_map.print'" @click="triggerMenuItem('In phiếu ăn sáng')"
               class="w-full flex items-center gap-2.5 px-3 py-2 text-xs hover:bg-slate-200 transition-colors text-left bg-transparent border-none cursor-pointer text-slate-800">
               <svg class="w-4.5 h-4.5 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -4763,7 +4763,7 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
             </button>
 
             <!-- In mẫu đăng ký -->
-            <button v-if="moduleContext === 'frontdesk'" @click="triggerMenuItem('In mẫu đăng ký')"
+            <button v-if="moduleContext === 'frontdesk'" v-feature="'fo.room_map.print'" @click="triggerMenuItem('In mẫu đăng ký')"
               class="w-full flex items-center gap-2.5 px-3 py-2 text-xs hover:bg-slate-200 transition-colors text-left bg-transparent border-none cursor-pointer text-slate-800">
               <svg class="w-4.5 h-4.5 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -4775,7 +4775,7 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
             </button>
 
             <!-- Chuyển tình trạng phòng (Button dạng pill xanh lam ở dưới cùng - Ảnh 2) -->
-            <div v-if="canChangeRoomStatus" class="relative group mt-1 px-1.5 pb-1">
+            <div v-if="canChangeRoomStatus" v-feature="'fo.room_map.room_status'" class="relative group mt-1 px-1.5 pb-1">
               <div
                 class="flex items-center justify-between px-3 py-2 text-xs font-bold transition-colors cursor-pointer select-none text-white rounded-xl shadow-xs"
                 :style="{ background: 'var(--pms-custom-theme, #7bc4ff)' }">
@@ -4825,7 +4825,7 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
           <!-- CASE 2: PHÒNG TRỐNG KHÔNG CÓ GÌ CẢ (Ảnh 1 trong hình đính kèm) -->
           <template v-else-if="!contextMenu.room.booking_code">
             <!-- Giao phòng nhanh -->
-            <button v-if="moduleContext === 'frontdesk'" @click="triggerMenuItem('Giao phòng nhanh')"
+            <button v-if="moduleContext === 'frontdesk'" v-feature="'fo.room_map.quick_checkin'" @click="triggerMenuItem('Giao phòng nhanh')"
               class="w-full flex items-center gap-2.5 px-3 py-2 text-xs hover:bg-slate-200 transition-colors text-left bg-transparent border-none cursor-pointer text-slate-800">
               <svg class="w-4.5 h-4.5 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -4839,7 +4839,7 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
             </button>
 
             <!-- Chuyển tình trạng phòng (Button dạng pill xanh lam) -->
-            <div v-if="canChangeRoomStatus" class="relative group mt-1 px-1.5 pb-1">
+            <div v-if="canChangeRoomStatus" v-feature="'fo.room_map.room_status'" class="relative group mt-1 px-1.5 pb-1">
               <div
                 class="flex items-center justify-between px-3 py-2 text-xs font-bold transition-colors cursor-pointer select-none text-white rounded-xl shadow-xs"
                 :style="{ background: 'var(--pms-custom-theme, #7bc4ff)' }">
@@ -4899,7 +4899,7 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
           <!-- CASE 3: PHÒNG ĐÃ NHẬN / IN-HOUSE (Ảnh 3) -->
           <template v-else>
             <!-- Thông tin -->
-            <button v-if="moduleContext === 'frontdesk'" @click="showRoomInfo(contextMenu.room)"
+            <button v-if="moduleContext === 'frontdesk'" v-feature="'fo.room_map.room_info'" @click="showRoomInfo(contextMenu.room)"
               class="w-full flex items-center gap-2.5 px-3 py-2 text-xs hover:bg-slate-200 transition-colors text-left bg-transparent border-none cursor-pointer text-slate-800">
               <svg class="w-4.5 h-4.5 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -4911,7 +4911,7 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
             </button>
 
             <!-- Đăng ký -->
-            <button v-if="moduleContext !== 'housekeeping'" @click="triggerMenuItem('Đăng ký')"
+            <button v-if="moduleContext !== 'housekeeping'" v-feature="'fo.room_map.open_booking'" @click="triggerMenuItem('Đăng ký')"
               class="w-full flex items-center gap-2.5 px-3 py-2 text-xs hover:bg-slate-200 transition-colors text-left bg-transparent border-none cursor-pointer text-slate-800">
               <svg class="w-4.5 h-4.5 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -4923,7 +4923,7 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
               <span>Đăng ký</span>
             </button>
 
-            <button v-if="moduleContext === 'reservation'" @click="triggerMenuItem('Đặt cọc')"
+            <button v-if="moduleContext === 'reservation'" v-feature="'fo.room_map.deposit'" @click="triggerMenuItem('Đặt cọc')"
               class="w-full flex items-center gap-2.5 px-3 py-2 text-xs hover:bg-slate-200 transition-colors text-left bg-transparent border-none cursor-pointer text-slate-800">
               <svg class="w-4.5 h-4.5 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -4934,7 +4934,7 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
             </button>
 
             <!-- Hóa đơn -->
-            <button v-if="moduleContext === 'frontdesk'" @click="triggerMenuItem('Hóa đơn')"
+            <button v-if="moduleContext === 'frontdesk'" v-feature="'fo.room_map.open_bill'" @click="triggerMenuItem('Hóa đơn')"
               class="w-full flex items-center gap-2.5 px-3 py-2 text-xs hover:bg-slate-200 transition-colors text-left bg-transparent border-none cursor-pointer text-slate-800">
               <svg class="w-4.5 h-4.5 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -4947,7 +4947,7 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
             </button>
 
             <!-- Nhóm hóa đơn -->
-            <button v-if="moduleContext === 'frontdesk'" @click="triggerMenuItem('Nhóm hóa đơn')"
+            <button v-if="moduleContext === 'frontdesk'" v-feature="'fo.room_map.open_bill'" @click="triggerMenuItem('Nhóm hóa đơn')"
               class="w-full flex items-center gap-2.5 px-3 py-2 text-xs hover:bg-slate-200 transition-colors text-left bg-transparent border-none cursor-pointer text-slate-800">
               <svg class="w-4.5 h-4.5 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -4961,7 +4961,7 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
             <div class="h-px bg-slate-300 my-1"></div>
 
             <!-- Thêm dịch vụ buồng phòng: chỉ hiển thị khi Room Map được mở từ Housekeeping -->
-            <button v-if="route.path === '/housekeeping'" @click="triggerMenuItem('Thêm dịch vụ buồng phòng')"
+            <button v-if="route.path === '/housekeeping'" v-feature="'fo.room_map.hk_service'" @click="triggerMenuItem('Thêm dịch vụ buồng phòng')"
               class="w-full flex items-center gap-2.5 px-3 py-2 text-xs hover:bg-slate-200 transition-colors text-left bg-transparent border-none cursor-pointer text-slate-800">
               <svg class="w-4.5 h-4.5 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -4972,7 +4972,7 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
             </button>
 
             <!-- Chuyển Phòng -->
-            <button v-if="moduleContext === 'frontdesk'" @click="triggerMenuItem('Chuyển Phòng')"
+            <button v-if="moduleContext === 'frontdesk'" v-feature="'fo.room_map.room_move'" @click="triggerMenuItem('Chuyển Phòng')"
               class="w-full flex items-center gap-2.5 px-3 py-2 text-xs hover:bg-slate-200 transition-colors text-left bg-transparent border-none cursor-pointer text-slate-800">
               <svg class="w-4.5 h-4.5 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -4982,7 +4982,7 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
             </button>
 
             <!-- Thông báo -->
-            <button v-if="moduleContext === 'frontdesk'" @click="triggerMenuItem('Thông báo')"
+            <button v-if="moduleContext === 'frontdesk'" v-feature="'fo.room_map.notice'" @click="triggerMenuItem('Thông báo')"
               class="w-full flex items-center gap-2.5 px-3 py-2 text-xs hover:bg-slate-200 transition-colors text-left bg-transparent border-none cursor-pointer text-slate-800">
               <svg class="w-4.5 h-4.5 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -4994,7 +4994,7 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
 
             <!-- Hủy nhận phòng (chỉ hiển thị khi phòng đang ở có ngày đến = ngày hệ thống) -->
             <button v-if="moduleContext === 'frontdesk' && canShowUndoCheckinForRoom(contextMenu.room)"
-              @click="handleUndoCheckinFromMenu()"
+              v-feature="'fo.room_map.undo_checkin'" @click="handleUndoCheckinFromMenu()"
               class="w-full flex items-center gap-2.5 px-3 py-2 text-xs hover:bg-slate-200 transition-colors text-left bg-transparent border-none cursor-pointer text-slate-800">
               <svg class="w-4.5 h-4.5 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -5008,7 +5008,7 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
             </button>
 
             <!-- In phiếu ăn sáng -->
-            <button v-if="moduleContext === 'frontdesk'" @click="triggerMenuItem('In phiếu ăn sáng')"
+            <button v-if="moduleContext === 'frontdesk'" v-feature="'fo.room_map.print'" @click="triggerMenuItem('In phiếu ăn sáng')"
               class="w-full flex items-center gap-2.5 px-3 py-2 text-xs hover:bg-slate-200 transition-colors text-left bg-transparent border-none cursor-pointer text-slate-800">
               <svg class="w-4.5 h-4.5 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -5022,7 +5022,7 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
             </button>
 
             <!-- In mẫu đăng ký -->
-            <button v-if="moduleContext === 'frontdesk'" @click="triggerMenuItem('In mẫu đăng ký')"
+            <button v-if="moduleContext === 'frontdesk'" v-feature="'fo.room_map.print'" @click="triggerMenuItem('In mẫu đăng ký')"
               class="w-full flex items-center gap-2.5 px-3 py-2 text-xs hover:bg-slate-200 transition-colors text-left bg-transparent border-none cursor-pointer text-slate-800">
               <svg class="w-4.5 h-4.5 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -5034,7 +5034,7 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
             </button>
 
             <!-- Chuyển tình trạng phòng (Button dạng pill xanh lam Ảnh 3) -->
-            <div v-if="canChangeRoomStatus" class="relative group mt-1 px-1.5 pb-1">
+            <div v-if="canChangeRoomStatus" v-feature="'fo.room_map.room_status'" class="relative group mt-1 px-1.5 pb-1">
               <div
                 class="flex items-center justify-between px-3 py-2 text-xs font-bold transition-colors cursor-pointer select-none text-white rounded-xl shadow-xs"
                 :style="{ background: 'var(--pms-custom-theme, #7bc4ff)' }">
@@ -5548,7 +5548,7 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
               </svg>
               Đóng
             </button>
-            <button type="button" class="btn-pms-primary h-8 px-4 text-xs font-semibold rounded-lg flex items-center gap-1.5 cursor-pointer" @click="submitRoomLock()">
+            <button type="button" class="btn-pms-primary h-8 px-4 text-xs font-semibold rounded-lg flex items-center gap-1.5 cursor-pointer" v-feature="['fo.room_lock.create', 'Khóa phòng']" @click="submitRoomLock()">
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
               </svg>
