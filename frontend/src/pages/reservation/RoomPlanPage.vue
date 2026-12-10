@@ -1737,9 +1737,7 @@ async function loadBookings() {
         const bookingBalance = Math.max(0, bookingTotalAmount - depositAmount - paidAmount)
 
         b.booking_rooms.forEach(br => {
-          // A moved room is the completed source segment of a room move. Keep
-          // it on the plan for history, but never let it behave as an active
-          // stay or an actionable booking.
+          // A moved source segment only contributes history before the transfer day.
           if (![0, 1, 2, 100].includes(Number(br.status))) return
           const isMoveHistory = Number(br.status) === 100
           const isVirtual = !br.room_number
@@ -2202,6 +2200,7 @@ function isCellOccupied(roomNo, date) {
     : formatDateStr(date)
 
   return roomBookings.some(bk => {
+    if (bk.isMoveHistory) return false
     const checkInDateStr = formatDateStr(parseDateTime(bk.checkIn))
     const checkOutDateStr = formatDateStr(parseDateTime(bk.checkOut))
 
@@ -2676,6 +2675,7 @@ const processedBookings = computed(() => {
     
     const checkInDateStr = formatDateStr(checkInDate)
     const checkOutDateStr = formatDateStr(checkOutDate)
+    if (bk.isMoveHistory && checkInDateStr >= checkOutDateStr) return
     const isPersistedDayUse = Boolean(bk.isDayUse) && checkInDateStr === checkOutDateStr
     const isDayUse = Boolean(isPersistedDayUse || checkInDateStr === checkOutDateStr)
     const isLockItem = bk.code === 'LOCK' || bk.type === 'OOO' || bk.type === 'OOS'
@@ -2760,6 +2760,11 @@ const processedBookings = computed(() => {
       baseSpan = isLockEndedEarly ? (endIdx - startIdx) : (endIdx - startIdx + 1)
     }
     let span = Math.max(1, baseSpan)
+    if (bk.isMoveHistory) {
+      // Dừng thanh trước ô ngày chuyển để phòng nguồn hiển thị được lượt mới.
+      const endBoundary = isCheckOutVisible ? endIdx : days.value.length
+      span = endBoundary - startIdx - leftRatio
+    }
     const dayUseLayout = resolveRoomPlanDayUseLayout({
       isDayUse: isPersistedDayUse,
       showNights: showNights.value,
@@ -2821,7 +2826,7 @@ const processedBookings = computed(() => {
       isDayUseLayout: Boolean(dayUseLayout),
       dayUseLayoutFallback: Boolean(dayUseLayout?.isFallback),
       // Dòng 395: giai đoạn giữ phòng để phát hiện trùng số phòng.
-      _range: roomPlanStayRange({
+      _range: bk.isMoveHistory ? null : roomPlanStayRange({
         start: checkInDateStr,
         end: checkOutDateStr,
         isLock: isLockItem,
@@ -3582,10 +3587,10 @@ async function handleResizeMouseUp(event) {
 }
 
 function handleBookingContextMenu(booking, event) {
+  if (booking.isMoveHistory) return
+
   event.preventDefault()
   event.stopPropagation()
-
-  if (booking.isMoveHistory) return
 
   const isRoomLock = booking.code === 'LOCK' || booking.type === 'OOO' || booking.type === 'OOS' || booking.isLockRoom
   if (isHousekeepingModule.value && !isRoomLock) return
@@ -4416,7 +4421,7 @@ async function handleDrop(targetRoom, targetDay, event) {
       const roomBookings = processedBookings.value[rKey] || processedBookings.value[targetRoomNumber] || []
 
       const isLockedOrOccupied = roomBookings.some(b => {
-        if (b.bookingRoomId === bk.bookingRoomId) return false
+        if (b.isMoveHistory || b.bookingRoomId === bk.bookingRoomId) return false
         const startStr = formatDateStr(parseDateTime(b.checkIn))
         const endStr = formatDateStr(parseDateTime(b.checkOut))
         const isLockItem = b.code === 'LOCK' || b.type === 'OOO' || b.type === 'OOS'
@@ -5416,13 +5421,14 @@ function getRoomStatusIconName(item) {
                     @mouseenter="showTooltip(bk, $event)"
                     @mousemove="updateTooltipPosition($event)"
                     @mouseleave="hideTooltip"
-                    @click.stop
+                    @click="!bk.isMoveHistory && $event.stopPropagation()"
                     @dblclick.prevent.stop="handleBookingDblClick(bk)"
-                    @contextmenu.prevent.stop="handleBookingContextMenu(bk, $event)"
+                    @contextmenu="handleBookingContextMenu(bk, $event)"
                     draggable="false"
                     @pointerdown="handleBookingPointerDown(bk, $event)"
-                    class="absolute top-[2px] h-[33px] border-t border-b flex items-center z-10 text-xs font-normal leading-tight select-none shadow-xs hover:brightness-95 hover:shadow-md transition-[filter,box-shadow] duration-150"
+                    class="absolute top-[2px] h-[33px] border-t border-b flex items-center text-xs font-normal leading-tight select-none shadow-xs hover:brightness-95 hover:shadow-md transition-[filter,box-shadow] duration-150"
                     :class="[
+                      bk.isMoveHistory ? 'z-[1]' : 'z-10',
                       isBookingMatched(bk) ? getBookingClass(bk.type) : 'bg-slate-100 text-slate-400 border-slate-200 opacity-60',
                       splittingBooking?.bookingRoomId === bk.bookingRoomId ? 'z-30 overflow-visible' : 'overflow-hidden',
                       draggedBooking?.bookingRoomId === bk.bookingRoomId ? 'opacity-0' : '',
