@@ -395,11 +395,11 @@ const vietnamToday = () => {
 const applyWeeklyDateRange = (tab) => {
   if (!isWeeklyRoomReport(tab)) return
   const preset = tab.parameters.p_week_preset || 'this_week'
+  if (preset === 'custom') return
   const anchor = parseIsoDate(systemDate.value || vietnamToday()) || parseIsoDate(vietnamToday())
   let start = mondayOf(anchor)
   if (preset === 'last_week') start = addDays(start, -7)
   if (preset === 'next_week') start = addDays(start, 7)
-  if (preset === 'custom') start = mondayOf(parseIsoDate(tab.parameters.p_from_date) || start)
   tab.parameters.p_from_date = formatIsoDate(start)
   tab.parameters.p_to_date = formatIsoDate(addDays(start, 6))
 }
