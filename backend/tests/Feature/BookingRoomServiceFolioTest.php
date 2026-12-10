@@ -2756,6 +2756,39 @@ class BookingRoomServiceFolioTest extends TestCase
         $this->assertDatabaseHas('booking_room_services', ['booking_room_id' => $room->id, 'service_bill_id' => $positive->Ma, 'guest_id' => $guest2->id]);
     }
 
+    /** Task 554: kéo chuyển đặt cọc / thanh toán trước sang khách khác trong cùng phòng. */
+    public function test_transfer_deposit_and_advance_to_another_guest_in_the_same_room(): void
+    {
+        $user = $this->createFolioUser();
+        SystemDateRoll::create(['system_date' => '2026-08-06', 'actual_date' => now(), 'shift' => '1', 'username' => $user->username]);
+        $booking = Booking::create([
+            'booking_name' => 'GAL37', 'arrival_date' => '2026-08-06', 'departure_date' => '2026-08-07',
+            'num_of_days' => 1, 'booking_date' => '2026-08-06', 'created_by' => $user->username, 'status' => Booking::STATUS_CHECKIN,
+        ]);
+        $room = $this->makeRoom($booking, 'GAL37-609');
+        $room->update(['status' => BookingRoom::STATUS_CHECKED_IN]);
+        $guest1 = Guest::create(['full_name' => 'Guest 1']);
+        $guest2 = Guest::create(['full_name' => 'Guest 2']);
+        BookingRoomGuest::create(['booking_room_id' => $room->id, 'guest_id' => $guest1->id, 'is_primary' => true, 'status' => BookingRoomGuest::STATUS_CHECKED_IN]);
+        BookingRoomGuest::create(['booking_room_id' => $room->id, 'guest_id' => $guest2->id, 'is_primary' => false, 'status' => BookingRoomGuest::STATUS_CHECKED_IN]);
+        $base = ['booking_id' => $booking->id, 'booking_room_id' => $room->id, 'guest_id' => $guest1->id, 'date' => '2026-08-06',
+            'folio_id' => 1, 'status' => \App\Models\Payment::STATUS_PENDING, 'edit_flag' => 0];
+        $deposit = \App\Models\Payment::create($base + ['amount' => 500000, 'pack2' => \App\Models\Payment::PACK2_DEPOSIT]);
+        $advance = \App\Models\Payment::create($base + ['amount' => 300000, 'pack4' => \App\Models\Payment::PACK4_ADVANCE]);
+
+        $response = $this->actingAs($user)->postJson('/api/payments/transfer', [
+            'payment_ids' => [$deposit->id, $advance->id], 'target_booking_id' => $booking->id,
+            'target_room_id' => $room->id, 'target_guest_id' => $guest2->id,
+        ]);
+        $this->assertTrue($response->isSuccessful(), $response->getContent());
+
+        $this->assertSame(1, (int) $deposit->fresh()->edit_flag);
+        $this->assertSame(1, (int) $advance->fresh()->edit_flag);
+        $moved = \App\Models\Payment::where('booking_room_id', $room->id)->where('edit_flag', 0)->get();
+        $this->assertEqualsCanonicalizing([500000, 300000], $moved->pluck('amount')->map(fn ($v) => (int) $v)->all());
+        $this->assertTrue($moved->every(fn ($p) => (string) $p->guest_id === (string) $guest2->id));
+    }
+
     /** Tách dịch vụ: bill FO gắn thẳng vào phòng (không có dòng booking_room_services) báo "Có dịch vụ không thuộc phòng đã chọn". */
     public function test_split_folio_splits_direct_room_bill_by_amount(): void
     {

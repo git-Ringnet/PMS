@@ -102,10 +102,17 @@ const onAmountInput = (event) => {
   amount.value = digits ? Number(digits).toLocaleString('en-US') : ''
 }
 
+// Nhập số tiền bằng hoặc vượt tổng đã chọn: báo ngay dưới ô, không im lặng bỏ qua khi bấm Tách.
+const amountError = computed(() => {
+  const numericAmount = parseAmount(amount.value)
+  if (numericAmount > 0 && numericAmount >= props.totalAmount) return `Số tiền tách phải nhỏ hơn tổng đã chọn (${amountLabel.value} đ).`
+  return ''
+})
+
 const submit = () => {
   if (!props.selectedCount || props.loading) return
   const numericAmount = parseAmount(amount.value)
-  if (!folio.value || !(numericAmount > 0) || numericAmount >= props.totalAmount) return
+  if (!folio.value || !(numericAmount > 0) || amountError.value) return
   emit('split', {
     folio: Number(folio.value),
     amount: numericAmount
@@ -137,10 +144,11 @@ const submit = () => {
           <div class="text-center font-semibold text-[#000000D9]">Tổng đã chọn: <span class="text-[#155DFC]">{{ amountLabel }}</span> đ</div>
           <label class="flex items-center justify-center gap-4 font-semibold text-[#000000D9]">Số tiền
             <div class="relative w-44">
-              <input :value="amount" type="text" inputmode="numeric" required @input="onAmountInput" class="h-8 w-full rounded-lg border border-[#F1DD8A] bg-[#FFF8DB] px-2 pr-7 text-right font-normal text-[#000000D9] outline-none focus:border-amber-500" />
+              <input :value="amount" type="text" inputmode="numeric" required @input="onAmountInput" class="h-8 w-full rounded-lg border bg-[#FFF8DB] px-2 pr-7 text-right font-normal text-[#000000D9] outline-none" :class="amountError ? 'border-red-500' : 'border-[#F1DD8A] focus:border-amber-500'" />
               <button v-if="amount" type="button" title="Xóa số tiền" @click="amount = ''" class="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500"><X class="h-3.5 w-3.5" /></button>
             </div>
           </label>
+          <p v-if="amountError" class="text-center text-xs font-normal text-red-600" data-testid="split-amount-error">{{ amountError }}</p>
         </div>
 
         <label class="flex items-center justify-center gap-4 font-semibold text-[#000000D9]">Folio
@@ -154,7 +162,7 @@ const submit = () => {
       </div>
 
       <div class="flex justify-end border-t border-slate-200 bg-white px-4 py-3">
-        <button type="button" @click="submit" :disabled="!selectedCount || !folio || !parseAmount(amount)" class="btn-pms-primary"><Scissors class="h-3.5 w-3.5" /> Tách</button>
+        <button type="button" @click="submit" :disabled="!selectedCount || !folio || !parseAmount(amount) || !!amountError" class="btn-pms-primary"><Scissors class="h-3.5 w-3.5" /> Tách</button>
       </div>
     </div>
   </div>

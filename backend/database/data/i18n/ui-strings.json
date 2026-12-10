@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-10T03:33:23.522Z",
- "count": 6469,
+ "generated_at": "2026-12-10T03:55:37.873Z",
+ "count": 6470,
  "items": [
   {
    "source": "- Bảo mật nâng cao",
@@ -53903,6 +53903,16 @@
     {
      "area": "F&B › SplitByAmountModal",
      "route": "/fnb"
+    }
+   ]
+  },
+  {
+   "source": "Số tiền tách phải nhỏ hơn tổng đã chọn ({0} đ).",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Lễ tân › SplitServiceModal",
+     "route": "/frontdesk"
     }
    ]
   },
