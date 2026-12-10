@@ -52,7 +52,7 @@ final class TotalRevenueDataAdapter
     ];
 
     private const FO_EXCLUDED = [
-        'RM', 'EB', 'TO', 'TS', 'EI', 'EP', 'ER', 'KC', 'LO', 'UP', 'MB', 'LA', 'BR', 'SP', 'S1', 'S2', 'S3',
+        'RM', 'EB', 'TO', 'TS', 'DO', 'PU', 'EI', 'EP', 'ER', 'KC', 'LO', 'UP', 'MB', 'LA', 'BR', 'BK', 'SP', 'S1', 'S2', 'S3',
         'S4', 'S5', 'S6', 'S7', 'TI', 'FB', 'BD', 'BF', 'RF', 'RB', 'PC',
     ];
 
@@ -181,7 +181,7 @@ final class TotalRevenueDataAdapter
             'EP' => $serviceId === 'EP',
             'ER' => in_array($serviceId, ['EI', 'ER', 'KC', 'LO', 'UP'], true),
             'Tour' => $serviceId === 'TO',
-            'Transportation' => $serviceId === 'TS',
+            'Transportation' => in_array($serviceId, ['TS', 'DO', 'PU'], true),
             'Miscell' => $departmentId === 'FO' && ! in_array($serviceId, $foExcluded, true),
             'Food' => $serviceId === 'RF',
             'Beverage' => in_array($serviceId, ['RB', 'PC'], true),
@@ -191,7 +191,7 @@ final class TotalRevenueDataAdapter
                 || ($departmentId === 'FO' && $serviceId === 'FB'),
             'Minibar' => $serviceId === 'MB',
             'Laundry' => $serviceId === 'LA',
-            'Broken' => in_array($departmentId, ['FO', 'HK'], true) && $serviceId === 'BR',
+            'Broken' => in_array($departmentId, ['FO', 'HK'], true) && in_array($serviceId, ['BR', 'BK'], true),
             'SPA' => in_array($serviceId, self::SPA_CODES, true),
             'Karaoke' => $departmentId === 'SK' && in_array($serviceId, ['MK', 'MS', 'KR'], true),
             'Shop' => $serviceId === 'SR',
