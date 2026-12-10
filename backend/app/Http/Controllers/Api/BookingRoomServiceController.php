@@ -2921,7 +2921,7 @@ class BookingRoomServiceController extends Controller
                 $negative = $original->replicate();
                 $negative->Amount = -$oldAmount; $negative->Edit = 1; $negative->Status = 3; $negative->PaymentId = null; $negative->VatId = null;
                 $negative->Pack1 = (string) $original->Ma; $negative->AdjustmentBillId = $original->Ma; $negative->IsAdjustment = true;
-                $negative->DescriptionServive = 'Dòng âm điều chỉnh tiền phòng: ' . $reason; $negative->CreatedUser = $user; $negative->CreatedDate = now(); $negative->CreatedHour = now()->format('H:i'); $negative->save();
+                /* Task 459 (note 09/12): dòng âm là bản đảo của bill gốc nên mang đúng mô tả bill gốc (replicate sau khi đã ghi chú điều chỉnh). */ $negative->CreatedUser = $user; $negative->CreatedDate = now(); $negative->CreatedHour = now()->format('H:i'); $negative->save();
                 ServiceBillDetail::where('BillServiceId', $original->Ma)->delete(); BookingRoomService::where('service_bill_id', $original->Ma)->delete(); RoomNightBill::where('bill_id', $original->Ma)->delete();
             }
             $roomService = HotelService::where('code', 'RM')->first();

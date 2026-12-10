@@ -625,8 +625,9 @@ const chargeEarlyCheckout = async () => {
   if (!earlyCheckoutData.value || earlyChargeDates.value.length === 0) { checkoutError.value = 'Chọn ít nhất một ngày để charge tiền phòng.'; return }
   isServiceOperationLoading.value = true
   try {
+    // Task 459: không gửi mô tả riêng; server ghi mô tả chuẩn như tiền phòng thường (vd "Dịch vụ phòng nghỉ 108").
     for (const date of earlyChargeDates.value) {
-      await postRoomCharge({ booking_room_id: earlyCheckoutData.value.room_id, date_from: date, date_to: date, mode: 'auto', folio: 1, charge_percent: earlyChargePercent.value, description: 'Tiền phòng các đêm còn lại khi checkout sớm', currency: 'VND' })
+      await postRoomCharge({ booking_room_id: earlyCheckoutData.value.room_id, date_from: date, date_to: date, mode: 'auto', folio: 1, charge_percent: earlyChargePercent.value, currency: 'VND' })
     }
     await refreshCheckoutData()
     showEarlyChargeModal.value = false

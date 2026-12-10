@@ -484,6 +484,40 @@ class CheckoutBusinessRulesTest extends TestCase
         $this->assertDatabaseHas('service_bill_details', ['BillServiceId' => $adjustment->Ma, 'Ma' => 3, 'ServiceId' => 'RM', 'Amount' => -100000]);
     }
 
+    /** Task 459: charge các đêm còn lại khi check out sớm (màn Hóa đơn không gửi mô tả) ghi mô tả chuẩn của tiền phòng. */
+    public function test_task_459_early_checkout_room_charge_uses_the_standard_room_description(): void
+    {
+        $this->room->update(['rate' => 500000, 'base_price' => 500000]);
+
+        $this->postJson('/api/booking-room-services/post-room-charge', [
+            'booking_room_id' => $this->room->id, 'date_from' => '2026-08-05', 'date_to' => '2026-08-05',
+            'mode' => 'auto', 'folio' => 1, 'charge_percent' => 100, 'currency' => 'VND',
+        ])->assertSuccessful();
+
+        $bill = ServiceBill::where('RentalRoomId1', $this->room->id)->where('ServiceId', 'RM')->whereDate('Date', '2026-08-05')->firstOrFail();
+        $this->assertSame('Dịch vụ phòng nghỉ 101', $bill->DescriptionServive);
+    }
+
+    /** Task 459 (note 09/12): dòng âm điều chỉnh tiền phòng mang đúng mô tả bill gốc, không ghi "Dòng âm điều chỉnh tiền phòng: ...". */
+    public function test_task_459_adjust_room_rate_negative_line_keeps_the_original_description(): void
+    {
+        $original = ServiceBill::create([
+            'Date' => '2026-08-03', 'OpenTime' => '12:00', 'Guest' => $this->guest->full_name,
+            'DepartmentId' => 'FO', 'ServiceId' => 'RM', 'DescriptionServive' => 'Dịch vụ phòng nghỉ 101', 'Amount' => 650000,
+            'Username' => 'checkout_rules_user', 'Edit' => 0, 'Status' => 1, 'RegisterId1' => $this->booking->id, 'RegisterID2' => $this->booking->id,
+            'RentalRoomId1' => $this->room->id, 'RentalRoomId2' => $this->room->id,
+        ]);
+
+        $this->postJson("/api/bookings/{$this->booking->id}/adjust-room-rate", [
+            'booking_room_id' => $this->room->id, 'service_date' => '2026-08-03', 'rate' => 700000, 'reason' => 'abc',
+        ])->assertSuccessful();
+
+        $negative = ServiceBill::where('AdjustmentBillId', $original->Ma)->where('Amount', -650000)->firstOrFail();
+        $this->assertSame('Dịch vụ phòng nghỉ 101 (Điều chỉnh: abc)', $original->fresh()->DescriptionServive);
+        $this->assertSame($original->fresh()->DescriptionServive, $negative->DescriptionServive);
+        $this->assertStringNotContainsString('Dòng âm điều chỉnh tiền phòng', $negative->DescriptionServive);
+    }
+
     public function test_adjust_room_rate_for_many_rooms_in_one_request_skips_nights_outside_each_stay(): void
     {
         Room::create(['room_number' => '102', 'room_form_id' => RoomForm::firstOrFail()->id, 'room_class_id' => $this->room->room_class_id, 'floor' => 1, 'status' => 'occupied']);
