@@ -9,6 +9,35 @@
 - **Ngày ghi**: `YYYY-MM-DD`
 - **Module / Nghiệp vụ**: Tên module (Housekeeping, Booking, Thu ngân, Cài đặt,...)
 
+## [2026-12-08] - Báo cáo Lễ tân & Điều hành (`TC_BC_LT_01`–`TC_BC_LT_12`, `D300–D370`)
+
+- **Phạm vi & Nguyên tắc**: Triển khai hoàn thiện toàn bộ lỗi cô lập của nhóm báo cáo Lễ tân/Housekeeping/Công nợ (`2026_12_08_013000`–`015500`) và tạo mới 6 báo cáo còn thiếu (`D365`–`D370`: `2026_12_08_016000`–`018500`) cùng 6 reference templates và tài liệu `.codex/docs/reports/`. Không sửa các file dùng chung và không migrate trực tiếp `pms_hkt1..4`.
+- **Các thay đổi chính**:
+  - `013000` (`D347`): tối ưu `rpt_room_forecast` bằng bảng tạm pre-filtered date scope.
+  - `013500` (`D350`, `D345`): hỗ trợ Day Use / status quá khứ + tối ưu `FIND_IN_SET` (`213ms` Army / `883ms` Navy), bổ sung mốc `09:30:00` trên Army cho `rpt_expected_breakfast_1/_2`.
+  - `014000` (`D324`, `D326`, `D328`, `D329`, `D330`, `D335`, `D336`): chuỗi `move_room`, `BookingCode`, `'BF'`, `AmountServices`, lọc `p_booking_id`/`p_company_id`, định dạng `dd/mm/yyyy`, sửa overlap `rpt_returning_guests`.
+  - `014500` (`D300`, `D302`, `D303`, `D304–312`, `D355`): loại `FB` Army ở `D300`, sửa overlap night & đếm khách ở `D302/D303` + lookup `markets`, sửa HK (`FOCType<>0`, `'Correct'`, `sale-deposit-shifts`, `Rate`/`StandardRate`), sửa `D355`.
+  - `015000`–`015500`: đồng bộ `TPL 1,2,3,4,8,12,16,21,44,51,63`, bật `/* pms-number-format:legacy-comma */` và `data-pms-value-type="number|string"` toàn bộ mẫu báo cáo.
+  - `016000`–`018500` + `*_reference.php`: tạo `NATIONALITY_STATISTICS` (`D366`), `ACCOMMODATION_REGISTER_DK14` (`D367`), `ACCOMMODATION_REPORT_DK13` (`D368`), `BOOKING_LOG_BY_TIME` (`D369`), `STARLET_ROOM_FORECAST` (`D370`), `MANAGEMENT_REVENUE_STATISTICS` (`D365`), kèm guard driver `mysql`/`mariadb` cho SQLite tests.
+  - Đợt C (cô lập adapter + SP + template):
+    - `SalesInvoicesDataAdapter.php`: fallback cột `+` khi tổng `Cash..DPCard` bằng `0` (giữ `'ON'`/`'CL'` chưa phân bổ).
+    - `TotalRevenueDataAdapter.php`: bổ sung `'DO'`, `'PU'` vào `Transportation`/`FO_EXCLUDED` và `'BK'` vào `Broken`/`FO_EXCLUDED`.
+    - `019000`–`019500`: sửa SP `rpt_room_moves`, `rpt_cancelled_rooms`, `rpt_room_special_requests`, `rpt_unpaid_service_bills`, `rpt_room_rate_statistics`, `rpt_complimentary_rooms`, `rpt_revenue_by_departure_date`, `rpt_laundry_invoices_by_product`, `rpt_breakage_invoices_by_product`, `rpt_reception_cashier_shift`, `rpt_deposits_sale`, `rpt_deposits_summary`, `rpt_sales_invoices`.
+    - `020000`: đồng bộ `VIP_GUESTS_STANDARD` (`TPL 44`), sửa layout `TPL 30` (`BREAKAGE_INVOICES_BY_PRODUCT_STANDARD`), `TPL 31` (`BREAKAGE_FREE_INVOICES_STANDARD`), `TPL 42` (`ROOM_SPECIAL_REQUESTS_REFERENCE`), `TPL 55` (`RECEPTION_CASHIER_SHIFT_REFERENCE`), `TPL 69` (`COMPANY_DEBT_LEGACY_DTX_V3`), bảo toàn thẻ `data-pms-xl-mig="015500"`.
+- **Kiểm thử & Tồn đọng**:
+  - Kiểm stack 15 migration `2026_12_08_013000`–`020000` (`UP/DOWN/REUP` & rollback ngược `15/15`) trên clone `pms_codex_test_migcheck`; đối chiếu live SSMS trên `pms_codex_test_{army,navy,dtx}` (`D358`, `D314`, `D353`, `D357`, `D321`, `D313`, `D338` + render HTML `TPL 30`, `TPL 42`, `VIP_GUESTS_STANDARD`); bổ sung test ở `SalesInvoicesReportTest.php`, `TotalRevenueReportTest.php`, `BatchCContractsTest.php`.
+  - Đã chạy sau sửa đổi cuối: `php -l` (`No syntax errors detected`), `17` suite PHPUnit cô lập (`53 tests, 52 passed, 552 assertions, 1 skipped`: `SalesInvoicesReportTest::test_stored_procedure_executes_successfully_in_database` cần MySQL driver; ghi chú `CompanyOccupancyDetailReportTest` fail `1` test runtime do `pms_hkt1` chưa nạp dữ liệu ngày `20/08/2026`), `frontend npm run build` (`✓ built in 5.81s`).
+  - Đã xóa sạch toàn bộ `pms_codex_test*` (`Remaining pms_codex_test*: 0`); `pms_hkt1..3` và `pms_parity_clone_{army,navy,dtx}` giữ nguyên (`mig=329`, cuối `2026_12_08_012000`). Chờ duyệt chạy migration lên `pms_hkt1..4`, sửa file dùng chung (`ReportsPage.vue`, `MainLayout.vue`, `ReportDefinitionController.php`, `ReportLookupController.php`, `TemplateEditorModal.vue`, `ReportDatasetEnricher.php`, form `shuttle_info`), và kiểm lại các ca `*Master`.
+
+## [2026-12-07] - Nạp dữ liệu test từ SSMS sang 3 DB clone MySQL (`pms_parity_clone_army` / `navy` / `dtx`)
+
+- **Script nạp độc lập ([`backend/scripts/import_ssms_to_mysql.php`](file:///c:/Users/Nguyen%20Tho%20Thang/OneDrive/Desktop/PMS/PMS/backend/scripts/import_ssms_to_mysql.php))**: đọc JSON trích từ `.\MSSQLSERVER01` (`ProVistaArmyHotel`, `ProVistaNavyHotel`, `ProVistaDTXHotel`), chặn cứng ghi vào `pms_system` và `pms_hkt1..4`, giữ nguyên `migrations` (`301`), `report_definitions`, `templates`, `modules`, và chạy `services:backfill-legacy-register-ids --apply` cho từng chi nhánh test.
+- **Kết quả nạp**:
+  - `pms_parity_clone_army`: `1,237` bookings, `3,673` booking_rooms, `7,490` guests, `278` booking_children, `9,034` service_bills, `14,833` service_bill_details, `3,579` payments, `1,048` housekeeping_service_bills, `1,746` housekeeping_service_bill_details (`RegisterId1 +8,478`, `RegisterID2 +3,012`).
+  - `pms_parity_clone_navy`: `3,191` bookings, `6,237` booking_rooms, `12,537` guests, `362` booking_children, `16,929` service_bills, `35,893` service_bill_details, `4,701` payments, `1,000` housekeeping_service_bills, `1,085` housekeeping_service_bill_details (`RegisterId1 +16,813`, `RegisterID2 +3,758`).
+  - `pms_parity_clone_dtx`: `8,235` bookings, `12,150` booking_rooms, `22,894` guests, `1,616` booking_children, `39,004` service_bills, `79,465` service_bill_details, `11,280` payments, `2,514` housekeeping_service_bills, `2,832` housekeeping_service_bill_details (`RegisterId1 +37,768`, `RegisterID2 +7,188`).
+- **Kiểm tra đối chiếu**: dry-run `services:backfill-legacy-register-ids` = `0` dòng ở cả 3 DB; `pms_hkt1.bookings = 0` và `pms_system.users = 5` không bị ảnh hưởng; các procedure báo cáo đạt mốc (`LT04_SSI_ARMY_RANGE_DEL_GRP=625` / `621` / `170`, `LT04_SSI_NAVY_RANGE=176` / `173`, `LT03_MB_ARMY_FOC_UNPAID=362`, `LT09_NA_DTX_SYSDATE=101`, `LT09_NA_ARMY_SYSDATE=5`, `LT09_NA_NAVY_SYSDATE=48`, `LT10_RRS_NAVY_ALL=1` với `25/04/2026`, `SUP_HK_BR_DTX_DISC100_CL=3`).
+
 ## [2026-12-04] - Hóa đơn load realtime, mã thanh toán bill miễn phí, Room map vị trí chính xác chiều Dọc (task 434, 567, 569, 570)
 
 - **Hóa đơn load realtime 2 tab (`CheckoutPage.vue`, `PostBillHousekeepingTab.vue`)**: màn Hóa đơn trước đây bỏ qua mọi tin `source: 'checkout'`, kể cả từ tab khác → chỉ bỏ qua tin của chính tab (`isFromOtherTab`). Tách `notifyCheckoutDataChanged` phát sau mỗi thao tác (post/xóa/chuyển/kéo bill, thanh toán, checkout); làm mới do nhận tin ngoài (`notifyOthers: false`) không phát lại để tránh 2 tab đẩy tin vô hạn. Post bill HK báo `notifyBookingsUpdated` (folio phòng ảo gửi `rooms-updated`).
