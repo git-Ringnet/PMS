@@ -48,6 +48,9 @@ final class ModuleScreens
         'hk.create_menu' => ['HK', 'Tạo menu', [
             'view' => ['Xem tạo menu', ['hk.warehouse.manage', 'config.housekeeping.view']],
             'edit' => ['Sửa menu buồng phòng', ['hk.warehouse.manage']],
+            // Task 603: Thêm / Xóa tách khỏi Sửa; vai trò đang sửa được thì được tích sẵn.
+            'add' => ['Thêm nhóm / sản phẩm menu', ['hk.create_menu.edit']],
+            'delete' => ['Xóa nhóm / sản phẩm menu', ['hk.create_menu.edit']],
         ]],
     ];
 
@@ -96,6 +99,15 @@ final class ModuleScreens
         $order = (int) $db->table('permissions')->max('sort_order');
         $created = [];
         foreach (self::baseRows($db, $baseScreen) as $row) {
+            // "Tách dịch vụ ngày cũ" dùng bản riêng của quyền Sang ngày nhưng không có chức năng No-show.
+            if ($baseScreen === 'fo.night_audit' && $row->screen_type === 'feature') {
+                continue;
+            }
+            // Kế hoạch phòng của Buồng phòng chỉ để xem; Sales không được giao phòng -> không tạo ô quyền thừa.
+            if ($baseScreen === 'fo.room_plan' && $row->screen_type === 'feature'
+                && (str_starts_with($scope, 'HK') || (str_starts_with($scope, 'SALE') && $row->action === 'checkin'))) {
+                continue;
+            }
             $code = self::aliasCode($baseScreen, $target, $row->code, $row->action);
             $values = [
                 'name' => $row->name,

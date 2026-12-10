@@ -972,6 +972,7 @@ watch(() => props.displayMode, async () => {
           </div>
           <div class="flex items-center gap-2">
             <button v-if="isFrontDesk && isArrivalMode"
+              v-feature="'fo.room_map.quick_checkin'"
               @click="handleCheckIn"
               :disabled="pendingSelectedCount === 0"
               class="btn-pms-primary h-8 px-3"

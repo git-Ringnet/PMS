@@ -10,6 +10,7 @@ import { fetchCompanies, fetchMarkets, fetchCustomerSources } from '@/services/c
 import { bulkUpdateRoomPlanBookingRoomStays, updateRoomPlanBookingRoomStay } from '@/services/room-plan-service'
 import CancelReasonModal from './components/CancelReasonModal.vue'
 import { useAuthStore } from '@/stores/auth-store'
+import { featureAllowed, lockMessage } from '@/utils/screen-features'
 import http from '@/services/http'
 import echo from '@/services/echo'
 import { calculateRoomPlanBookingAmounts, calculateRoomPlanPaymentAmounts, calculateRoomPlanRoomAmounts, resolveRoomPlanBookingNote } from '@/utils/room-plan-amounts.js'
@@ -4104,6 +4105,11 @@ function handleBookingPointerMove(event) {
     const bk = pending.booking
     bookingPointerPending = null
 
+    if (!featureAllowed(authStore, 'fo.room_plan.room_move')) {
+      uiStore.showToast(lockMessage('fo.room_plan.room_move'), 'warning')
+      stopBookingPointerDrag()
+      return
+    }
     if (bk.isWithoutAvailability) {
       uiStore.showToast(ROOM_PLAN_NO_AVAILABILITY_DRAG_MESSAGE, 'warning')
       stopBookingPointerDrag()
@@ -5793,6 +5799,7 @@ function getRoomStatusIconName(item) {
       <template v-if="contextMenu.type === 'cell-actions'">
         <button 
           v-if="!isHousekeepingModule"
+          v-feature="'fo.room_plan.create_booking'"
           @click="triggerMenuAction('Tạo')"
           class="w-full text-left px-4 py-2.5 text-xs font-normal text-[#000000D9] hover:bg-slate-50 border-none bg-transparent cursor-pointer transition-colors"
         >
@@ -5830,6 +5837,7 @@ function getRoomStatusIconName(item) {
           v-if="canCheckInBooking(contextMenu.booking)"
           :disabled="isSaleModule"
           :title="isSaleModule ? 'Module Sale không cho phép giao phòng (check in)' : ''"
+          v-feature="'fo.room_plan.checkin'"
           @click="!isSaleModule && triggerMenuAction('Giao phòng')"
           :class="isSaleModule ? 'text-slate-400 opacity-50 cursor-not-allowed' : 'text-emerald-600 hover:bg-emerald-50 cursor-pointer'"
           class="w-full text-left px-4 py-2.5 text-xs font-normal border-none bg-transparent transition-colors"
@@ -5838,6 +5846,7 @@ function getRoomStatusIconName(item) {
         </button>
         <button 
           v-if="!contextMenu.booking?.isVirtual"
+          v-feature="'fo.room_plan.split'"
           @click="triggerMenuAction('Tách Phòng')"
           class="w-full text-left px-4 py-2.5 text-xs font-normal text-[#000000D9] hover:bg-slate-50 border-none bg-transparent cursor-pointer transition-colors"
         >
@@ -5845,6 +5854,7 @@ function getRoomStatusIconName(item) {
         </button>
         <button 
           v-if="!contextMenu.booking?.isDoNotMove"
+          v-feature="'fo.room_plan.lock_move'"
           @click="triggerMenuAction('Khóa Di Chuyển Phòng')"
           class="w-full text-left px-4 py-2.5 text-xs font-normal text-[#000000D9] hover:bg-slate-50 border-none bg-transparent cursor-pointer transition-colors"
         >
@@ -5852,18 +5862,21 @@ function getRoomStatusIconName(item) {
         </button>
         <button 
           v-else
+          v-feature="'fo.room_plan.lock_move'"
           @click="triggerMenuAction('Mở Khóa Di Chuyển Phòng')"
           class="w-full text-left px-4 py-2.5 text-xs font-normal text-[#000000D9] hover:bg-slate-50 border-none bg-transparent cursor-pointer transition-colors"
         >
           Mở Khóa Di Chuyển Phòng
         </button>
         <button 
+          v-feature="'fo.room_plan.unassign'"
           @click="triggerMenuAction('Gỡ số phòng')"
           class="w-full text-left px-4 py-2.5 text-xs font-normal text-[#000000D9] hover:bg-slate-50 border-none bg-transparent cursor-pointer transition-colors"
         >
           Gỡ số phòng
         </button>
         <button 
+          v-feature="'fo.room_plan.cancel_room'"
           @click="triggerMenuAction('Hủy phòng')"
           class="w-full text-left px-4 py-2.5 text-xs font-normal text-rose-600 hover:bg-rose-50 border-none bg-transparent cursor-pointer transition-colors"
         >
@@ -5875,6 +5888,7 @@ function getRoomStatusIconName(item) {
       <template v-else-if="contextMenu.type === 'blue-booking' && !isHousekeepingModule">
         <button 
           v-if="!contextMenu.booking?.isDoNotMove"
+          v-feature="'fo.room_plan.lock_move'"
           @click="triggerMenuAction('Khóa Di Chuyển Phòng')"
           class="w-full text-left px-4 py-2.5 text-xs font-normal text-[#000000D9] hover:bg-slate-50 border-none bg-transparent cursor-pointer transition-colors"
         >
@@ -5882,6 +5896,7 @@ function getRoomStatusIconName(item) {
         </button>
         <button 
           v-else
+          v-feature="'fo.room_plan.lock_move'"
           @click="triggerMenuAction('Mở Khóa Di Chuyển Phòng')"
           class="w-full text-left px-4 py-2.5 text-xs font-normal text-[#000000D9] hover:bg-slate-50 border-none bg-transparent cursor-pointer transition-colors"
         >

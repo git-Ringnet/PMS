@@ -6973,5 +6973,14 @@
  "Thêm màn hình của phân hệ khác vào phân hệ này": "Add a screen from another module to this module",
  "Đã tự động lưu phân quyền": "Permissions saved automatically",
  "Không thể tự động lưu phân quyền, vui lòng bấm Lưu.": "Unable to save permissions automatically, please click Save.",
- "Vai trò Super Admin luôn có toàn quyền trên mọi màn hình và chức năng, các ô tick bên dưới không có tác dụng. Muốn kiểm tra phân quyền, hãy đăng nhập bằng tài khoản thuộc vai trò khác.": "The Super Admin role always has full access to every screen and function, so the checkboxes below have no effect. To test permissions, sign in with an account of another role."
+ "Vai trò Super Admin luôn có toàn quyền trên mọi màn hình và chức năng, các ô tick bên dưới không có tác dụng. Muốn kiểm tra phân quyền, hãy đăng nhập bằng tài khoản thuộc vai trò khác.": "The Super Admin role always has full access to every screen and function, so the checkboxes below have no effect. To test permissions, sign in with an account of another role.",
+ "Tạo booking trên kế hoạch phòng": "Create booking on the room plan",
+ "Giao phòng trên kế hoạch phòng": "Check in on the room plan",
+ "Kéo chuyển phòng / nâng hạng": "Drag to move / upgrade room",
+ "Tách phòng": "Split room",
+ "Khóa / mở di chuyển phòng": "Lock / unlock room move",
+ "Hủy phòng trên kế hoạch phòng": "Cancel room on the room plan",
+ "Thêm nhóm / sản phẩm menu": "Add menu group / product",
+ "Xóa nhóm / sản phẩm menu": "Delete menu group / product",
+ "Nhận phòng / giao phòng nhanh": "Check-in / quick room assignment"
 }

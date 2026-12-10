@@ -77,7 +77,9 @@ class Row574PermissionScreensTest extends TestCase
 
         $screen = collect($response->json('data'))->firstWhere('screen_code', 'fo.room_plan');
         $this->assertSame('Kế hoạch phòng', $screen['screen_name']);
-        $this->assertSame(['view'], $screen['actions']);
+        // 10/12 (task 598): Kế hoạch phòng có thêm các chức năng con.
+        $this->assertContains('view', $screen['actions']);
+        $this->assertContains('create_booking', $screen['actions']);
         $this->assertSame(1, $screen['role_count']);
         $this->assertFalse($screen['is_custom']);
     }

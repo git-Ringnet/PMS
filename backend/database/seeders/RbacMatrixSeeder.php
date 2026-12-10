@@ -1002,6 +1002,8 @@ class RbacMatrixSeeder extends Seeder
 
         // Phân quyền màn hình 08/12: bộ quyền riêng theo phân hệ (Sales, Buồng phòng, Minibar...) cấp theo quyền gốc.
         \App\Support\ModuleScreens::sync(true);
+        // Task 597-603: chức năng mới, gom các ô quyền trùng.
+        \App\Support\PermissionMerge::run();
 
         // ── 6. Gán Super Admin cho user Super Admin ──
         $superRole = $roles->get('super_admin');

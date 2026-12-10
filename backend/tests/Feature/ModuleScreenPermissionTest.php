@@ -179,7 +179,8 @@ class ModuleScreenPermissionTest extends TestCase
         $this->assertTrue($this->deniedByPermission($viewer, 'POST', '/api/products/bulk-toggle-active', 'housekeeping', 'create-menu'));
         $this->assertTrue($this->deniedByPermission($viewer, 'POST', '/api/product-categories', 'housekeeping', 'create-menu'));
 
-        $editor = $this->userWith(['hk.view', 'hk.create_menu.view', 'hk.create_menu.edit']);
+        // 10/12 (task 603): Thêm / Sửa / Xóa là ba ô riêng.
+        $editor = $this->userWith(['hk.view', 'hk.create_menu.view', 'hk.create_menu.add', 'hk.create_menu.edit', 'hk.create_menu.delete']);
         foreach ([['POST', '/api/products'], ['DELETE', '/api/products/999999'], ['POST', '/api/product-categories'], ['POST', '/api/products/bulk-toggle-active']] as [$method, $uri]) {
             $this->assertFalse($this->deniedByPermission($editor, $method, $uri, 'housekeeping', 'create-menu'), "$method $uri");
         }
