@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-10T03:55:37.873Z",
- "count": 6470,
+ "generated_at": "2026-12-10T04:26:54.256Z",
+ "count": 6471,
  "items": [
   {
    "source": "- Bảo mật nâng cao",
@@ -53499,6 +53499,16 @@
    ]
   },
   {
+   "source": "Số nhỏ hiện trước",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › SystemDefinition",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Số phiếu trên 1 hàng ngang:",
    "is_pattern": false,
    "locations": [
@@ -62764,6 +62774,10 @@
    "locations": [
     {
      "area": "Cấu hình › HousekeepingMenuDefinition",
+     "route": "/config"
+    },
+    {
+     "area": "Cấu hình › SystemDefinition",
      "route": "/config"
     }
    ]

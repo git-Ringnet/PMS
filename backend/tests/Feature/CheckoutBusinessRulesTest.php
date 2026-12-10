@@ -576,4 +576,81 @@ class CheckoutBusinessRulesTest extends TestCase
         $this->postJson("/api/booking-rooms/{$this->room->id}/children/{$baby->id}/checkout")->assertSuccessful();
         $this->assertDatabaseHas('booking_rooms', ['id' => $this->room->id, 'adults' => 1, 'children_qty' => 0, 'babies' => 0]);
     }
+
+    /** Dòng 546: phòng 2 khách, chưa đến ngày out. */
+    private function addSecondGuest(): Guest
+    {
+        $second = Guest::create(['full_name' => 'Guest 2']);
+        BookingRoomGuest::create(['booking_room_id' => $this->room->id, 'guest_id' => $second->id, 'status' => BookingRoomGuest::STATUS_CHECKED_IN, 'is_primary' => false]);
+        $this->room->update(['adults' => 2]);
+        return $second;
+    }
+
+    private function paidBillFor(Guest $guest): ServiceBill
+    {
+        $bill = $this->unpaidBillFor($this->room, $guest);
+        $bill->update(['Amount' => 20000, 'Status' => 2, 'PaymentId' => 'P1']);
+        return $bill;
+    }
+
+    public function test_row_546_partial_checkout_is_blocked_when_the_guest_has_unpaid_bills(): void
+    {
+        $second = $this->addSecondGuest();
+        $bill = $this->unpaidBillFor($this->room, $second);
+
+        $this->postJson("/api/booking-rooms/{$this->room->id}/checkout", ['guest_ids' => [$second->id]])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'unpaid_guest_bill');
+
+        $this->assertDatabaseHas('booking_room_guests', ['booking_room_id' => $this->room->id, 'guest_id' => $second->id, 'status' => BookingRoomGuest::STATUS_CHECKED_IN]);
+        $this->assertSame((string) $second->id, (string) $bill->fresh()->CustomerId2);
+    }
+
+    public function test_row_547_guest_without_bills_checks_out_even_if_roommate_has_unpaid_bills(): void
+    {
+        $second = $this->addSecondGuest();
+        $this->unpaidBillFor($this->room, $this->guest);
+
+        $this->postJson("/api/booking-rooms/{$this->room->id}/checkout", ['guest_ids' => [$second->id]])->assertSuccessful();
+        $this->assertDatabaseHas('booking_room_guests', ['guest_id' => $second->id, 'status' => BookingRoomGuest::STATUS_CHECKED_OUT]);
+    }
+
+    public function test_row_546_default_param_keeps_paid_bills_and_payments_on_the_checked_out_guest(): void
+    {
+        $second = $this->addSecondGuest();
+        $bill = $this->paidBillFor($second);
+        $payment = Payment::create(['booking_id' => $this->booking->id, 'booking_room_id' => $this->room->id, 'guest_id' => $second->id,
+            'date' => '2026-08-04', 'amount' => 20000, 'folio_id' => 1, 'status' => Payment::STATUS_PENDING, 'edit_flag' => 0]);
+
+        $this->postJson("/api/booking-rooms/{$this->room->id}/checkout", ['guest_ids' => [$second->id]])->assertSuccessful();
+
+        $this->assertSame((string) $second->id, (string) $bill->fresh()->CustomerId2);
+        $this->assertSame((string) $second->id, (string) $payment->fresh()->guest_id);
+    }
+
+    public function test_row_546_param_1_moves_paid_bills_and_payments_to_the_remaining_guest(): void
+    {
+        HotelConfig::updateOrCreate(['name' => 'CheckOutGuest_TransferBillPaidToPrimaryGuest'], ['value' => '1']);
+        $second = $this->addSecondGuest();
+        $bill = $this->paidBillFor($second);
+        $payment = Payment::create(['booking_id' => $this->booking->id, 'booking_room_id' => $this->room->id, 'guest_id' => $second->id,
+            'date' => '2026-08-04', 'amount' => 20000, 'folio_id' => 1, 'status' => Payment::STATUS_PENDING, 'edit_flag' => 0]);
+
+        $this->postJson("/api/booking-rooms/{$this->room->id}/checkout", ['guest_ids' => [$second->id]])->assertSuccessful();
+
+        $this->assertSame((string) $this->guest->id, (string) $bill->fresh()->CustomerId2);
+        $this->assertSame((string) $this->guest->id, (string) $payment->fresh()->guest_id);
+    }
+
+    public function test_row_546_primary_guest_checking_out_keeps_bills_without_guest_on_that_guest(): void
+    {
+        $second = $this->addSecondGuest();
+        // Bill phòng không ghi khách: thuộc khách chính.
+        $bill = $this->paidBillFor($this->guest);
+        $bill->update(['CustomerId2' => null, 'CustomerId1' => null]);
+
+        $this->postJson("/api/booking-rooms/{$this->room->id}/checkout", ['guest_ids' => [$this->guest->id]])->assertSuccessful();
+
+        $this->assertSame((string) $this->guest->id, (string) $bill->fresh()->CustomerId2);
+    }
 }

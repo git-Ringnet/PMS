@@ -479,8 +479,12 @@ const openCheckoutModal = async () => {
         }
       })
 
+      // Dòng 547: phòng có nhiều khách thì vẫn mở form chọn khách để check out lẻ khách không còn nợ;
+      // server kiểm tra bill chưa thanh toán theo đúng khách được chọn (out cả phòng vẫn xét cả phòng).
+      const singleRoom = checkedRooms.length === 1 ? checkedRooms[0].room : (checkedRooms.length === 0 ? selectedRoomItem.value : null)
+      const canCheckoutSingleGuest = Boolean(singleRoom) && checkoutGuestOptions(singleRoom).length > 1
       // Nếu có phòng chưa thanh toán -> mở trực tiếp form Thông Báo (ảnh 4), KHÔNG mở form Xác Nhận (ảnh 3)
-      if (unpaidRooms.length > 0) {
+      if (unpaidRooms.length > 0 && !canCheckoutSingleGuest) {
         checkoutUnpaidRooms.value = unpaidRooms
         showCheckoutModal.value = true
         return

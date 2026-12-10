@@ -141,6 +141,7 @@ const paymentForm = reactive({
   service_charge: 0,
   department: '',
   payment_group: null,
+  order: null,
   is_free: false,
   is_inactive: false
 })
@@ -283,6 +284,7 @@ const openAddPayment = () => {
     service_charge: 0,
     department: '',
     payment_group: null,
+    order: null,
     is_free: false,
     is_inactive: false
   })
@@ -301,6 +303,7 @@ const openEditPayment = (item) => {
     service_charge: item.service_charge,
     department: item.department || '',
     payment_group: item.payment_group || null,
+    order: item.order ?? null,
     is_free: !!item.is_free,
     is_inactive: !!item.is_inactive
   })
@@ -774,6 +777,7 @@ const totalStatusPages = computed(() => Math.ceil(filteredStatuses.value.length 
           <table class="w-full text-xs text-left border-collapse font-roboto">
             <thead>
               <tr class="bg-slate-50 text-slate-700 font-semibold text-xs">
+                <th class="px-2.5 py-1.5 text-center align-middle border border-slate-200 w-16">Thứ Tự</th>
                 <th class="px-2.5 py-1.5 text-center align-middle border border-slate-200">Mã</th>
                 <th class="px-2.5 py-1.5 text-center align-middle border border-slate-200">Tên Hình Thức</th>
                 <th class="px-2.5 py-1.5 text-center align-middle border border-slate-200">Nhóm Thanh Toán</th>
@@ -790,6 +794,7 @@ const totalStatusPages = computed(() => Math.ceil(filteredStatuses.value.length 
             <tbody>
               <tr v-for="item in paginatedPaymentMethods" :key="item.id" v-feature.row="['config.system.edit', 'Sửa định nghĩa hệ thống']" @click="openEditPayment(item)"
                 class="border-b border-slate-100 hover:bg-slate-50/70 cursor-pointer transition-colors">
+                <td class="px-2.5 py-1.5 text-center text-[#000000D9]">{{ item.order ?? '' }}</td>
                 <td class="px-2.5 py-1.5 font-semibold text-[#000000D9]">{{ item.code }}</td>
                 <td class="px-2.5 py-1.5 font-semibold text-[#000000D9]">{{ item.name }}</td>
                 <td class="px-2.5 py-1.5 text-slate-700">
@@ -827,7 +832,7 @@ const totalStatusPages = computed(() => Math.ceil(filteredStatuses.value.length 
                 </td>
               </tr>
               <tr v-if="filteredPaymentMethods.length === 0">
-                <td colspan="11" class="p-6 text-center text-slate-400 italic">Không tìm thấy hình thức thanh toán nào.</td>
+                <td colspan="12" class="p-6 text-center text-slate-400 italic">Không tìm thấy hình thức thanh toán nào.</td>
               </tr>
             </tbody>
           </table>
@@ -1203,6 +1208,15 @@ const totalStatusPages = computed(() => Math.ceil(filteredStatuses.value.length 
                 <option :value="4">Công nợ (City ledger)</option>
                 <option :value="5">Miễn phí</option>
               </select>
+            </div>
+          </div>
+          <!-- Dòng 548: thứ tự hiện ở màn Đặt cọc, Thanh toán trước, Thanh toán (số nhỏ lên trước, để trống xếp sau) -->
+          <div class="grid grid-cols-2 gap-3.5">
+            <div class="flex flex-col gap-1">
+              <label class="font-semibold text-xs text-[#000000D9]">Thứ Tự</label>
+              <input type="number" :value="paymentForm.order ?? ''" min="0" placeholder="Số nhỏ hiện trước"
+                @input="paymentForm.order = $event.target.value === '' ? null : Number($event.target.value)"
+                class="border border-slate-200 rounded-lg p-2 text-xs focus:outline-sky-400 font-normal w-full placeholder:text-[#A8B0BF]" />
             </div>
           </div>
           <div class="flex items-center gap-6 mt-1">

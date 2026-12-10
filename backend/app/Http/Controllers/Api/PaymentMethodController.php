@@ -11,7 +11,7 @@ class PaymentMethodController extends Controller
 {
     public function index()
     {
-        $methods = PaymentMethod::all();
+        $methods = PaymentMethod::ordered()->get();
         return response()->json([
             'success' => true,
             'data' => PaymentMethodResource::collection($methods)
@@ -23,6 +23,7 @@ class PaymentMethodController extends Controller
         $validated = $request->validate([
             'code' => 'required|string|max:50|unique:payment_methods,code',
             'name' => 'required|string|max:255',
+            'order' => 'nullable|integer|min:0',
             'account' => 'nullable|string|max:255',
             'account_name' => 'nullable|string|max:255',
             'bank_name' => 'nullable|string|max:255',
@@ -63,6 +64,7 @@ class PaymentMethodController extends Controller
         $validated = $request->validate([
             'code' => 'required|string|max:50|unique:payment_methods,code,' . $method->id,
             'name' => 'required|string|max:255',
+            'order' => 'nullable|integer|min:0',
             'account' => 'nullable|string|max:255',
             'account_name' => 'nullable|string|max:255',
             'bank_name' => 'nullable|string|max:255',

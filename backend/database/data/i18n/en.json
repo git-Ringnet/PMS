@@ -6974,5 +6974,6 @@
  "Đã tự động lưu phân quyền": "Permissions saved automatically",
  "Không thể tự động lưu phân quyền, vui lòng bấm Lưu.": "Unable to save permissions automatically, please click Save.",
  "Vai trò Super Admin luôn có toàn quyền trên mọi màn hình và chức năng, các ô tick bên dưới không có tác dụng. Muốn kiểm tra phân quyền, hãy đăng nhập bằng tài khoản thuộc vai trò khác.": "The Super Admin role always has full access to every screen and function, so the checkboxes below have no effect. To test permissions, sign in with an account of another role.",
- "Số tiền tách phải nhỏ hơn tổng đã chọn ({0} đ).": "The split amount must be less than the selected total ({0} VND)."
+ "Số tiền tách phải nhỏ hơn tổng đã chọn ({0} đ).": "The split amount must be less than the selected total ({0} VND).",
+ "Số nhỏ hiện trước": "Smaller numbers appear first"
 }
