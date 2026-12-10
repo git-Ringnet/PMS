@@ -18,7 +18,7 @@ import { resolveRateCodePrice } from '@/utils/rate-code-pricing.js'
 import SingleDatePicker from '@/components/SingleDatePicker.vue'
 import { getRoomPlanDateRange, setRoomPlanDateRange } from './room-plan-view-state.js'
 import { roomPlanStayRange, markRoomPlanConflicts } from '@/utils/room-plan-conflicts.js'
-import { resolveRoomPlanDayUseLayout } from '@/utils/room-plan-day-use-layout.js'
+import { resolveRoomPlanDayUseLayout, arrangeRoomPlanRowItems } from '@/utils/room-plan-day-use-layout.js'
 import { resolveRoomPlanNights } from '@/utils/room-plan-nights.js'
 import { isRoomPlanVirtualRoomVisible } from '@/utils/room-plan-virtual-room-visibility.js'
 import { buildRoomPlanSelectionRectangle } from '@/utils/room-plan-selection.js'
@@ -1136,7 +1136,6 @@ function isCheckedOutDayUseBooking(booking) {
 }
 
 function matchesRoomPlanBookingFilters(booking) {
-  if (isCheckedOutDayUseBooking(booking)) return false
   if (selectedStatuses.value.length > 0 && !matchesSelectedStatus(booking)) return false
   if (selectedCompanies.value.length > 0 && !selectedCompanies.value.includes(booking.company)) return false
   return true
@@ -2760,8 +2759,10 @@ const processedBookings = computed(() => {
       baseSpan = isLockEndedEarly ? (endIdx - startIdx) : (endIdx - startIdx + 1)
     }
     let span = Math.max(1, baseSpan)
+    // Dòng 322: đến và đi trong ngày thì vẽ kiểu trong ngày, có bật "Ở theo giờ" hay không.
+    const isSameDayStay = !isLockItem && checkInDateStr === checkOutDateStr
     const dayUseLayout = resolveRoomPlanDayUseLayout({
-      isDayUse: isPersistedDayUse,
+      isDayUse: isSameDayStay,
       showNights: showNights.value,
       arrivalTime: bk.arrival_time,
       departureTime: bk.departure_time,
@@ -2770,7 +2771,7 @@ const processedBookings = computed(() => {
       leftRatio = dayUseLayout.leftRatio
       span = dayUseLayout.widthRatio
     }
-    const showCheckOutIndicator = !showNights.value && isCheckOutVisible && !isPersistedDayUse && !bk.isMoveHistory
+    const showCheckOutIndicator = !showNights.value && isCheckOutVisible && !isSameDayStay && !bk.isMoveHistory
 
     // Calculate past days offset for text shift (Phương án 1: Trượt tự nhiên theo timeline quá khứ)
     const checkInMid = new Date(checkInDate)
@@ -2820,8 +2821,10 @@ const processedBookings = computed(() => {
       showCheckOutIndicator,
       isDayUseLayout: Boolean(dayUseLayout),
       dayUseLayoutFallback: Boolean(dayUseLayout?.isFallback),
+      // Dòng 322: day use đã check out vẫn hiện trên lưới nhưng không đếm OCC.
+      isAvailability: isCheckedOutDayUseBooking(bk) ? false : bk.isAvailability,
       // Dòng 395: giai đoạn giữ phòng để phát hiện trùng số phòng.
-      _range: roomPlanStayRange({
+      _range: isCheckedOutDayUseBooking(bk) ? null : roomPlanStayRange({
         start: checkInDateStr,
         end: checkOutDateStr,
         isLock: isLockItem,
@@ -2838,7 +2841,10 @@ const processedBookings = computed(() => {
 
   // Dòng 395: các thanh trùng giai đoạn trên cùng số phòng được đánh dấu và
   // xếp thành nhiều làn để không che nhau.
-  Object.values(map).forEach(markRoomPlanConflicts)
+  Object.keys(map).forEach(room => {
+    map[room] = arrangeRoomPlanRowItems(map[room], { showNights: showNights.value })
+    markRoomPlanConflicts(map[room])
+  })
 
   return map
 })
