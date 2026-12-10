@@ -8317,3 +8317,10 @@
 ### 09/12/2026 – Task 552: tách lại tiền ăn sáng ngày cũ theo khách đã ở đêm đó
 - NightAuditController::splitOldServices: người lớn mỗi đêm lấy từ booking_room_guests (ChildBreakfastService::adultsForNight; khách check out sớm vẫn tính cho các đêm trước ngày rời), phòng chưa gán khách thì dùng booking_rooms.adults như cũ; trẻ em lọc theo booking_room_children (chưa đến / đã check out trước đêm đó thì bỏ).
 - Test: NightAuditTest 3 test row_552 mới (73 pass nhóm liên quan); full BE 21F+28E = baseline, FE 6 lỗi cũ.
+
+### 10/12/2026 – Task 322, 531, 325 (sửa) và 383, 555 (xác minh)
+- 322: Xem đêm mọi phòng đến = đi trong ngày (có/không tick Ở theo giờ) chiếm nửa ô, nhiều lượt chia nhau; Xem ngày vẽ line theo giờ; day use đã check out vẫn hiện trên lưới nhưng không đếm OCC / không báo trùng.
+- 531: thanh lịch sử trong ngày (đã chuyển phòng / đã check out) bị ẩn khi số phòng đó có đăng ký mới (utils/room-plan-day-use-layout.js: arrangeRoomPlanRowItems).
+- 325: log ghi lúc tiền tố trống (02-03/12) chỉ có số -> hiển thị kèm tiền tố hiện hành ở cột Mã ĐK và mô tả; lọc theo mã tìm được cả các dòng này.
+- 383: đã đúng từ task 543 ("Dịch vụ phòng nghỉ 406", "Extrabed/Thêm Giường 406"). 555: đã đúng (commit 02/12), thử chuyển phòng thật: khách đã out giữ status 2 ở phòng mới.
+- Test: FE 677/683 (6 lỗi cũ), BE 19F+28E (không có lỗi mới), build OK. Ảnh: .agents/scratch/pw/1210/.

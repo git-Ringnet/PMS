@@ -69,7 +69,8 @@ class ActivityLogController extends Controller
                 $code = \App\Services\ActivityLogService::bookingPrefix() . ltrim($numericId, '0');
                 $query->where(function ($q) use ($code, $numericId) {
                     // Log ghi trước khi đổi tiền tố (GAL -> NV) vẫn thuộc đúng đăng ký
-                    $q->whereIn('booking_code', array_unique([$code, 'GAL' . ltrim($numericId, '0')]))
+                    // Log ghi lúc tiền tố còn trống chỉ lưu số.
+                    $q->whereIn('booking_code', array_unique([$code, 'GAL' . ltrim($numericId, '0'), ltrim($numericId, '0')]))
                         // Log cũ (chưa có cột booking_code)
                         ->orWhere(function ($legacy) use ($code, $numericId) {
                             $legacy->whereNull('booking_code')->where(function ($inner) use ($code, $numericId) {

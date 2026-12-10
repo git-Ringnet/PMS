@@ -263,6 +263,7 @@ class ActivityLogResource extends JsonResource
 
         $bookingCode = \App\Services\ActivityLogService::localizePrefix($bookingCode);
         $description = \App\Services\ActivityLogService::localizePrefix($description);
+        [$bookingCode, $description] = \App\Services\ActivityLogService::withBookingPrefix($bookingCode, $description);
 
         return [
             'id' => $this->id,
