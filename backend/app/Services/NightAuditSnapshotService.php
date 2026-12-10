@@ -294,7 +294,11 @@ class NightAuditSnapshotService
             ->leftJoin('companies as c', 'c.id', '=', DB::raw('COALESCE(b.company_id, sb.CompanyId2, sb.CompanyId1)'))
             ->leftJoin('markets as m', 'm.id', '=', 'b.market_id')
             ->leftJoin('customer_sources as cs', 'cs.id', '=', 'b.customer_source_id')
-            ->leftJoin('registration_statuses as rs', 'rs.id', '=', 'b.registration_status_id')
+            // bookings.registration_status_id lưu theo registration_statuses.booking_status_id; fallback id cho dữ liệu cũ.
+            ->leftJoin('registration_statuses as rs', 'rs.booking_status_id', '=', 'b.registration_status_id')
+            ->leftJoin('registration_statuses as rs_legacy', static function ($join): void {
+                $join->on('rs_legacy.id', '=', 'b.registration_status_id')->whereNull('rs.id');
+            })
             ->leftJoin('rooms as r', 'r.room_number', '=', 'br.room_number')
             ->leftJoin('room_classes as rc', 'rc.id', '=', 'br.room_class_id')
             ->whereDate('sb.Date', $snapshotDate)
@@ -303,9 +307,7 @@ class NightAuditSnapshotService
             ->whereNotNull('b.id')
             ->whereNull('b.deleted_at')
             ->whereNotIn('b.status', [3, 4])
-            ->where(static function ($query): void {
-                $query->whereNull('rs.is_availability')->orWhere('rs.is_availability', 1);
-            })
+            ->whereRaw('COALESCE(rs.is_availability, rs_legacy.is_availability, 1) = 1')
             ->where(static function ($query): void {
                 $query->whereNull('r.is_internal')->orWhere('r.is_internal', 0);
             })

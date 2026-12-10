@@ -9,6 +9,18 @@
 - **Ngày ghi**: `YYYY-MM-DD`
 - **Module / Nghiệp vụ**: Tên module (Housekeeping, Booking, Thu ngân, Cài đặt,...)
 
+## [2026-12-10] - Báo cáo: gỡ chặn deploy production đợt báo cáo merge từ `kainning`
+
+- **Vấn đề**: Migration `2026_12_08_014500` vá `rpt_company_occupancy` / `rpt_company_occupancy_detail` theo bản procedure cũ, nhưng production đã có bản snapshot Night Audit (`2026_11_04_120000`, `2026_11_23_140000`) → `Unexpected SQL in rpt_company_occupancy`, chặn luôn 11 migration sau (6 báo cáo mới D365–D370). `migrate:fresh` cũng lỗi tương tự.
+- **Sửa**: Migration `014500` tự bỏ qua 2 procedure Công suất công ty khi đã là bản snapshot (`night_audit_company_occupancy_snapshots`); các patch HK/công nợ/thu ngân/lookup vẫn áp dụng.
+- **Kiểm chứng**: DB tạm `pms_upgrade_test` dựng ở trạng thái trước merge (312 migration + seed) → `migrate` lên 367 migration, đủ 71 procedure `rpt_*`, không lỗi. Đợt báo cáo chỉ sửa `templates`, `report_definitions`, `report_data_sources`, `report_definition_template` và procedure → **không cần fresh dữ liệu**, deploy bằng `php artisan migrate:all --force`.
+- **Sửa dứt điểm D302/D303 trên bản snapshot** (`2026_12_10_120000_fix_company_occupancy_snapshot_live_rows`, phần ngày >= ngày hệ thống của `rpt_company_occupancy` / `_detail`):
+  - Join `registration_statuses` theo `booking_status_id` (fallback `id`) → không còn tính booking Waiting/Cancelled (trước đây join `rs.id` nên `is_availability` luôn = 1).
+  - Phòng Day Use (ngày đến = ngày đi, `is_day_use = 1`) tính 1 đêm phòng tại ngày đến.
+  - Loại `booking_rooms.deleted_at IS NOT NULL`.
+  - `NightAuditSnapshotService` (snapshot công suất công ty): join trạng thái đăng ký tương tự.
+- **Kiểm chứng**: DB `pms_occ_test` (bản sao `pms_hkt1` + procedure snapshot), 4 ca 10–12/09/2026: bình thường giữ 2 đêm; Waiting và phòng đã xóa bị loại; Day Use hiện 1 đêm / 500,000. Rollback khớp bản trước, áp lại khớp bản sau. Test `CompanyOccupancy|NightAudit`: 55/56 đạt (1 test phụ thuộc dữ liệu local ngày 20/08 lỗi sẵn từ trước).
+
 ## [2026-12-08] - Báo cáo Lễ tân & Điều hành (`TC_BC_LT_01`–`TC_BC_LT_12`, `D300–D370`)
 
 - **Phạm vi & Nguyên tắc**: Triển khai hoàn thiện toàn bộ lỗi cô lập của nhóm báo cáo Lễ tân/Housekeeping/Công nợ (`2026_12_08_013000`–`015500`) và tạo mới 6 báo cáo còn thiếu (`D365`–`D370`: `2026_12_08_016000`–`018500`) cùng 6 reference templates và tài liệu `.codex/docs/reports/`. Không sửa các file dùng chung và không migrate trực tiếp `pms_hkt1..4`.

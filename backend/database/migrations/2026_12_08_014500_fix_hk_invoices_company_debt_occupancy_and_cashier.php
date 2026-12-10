@@ -22,16 +22,41 @@ return new class extends Migration
 
     private const BACKUP_KEY = '_previous_lookup_20261208_0145';
 
+    // Bản snapshot Night Audit (migration 2026_11_04/2026_11_23) đã viết lại 2 procedure này;
+    // patch bên dưới chỉ dành cho bản cũ, gặp bản snapshot thì bỏ qua để không chặn migrate.
+    private const OCCUPANCY_SNAPSHOT_MARKERS = [
+        'rpt_company_occupancy' => 'night_audit_company_occupancy_snapshots',
+        'rpt_company_occupancy_detail' => 'night_audit_company_occupancy_snapshots',
+    ];
+
     public function up(): void
     {
-        (new ReportProcedurePatch)->apply($this->patches(), false);
+        (new ReportProcedurePatch)->apply($this->applicablePatches(), false);
         $this->updateUiSchemas(false);
     }
 
     public function down(): void
     {
         $this->updateUiSchemas(true);
-        (new ReportProcedurePatch)->apply($this->patches(), true);
+        (new ReportProcedurePatch)->apply($this->applicablePatches(), true);
+    }
+
+    private function applicablePatches(): array
+    {
+        $patches = $this->patches();
+        $db = DB::connection();
+        if ($db->getDriverName() !== 'mysql') {
+            return $patches;
+        }
+
+        foreach (self::OCCUPANCY_SNAPSHOT_MARKERS as $procedure => $marker) {
+            $definition = $db->selectOne('SHOW CREATE PROCEDURE `'.$procedure.'`', [], false);
+            if (str_contains((string) ($definition->{'Create Procedure'} ?? ''), $marker)) {
+                unset($patches[$procedure]);
+            }
+        }
+
+        return $patches;
     }
 
     private function patches(): array
