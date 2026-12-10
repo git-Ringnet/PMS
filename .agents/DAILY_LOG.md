@@ -19,6 +19,7 @@
   - Phòng Day Use (ngày đến = ngày đi, `is_day_use = 1`) tính 1 đêm phòng tại ngày đến.
   - Loại `booking_rooms.deleted_at IS NOT NULL`.
   - `NightAuditSnapshotService` (snapshot công suất công ty): join trạng thái đăng ký tương tự.
+  - Hotfix khi deploy: production báo `Unexpected SQL in rpt_company_occupancy` ở `120000` vì DB còn procedure bản cũ (trước snapshot, đã được `014500` vá các điểm tương đương) → `120000` chỉ áp khi procedure là bản snapshot (`night_audit_company_occupancy_snapshots`).
 - **Kiểm chứng**: DB `pms_occ_test` (bản sao `pms_hkt1` + procedure snapshot), 4 ca 10–12/09/2026: bình thường giữ 2 đêm; Waiting và phòng đã xóa bị loại; Day Use hiện 1 đêm / 500,000. Rollback khớp bản trước, áp lại khớp bản sau. Test `CompanyOccupancy|NightAudit`: 55/56 đạt (1 test phụ thuộc dữ liệu local ngày 20/08 lỗi sẵn từ trước).
 
 ## [2026-12-08] - Báo cáo Lễ tân & Điều hành (`TC_BC_LT_01`–`TC_BC_LT_12`, `D300–D370`)

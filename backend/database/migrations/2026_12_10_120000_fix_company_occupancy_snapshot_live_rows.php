@@ -2,6 +2,7 @@
 
 use App\Support\ReportProcedurePatch;
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\DB;
 
 /**
  * D302/D303 - Công suất công ty (bản snapshot Night Audit), phần ngày >= ngày hệ thống:
@@ -21,14 +22,36 @@ return new class extends Migration
 
     private const LIVE_NIGHTS = 'DATEDIFF(LEAST(br.departure_date, DATE_ADD(v_to, INTERVAL 1 DAY)), GREATEST(br.arrival_date, GREATEST(v_from, v_system_date)))';
 
+    // DB còn procedure bản cũ (trước snapshot, thường do clone/import) đã được 2026_12_08_014500 vá
+    // cùng các điểm này theo cấu trúc cũ -> chỉ áp patch cho bản snapshot.
+    private const SNAPSHOT_MARKER = 'night_audit_company_occupancy_snapshots';
+
     public function up(): void
     {
-        (new ReportProcedurePatch)->apply($this->patches(), false);
+        (new ReportProcedurePatch)->apply($this->applicablePatches(), false);
     }
 
     public function down(): void
     {
-        (new ReportProcedurePatch)->apply($this->patches(), true);
+        (new ReportProcedurePatch)->apply($this->applicablePatches(), true);
+    }
+
+    private function applicablePatches(): array
+    {
+        $patches = $this->patches();
+        $db = DB::connection();
+        if ($db->getDriverName() !== 'mysql') {
+            return $patches;
+        }
+
+        foreach (array_keys($patches) as $procedure) {
+            $definition = $db->selectOne('SHOW CREATE PROCEDURE `'.$procedure.'`', [], false);
+            if (! str_contains((string) ($definition->{'Create Procedure'} ?? ''), self::SNAPSHOT_MARKER)) {
+                unset($patches[$procedure]);
+            }
+        }
+
+        return $patches;
     }
 
     private function patches(): array
