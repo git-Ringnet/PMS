@@ -22,6 +22,7 @@ class SystemDefinitionSeeder extends Seeder
             [
                 'code' => 'CL',
                 'name' => 'Complimentary',
+                'order' => 5,
                 'account' => '',
                 'account_name' => '',
                 'bank_name' => 'Complimentary',
@@ -34,6 +35,7 @@ class SystemDefinitionSeeder extends Seeder
             [
                 'code' => 'CA',
                 'name' => 'Cash',
+                'order' => 1,
                 'account' => '',
                 'account_name' => '',
                 'bank_name' => 'Cash',
@@ -46,6 +48,7 @@ class SystemDefinitionSeeder extends Seeder
             [
                 'code' => 'AC',
                 'name' => 'City ledger',
+                'order' => 4,
                 'account' => '',
                 'account_name' => '',
                 'bank_name' => 'City ledger',
@@ -58,6 +61,7 @@ class SystemDefinitionSeeder extends Seeder
             [
                 'code' => 'BT',
                 'name' => 'Bank transfer',
+                'order' => 2,
                 'account' => '',
                 'account_name' => '',
                 'bank_name' => 'Bank transfer',
@@ -70,6 +74,7 @@ class SystemDefinitionSeeder extends Seeder
             [
                 'code' => 'VO',
                 'name' => 'Voucher',
+                'order' => 6,
                 'account' => '',
                 'account_name' => '',
                 'bank_name' => 'Voucher',
@@ -82,6 +87,7 @@ class SystemDefinitionSeeder extends Seeder
             [
                 'code' => 'CD',
                 'name' => 'Credit Card',
+                'order' => 3,
                 'account' => '',
                 'account_name' => '',
                 'bank_name' => 'Credit Card',
