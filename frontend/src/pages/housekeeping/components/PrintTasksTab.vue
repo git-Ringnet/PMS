@@ -16,6 +16,8 @@ import { useKeepAliveScroll } from '@/composables/useKeepAliveScroll'
 import SingleDatePicker from '@/components/SingleDatePicker.vue'
 import { getEnglishShiftName, buildWorksheetLegend as buildLegend, legendGridHtml, openHkPrintPreview, worksheetPagesHtml, supervisorChecklistHtml, WORKSHEET_PRINT_STYLE, SUPERVISOR_PRINT_STYLE } from '@/utils/hk-print-templates'
 import RoomIcon from '@/components/RoomIcon.vue'
+import { renderPrintSlot, writeSlotPreview } from '@/utils/print-slot'
+import { PRINT_SLOTS, buildWorksheetTemplatePages } from '@/utils/print-slot-data'
 import { fetchSystemDate } from '@/services/booking-service'
 import echo from '@/services/echo'
 
@@ -764,7 +766,7 @@ function listRoomForPrint(room) {
   }
 }
 
-function printByGroup() {
+async function printByGroup() {
   const sheets = buildWorksheetSheets(
     hkStore.groups, selectedGroupsToPrint.value, selectedRoomIds.value, hkStore.roomGroupMap, roomById.value,
   ).map(sheet => ({
@@ -780,9 +782,17 @@ function printByGroup() {
 
   const COLS = hkStore.activeWorksheetCols
 
-  const pages = worksheetPagesHtml({ sheets, cols: COLS, engShiftName, dateStr, legendHtml })
-
-  openPrintPreview('Worksheet', pages.join(''), WORKSHEET_PRINT_STYLE)
+  // Mở tab ngay khi bấm (chờ API xong mới mở sẽ bị trình duyệt chặn pop-up)
+  const win = window.open('', '_blank')
+  if (!win) {
+    uiStore.showToast('Trình duyệt đang chặn mở tab mới. Vui lòng cho phép pop-up để xem bản in.', 'warning')
+    return
+  }
+  const args = { sheets, cols: COLS, engShiftName, dateStr, legendHtml }
+  // Note 11/12: in theo mẫu đã chọn ở Định nghĩa khách sạn › Mẫu in; chưa có mẫu thì in tờ có sẵn
+  const slot = await renderPrintSlot(PRINT_SLOTS.worksheet, { pages: buildWorksheetTemplatePages(args) })
+  if (slot) writeSlotPreview(win, 'Worksheet', slot.html)
+  else openHkPrintPreview('Worksheet', worksheetPagesHtml(args).join(''), WORKSHEET_PRINT_STYLE, win)
 }
 
 function printByRoom() {

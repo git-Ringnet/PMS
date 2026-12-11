@@ -13,6 +13,8 @@ const props = defineProps({
   html: { type: String, default: '' },
   showPriceToggle: { type: Boolean, default: false },
   showPrice: { type: Boolean, default: true },
+  // Mở từ modal có lớp cao hơn (vd. Đặt cọc) thì truyền lớp z-index cao hơn để không bị che.
+  zClass: { type: String, default: 'z-[60]' },
 })
 const emit = defineEmits(['close', 'update:showPrice'])
 
@@ -55,7 +57,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyDown))
 
 <template>
   <Teleport to="body">
-    <div v-if="show" class="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-2 md:p-4">
+    <div v-if="show" :class="zClass" class="fixed inset-0 flex items-center justify-center bg-black/50 p-2 md:p-4">
       <div class="flex h-[94vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-xs shadow-2xl">
         <div
           class="flex shrink-0 items-center justify-between px-4 py-2 font-semibold text-white"

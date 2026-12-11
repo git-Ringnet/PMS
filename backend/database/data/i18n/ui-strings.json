@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-10T10:55:10.599Z",
- "count": 6477,
+ "generated_at": "2026-12-11T07:26:22.148Z",
+ "count": 6480,
  "items": [
   {
    "source": "- Bảo mật nâng cao",
@@ -3437,6 +3437,10 @@
     {
      "area": "Đặt phòng › QuickAssignModal",
      "route": "/reservation"
+    },
+    {
+     "area": "Thông báo hệ thống › print-slot-data",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -5965,6 +5969,10 @@
     {
      "area": "Đặt phòng › BookingPrintPreviewModal",
      "route": "/reservation"
+    },
+    {
+     "area": "Thông báo hệ thống › print-slot-data",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -9334,6 +9342,16 @@
   },
   {
    "source": "Chỉ có thể chuyển cọc của booking đã lưu.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Đặt phòng › DepositModal",
+     "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Chỉ có thể in cọc của booking đã lưu.",
    "is_pattern": false,
    "locations": [
     {
@@ -13465,6 +13483,10 @@
     {
      "area": "Đặt phòng › RoomPlanPage",
      "route": "/reservation"
+    },
+    {
+     "area": "Thông báo hệ thống › print-slot-data",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -25443,6 +25465,10 @@
     {
      "area": "Đặt phòng › BookingPrintPreviewModal",
      "route": "/reservation"
+    },
+    {
+     "area": "Thông báo hệ thống › print-slot-data",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -28961,6 +28987,10 @@
      "route": "/reports"
     },
     {
+     "area": "Đặt phòng › DepositModal",
+     "route": "/reservation"
+    },
+    {
      "area": "Đặt phòng › CreateRegistrationPage",
      "route": "/reservation"
     }
@@ -30227,6 +30257,10 @@
     {
      "area": "Đặt phòng › BookingPrintPreviewModal",
      "route": "/reservation"
+    },
+    {
+     "area": "Thông báo hệ thống › print-slot-data",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -32251,6 +32285,10 @@
     {
      "area": "Đặt phòng › BookingPrintPreviewModal",
      "route": "/reservation"
+    },
+    {
+     "area": "Thông báo hệ thống › print-slot-data",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -33397,6 +33435,10 @@
     {
      "area": "Lễ tân › CheckoutPage",
      "route": "/frontdesk"
+    },
+    {
+     "area": "Đặt phòng › DepositModal",
+     "route": "/reservation"
     }
    ]
   },
@@ -48931,6 +48973,10 @@
     {
      "area": "Lễ tân › CheckoutPage",
      "route": "/frontdesk"
+    },
+    {
+     "area": "Đặt phòng › DepositModal",
+     "route": "/reservation"
     }
    ]
   },
@@ -68579,6 +68625,16 @@
    ]
   },
   {
+   "source": "Vui lòng chọn cọc muốn in!",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Đặt phòng › DepositModal",
+     "route": "/reservation"
+    }
+   ]
+  },
+  {
    "source": "Vui lòng chọn công ty đang hoạt động.",
    "is_pattern": false,
    "locations": [
@@ -72259,6 +72315,16 @@
     {
      "area": "Cấu hình hệ thống › LanguageTab",
      "route": "/system"
+    }
+   ]
+  },
+  {
+   "source": "Xem trước phiếu ăn sáng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Lễ tân › BreakfastPage",
+     "route": "/frontdesk"
     }
    ]
   },

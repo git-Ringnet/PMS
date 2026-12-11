@@ -123,12 +123,33 @@ class PrintTemplateSlotController extends Controller
         $validated = $request->validate([
             'data' => 'nullable|array',
             'parameters' => 'nullable|array',
+            // In nhiều tờ một lần (phiếu ăn sáng, phiếu làm phòng): mỗi phần tử là dữ liệu của một tờ.
+            'pages' => 'nullable|array|min:1|max:3000',
+            'pages.*' => 'array',
+            'columns' => 'nullable|integer|min:1|max:4',
         ]);
         $template = $printTemplateSlot->template()->with('reportDataSource')->first();
 
         if (! $template) {
             throw ValidationException::withMessages([
                 'template_id' => 'Vị trí mẫu in này chưa được chọn thiết kế.',
+            ]);
+        }
+
+        // Thiết kế trống: báo 422 để màn in dùng mẫu có sẵn, không in ra giấy trắng.
+        if (trim((string) $template->content_html) === '') {
+            throw ValidationException::withMessages([
+                'template_id' => 'Thiết kế được chọn chưa có nội dung.',
+            ]);
+        }
+
+        if (! empty($validated['pages'])) {
+            // Lấy từ request: dữ liệu đã validate 'pages.*' => 'array' không giữ các trường con.
+            return response()->json([
+                'success' => true,
+                'slot' => $printTemplateSlot->only(['id', 'code', 'group', 'name']),
+                'template' => $template->only(['id', 'name', 'version']),
+                'html' => $this->renderPages($renderer, $template, $request->input('pages'), (int) ($validated['columns'] ?? 1)),
             ]);
         }
 
@@ -162,5 +183,31 @@ class PrintTemplateSlotController extends Controller
                 ]
             ),
         ]);
+    }
+
+    /** Ghép nhiều tờ cùng một thiết kế: 1 cột thì mỗi tờ một trang, nhiều cột thì xếp lưới. */
+    private function renderPages(TemplateRendererService $renderer, Template $template, array $pages, int $columns): string
+    {
+        $options = $template->only(['page_size', 'page_orientation', 'margin_top', 'margin_bottom', 'margin_left', 'margin_right']);
+        $head = '';
+        $bodies = [];
+        foreach (array_values($pages) as $page) {
+            $document = $renderer->render($template->content_html, $template->css ?? '', $page, $options);
+            $start = strpos($document, '<body>') + strlen('<body>');
+            $head = $head ?: substr($document, 0, $start);
+            $bodies[] = substr($document, $start, strrpos($document, '</body>') - $start);
+        }
+
+        $last = count($bodies) - 1;
+        $items = array_map(fn (int $index, string $body): string => $columns > 1
+            ? '<div style="break-inside:avoid;page-break-inside:avoid;min-width:0">'.$body.'</div>'
+            : '<div'.($index < $last ? ' style="break-after:page;page-break-after:always"' : '').'>'.$body.'</div>',
+            array_keys($bodies), $bodies);
+        $content = implode("\n", $items);
+        if ($columns > 1) {
+            $content = '<div style="display:grid;grid-template-columns:repeat('.$columns.',minmax(0,1fr));gap:8px">'.$content.'</div>';
+        }
+
+        return $head.$content.'</body></html>';
     }
 }

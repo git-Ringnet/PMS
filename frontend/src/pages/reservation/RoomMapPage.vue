@@ -39,6 +39,8 @@ import { useHkStore } from '@/stores/hk-store'
 import { compareRooms } from '@/utils/hk-room-status'
 import { EXACT_POSITION_VERSION, resolveExactPosition, useExactLayout } from '@/utils/room-map-exact'
 import { applyHousekeepingFlags } from '@/utils/room-housekeeping-flags'
+import { renderPrintSlot, writeSlotPreview } from '@/utils/print-slot'
+import { PRINT_SLOTS, buildWorksheetTemplatePages } from '@/utils/print-slot-data'
 import { hkPrintRoomFromRoomMap, getEnglishShiftName, buildWorksheetLegend, legendGridHtml, openHkPrintPreview, worksheetPagesHtml, supervisorChecklistHtml, WORKSHEET_PRINT_STYLE, SUPERVISOR_PRINT_STYLE } from '@/utils/hk-print-templates'
 
 const roomStore = useRoomStore()
@@ -1448,16 +1450,22 @@ async function openRoomMapPrintPreview(template) {
   const dateStr = workDate.split('-').reverse().join('/')
   const legendHtml = legendGridHtml(buildWorksheetLegend(hkStore.activeSymbols))
 
-  const opened = template === 'supervisor'
-    ? openHkPrintPreview('FL/Supervisor Check List', supervisorChecklistHtml({
-      rooms: printRooms, cols: hkStore.activeSupervisorCols, engShiftName, dateStr, legendHtml,
-    }), SUPERVISOR_PRINT_STYLE)
-    : openHkPrintPreview('Worksheet', worksheetPagesHtml({
-      sheets: [{ staffNames: '', rooms: printRooms }], cols: hkStore.activeWorksheetCols, engShiftName, dateStr, legendHtml,
-    }).join(''), WORKSHEET_PRINT_STYLE)
-  if (!opened) {
+  const win = window.open('', '_blank')
+  if (!win) {
     uiStore.showToast('Trình duyệt đang chặn mở tab mới. Vui lòng cho phép pop-up để xem bản in.', 'warning')
+    return
   }
+  if (template === 'supervisor') {
+    openHkPrintPreview('FL/Supervisor Check List', supervisorChecklistHtml({
+      rooms: printRooms, cols: hkStore.activeSupervisorCols, engShiftName, dateStr, legendHtml,
+    }), SUPERVISOR_PRINT_STYLE, win)
+    return
+  }
+  // Note 11/12: in theo mẫu đã chọn ở Định nghĩa khách sạn › Mẫu in; chưa có mẫu thì in tờ có sẵn
+  const args = { sheets: [{ staffNames: '', rooms: printRooms }], cols: hkStore.activeWorksheetCols, engShiftName, dateStr, legendHtml }
+  const slot = await renderPrintSlot(PRINT_SLOTS.worksheet, { pages: buildWorksheetTemplatePages(args) })
+  if (slot) writeSlotPreview(win, 'Worksheet', slot.html)
+  else openHkPrintPreview('Worksheet', worksheetPagesHtml(args).join(''), WORKSHEET_PRINT_STYLE, win)
 }
 
 // Show Warning toast for features under development

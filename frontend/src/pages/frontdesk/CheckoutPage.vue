@@ -322,6 +322,8 @@ import { applyColumnFilters, columnFilterOptions, hasActiveColumnFilter, mergeCo
 import TransferPaymentModal from './components/TransferPaymentModal.vue'
 import SplitServiceModal from './components/SplitServiceModal.vue'
 import PrintPreviewModal from './components/PrintPreviewModal.vue'
+import { renderPrintSlot } from '@/utils/print-slot'
+import { PRINT_SLOTS, buildInvoiceTemplateData } from '@/utils/print-slot-data'
 import CheckoutInvoicePaper from './components/CheckoutInvoicePaper.vue'
 import CancelServiceModal from './components/CancelServiceModal.vue'
 import SplitDepositModal from './components/SplitDepositModal.vue'
@@ -2166,7 +2168,10 @@ const openCheckoutInvoice = async ({ showPrice = true, total = false } = {}) => 
   printPreview.value = { show: true, kind: 'invoice', title: total ? 'In tổng' : 'Hóa đơn thanh toán', loading: true, html: '', invoice: null, showPrice }
   try {
     const response = await http.post('/checkout/invoice-print', payload)
-    if (printPreview.value.kind === 'invoice') printPreview.value.invoice = response.data.data
+    if (printPreview.value.kind === 'invoice') {
+      printPreview.value.invoice = response.data.data
+      await renderInvoiceSlot()
+    }
   } catch (error) {
     closePrintPreview()
     uiStore.showToast(error?.response?.data?.message || 'Không thể tải dữ liệu hóa đơn.', 'error')
@@ -2174,6 +2179,19 @@ const openCheckoutInvoice = async ({ showPrice = true, total = false } = {}) => 
     printPreview.value.loading = false
   }
 }
+
+// Note 11/12: in theo mẫu đã chọn ở Định nghĩa khách sạn › Mẫu in; chưa có mẫu thì hiện tờ hóa đơn có sẵn.
+let invoiceSlotRequestId = 0
+const renderInvoiceSlot = async () => {
+  const requestId = ++invoiceSlotRequestId
+  const { invoice, showPrice } = printPreview.value
+  const slot = await renderPrintSlot(PRINT_SLOTS.invoice, { data: buildInvoiceTemplateData(invoice, showPrice) })
+  if (requestId !== invoiceSlotRequestId || printPreview.value.invoice !== invoice) return
+  printPreview.value.html = slot?.html || ''
+}
+watch(() => printPreview.value.showPrice, () => {
+  if (printPreview.value.kind === 'invoice' && printPreview.value.invoice) renderInvoiceSlot()
+})
 
 // DisablePrintBillAfterPayment: 1 = tự động in hóa đơn folio sau khi thanh toán thành công, 0 = không in.
 const shouldAutoPrintAfterPayment = async () => {
@@ -4284,9 +4302,9 @@ onUnmounted(() => {
             type="button"
             data-testid="print-invoice-menu-btn"
             :disabled="!invoiceCan('print')"
-            @mouseenter="invoiceCan('print') && openPrintMenu()"
+            @mouseenter="invoiceCan('print') && openPrintMenu($event)"
             @mouseleave="closePrintMenuSoon"
-            @click="invoiceCan('print') && openPrintMenu()"
+            @click="invoiceCan('print') && openPrintMenu($event)"
             :class="['w-full flex items-center gap-1.5 px-2 py-[5px] rounded transition-colors text-xs', !invoiceCan('print') ? 'opacity-40 cursor-not-allowed text-[#64748b]' : printMenu.open ? 'bg-[#334155] text-white' : 'text-[#cbd5e1] hover:bg-[#334155] hover:text-white']"
             :title="invoiceLockTitle('print', isSidebarCollapsed ? 'In hóa đơn' : '')"
           >
@@ -5205,7 +5223,7 @@ onUnmounted(() => {
       :show="printPreview.show"
       :title="printPreview.title"
       :loading="printPreview.loading"
-      :html="printPreview.kind === 'receipt' ? printPreview.html : ''"
+      :html="printPreview.html"
       :show-price-toggle="printPreview.kind === 'invoice'"
       v-model:show-price="printPreview.showPrice"
       @close="closePrintPreview"

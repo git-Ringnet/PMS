@@ -6,6 +6,8 @@ import { fetchBusinessInfo } from '@/services/company-service'
 import { fetchSystemDate } from '@/services/booking-service'
 import { useUiStore } from '@/stores/ui-store'
 import BreakfastPrintModal from './components/BreakfastPrintModal.vue'
+import { renderPrintSlot, writeSlotPreview } from '@/utils/print-slot'
+import { PRINT_SLOTS, buildBreakfastTemplatePages } from '@/utils/print-slot-data'
 import { buildCouponPreviewHtml, initialSelectedKeys } from '@/utils/breakfast-print'
 
 const uiStore = useUiStore()
@@ -412,7 +414,7 @@ function handleConfirmPrint({ mode, fromDate: rFrom, toDate: rTo }) {
   printCouponsDirectly(coupons)
 }
 
-function printCouponsDirectly(coupons) {
+async function printCouponsDirectly(coupons) {
   if (!coupons || coupons.length === 0) {
     if (uiStore.showToast) uiStore.showToast('Không có phiếu ăn sáng nào để in', 'warning')
     return
@@ -436,6 +438,15 @@ function printCouponsDirectly(coupons) {
   const previewTab = window.open('', '_blank')
   if (!previewTab) {
     if (uiStore.showToast) uiStore.showToast('Trình duyệt đang chặn tab mới. Vui lòng cho phép mở tab để xem trước phiếu.', 'warning')
+    return
+  }
+  // Note 11/12: in theo mẫu đã chọn ở Định nghĩa khách sạn › Mẫu in; chưa có mẫu thì in phiếu có sẵn
+  const slot = await renderPrintSlot(PRINT_SLOTS.breakfast, {
+    pages: buildBreakfastTemplatePages({ coupons, hotel: hotelSettings.value, formatDate: formatDateDisplay }),
+    columns: 2,
+  })
+  if (slot) {
+    writeSlotPreview(previewTab, 'Xem trước phiếu ăn sáng', slot.html)
     return
   }
   previewTab.document.open()

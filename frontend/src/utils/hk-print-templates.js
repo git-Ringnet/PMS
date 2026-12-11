@@ -57,8 +57,7 @@ export const SUPERVISOR_PRINT_STYLE = `
 export const WORKSHEET_PRINT_STYLE = '@media print{.page{page-break-after:always;}}'
 
 /** Mở bản in ở tab mới (có thanh công cụ nút In). Trả về false khi trình duyệt chặn pop-up. */
-export function openHkPrintPreview(title, bodyHtml, extraStyle = '') {
-  const win = window.open('', '_blank')
+export function openHkPrintPreview(title, bodyHtml, extraStyle = '', win = window.open('', '_blank')) {
   if (!win) return false
   win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${title}</title>
     <style>
@@ -91,11 +90,8 @@ export function openHkPrintPreview(title, bodyHtml, extraStyle = '') {
   return true
 }
 
-/**
- * Mẫu nhân viên: ROOM ATTENDANT WORKSHEET, mỗi nhóm một trang.
- * sheets: [{ staffNames, rooms: [{ room_number, room_type, floor, status, isDirty }] }]
- */
-export function worksheetPagesHtml({ sheets, cols, engShiftName, dateStr, legendHtml }) {
+/** Phần dữ liệu của từng tờ phiếu làm phòng (người làm, tổng phòng, bảng phòng), dùng cho tờ có sẵn và mẫu thiết kế. */
+export function worksheetParts({ sheets, cols }) {
   return sheets.map(sheet => {
 
     const sortedRooms = [...sheet.rooms].sort(compareRooms)
@@ -260,7 +256,27 @@ export function worksheetPagesHtml({ sheets, cols, engShiftName, dateStr, legend
 
 
 
-    return `<div class="page" style="padding:15mm 10mm;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
+    return { staffHtml, totalRooms: sortedRooms.length, tableHtml: `<table style="width:100%;border-collapse:collapse;font-size:9px;border:1px solid #1e293b;">
+
+        <thead>
+
+          ${headerHtml}
+
+        </thead>
+
+        <tbody>${rows}</tbody>
+
+      </table>` }
+
+  })
+}
+
+/**
+ * Mẫu nhân viên: ROOM ATTENDANT WORKSHEET, mỗi nhóm một trang.
+ * sheets: [{ staffNames, rooms: [{ room_number, room_type, floor, status, isDirty }] }]
+ */
+export function worksheetPagesHtml({ sheets, cols, engShiftName, dateStr, legendHtml }) {
+  return worksheetParts({ sheets, cols }).map(({ staffHtml, totalRooms, tableHtml }) => `<div class="page" style="padding:15mm 10mm;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
 
       <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #0f172a;padding-bottom:8px;margin-bottom:12px;">
 
@@ -288,23 +304,13 @@ export function worksheetPagesHtml({ sheets, cols, engShiftName, dateStr, legend
 
         <div>HOUSEKEEPING ATTENDANT: ${staffHtml}</div>
 
-        <div>TOTAL ROOMS: <strong style="font-size:12px;color:#0f172a;">${sortedRooms.length}</strong></div>
+        <div>TOTAL ROOMS: <strong style="font-size:12px;color:#0f172a;">${totalRooms}</strong></div>
 
       </div>
 
 
 
-      <table style="width:100%;border-collapse:collapse;font-size:9px;border:1px solid #1e293b;">
-
-        <thead>
-
-          ${headerHtml}
-
-        </thead>
-
-        <tbody>${rows}</tbody>
-
-      </table>
+      ${tableHtml}
 
 
 
@@ -320,9 +326,7 @@ export function worksheetPagesHtml({ sheets, cols, engShiftName, dateStr, legend
 
       </div>
 
-    </div>`
-
-  })
+    </div>`)
 }
 
 /** Mẫu Sup: FL / SUPERVISOR CHECK LIST. rooms đã sắp xếp: [{ room_number, room_type, status, isDirty }] */

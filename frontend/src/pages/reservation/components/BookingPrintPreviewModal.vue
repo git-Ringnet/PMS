@@ -4,6 +4,7 @@ import http from '@/services/http'
 import { useUiStore } from '@/stores/ui-store'
 import { BOOKING_PRINT_TEMPLATES, printExportFileName, buildPrintExportHtml } from '@/utils/booking-print-export'
 import { BOOKING_CONFIRMATION_SLOT, buildBookingConfirmationTemplateData, usesBookingConfirmationSlot } from '@/utils/booking-confirmation-template'
+import { PRINT_SLOTS, buildRegistrationCardTemplateData } from '@/utils/print-slot-data'
 
 const props = defineProps({
   isOpen: {
@@ -141,21 +142,35 @@ const currentBalance = computed(() => {
 // Vị trí BOOKING_CONFIRMATION chưa chọn mẫu (API báo 422) thì dùng mẫu có sẵn như trước.
 const slotHtml = ref('')
 const slotTemplateName = ref('')
+const slotType = ref('')
 const slotFrameRef = ref(null)
 let slotRequestId = 0
 async function loadSlotTemplate() {
   const requestId = ++slotRequestId
-  if (!props.isOpen || !usesBookingConfirmationSlot(currentType.value)) {
+  const isRegistrationCard = currentType.value === 'registration_card'
+  if (!props.isOpen || (!isRegistrationCard && !usesBookingConfirmationSlot(currentType.value))) {
     slotHtml.value = ''
+    slotType.value = ''
     return
   }
+  // Đổi sang loại mẫu khác: bỏ bản in cũ ngay, không để in nhầm mẫu trong lúc chờ
+  if (slotType.value !== currentType.value) {
+    slotHtml.value = ''
+    slotType.value = currentType.value
+  }
   try {
-    const data = buildBookingConfirmationTemplateData({
+    const data = isRegistrationCard ? buildRegistrationCardTemplateData({
+      printData: props.printData || {},
+      rooms: displayRooms.value,
+      showPrice: isShowPrice.value,
+    }) : buildBookingConfirmationTemplateData({
       printData: props.printData || {},
       services: displayServices.value,
       showPrice: isShowPrice.value,
     })
-    const response = await http.post(`/print-template-slots/${BOOKING_CONFIRMATION_SLOT}/render`, { data })
+    const response = isRegistrationCard
+      ? await http.post(`/print-template-slots/${PRINT_SLOTS.registrationCard}/render`, { data })
+      : await http.post(`/print-template-slots/${BOOKING_CONFIRMATION_SLOT}/render`, { data })
     if (requestId !== slotRequestId) return
     slotHtml.value = response.data?.html || ''
     slotTemplateName.value = response.data?.template?.name || ''
@@ -167,7 +182,7 @@ async function loadSlotTemplate() {
   }
 }
 watch(
-  () => [props.isOpen, currentType.value, isShowPrice.value, displayServices.value, props.printData],
+  () => [props.isOpen, currentType.value, isShowPrice.value, displayServices.value, displayRooms.value, props.printData],
   loadSlotTemplate,
   { immediate: true }
 )
@@ -777,7 +792,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyDown))
           <!-- ============================================================== -->
           <!-- MẪU 3: PHIẾU ĐĂNG KÝ KHÁCH (RegistrationFormMultipleRoomTulip.xlsx) -->
           <!-- ============================================================== -->
-          <div v-else-if="currentType === 'registration_card'" class="template-registration-card">
+          <div v-else-if="!slotHtml && currentType === 'registration_card'" class="template-registration-card">
             <!-- Header section với Logo & hotline -->
             <table class="w-full border-none border-collapse mb-2">
               <tbody>
