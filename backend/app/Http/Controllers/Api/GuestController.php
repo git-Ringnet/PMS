@@ -999,13 +999,17 @@ class GuestController extends Controller
             ->where('Edit', 0)
             ->where(function ($q) { $q->whereNull('PaymentId')->orWhere('PaymentId', ''); })
             ->where('Status', '!=', 2)
+            // Xét theo nơi bill đang nằm; chỉ dùng nơi gốc khi bill chưa có nơi hiện tại.
+            // Bill đã chuyển sang booking khác là nợ của booking nhận, không chặn booking gốc.
             ->where(function ($q) use ($booking, $roomIds) {
                 $q->whereRaw('CAST(RegisterID2 AS CHAR) = ?', [(string) $booking->id])
-                    ->orWhereRaw('CAST(RegisterId1 AS CHAR) = ?', [(string) $booking->id]);
-                if ($roomIds) {
-                    $q->orWhereIn(DB::raw('CAST(RentalRoomId2 AS CHAR)'), $roomIds)
-                        ->orWhereIn(DB::raw('CAST(RentalRoomId1 AS CHAR)'), $roomIds);
-                }
+                    ->orWhereIn(DB::raw('CAST(RentalRoomId2 AS CHAR)'), $booking->bookingRooms->pluck('id')->map(fn ($id) => (string) $id)->all())
+                    ->orWhere(function ($origin) use ($booking, $roomIds) {
+                        $origin->where(fn ($o) => $o->whereNull('RegisterID2')->orWhereIn(DB::raw('CAST(RegisterID2 AS CHAR)'), ['', '0']))
+                            ->where(fn ($o) => $o->whereNull('RentalRoomId2')->orWhereIn(DB::raw('CAST(RentalRoomId2 AS CHAR)'), ['', '0']))
+                            ->where(fn ($o) => $o->whereRaw('CAST(RegisterId1 AS CHAR) = ?', [(string) $booking->id])
+                                ->orWhereIn(DB::raw('CAST(RentalRoomId1 AS CHAR)'), $roomIds));
+                    });
             })
             ->when($checkedOutRoomIds, function ($query) use ($checkedOutRoomIds) {
                 $query->where(function ($q) use ($checkedOutRoomIds) {
@@ -1108,9 +1112,13 @@ class GuestController extends Controller
             ->where('Edit', 0)
             ->where(function ($q) { $q->whereNull('PaymentId')->orWhere('PaymentId', ''); })
             ->where('Status', '!=', 2)
+            // Bill đã chuyển sang booking khác (RegisterID2) là nợ của booking nhận; chỉ dùng booking gốc khi chưa có RegisterID2.
             ->where(function ($q) use ($booking) {
                 $q->whereRaw('CAST(RegisterID2 AS CHAR) = ?', [(string) $booking->id])
-                    ->orWhereRaw('CAST(RegisterId1 AS CHAR) = ?', [(string) $booking->id]);
+                    ->orWhere(function ($origin) use ($booking) {
+                        $origin->whereRaw('CAST(RegisterId1 AS CHAR) = ?', [(string) $booking->id])
+                            ->where(fn ($o) => $o->whereNull('RegisterID2')->orWhereIn(DB::raw('CAST(RegisterID2 AS CHAR)'), ['', '0']));
+                    });
             })
             ->where(function ($q) use ($booking, $checkedOutRoomIds) {
                 $q->whereNull('RentalRoomId2')->orWhere('RentalRoomId2', '')->orWhere('RentalRoomId2', '0');
