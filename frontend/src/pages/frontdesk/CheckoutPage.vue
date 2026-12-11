@@ -4014,16 +4014,6 @@ onMounted(async () => {
   document.addEventListener('click', handleClickOutside)
   window.addEventListener('hotel-config-updated', onCheckoutRoleConfigUpdated)
   window.addEventListener('keydown', handleCheckoutModalEsc)
-  // Lắng nghe sự kiện realtime qua Laravel Echo
-  if (echo) {
-    echo.channel('pms-channel')
-      .listen('.room.status.updated', () => {
-        refreshCheckoutData({ notifyOthers: false })
-      })
-      .listen('.reservation.updated', () => {
-        refreshCheckoutData({ notifyOthers: false })
-      })
-  }
 })
 
 // Dòng 502: bản Hóa đơn nằm trong sơ đồ phòng được KeepAlive giữ ẩn khi chuyển màn hình/module;
@@ -4055,9 +4045,17 @@ const onWindowBookingUpdated = event => handleExternalBookingUpdate(event?.detai
 const onRoomUpdatesBroadcast = event => handleExternalBookingUpdate(
   event?.data === 'rooms-updated' ? { type: 'rooms-updated' } : event?.data
 )
+// Task 570: kênh pms-channel dùng chung nhiều màn; phải gỡ đúng hàm của màn này, nếu không sẽ gỡ luôn listener của màn khác.
+const onEchoCheckoutChanged = () => handleExternalBookingUpdate({ type: 'rooms-updated' })
 let checkoutUpdatesChannel = null
 onMounted(() => {
   window.addEventListener('booking-updated', onWindowBookingUpdated)
+  // Tin realtime từ máy khác (Laravel Echo)
+  if (echo) {
+    echo.channel('pms-channel')
+      .listen('.room.status.updated', onEchoCheckoutChanged)
+      .listen('.reservation.updated', onEchoCheckoutChanged)
+  }
   if (typeof BroadcastChannel !== 'undefined') {
     checkoutUpdatesChannel = new BroadcastChannel('pms-room-updates')
     checkoutUpdatesChannel.addEventListener('message', onRoomUpdatesBroadcast)
@@ -4120,8 +4118,8 @@ onUnmounted(() => {
   window.removeEventListener('keydown', handleCheckoutModalEsc)
     // Hủy lắng nghe sự kiện realtime qua Laravel Echo
   if (echo) {
-    echo.channel('pms-channel').stopListening('.room.status.updated')
-    echo.channel('pms-channel').stopListening('.reservation.updated')
+    echo.channel('pms-channel').stopListening('.room.status.updated', onEchoCheckoutChanged)
+    echo.channel('pms-channel').stopListening('.reservation.updated', onEchoCheckoutChanged)
   }
 })
 </script>

@@ -505,17 +505,16 @@ watch(activeFilterTab, () => {
   }
 })
 
+// Task 570: kênh pms-channel dùng chung nhiều màn; phải gỡ đúng hàm của màn này, nếu không sẽ gỡ luôn listener của màn khác.
+const onEchoDayCloseChanged = () => { fetchRealData() }
+
 onMounted(() => {
   fetchRealData()
   window.addEventListener('keydown', handleModalEscape)
   if (echo) {
     echo.channel('pms-channel')
-      .listen('.room.status.updated', () => {
-        fetchRealData()
-      })
-      .listen('.reservation.updated', () => {
-        fetchRealData()
-      })
+      .listen('.room.status.updated', onEchoDayCloseChanged)
+      .listen('.reservation.updated', onEchoDayCloseChanged)
   }
 })
 
@@ -523,8 +522,8 @@ onUnmounted(() => {
   window.removeEventListener('keydown', handleModalEscape)
   stopModalDrag()
   if (echo) {
-    echo.channel('pms-channel').stopListening('.room.status.updated')
-    echo.channel('pms-channel').stopListening('.reservation.updated')
+    echo.channel('pms-channel').stopListening('.room.status.updated', onEchoDayCloseChanged)
+    echo.channel('pms-channel').stopListening('.reservation.updated', onEchoDayCloseChanged)
   }
 })
 

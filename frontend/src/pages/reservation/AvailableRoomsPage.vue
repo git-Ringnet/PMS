@@ -459,22 +459,21 @@ onMounted(async () => {
   // Lắng nghe sự kiện realtime qua Laravel Echo
   if (echo) {
     echo.channel('pms-channel')
-      .listen('.room.status.updated', () => {
-        loadAvailability(startDateYMD.value, endDateYMD.value)
-      })
-      .listen('.reservation.updated', () => {
-        loadAvailability(startDateYMD.value, endDateYMD.value)
-      })
+      .listen('.room.status.updated', onEchoAvailabilityChanged)
+      .listen('.reservation.updated', onEchoAvailabilityChanged)
   }
 })
+
+// Task 570: kênh pms-channel dùng chung nhiều màn; phải gỡ đúng hàm của màn này, nếu không sẽ gỡ luôn listener của màn khác.
+const onEchoAvailabilityChanged = () => { loadAvailability(startDateYMD.value, endDateYMD.value) }
 
 onUnmounted(() => {
   window.removeEventListener('click', handleClickOutside)
 
   // Hủy lắng nghe sự kiện realtime qua Laravel Echo
   if (echo) {
-    echo.channel('pms-channel').stopListening('.room.status.updated')
-    echo.channel('pms-channel').stopListening('.reservation.updated')
+    echo.channel('pms-channel').stopListening('.room.status.updated', onEchoAvailabilityChanged)
+    echo.channel('pms-channel').stopListening('.reservation.updated', onEchoAvailabilityChanged)
   }
 })
 

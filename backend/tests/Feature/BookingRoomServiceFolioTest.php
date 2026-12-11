@@ -676,6 +676,29 @@ class BookingRoomServiceFolioTest extends TestCase
         $this->assertDatabaseHas('service_bills', ['Ma' => $transferredBill->Ma, 'Folio' => '2']);
     }
 
+    /** Task 570: đổi folio bill gắn thẳng vào phòng / bill Master phải báo realtime cho máy khác. */
+    public function test_task_570_folio_move_of_direct_and_master_bills_notifies_other_machines(): void
+    {
+        $user = $this->createFolioUser();
+        $booking = Booking::create([
+            'booking_name' => 'GAL1', 'arrival_date' => '2026-08-06', 'departure_date' => '2026-08-07',
+            'num_of_days' => 1, 'booking_date' => '2026-08-06', 'created_by' => $user->username,
+        ]);
+        $room = $this->makeRoom($booking, 'GAL1-1312');
+        $roomBill = $this->makeBill('Bill phòng');
+        $roomBill->update(['RegisterID2' => $booking->id, 'RentalRoomId2' => $room->id, 'Status' => 1, 'Edit' => 0]);
+        $masterBill = $this->makeBill('Bill Master');
+        $masterBill->update(['RegisterID2' => $booking->id, 'RentalRoomId2' => null, 'Status' => 1, 'Edit' => 0]);
+
+        \Illuminate\Support\Facades\Event::fake([\App\Events\ReservationUpdated::class]);
+        foreach ([[$room->id, $roomBill], ['master-' . $booking->id, $masterBill]] as $i => [$target, $bill]) {
+            $this->actingAs($user)->patchJson("/api/booking-rooms/{$target}/services/folio", [
+                'service_bill_ids' => [$bill->Ma], 'folio' => 2,
+            ])->assertSuccessful();
+            \Illuminate\Support\Facades\Event::assertDispatchedTimes(\App\Events\ReservationUpdated::class, $i + 1);
+        }
+    }
+
     public function test_folio_drag_rejects_a_direct_bill_owned_by_another_room(): void
     {
         $user = $this->createFolioUser();

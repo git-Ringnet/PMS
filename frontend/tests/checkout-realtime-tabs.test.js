@@ -17,7 +17,8 @@ test('Hóa đơn realtime: tin source=checkout từ tab khác phải được t�
 
 test('Hóa đơn realtime: làm mới do nhận tin từ ngoài không phát lại (tránh 2 tab đẩy tin qua lại vô hạn)', () => {
   assert.match(checkout, /setTimeout\(\(\) => \{ refreshCheckoutData\(\{ notifyOthers: false \}\) \}, 300\)/)
-  assert.equal((checkout.match(/\.listen\('[^']+', \(\) => \{\s*refreshCheckoutData\(\{ notifyOthers: false \}\)/g) || []).length, 2)
+  // Task 570: tin từ máy khác (Echo) đi qua handleExternalBookingUpdate ở trên nên cũng không phát lại.
+  assert.equal((checkout.match(/\.listen\('[^']+', onEchoCheckoutChanged\)/g) || []).length, 2)
   assert.match(checkout, /if \(notifyOthers\) notifyCheckoutDataChanged\(currentBookingId\)/)
 })
 

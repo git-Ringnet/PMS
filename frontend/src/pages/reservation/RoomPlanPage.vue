@@ -1940,6 +1940,12 @@ function notifyRoomUpdates() {
   }
 }
 
+// Task 570: kênh pms-channel dùng chung nhiều màn; phải gỡ đúng hàm của màn này, nếu không sẽ gỡ luôn listener của màn khác.
+const onEchoRoomPlanChanged = () => {
+  refreshRoomPlanRooms({ silent: true })
+  loadBookings()
+}
+
 onMounted(async () => {
   // 1. Fetch system date, user settings, and hotel settings in parallel
   let sysDateStr = null
@@ -2042,14 +2048,8 @@ onMounted(async () => {
   // Lắng nghe sự kiện realtime qua Laravel Echo
   if (echo) {
     echo.channel('pms-channel')
-      .listen('.room.status.updated', () => {
-        refreshRoomPlanRooms({ silent: true })
-        loadBookings()
-      })
-      .listen('.reservation.updated', () => {
-        refreshRoomPlanRooms({ silent: true })
-        loadBookings()
-      })
+      .listen('.room.status.updated', onEchoRoomPlanChanged)
+      .listen('.reservation.updated', onEchoRoomPlanChanged)
   }
 
   window.addEventListener('keydown', handleKeyDown)
@@ -2097,8 +2097,8 @@ onBeforeUnmount(() => {
 
   // Hủy lắng nghe sự kiện realtime qua Laravel Echo
   if (echo) {
-    echo.channel('pms-channel').stopListening('.room.status.updated')
-    echo.channel('pms-channel').stopListening('.reservation.updated')
+    echo.channel('pms-channel').stopListening('.room.status.updated', onEchoRoomPlanChanged)
+    echo.channel('pms-channel').stopListening('.reservation.updated', onEchoRoomPlanChanged)
   }
 })
 

@@ -1255,6 +1255,8 @@ class BookingRoomServiceController extends Controller
                     abort(422, 'Có bill Master không hợp lệ, đã xóa hoặc đã chuyển đi.');
                 }
                 ServiceBill::whereIn('Ma', $bills->pluck('Ma'))->update(['Folio' => (string) $validated['folio']]);
+                // Task 570: cập nhật hàng loạt không phát sự kiện model, báo tay để Hóa đơn ở máy khác tải lại.
+                event(new \App\Events\ReservationUpdated($bookingId, 'updated', 'Service bill folio updated'));
                 $items = $bills->map(fn ($bill) => $bill->DescriptionServive . ' - ' . \App\Services\ActivityLogService::money($bill->Amount))->implode(', ');
                 $this->logMasterBill('Modify', "* Chuyển bill - ( {$items}) mã đăng ký " . \App\Services\ActivityLogService::bookingCode($bookingId)
                     . " - Master sang folio {$validated['folio']}", $bookingId, null, $request);
@@ -1340,6 +1342,10 @@ class BookingRoomServiceController extends Controller
                     BookingRoomService::where('booking_room_id', $room->id)
                         ->whereIn('service_bill_id', $directBillIds)
                         ->update(['folio' => $validated['folio']]);
+                }
+                // Task 570: cập nhật hàng loạt không phát sự kiện model, báo tay để Hóa đơn ở máy khác tải lại.
+                if ($billIdsFromServices->isNotEmpty() && $room->booking_id) {
+                    event(new \App\Events\ReservationUpdated($room->booking_id, 'updated', 'Service bill folio updated'));
                 }
             });
 
