@@ -9,6 +9,25 @@
 - **Ngày ghi**: `YYYY-MM-DD`
 - **Module / Nghiệp vụ**: Tên module (Housekeeping, Booking, Thu ngân, Cài đặt,...)
 
+## [2026-12-11] - Check out đăng ký bị chặn bởi bill đã chuyển sang booking khác (GAL22)
+
+- **Nguyên nhân**: `validateMasterCheckout` xét cả nơi gốc của bill (`RegisterId1`/`RentalRoomId1`); bill 199 của khách đã chuyển BK 22 -> phòng 802 BK 24 vẫn chặn BK 22.
+- **Sửa**: xét nơi bill đang nằm, chỉ dùng nơi gốc khi chưa có nơi hiện tại. Test: 3 ca mới trong `CheckoutBusinessRulesTest`.
+- `hasUnpaidMasterBills` (trạng thái booking sau khi out phòng cuối) sửa cùng nguyên tắc. Chưa sửa: danh sách `master_unpaid_bills` của `previewCheckoutRooms` (giao diện không dùng).
+
+## [2026-12-11] - Hóa đơn: task 610 tách dịch vụ ghi đè toàn bảng service_bill_details
+
+- **Nguyên nhân**: `splitWholeBillByAmount` gọi `$detail->save()` trên model không có khóa chính -> UPDATE không WHERE, ghi đè Amount/Quantity của MỌI dòng `service_bill_details` (cả khách sạn). Có từ 06/08 ở bill Master (`75bae88c`), mở rộng sang bill gắn thẳng phòng từ 10/12 (`fb520657`).
+- **Sửa**: helper `splitBillDetailByAmount` cập nhật đúng (BillServiceId, Ma); số lượng và thuế phí chia cùng tỷ lệ.
+- **Tồn đọng**: dữ liệu đã bị ghi đè chưa khôi phục (local `pms_hkt1`: 73/87 bill lệch với chi tiết); cần kiểm tra DB khách.
+
+## [2026-12-11] - Hóa đơn: task 570 realtime giữa 2 máy
+
+- **Nguyên nhân**: `CheckoutPage`, `DayClosePage`, `AvailableRoomsPage`, `RoomPlanPage` khi đóng gọi `stopListening(event)` không kèm hàm nên gỡ luôn listener của màn khác trên kênh `pms-channel` (Hóa đơn đang giữ ẩn mất realtime giữa 2 máy; 2 tab cùng trình duyệt vẫn chạy nhờ BroadcastChannel).
+- **Sửa**: mỗi màn gỡ đúng hàm của mình; Hóa đơn gộp tin 300ms, màn ẩn thì tải khi hiện lại. Đổi folio bill gắn thẳng phòng/Master (update hàng loạt) phát thêm `ReservationUpdated`.
+- **Test**: `realtime-listener-570.test.js`, `test_task_570_folio_move_...`; thử 2 kết nối Reverb local. Chưa thử trên UI/2 máy thật.
+- Rà 459, 545-548, 552, 554, 585, 457: đã có trong `main`, không sửa thêm.
+
 ## [2026-12-10] - Báo cáo: gỡ chặn deploy production đợt báo cáo merge từ `kainning`
 
 - **Vấn đề**: Migration `2026_12_08_014500` vá `rpt_company_occupancy` / `rpt_company_occupancy_detail` theo bản procedure cũ, nhưng production đã có bản snapshot Night Audit (`2026_11_04_120000`, `2026_11_23_140000`) → `Unexpected SQL in rpt_company_occupancy`, chặn luôn 11 migration sau (6 báo cáo mới D365–D370). `migrate:fresh` cũng lỗi tương tự.
