@@ -99,7 +99,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\EnforceAccessRestriction
     // API Day Close / Night Audit
     Route::prefix('night-audit')->group(function () {
         Route::post('/late-check-in', [NightAuditController::class, 'lateCheckIn'])->middleware('permission:fo.night_audit');
-        Route::post('/no-show', [NightAuditController::class, 'noShowRoom'])->middleware('permission:fo.night_audit,fo.booking.noshow');
+        Route::post('/no-show', [NightAuditController::class, 'noShowRoom'])->middleware('permission:fo.booking.noshow');
         Route::post('/extend-stay', [NightAuditController::class, 'extendStay'])->middleware('permission:fo.night_audit');
         Route::post('/split-old-services', [NightAuditController::class, 'splitOldServices'])->middleware('permission:fo.night_audit');
 
@@ -354,7 +354,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\EnforceAccessRestriction
     Route::post('permission-screens/module', [\App\Http\Controllers\Api\BranchRolePermissionController::class, 'storeModuleScreen'])->middleware('permission:system.user.manage');
     Route::put('permission-screens/{screenCode}', [\App\Http\Controllers\Api\BranchRolePermissionController::class, 'updateScreen'])->middleware('permission:system.user.manage');
     Route::delete('permission-screens/{screenCode}', [\App\Http\Controllers\Api\BranchRolePermissionController::class, 'destroyScreen'])->middleware('permission:system.user.manage');
-    Route::apiResource('product-categories', \App\Http\Controllers\Api\ProductCategoryController::class)->middleware($canWrite('config.housekeeping.*', 'hk.warehouse.manage', 'hk.create_menu.edit'));
+    Route::apiResource('product-categories', \App\Http\Controllers\Api\ProductCategoryController::class)->middleware($canWrite('config.housekeeping.*', 'hk.warehouse.manage', 'hk.create_menu.*'));
     Route::post('/housekeeping/outlets/reorder', [\App\Http\Controllers\Api\HousekeepingOutletController::class, 'reorder'])->middleware($canWrite('config.housekeeping.*'));
     Route::delete('/housekeeping/outlets/{housekeepingOutlet}/force', [\App\Http\Controllers\Api\HousekeepingOutletController::class, 'forceDestroy'])->name('housekeeping.outlets.force-destroy')->middleware($canWrite('config.housekeeping.*'));
 
@@ -373,10 +373,10 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\EnforceAccessRestriction
 
 
     Route::get('/products/next-code', [\App\Http\Controllers\Api\ProductController::class, 'nextCode']);
-    Route::post('/products/bulk-toggle-active', [\App\Http\Controllers\Api\ProductController::class, 'bulkToggleActive'])->middleware($canWrite('config.housekeeping.*', 'hk.warehouse.manage', 'hk.create_menu.edit'));
+    Route::post('/products/bulk-toggle-active', [\App\Http\Controllers\Api\ProductController::class, 'bulkToggleActive'])->middleware($canWrite('config.housekeeping.*', 'hk.warehouse.manage', 'hk.create_menu.*'));
     Route::get('/products/export', [\App\Http\Controllers\Api\ProductController::class, 'exportExcel']);
-    Route::post('/products/import', [\App\Http\Controllers\Api\ProductController::class, 'importExcel'])->middleware($canWrite('config.housekeeping.*', 'hk.warehouse.manage', 'hk.create_menu.edit'));
-    Route::apiResource('products', \App\Http\Controllers\Api\ProductController::class)->middleware($canWrite('config.housekeeping.*', 'hk.warehouse.manage', 'hk.create_menu.edit'));
+    Route::post('/products/import', [\App\Http\Controllers\Api\ProductController::class, 'importExcel'])->middleware($canWrite('config.housekeeping.*', 'hk.warehouse.manage', 'hk.create_menu.*'));
+    Route::apiResource('products', \App\Http\Controllers\Api\ProductController::class)->middleware($canWrite('config.housekeeping.*', 'hk.warehouse.manage', 'hk.create_menu.*'));
     Route::apiResource('inventories', \App\Http\Controllers\Api\InventoryController::class)->middleware($canWrite('hk.warehouse.*', 'hk.warehouse.import', 'hk.warehouse.manage', 'fb.menu.manage'));
 
     // ─── Quản lý Kho (Warehouses) ────────────────────────────────────

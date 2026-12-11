@@ -50,6 +50,12 @@
   - `pms_parity_clone_navy`: `3,191` bookings, `6,237` booking_rooms, `12,537` guests, `362` booking_children, `16,929` service_bills, `35,893` service_bill_details, `4,701` payments, `1,000` housekeeping_service_bills, `1,085` housekeeping_service_bill_details (`RegisterId1 +16,813`, `RegisterID2 +3,758`).
   - `pms_parity_clone_dtx`: `8,235` bookings, `12,150` booking_rooms, `22,894` guests, `1,616` booking_children, `39,004` service_bills, `79,465` service_bill_details, `11,280` payments, `2,514` housekeeping_service_bills, `2,832` housekeeping_service_bill_details (`RegisterId1 +37,768`, `RegisterID2 +7,188`).
 - **Kiểm tra đối chiếu**: dry-run `services:backfill-legacy-register-ids` = `0` dòng ở cả 3 DB; `pms_hkt1.bookings = 0` và `pms_system.users = 5` không bị ảnh hưởng; các procedure báo cáo đạt mốc (`LT04_SSI_ARMY_RANGE_DEL_GRP=625` / `621` / `170`, `LT04_SSI_NAVY_RANGE=176` / `173`, `LT03_MB_ARMY_FOC_UNPAID=362`, `LT09_NA_DTX_SYSDATE=101`, `LT09_NA_ARMY_SYSDATE=5`, `LT09_NA_NAVY_SYSDATE=48`, `LT10_RRS_NAVY_ALL=1` với `25/04/2026`, `SUP_HK_BR_DTX_DISC100_CL=3`).
+## [2026-12-10] - Vai trò & Phân quyền: task 597-603 (note 10/12), chưa commit
+
+- Một chức năng còn một ô: bỏ dòng Nhận/trả phòng, Thao tác nhanh trên sơ đồ, Thanh toán & thu tiền, Chuyển phòng, Xử lý No-show, Trạng thái phòng (BP), 3 ô Post/Hủy/In bill BP. Quyền cũ phía sau tự tính theo ô còn lại khi lưu (app/Support/PermissionMerge.php).
+- Thêm ô: Sang ngày > Xử lý No-show; Kế hoạch phòng > Tạo booking, Giao phòng, Kéo chuyển phòng, Tách, Khóa di chuyển, Gỡ số phòng, Hủy phòng; Tạo menu tách Thêm/Sửa/Xóa. Nút Nhận phòng (danh sách chưa đến) và In sơ đồ (BP) theo ô quyền.
+- Server: `php artisan migrate --force` (2026_12_10_100000_merge_duplicate_screen_permissions), không cần seeder.
+- Test: FE 681 pass / 6 lỗi cũ, BE không lỗi mới, build OK, kiểm web (.agents/scratch/pw/1210/).
 
 ## [2026-12-09] - Mẫu & Báo cáo › Trình thiết kế: lưu phiên bản làm vỡ Báo cáo tổng doanh thu
 
@@ -8360,3 +8366,10 @@
 ### 09/12/2026 – Task 552: tách lại tiền ăn sáng ngày cũ theo khách đã ở đêm đó
 - NightAuditController::splitOldServices: người lớn mỗi đêm lấy từ booking_room_guests (ChildBreakfastService::adultsForNight; khách check out sớm vẫn tính cho các đêm trước ngày rời), phòng chưa gán khách thì dùng booking_rooms.adults như cũ; trẻ em lọc theo booking_room_children (chưa đến / đã check out trước đêm đó thì bỏ).
 - Test: NightAuditTest 3 test row_552 mới (73 pass nhóm liên quan); full BE 21F+28E = baseline, FE 6 lỗi cũ.
+
+### 10/12/2026 – Task 322, 531, 325 (sửa) và 383, 555 (xác minh)
+- 322: Xem đêm mọi phòng đến = đi trong ngày (có/không tick Ở theo giờ) chiếm nửa ô, nhiều lượt chia nhau; Xem ngày vẽ line theo giờ; day use đã check out vẫn hiện trên lưới nhưng không đếm OCC / không báo trùng.
+- 531: thanh lịch sử trong ngày (đã chuyển phòng / đã check out) bị ẩn khi số phòng đó có đăng ký mới (utils/room-plan-day-use-layout.js: arrangeRoomPlanRowItems).
+- 325: log ghi lúc tiền tố trống (02-03/12) chỉ có số -> hiển thị kèm tiền tố hiện hành ở cột Mã ĐK và mô tả; lọc theo mã tìm được cả các dòng này.
+- 383: đã đúng từ task 543 ("Dịch vụ phòng nghỉ 406", "Extrabed/Thêm Giường 406"). 555: đã đúng (commit 02/12), thử chuyển phòng thật: khách đã out giữ status 2 ở phòng mới.
+- Test: FE 677/683 (6 lỗi cũ), BE 19F+28E (không có lỗi mới), build OK. Ảnh: .agents/scratch/pw/1210/.

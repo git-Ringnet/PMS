@@ -373,6 +373,30 @@ class ActivityLogService
         return ($text === null || $prefix === 'GAL') ? $text : preg_replace('/(?<![A-Za-z])GAL(?=\d)/', $prefix, $text);
     }
 
+    /**
+     * Task 325 (note 3/12): log ghi lúc tiền tố đăng ký còn trống chỉ lưu số ("16").
+     * Hiển thị lại kèm tiền tố hiện hành, cả ở cột Mã đăng ký lẫn trong mô tả.
+     *
+     * @return array{0: ?string, 1: ?string} [mã đăng ký, mô tả]
+     */
+    public static function withBookingPrefix(?string $bookingCode, ?string $description): array
+    {
+        $number = trim((string) $bookingCode);
+        $prefix = self::bookingPrefix();
+        if ($prefix === '' || !preg_match('/^\d+$/', $number)) {
+            return [$bookingCode, $description];
+        }
+        if ($description !== null) {
+            $description = preg_replace(
+                '/((?:đăng ký|Đăng ký|Đăng Ký)\s*:?\s*)' . $number . '(?!\d|[.,]\d)/u',
+                '${1}' . $prefix . $number,
+                $description
+            );
+        }
+
+        return [$prefix . $number, $description];
+    }
+
     /** Danh sách mã phòng thuê "G0000048, G0000049" (bỏ trùng, bỏ rỗng). */
     public static function roomCodes(mixed $value): ?string
     {

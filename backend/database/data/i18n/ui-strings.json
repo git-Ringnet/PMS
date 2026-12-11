@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-10T04:26:54.256Z",
- "count": 6471,
+ "generated_at": "2026-12-10T10:55:10.599Z",
+ "count": 6477,
  "items": [
   {
    "source": "- Bảo mật nâng cao",
@@ -12233,10 +12233,6 @@
      "route": "/reservation"
     },
     {
-     "area": "Thông báo hệ thống › menu-screens",
-     "route": "/frontdesk"
-    },
-    {
      "area": "Thông báo hệ thống › screen-features",
      "route": "/frontdesk"
     }
@@ -22797,6 +22793,16 @@
    ]
   },
   {
+   "source": "Điều kiện hiển thị chưa được hỗ trợ; không thể biên dịch mẫu an toàn.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Điều kiện hiển thị khi in",
    "is_pattern": false,
    "locations": [
@@ -25949,6 +25955,16 @@
    ]
   },
   {
+   "source": "Giao phòng trên kế hoạch phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Giặt ủi",
    "is_pattern": false,
    "locations": [
@@ -26575,6 +26591,10 @@
     {
      "area": "Đặt phòng › RoomPlanPage",
      "route": "/reservation"
+    },
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -28799,6 +28819,16 @@
    ]
   },
   {
+   "source": "Hủy phòng trên kế hoạch phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Hủy thay đổi",
    "is_pattern": false,
    "locations": [
@@ -29253,6 +29283,10 @@
    "is_pattern": false,
    "locations": [
     {
+     "area": "Đặt phòng › RoomMapPage",
+     "route": "/reservation"
+    },
+    {
      "area": "Thông báo hệ thống › screen-features",
      "route": "/frontdesk"
     }
@@ -29411,6 +29445,16 @@
     {
      "area": "Cấu hình › ReportMenuConfigModal",
      "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Kéo chuyển phòng / nâng hạng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -30454,6 +30498,16 @@
   },
   {
    "source": "Khóa / mở chuyển phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Khóa / mở di chuyển phòng",
    "is_pattern": false,
    "locations": [
     {
@@ -45943,11 +45997,11 @@
    ]
   },
   {
-   "source": "Nhận phòng / trả phòng",
+   "source": "Nhận phòng / giao phòng nhanh",
    "is_pattern": false,
    "locations": [
     {
-     "area": "Thông báo hệ thống › menu-screens",
+     "area": "Thông báo hệ thống › screen-features",
      "route": "/frontdesk"
     }
    ]
@@ -45987,16 +46041,6 @@
     {
      "area": "Đặt phòng › RoomMapPage",
      "route": "/reservation"
-    }
-   ]
-  },
-  {
-   "source": "Nhận phòng nhanh / giao phòng nhanh",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Thông báo hệ thống › screen-features",
-     "route": "/frontdesk"
     }
    ]
   },
@@ -55089,6 +55133,16 @@
    ]
   },
   {
+   "source": "Tách phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Tách Phòng",
    "is_pattern": false,
    "locations": [
@@ -55573,6 +55627,16 @@
     {
      "area": "F&B › TableDetail",
      "route": "/fnb"
+    }
+   ]
+  },
+  {
+   "source": "Tạo booking trên kế hoạch phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › screen-features",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -58741,16 +58805,6 @@
    ]
   },
   {
-   "source": "Thanh toán & thu tiền",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Thông báo hệ thống › menu-screens",
-     "route": "/frontdesk"
-    }
-   ]
-  },
-  {
    "source": "Thanh toán cho đặt phòng mã {0}",
    "is_pattern": true,
    "locations": [
@@ -58964,16 +59018,6 @@
    "locations": [
     {
      "area": "Dùng chung › RoomMoveModal",
-     "route": "/frontdesk"
-    }
-   ]
-  },
-  {
-   "source": "Thao tác nhanh trên sơ đồ",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Thông báo hệ thống › menu-screens",
      "route": "/frontdesk"
     }
    ]
@@ -59227,6 +59271,16 @@
     {
      "area": "Buồng phòng › PrintTasksTab",
      "route": "/housekeeping"
+    }
+   ]
+  },
+  {
+   "source": "Theo thứ tự dữ liệu",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
     }
    ]
   },
@@ -60854,6 +60908,16 @@
    "locations": [
     {
      "area": "Buồng phòng › PrintTasksTab",
+     "route": "/housekeeping"
+    }
+   ]
+  },
+  {
+   "source": "Thêm nhóm / sản phẩm menu",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Buồng phòng › CreateMenuTab",
      "route": "/housekeeping"
     }
    ]
@@ -63153,16 +63217,6 @@
     {
      "area": "Đặt phòng › PrintServiceSelectModal",
      "route": "/reservation"
-    }
-   ]
-  },
-  {
-   "source": "Tiền phòng các đêm còn lại khi checkout sớm",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Lễ tân › CheckoutPage",
-     "route": "/frontdesk"
     }
    ]
   },
@@ -66381,10 +66435,6 @@
     {
      "area": "Đặt phòng › RoomMapPage",
      "route": "/reservation"
-    },
-    {
-     "area": "Thông báo hệ thống › menu-screens",
-     "route": "/frontdesk"
     }
    ]
   },
@@ -74089,6 +74139,16 @@
    ]
   },
   {
+   "source": "Xóa nhóm / sản phẩm menu",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Buồng phòng › CreateMenuTab",
+     "route": "/housekeeping"
+    }
+   ]
+  },
+  {
    "source": "Xóa nhóm món",
    "is_pattern": false,
    "locations": [
@@ -75009,7 +75069,7 @@
    "is_pattern": false,
    "locations": [
     {
-     "area": "Thông báo hệ thống › menu-screens",
+     "area": "Thông báo hệ thống › screen-features",
      "route": "/frontdesk"
     }
    ]

@@ -32,7 +32,12 @@ test('09/12: quyền tự nạp lại (quay lại tab / máy chủ báo không c
 
 test('09/12: Tạo menu, Công ty/đại lý, Xuất lịch sử, Xuất báo cáo buồng phòng xét đúng ô quyền', () => {
   const menu = read('../src/pages/housekeeping/components/CreateMenuTab.vue')
-  assert.equal((menu.match(/v-feature="\['hk\.create_menu\.edit'/g) || []).length, 8)
+  // 10/12 (task 603): Thêm / Sửa / Xóa là ba ô riêng
+  assert.match(menu, /v-feature="\['hk\.create_menu\.add'[^"]*" @click="createGroup"/)
+  assert.match(menu, /v-feature="\['hk\.create_menu\.edit'[^"]*" @click="toggleActiveSelected"/)
+  assert.match(menu, /v-feature="\['hk\.create_menu\.delete'[^"]*" @click="deleteSelected"/)
+  assert.match(menu, /v-feature="\['hk\.create_menu\.delete'[^"]*" @click="deleteGroup/)
+  assert.match(menu, /v-feature="newProduct\.id \? \['hk\.create_menu\.edit'[^"]*'hk\.create_menu\.add'[^"]*" @click="saveProduct"/)
   const company = read('../src/pages/config/company/CompanyTab.vue')
   assert.match(company, /\[isEditMode \? 'fo\.company\.edit' : 'fo\.company\.create'/)
   assert.match(company, /v-feature="\['fo\.company\.create', 'Nhập công ty/)

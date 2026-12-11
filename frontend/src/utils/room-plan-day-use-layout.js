@@ -21,22 +21,71 @@ export function resolveRoomPlanDayUseLayout({
 } = {}) {
   if (!isDayUse) return null
 
+  // Dòng 322 (note 28/10): Xem đêm - phòng đến và đi trong ngày luôn hiển thị nửa ô;
+  // chỉ Xem ngày mới vẽ line theo số giờ lưu trú.
+  if (showNights) {
+    return { leftRatio: 0, widthRatio: 0.5, isFallback: false }
+  }
+
   const arrivalMinutes = parseRoomPlanTimeToMinutes(arrivalTime)
   const departureMinutes = parseRoomPlanTimeToMinutes(departureTime)
   if (arrivalMinutes === null || departureMinutes === null || departureMinutes <= arrivalMinutes) {
     return {
-      leftRatio: showNights ? 0 : 0.5,
+      leftRatio: 0.5,
       widthRatio: 0.5,
       isFallback: true,
     }
   }
 
   return {
-    // Xem đêm dịch booking về nửa đầu của ô ngày, cùng quy tắc với booking
-    // thường. Day Use vẫn giữ chiều rộng theo khoảng giờ thực tế.
-    leftRatio: showNights ? Math.max(0, (arrivalMinutes / 1440) - 0.5) : arrivalMinutes / 1440,
+    leftRatio: arrivalMinutes / 1440,
     widthRatio: (departureMinutes - arrivalMinutes) / 1440,
     isFallback: false,
   }
 }
 
+/** Thanh chỉ còn là lịch sử trong ngày: đã chuyển phòng (100) hoặc đã check out, đến = đi. */
+export function isRoomPlanHistoryStay(item) {
+  if (!item || !item.arrival_date || item.arrival_date !== item.departure_date) return false
+  return Boolean(item.isMoveHistory) || Number(item.status) === 2
+}
+
+function isLockBar(item) {
+  return item.code === 'LOCK' || item.type === 'OOO' || item.type === 'OOS'
+}
+
+function holdsDay(item, day) {
+  return item.arrival_date === day || (item.arrival_date < day && day < item.departure_date)
+}
+
+/**
+ * Các thanh của MỘT dòng phòng trước khi vẽ:
+ * - Dòng 531: bỏ thanh lịch sử trong ngày khi cùng số phòng đã có đăng ký khác giữ ngày đó,
+ *   để không che thông tin đăng ký mới.
+ * - Dòng 322: Xem đêm có nhiều lượt trong cùng ngày thì chia nhau nửa ô.
+ */
+export function arrangeRoomPlanRowItems(items, { showNights = false } = {}) {
+  const list = (items || []).filter(Boolean)
+  const visible = list.filter(item => !isRoomPlanHistoryStay(item) || !list.some(other => (
+    other !== item && !isLockBar(other) && !isRoomPlanHistoryStay(other) && holdsDay(other, item.arrival_date)
+  )))
+
+  if (showNights) {
+    const byDay = new Map()
+    for (const item of visible) {
+      if (!item.isDayUseLayout) continue
+      byDay.set(item.startIndex, [...(byDay.get(item.startIndex) || []), item])
+    }
+    for (const group of byDay.values()) {
+      if (group.length < 2) continue
+      group
+        .sort((a, b) => String(a.arrival_time || '').localeCompare(String(b.arrival_time || '')))
+        .forEach((item, i) => {
+          item.leftRatio = (i * 0.5) / group.length
+          item.span = 0.5 / group.length
+        })
+    }
+  }
+
+  return visible
+}
