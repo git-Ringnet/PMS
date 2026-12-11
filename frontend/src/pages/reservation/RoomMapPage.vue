@@ -57,7 +57,10 @@ const getQueryParam = (name) => {
 
 // Dòng 502: trang này được KeepAlive giữ lại ở nhiều module. Bản đang ẩn không được đọc
 // route của module khác, nếu không sẽ dựng thêm Tạo đăng ký/Hóa đơn/Tìm kiếm ẩn chạy song song.
-const ownerModulePath = resolveModulePath(route.path)
+// Trang cha truyền module: trang có thể được dựng lúc đang ẩn, khi đó route là của module khác
+// và sơ đồ phòng nhận nhầm module, bấm menu không đổi màn (phải F5).
+const props = defineProps({ modulePath: { type: String, default: '' } })
+const ownerModulePath = props.modulePath || resolveModulePath(route.path)
 const routeTab = () => route.query.tab || getQueryParam('tab') || 'room-map'
 const currentTab = ref(routeTab())
 // Dòng 404: các tab giữ lại khi chuyển tab (KeepAlive), quay lại không tải lại

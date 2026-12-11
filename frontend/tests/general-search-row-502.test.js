@@ -52,4 +52,9 @@ test('row 502: hidden cached registration/invoice pages do not react to other ro
   assert.match(checkout, /if \(!checkoutPageActive\) \{\s*\r?\n\s*checkoutRouteChangedWhileHidden = true/)
   const roomMap = read('../src/pages/reservation/RoomMapPage.vue')
   assert.match(roomMap, /isRoomMapRouteOwned\(ownerModulePath, path, tab\)/)
+  // Dựng ngầm lúc đang ở module khác thì vẫn thuộc Lễ tân, nếu không bấm menu luôn ra sơ đồ phòng (11/12/2026).
+  assert.match(roomMap, /const ownerModulePath = props\.modulePath \|\| resolveModulePath\(route\.path\)/)
+  const frontDesk = read('../src/pages/frontdesk/FrontDeskPage.vue')
+  assert.match(frontDesk, /activeContentComponent\.value === RoomMapPage \? \{ modulePath: '\/frontdesk' \}/)
+  assert.match(frontDesk, /v-bind="activeContentProps"/)
 })

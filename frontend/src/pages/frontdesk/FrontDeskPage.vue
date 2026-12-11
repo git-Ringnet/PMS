@@ -25,11 +25,16 @@ const activeContentKey = computed(() => {
   if (activeContentComponent.value === GeneralSearchPage) return 'search'
   return currentTab.value
 })
+
+// Sơ đồ phòng ở đây luôn thuộc Lễ tân, kể cả khi được dựng lúc người dùng đang đứng ở module khác.
+const activeContentProps = computed(() => (
+  activeContentComponent.value === RoomMapPage ? { modulePath: '/frontdesk' } : {}
+))
 </script>
 
 <template>
   <KeepAlive :include="['RoomMapPage', 'ActivityLogTab', 'GeneralSearchPage']" :max="3">
-    <component :is="activeContentComponent" :key="activeContentKey" />
+    <component :is="activeContentComponent" :key="activeContentKey" v-bind="activeContentProps" />
   </KeepAlive>
   <SplitOldServicesModal v-if="currentTab === 'split-old-services'" @close="$router.replace({ path: '/frontdesk', query: { tab: 'room-map' } })" />
 </template>
