@@ -9,6 +9,27 @@
 - **Ngày ghi**: `YYYY-MM-DD`
 - **Module / Nghiệp vụ**: Tên module (Housekeeping, Booking, Thu ngân, Cài đặt,...)
 
+## [2026-12-11] - Mã giá phòng: task 526 - đổi ngày ở của booking cũ bị nhảy giá mới
+
+- **Nguyên nhân**: 4 chỗ đổi ngày/số đêm ở `CreateRegistrationPage.vue` tính lại mọi đêm theo bảng giá hiện tại; mã giá cố định cho phép đổi giá thì backend ghi đè giá đã chốt.
+- **Sửa**: hàm `applyRatesAfterStayDateChange` - phòng đã lưu giữ giá đêm đã chốt và giá phòng, chỉ đêm mới thêm lấy giá hiện tại. Test: `rate-code-date-change-526.test.js`. Chưa thử trên giao diện.
+- **Sửa thêm**: popup Thông tin phòng đổi sang mã giá theo ngày lấy giá từng đêm theo lịch; nâng hạng có đổi giá lưu mã giá và đổi giá các đêm chưa ghi nhận; giá gợi ý nâng hạng/chuyển phòng theo đúng mã giá. Test: `Row526RateChangeNightsTest`, `rate-code-upgrade-move-526.test.js`.
+- **Chuyển/gộp phòng có đổi giá**: các đêm chưa ghi nhận đổi theo giá mới (trước đây sang ngày vẫn tính giá cũ); chỉ sửa giường phụ thì giữ giá từng đêm. Chưa thử trên giao diện.
+
+## [2026-12-11] - Mẫu in: nút In hóa đơn không bấm được
+
+- **Nguyên nhân**: commit phân quyền `22ff506f` (09/12) đổi `@click="openPrintMenu"` thành `openPrintMenu()` làm mất sự kiện chuột -> lỗi khi đọc `event.currentTarget`.
+- **Sửa**: truyền `$event` ở `CheckoutPage.vue`; cập nhật `checkout-invoice-print.test.js`. Chưa thử trên giao diện.
+- **Mẫu mặc định**: migration `2026_12_11_100000` thêm 4 mẫu (`report_templates/print_slot_defaults.php`: Invoice, Room Morning Worksheet, Breakfast Ticket, Registration Card) và chọn sẵn cho vị trí đang trống; vị trí đã chọn giữ nguyên.
+- Hóa đơn, In phiếu ăn sáng, Phân công phòng, Room map, in ở Đăng ký lấy mẫu đang chọn qua `renderPrintSlot`; chưa chọn / mẫu trống / lỗi thì in tờ có sẵn.
+- **Deposit**: modal Đặt cọc có nút In, in các dòng cọc đang chọn ra mẫu Phiếu thu (PAYMENT_RECEIPT). Test: `deposit-print-receipt.test.js`.
+- **Tồn đọng**: FL/Supervisor Check List vẫn in mẫu cố định (không có vị trí ở màn Mẫu in). Chưa thử trên giao diện.
+
+## [2026-12-11] - Lễ tân: bấm Tạo đăng ký / Kế hoạch phòng luôn ra sơ đồ phòng, phải F5
+
+- **Nguyên nhân**: mở/F5 ở Trả phòng rồi ghé module khác (Trang chủ, Đặt phòng, F&B): sơ đồ phòng của Lễ tân được dựng ngầm lúc route là module khác nên nhận nhầm module, bỏ qua mọi lần đổi tab.
+- **Sửa**: `FrontDeskPage` truyền `modulePath='/frontdesk'` cho `RoomMapPage`. Tái hiện và kiểm tra lại bằng trình duyệt (dữ liệu giả). Test: `general-search-row-502.test.js`.
+
 ## [2026-12-11] - Check out đăng ký bị chặn bởi bill đã chuyển sang booking khác (GAL22)
 
 - **Nguyên nhân**: `validateMasterCheckout` xét cả nơi gốc của bill (`RegisterId1`/`RentalRoomId1`); bill 199 của khách đã chuyển BK 22 -> phòng 802 BK 24 vẫn chặn BK 22.
