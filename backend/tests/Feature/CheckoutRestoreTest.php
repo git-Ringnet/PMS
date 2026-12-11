@@ -365,4 +365,31 @@ class CheckoutRestoreTest extends TestCase
         $this->assertSame(3, (int) $room->NumOfDays);
         $this->assertSame(3, (int) $room->ActutalNumOfDays);
     }
+
+    /** Task 568: khôi phục check out phòng và đăng ký đều có lịch sử thao tác đọc được. */
+    public function test_row568_restore_checkout_writes_readable_activity_logs(): void
+    {
+        $last = (int) \App\Models\ActivityLog::max('id');
+
+        $this->postJson("/api/booking-rooms/{$this->bookingRoom->id}/restore-checkout")->assertOk();
+
+        $logs = \App\Models\ActivityLog::where('id', '>', $last)->get();
+        $this->assertCount(1, $logs);
+        $this->assertSame('Restore', $logs[0]->action);
+        $this->assertSame('Trả phòng', $logs[0]->component);
+        $this->assertStringStartsWith("* Khôi Phục Check Out Phòng - Phòng: 101 ({$this->bookingRoom->id}) - Đăng Ký ", $logs[0]->description);
+        $this->assertStringEndsWith('- Khách: Khach checkout cuoi', $logs[0]->description);
+    }
+
+    public function test_row568_restore_master_checkout_is_logged(): void
+    {
+        $last = (int) \App\Models\ActivityLog::max('id');
+
+        $this->postJson("/api/bookings/{$this->booking->id}/restore-checkout")->assertOk();
+
+        $logs = \App\Models\ActivityLog::where('id', '>', $last)->get();
+        $this->assertCount(1, $logs);
+        $this->assertSame('Restore', $logs[0]->action);
+        $this->assertStringStartsWith('* Khôi Phục Check Out Cho Đăng Ký ', $logs[0]->description);
+    }
 }

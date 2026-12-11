@@ -7,6 +7,7 @@ use App\Http\Resources\TemplateResource;
 use App\Models\ReportDefinition;
 use App\Models\Template;
 use App\Models\TemplateVersion;
+use App\Support\TemplateLogText;
 use App\Services\Reports\ReportDataExecutorService;
 use App\Services\Reports\ReportDatasetEnricher;
 use App\Services\TemplateRendererService;
@@ -96,6 +97,8 @@ class TemplateController extends Controller
                 'updated_by' => auth()->id(),
             ]);
 
+            TemplateLogText::record('Add', '* Thêm mới mẫu in: '.TemplateLogText::name($template).' - Phiên bản: 1.0', $template);
+
             return response()->json([
                 'success' => true,
                 'data' => new TemplateResource($template),
@@ -180,6 +183,7 @@ class TemplateController extends Controller
                 $validated['version'] = (string) $nextVer;
             }
 
+            $before = clone $template;
             $template->update(collect($validated)->except(['note', 'save_mode'])->all());
 
             if ($createVersion) {
@@ -196,6 +200,11 @@ class TemplateController extends Controller
                     'updated_by' => auth()->id(),
                 ]);
             }
+
+            $changes = TemplateLogText::changes($before, $template);
+            $version = $createVersion ? "{$before->version} -> {$template->version}" : $template->version;
+            TemplateLogText::record('Modify', '* Cập nhật mẫu in: '.TemplateLogText::name($template)." - Phiên bản: {$version}"
+                .' - Thay đổi: '.($changes ? implode(', ', $changes) : 'Không có'), $template);
 
             return response()->json([
                 'success' => true,
@@ -222,6 +231,7 @@ class TemplateController extends Controller
         }
 
         $template->delete();
+        TemplateLogText::record('Cancel', '* Xóa mẫu in: '.TemplateLogText::name($template)." - Phiên bản: {$template->version}", $template);
 
         return response()->json([
             'success' => true,
@@ -259,6 +269,8 @@ class TemplateController extends Controller
                 'updated_by' => auth()->id(),
             ]);
 
+            TemplateLogText::record('Add', "* Sao chép mẫu in: {$template->name} -> {$newTemplate->name} - Nhóm: {$newTemplate->group}", $newTemplate);
+
             return response()->json([
                 'success' => true,
                 'message' => 'Sao chép mẫu biểu thành công',
@@ -284,6 +296,7 @@ class TemplateController extends Controller
                 ->update(['is_default' => false]);
 
             $template->update(['is_default' => true]);
+            TemplateLogText::record('Modify', '* Đặt mẫu in mặc định: '.TemplateLogText::name($template), $template);
 
             return response()->json([
                 'success' => true,
@@ -311,6 +324,7 @@ class TemplateController extends Controller
         }
 
         $template->update(['is_default' => false]);
+        TemplateLogText::record('Modify', '* Hủy mẫu in mặc định: '.TemplateLogText::name($template), $template);
 
         return response()->json([
             'success' => true,
@@ -385,6 +399,9 @@ class TemplateController extends Controller
                 'note' => 'Khôi phục về phiên bản '.$version->version,
                 'updated_by' => auth()->id(),
             ]);
+
+            TemplateLogText::record('Modify', '* Khôi phục mẫu in: '.TemplateLogText::name($template)
+                ." về phiên bản {$version->version} - Phiên bản mới: {$template->version}", $template);
 
             return response()->json([
                 'success' => true,

@@ -894,6 +894,68 @@ class ActivityLogService
         ]), $request);
     }
 
+    /** Task 568: check out lẻ khách / trẻ em (phòng vẫn còn người ở). */
+    public static function logGuestCheckOut(\App\Models\BookingRoom $room, iterable $names, bool $child = false, ?Request $request = null): ActivityLog
+    {
+        $who = ($child ? 'Trẻ Em' : 'Khách') . ': ' . implode(', ', collect($names)->filter()->all());
+
+        return self::record('CheckOut', "* Check Out {$who} - " . self::roomOfBooking($room), self::checkOutLogOptions($room->booking_id, $room), $request);
+    }
+
+    /** Task 568: khôi phục check out cả phòng, kèm các khách được mở lại. */
+    public static function logRestoreRoomCheckOut(\App\Models\BookingRoom $room, iterable $guestNames, ?Request $request = null): ActivityLog
+    {
+        $names = implode(', ', collect($guestNames)->filter()->all());
+
+        return self::record('Restore', '* Khôi Phục Check Out Phòng - ' . self::roomOfBooking($room) . ($names !== '' ? " - Khách: {$names}" : ''),
+            self::checkOutLogOptions($room->booking_id, $room), $request);
+    }
+
+    /** Task 568: khôi phục một khách đã check out lẻ. */
+    public static function logRestoreGuestCheckOut(\App\Models\BookingRoom $room, ?string $guestName, ?Request $request = null): ActivityLog
+    {
+        return self::record('Restore', "* Khôi Phục Check Out Khách: {$guestName} - " . self::roomOfBooking($room),
+            self::checkOutLogOptions($room->booking_id, $room), $request);
+    }
+
+    /** Task 568: khôi phục check out cấp đăng ký (Master). */
+    public static function logRestoreBookingCheckOut($bookingId, ?Request $request = null): ActivityLog
+    {
+        $code = self::bookingCode($bookingId);
+
+        return self::record('Restore', "* Khôi Phục Check Out Cho Đăng Ký {$code}.", self::checkOutLogOptions($bookingId), $request);
+    }
+
+    /** Task 568: in hóa đơn trước đây bị ghi tự động thành "Thêm mới Trả phòng Trả phòng". */
+    public static function logInvoicePrint(?\App\Models\Booking $booking, ?\App\Models\BookingRoom $room, bool $total, ?Request $request = null): ActivityLog
+    {
+        $bookingId = $booking?->id ?? $room?->booking_id;
+        $code = self::bookingCode($bookingId);
+        $target = $code ? " Cho Đăng Ký {$code}" : '';
+        $roomText = ($room && !$total) ? ' - Phòng: ' . ($room->room_number ?: 'Chưa gán') . " ({$room->id})" : ($total ? ' - Toàn bộ đăng ký' : '');
+
+        return self::record('Report', "* In Hóa Đơn{$target}{$roomText}", self::checkOutLogOptions($bookingId, $total ? null : $room), $request);
+    }
+
+    private static function roomOfBooking(\App\Models\BookingRoom $room): string
+    {
+        return 'Phòng: ' . ($room->room_number ?: 'Chưa gán') . " ({$room->id}) - Đăng Ký " . self::bookingCode($room->booking_id);
+    }
+
+    private static function checkOutLogOptions($bookingId, ?\App\Models\BookingRoom $room = null): array
+    {
+        $code = self::bookingCode($bookingId);
+
+        return [
+            'screen' => \App\Support\ActivityScreen::CHECKOUT,
+            'booking_code' => $code,
+            'room_code' => $room?->id,
+            'target_type' => $room ? 'BookingRoom' : 'Booking',
+            'target_id' => $room?->id ?? $bookingId,
+            'target_label' => $code,
+        ];
+    }
+
     /**
      * Ghi log Chuyển phòng (Move Room)
      */

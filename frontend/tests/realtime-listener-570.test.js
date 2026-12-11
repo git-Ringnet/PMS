@@ -31,5 +31,5 @@ test('Task 570: mỗi màn gỡ đúng hàm đã đăng ký', () => {
 
 test('Task 570: Hóa đơn nhận tin từ máy khác dùng chung luồng tải lại (gộp tin, màn ẩn thì tải khi hiện lại)', () => {
   const [, src] = sources.find(([file]) => file.endsWith('CheckoutPage.vue'))
-  assert.match(src, /const onEchoCheckoutChanged = \(\) => handleExternalBookingUpdate\(\{ type: 'rooms-updated' \}\)/)
+  assert.match(src, /const onEchoCheckoutChanged = event => handleExternalBookingUpdate\(\{ type: 'rooms-updated', bookingId: event\?\.reservationId \}\)/)
 })

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\HotelConfig;
+use App\Services\ActivityLogService;
 use Illuminate\Http\Request;
 
 class SystemThemeController extends Controller
@@ -38,6 +39,7 @@ class SystemThemeController extends Controller
             }],
         ]);
 
+        $oldColor = $this->currentColor();
         $config = HotelConfig::updateOrCreate(
             ['name' => self::CONFIG_NAME],
             [
@@ -46,6 +48,18 @@ class SystemThemeController extends Controller
                 'is_visible' => false,
             ],
         );
+
+        // Task 568: chỉ ghi lịch sử khi màu thực sự đổi, một dòng cho một lần chọn màu.
+        $request->attributes->set('_activity_logged', true);
+        if (strcasecmp($oldColor, $config->value) !== 0) {
+            ActivityLogService::record('Modify', "* Đổi màu nền hệ thống: {$oldColor} -> {$config->value}", [
+                'force_screen' => 'Màu nền Hệ thống',
+                'module' => 'system',
+                'target_type' => 'HotelConfig',
+                'target_id' => $config->getKey(),
+                'target_label' => 'Màu nền hệ thống',
+            ], $request);
+        }
 
         return response()->json([
             'success' => true,

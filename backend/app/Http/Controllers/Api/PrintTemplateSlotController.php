@@ -40,7 +40,10 @@ class PrintTemplateSlotController extends Controller
             }
         }
 
+        $oldName = $printTemplateSlot->template?->name ?? '(chưa chọn)';
         $printTemplateSlot->update($validated);
+        $newName = $printTemplateSlot->load('template')->template?->name ?? '(chưa chọn)';
+        \App\Support\TemplateLogText::record('Modify', "* Đổi thiết kế của mẫu in \"{$printTemplateSlot->name}\": {$oldName} -> {$newName}", $printTemplateSlot);
 
         return response()->json([
             'success' => true,
