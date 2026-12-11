@@ -2847,6 +2847,83 @@ class BookingRoomServiceFolioTest extends TestCase
             ->assertStatus(422);
     }
 
+    /** Task 610: tách 1 bill chỉ được đổi chi tiết của bill đó, không ghi đè chi tiết của bill khác. */
+    private function task610Scenario(): array
+    {
+        $user = $this->createFolioUser();
+        $booking = Booking::create([
+            'booking_name' => 'GAL20', 'arrival_date' => '2026-08-06', 'departure_date' => '2026-08-07',
+            'num_of_days' => 1, 'booking_date' => '2026-08-06', 'created_by' => $user->username,
+        ]);
+        $room = $this->makeRoom($booking, 'GAL20-301');
+        $otherRoom = $this->makeRoom($booking, 'GAL20-302');
+        $make = function (BookingRoom $target, float $amount, array $detail) use ($booking) {
+            $bill = $this->makeBill('Bill');
+            $bill->update(['Amount' => $amount, 'Folio' => '1', 'Status' => 1, 'Edit' => 0, 'RegisterID2' => $booking->id, 'RentalRoomId2' => $target->id]);
+            ServiceBillDetail::create($detail + ['BillServiceId' => $bill->Ma, 'Ma' => 1, 'DepartmentId' => 'FO', 'DescriptionServive' => 'x', 'Amount' => $amount, 'Quantity' => 1]);
+            return $bill;
+        };
+        // Như ảnh khách: BF 180.000 (đơn giá chưa thuế phí 158.730,16) và Minibar 40.000.
+        $bf = $make($room, 180000, ['ServiceId' => 'BF', 'OriginalRate' => 158730.16, 'ServiceCharge' => 5, 'Tax' => 8,
+            'ServiceChargeAmount' => 7936.51, 'TaxAmount' => 13333.33, 'OriginalAmount' => 158730.16, 'DetailBillOriginalAmount' => 158730.16]);
+        $minibar = $make($room, 40000, ['ServiceId' => 'MB', 'OriginalRate' => 17316.02, 'Quantity' => 2]);
+        $otherBill = $make($otherRoom, 70000, ['ServiceId' => 'LA', 'OriginalRate' => 70000]);
+
+        return [$user, $booking, $room, $bf, $minibar, $otherBill];
+    }
+
+    private function assertTask610Split(ServiceBill $bf, int $splitId, ServiceBill $minibar, ServiceBill $otherBill): void
+    {
+        $detail = fn ($id) => ServiceBillDetail::where('BillServiceId', $id)->sole();
+        // Bill khác (cùng phòng và khác phòng) giữ nguyên.
+        $this->assertEquals([40000, 2], [(float) $detail($minibar->Ma)->Amount, (float) $detail($minibar->Ma)->Quantity]);
+        $this->assertEquals([70000, 1], [(float) $detail($otherBill->Ma)->Amount, (float) $detail($otherBill->Ma)->Quantity]);
+        // Bill đang tách: tiền, số lượng, thuế phí hai phần cộng lại bằng bill gốc.
+        $source = $detail($bf->Ma);
+        $split = $detail($splitId);
+        $this->assertEquals(80000, (float) $source->Amount);
+        $this->assertEquals(100000, (float) $split->Amount);
+        foreach (['Quantity' => 1, 'ServiceChargeAmount' => 7936.51, 'TaxAmount' => 13333.33, 'OriginalAmount' => 158730.16, 'DetailBillOriginalAmount' => 158730.16] as $column => $total) {
+            $this->assertEqualsWithDelta($total, (float) $source->$column + (float) $split->$column, 0.001, $column);
+        }
+        $this->assertEqualsWithDelta(0.56, (float) $split->Quantity, 0.005);
+    }
+
+    public function test_task_610_split_direct_room_bill_only_changes_details_of_that_bill(): void
+    {
+        [$user, , $room, $bf, $minibar, $otherBill] = $this->task610Scenario();
+
+        $splitId = $this->actingAs($user)->postJson("/api/booking-rooms/{$room->id}/services/split-folio", ['bill_ids' => [$bf->Ma], 'folio' => 1, 'amount' => 100000])
+            ->assertSuccessful()->json('data.service_bill_id');
+
+        $this->assertTask610Split($bf, $splitId, $minibar, $otherBill);
+    }
+
+    public function test_task_610_split_master_bill_only_changes_details_of_that_bill(): void
+    {
+        [$user, $booking, , $bf, $minibar, $otherBill] = $this->task610Scenario();
+        $bf->update(['RentalRoomId2' => null]);
+
+        $splitId = $this->actingAs($user)->postJson("/api/booking-rooms/master-{$booking->id}/services/split-folio", ['bill_ids' => [$bf->Ma], 'folio' => 1, 'amount' => 100000])
+            ->assertSuccessful()->json('data.service_bill_id');
+
+        $this->assertTask610Split($bf, $splitId, $minibar, $otherBill);
+    }
+
+    public function test_task_610_split_room_service_bill_only_changes_details_of_that_bill(): void
+    {
+        [$user, , $room, $bf, $minibar, $otherBill] = $this->task610Scenario();
+        $service = $this->makeService($room, $bf->Ma);
+        \Illuminate\Support\Facades\DB::table('booking_room_services')->where('id', $service->id)->update([
+            'service_code' => 'BF', 'quantity' => 1, 'rate' => 180000, 'total_amount' => 180000, 'service_bill_detail_no' => 1,
+        ]);
+
+        $splitId = $this->actingAs($user)->postJson("/api/booking-rooms/{$room->id}/services/split-folio", ['service_ids' => [$service->id], 'folio' => 1, 'amount' => 100000])
+            ->assertSuccessful()->json('data.service_bill_id');
+
+        $this->assertTask610Split($bf, $splitId, $minibar, $otherBill);
+    }
+
     private function makeRoom(Booking $booking, string $id): BookingRoom
     {
         $roomClass = RoomClass::firstOrCreate(['code' => 'TEST'], ['name' => 'Test Room']);

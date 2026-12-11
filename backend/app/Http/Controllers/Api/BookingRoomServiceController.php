@@ -1748,10 +1748,33 @@ class BookingRoomServiceController extends Controller
             $lineTotal = (float) $detail->Amount;
             $lineTarget = $index === $details->count() - 1 ? round($target - $allocated, 2) : round($target * ($lineTotal / ($total ?: 1)), 2);
             $allocated += $lineTarget;
-            $detail->Amount = round($lineTotal - $lineTarget, 2); $detail->Quantity = $detail->OriginalRate ? $detail->Amount / (float) $detail->OriginalRate : $detail->Quantity; $detail->save();
-            $splitDetail = $detail->replicate(); $splitDetail->BillServiceId = $split->Ma; $splitDetail->Amount = $lineTarget; $splitDetail->Quantity = $detail->OriginalRate ? $lineTarget / (float) $detail->OriginalRate : $detail->Quantity; $splitDetail->save();
+            $this->splitBillDetailByAmount($detail, $split->Ma, $lineTarget);
         }
         return $split;
+    }
+
+    /**
+     * Task 610: tách một dòng chi tiết theo số tiền; số lượng và các cột tiền/thuế phí chia cùng tỷ lệ, hai phần cộng lại bằng dòng gốc.
+     * service_bill_details dùng khóa ghép (BillServiceId, Ma) nên KHÔNG được gọi $detail->save() trên dòng đã có:
+     * Eloquent sinh UPDATE không WHERE, ghi đè chi tiết của mọi bill.
+     */
+    private function splitBillDetailByAmount(ServiceBillDetail $detail, int $splitBillId, float $targetAmount): void
+    {
+        $total = (float) $detail->Amount;
+        $target = ['Amount' => $targetAmount];
+        $source = ['Amount' => round($total - $targetAmount, 2)];
+        if ($total != 0) {
+            foreach (['Quantity', 'ServiceChargeAmount', 'SpecialTaxAmount', 'TaxAmount', 'OriginalAmount', 'DetailBillOriginalAmount',
+                'DetailBillServiceChargeAmount', 'DetailBillSpecialTaxAmount', 'DetailBillTaxAmount', 'DetailBillTotalAmount',
+                'BillExchangeAmount', 'DiscountAmount', 'IncreaseAmount'] as $column) {
+                if ($detail->$column === null) continue;
+                $target[$column] = round((float) $detail->$column * $targetAmount / $total, 2);
+                $source[$column] = round((float) $detail->$column - $target[$column], 2);
+            }
+        }
+
+        $detail->replicate()->fill($target + ['BillServiceId' => $splitBillId])->save();
+        ServiceBillDetail::where('BillServiceId', $detail->BillServiceId)->where('Ma', $detail->Ma)->update($source);
     }
 
     /** Dòng 55: "* Dịch vụ X, số tiền: 500,000, tách làm 2, số tiền 1 250,000, folio 1, số tiền 2 250,000, folio 1" */
@@ -1907,18 +1930,7 @@ class BookingRoomServiceController extends Controller
                     'housekeeping_service_bill_detail_no' => $service->housekeeping_service_bill_detail_no,
                 ]);
 
-                $detailRate = (float) ($detail->OriginalRate ?? 0);
-                $sourceDetailQuantity = $detailRate != 0 ? $sourceLineAmount / $detailRate : 1;
-                $splitDetailQuantity = $detailRate != 0 ? $targetAmount / $detailRate : 1;
-                ServiceBillDetail::where('BillServiceId', $serviceBill->Ma)
-                    ->where('Ma', $detail->Ma)
-                    ->update(['Amount' => $sourceLineAmount, 'Quantity' => $sourceDetailQuantity]);
-                $splitDetail = $detail->replicate();
-                $splitDetail->BillServiceId = $splitBill->Ma;
-                $splitDetail->Ma = $detail->Ma;
-                $splitDetail->Amount = $targetAmount;
-                $splitDetail->Quantity = $splitDetailQuantity;
-                $splitDetail->save();
+                $this->splitBillDetailByAmount($detail, $splitBill->Ma, $targetAmount);
 
                 $this->splitHousekeepingBillDetail($service, $splitHousekeepingBill, $sourceLineAmount, $targetAmount);
             }
