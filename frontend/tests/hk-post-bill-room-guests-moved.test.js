@@ -17,10 +17,10 @@ test('post bill: guests moved to another room (100), cancelled (3) or no-show (4
     { guest_id: 'F', status: 2 },
     { guest_id: 'G' },
   ]
-  assert.deepEqual(postableRoomGuests(guests).map(g => g.guest_id), ['A', 'E', 'F', 'G'])
+  assert.deepEqual(postableRoomGuests(guests).map(g => g.guest_id), ['A', 'E', 'G'])
   assert.deepEqual(postableRoomGuests(null), [])
 })
 
 test('post bill: the room/guest dropdown uses postableRoomGuests', () => {
-  assert.match(source, /postableRoomGuests\(r\.guests\)/)
+  assert.match(source, /postableRoomGuests\(r\.guests,/)
 })

@@ -8406,3 +8406,8 @@
 - 572 (note 11/12): nút "In hóa đơn" ở màn Hóa đơn không mở menu (openPrintMenu thiếu $event, lỗi từ commit phân quyền 22ff506f). Phiếu đăng ký khách in theo thiết kế gán ở REGISTRATION_CARD (`utils/registration-card-template.js`), chưa gán thì mẫu mặc định. Màn Mẫu in ghi rõ vị trí đang dùng mẫu mặc định; Deposit/Invoice/Room Morning Worksheet/Breakfast Ticket chưa áp dụng thiết kế.
 - Test: FE 711/717 (6 lỗi cũ), build OK; Playwright pw/e577n.py, e578.py, e572*.py, ảnh pw/1211/.
 - 572: ô Deposit ghi "Chưa có chức năng in phiếu cọc" (phần mềm chưa có nút in phiếu cọc).
+
+## 11/12 - Task 613, 591, 586
+- 613: màn Thêm DV buồng phòng không còn hiện khách đã check out (status 2); phòng đã trả mở từ màn Hóa đơn vẫn lấy được khách.
+- 591: Sơ đồ phòng > Đã đến hiện cả phòng đã check out trong ngày (day use); phòng đã trả không có ô tick Hủy nhận phòng.
+- 586: menu Báo cáo tự giãn theo tên dài, không xuống dòng.

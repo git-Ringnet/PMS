@@ -1157,8 +1157,8 @@ function handleHeaderBookingSelected(booking) {
           <!-- Dropdown Menu -->
           <div
             v-if="item.dropdown"
-            class="absolute mt-1 min-w-[175px] w-max max-w-[240px] bg-white border border-slate-200/90 rounded-lg shadow-xl p-1 z-[100] opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-150 transform translate-y-1 group-hover:translate-y-0 text-slate-800 before:absolute before:-top-2.5 before:left-0 before:right-0 before:h-2.5 before:content-['']"
-            :class="index === 0 ? 'left-0' : 'left-1/2 -translate-x-1/2'"
+            class="absolute mt-1 min-w-[175px] w-max bg-white border border-slate-200/90 rounded-lg shadow-xl p-1 z-[100] opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-150 transform translate-y-1 group-hover:translate-y-0 text-slate-800 before:absolute before:-top-2.5 before:left-0 before:right-0 before:h-2.5 before:content-['']"
+            :class="[index === 0 ? 'left-0' : 'left-1/2 -translate-x-1/2', item.reportSlot ? '' : 'max-w-[240px]']"
           >
             <!-- Tip decoration arrow -->
             <div 
