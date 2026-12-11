@@ -75,3 +75,15 @@ test('Kế hoạch phòng: chỉ mã giá có trong dropdown mới được gử
   assert.equal(resolveRoomPlanQuickBookingSelectedRateCode({ rateCode: 'FIT', rateCodes }), null)
   assert.equal(resolveRoomPlanQuickBookingSelectedRateCode({ rateCode: ' BAR ', rateCodes }), 'BAR')
 })
+
+test('Task 578: tạo đăng ký từ Kế hoạch phòng lấy ăn sáng theo DefaultBreakfast, có mã giá thì theo mã giá', async () => {
+  const { resolveRoomPlanQuickBookingBreakfast } = await import('../src/utils/room-plan-quick-booking-pricing.js')
+  assert.equal(resolveRoomPlanQuickBookingBreakfast({ settings: { DefaultBreakfast: 0 } }), false)
+  assert.equal(resolveRoomPlanQuickBookingBreakfast({ settings: { DefaultBreakfast: 1 } }), true)
+  assert.equal(resolveRoomPlanQuickBookingBreakfast({ rateCode: { IncludeBF: true }, settings: { DefaultBreakfast: 0 } }), true)
+  assert.equal(resolveRoomPlanQuickBookingBreakfast({ rateCode: { IncludeBF: false }, settings: { DefaultBreakfast: 1 } }), false)
+
+  const { readFileSync } = await import('node:fs')
+  const page = readFileSync(new URL('../src/pages/reservation/RoomPlanPage.vue', import.meta.url), 'utf8')
+  assert.doesNotMatch(page, /breakfastIncluded: true/)
+})

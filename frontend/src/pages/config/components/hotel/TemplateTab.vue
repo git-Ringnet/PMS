@@ -67,6 +67,11 @@ const handleKeyDown = (e) => {
   }
 }
 
+// Task 572: các chức năng in này chưa lấy thiết kế ở đây, bản in vẫn là mẫu mặc định của hệ thống.
+const SYSTEM_DEFAULT_ONLY_SLOTS = ['INVOICE', 'ROOM_MORNING_WORKSHEET', 'BREAKFAST_TICKET']
+// Phần mềm chưa có chức năng in cho vị trí này.
+const NO_PRINT_SLOTS = ['DEPOSIT_RECEIPT']
+
 const groups = computed(() => [...new Set(slots.value.map(slot => slot.group))])
 const filteredSlots = computed(() => slots.value.filter(slot => slot.group === activeGroup.value))
 const templatesFor = (slot) => templates.value.filter(template => template.group === slot.group)
@@ -183,7 +188,7 @@ onBeforeUnmount(() => {
                   <select v-model="slot.template_id" @change="assignTemplate(slot)"
                     class="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 pr-8 text-xs font-normal focus:outline-none focus:border-sky-500"
                     :class="!slot.template_id ? 'text-[#A8B0BF]' : 'text-[#000000D9]'">
-                    <option :value="null" disabled hidden>-- Chưa chọn thiết kế --</option>
+                    <option :value="null" disabled hidden>{{ NO_PRINT_SLOTS.includes(slot.code) ? '-- Chưa chọn thiết kế --' : '-- Đang dùng mẫu mặc định của hệ thống --' }}</option>
                     <option v-for="template in templatesFor(slot)" :key="template.id" :value="template.id" class="text-[#000000D9]">
                       {{ template.name }} · v{{ template.version }}
                     </option>
@@ -192,6 +197,12 @@ onBeforeUnmount(() => {
                     class="absolute right-7 text-slate-400 hover:text-slate-600 bg-transparent border-none cursor-pointer p-0 text-xs"
                     title="Xóa lựa chọn">✕</button>
                 </div>
+                <p v-if="SYSTEM_DEFAULT_ONLY_SLOTS.includes(slot.code)" class="mt-1 text-[11px] font-normal text-slate-500" data-testid="slot-system-default-note">
+                  Bản in đang dùng mẫu mặc định của hệ thống, thiết kế chọn tại đây chưa áp dụng.
+                </p>
+                <p v-if="NO_PRINT_SLOTS.includes(slot.code)" class="mt-1 text-[11px] font-normal text-slate-500" data-testid="slot-no-print-note">
+                  Chưa có chức năng in phiếu cọc.
+                </p>
                 <p v-if="!templatesFor(slot).length" class="mt-1 text-[11px] font-normal text-amber-600">
                   Chưa có thiết kế trong nhóm này. Hãy tạo tại Thư viện thiết kế.
                 </p>

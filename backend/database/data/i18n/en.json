@@ -6984,5 +6984,8 @@
  "Hủy phòng trên kế hoạch phòng": "Cancel room on the room plan",
  "Thêm nhóm / sản phẩm menu": "Add menu group / product",
  "Xóa nhóm / sản phẩm menu": "Delete menu group / product",
- "Nhận phòng / giao phòng nhanh": "Check-in / quick room assignment"
+ "Nhận phòng / giao phòng nhanh": "Check-in / quick room assignment",
+ "-- Đang dùng mẫu mặc định của hệ thống --": "-- Using the system default template --",
+ "Bản in đang dùng mẫu mặc định của hệ thống, thiết kế chọn tại đây chưa áp dụng.": "Printing uses the system default template; a design selected here is not applied yet.",
+ "Chưa có chức năng in phiếu cọc.": "Deposit slip printing is not available yet."
 }

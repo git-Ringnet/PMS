@@ -23,7 +23,7 @@ import { resolveRoomPlanDayUseLayout, arrangeRoomPlanRowItems } from '@/utils/ro
 import { resolveRoomPlanNights } from '@/utils/room-plan-nights.js'
 import { isRoomPlanVirtualRoomVisible } from '@/utils/room-plan-virtual-room-visibility.js'
 import { buildRoomPlanSelectionRectangle } from '@/utils/room-plan-selection.js'
-import { normalizeRoomPlanQuickBookingRateCode, resolveRoomPlanQuickBookingRateMode, resolveRoomPlanQuickBookingSelectedRateCode, resolveRoomPlanQuickBookingUnitPrice } from '@/utils/room-plan-quick-booking-pricing.js'
+import { normalizeRoomPlanQuickBookingRateCode, resolveRoomPlanQuickBookingBreakfast, resolveRoomPlanQuickBookingRateMode, resolveRoomPlanQuickBookingSelectedRateCode, resolveRoomPlanQuickBookingUnitPrice } from '@/utils/room-plan-quick-booking-pricing.js'
 import { standardCheckInTime, standardCheckOutTime, applyStandardStayTimes } from '@/utils/standard-stay-times'
 import { statusesSelectableForRoomAssignment } from '@/utils/registration-status'
 import { readScreenCache, writeScreenCache } from '@/utils/screen-cache'
@@ -4722,7 +4722,7 @@ async function saveQuickBooking() {
           price: unitPrice,
           rateCode: selectedRateCode,
           manualRateOverride: false,
-          breakfastIncluded: true,
+          breakfastIncluded: resolveRoomPlanQuickBookingBreakfast({ rateCode: selectedQuickBookingRateCode.value, settings: hotelSettings.value }),
           rooms: []
         }
       }

@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-10T10:55:10.599Z",
- "count": 6477,
+ "generated_at": "2026-12-11T09:09:52.039Z",
+ "count": 6480,
  "items": [
   {
    "source": "- Bảo mật nâng cao",
@@ -544,6 +544,16 @@
    "locations": [
     {
      "area": "Cấu hình › HousekeepingMenuDefinition",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "-- Đang dùng mẫu mặc định của hệ thống --",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateTab",
      "route": "/config"
     }
    ]
@@ -4897,6 +4907,16 @@
     {
      "area": "F&B › TransferTableModal",
      "route": "/fnb"
+    }
+   ]
+  },
+  {
+   "source": "Bản in đang dùng mẫu mặc định của hệ thống, thiết kế chọn tại đây chưa áp dụng.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateTab",
+     "route": "/config"
     }
    ]
   },
@@ -12775,6 +12795,16 @@
    ]
   },
   {
+   "source": "Chưa có chức năng in phiếu cọc.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateTab",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Chưa có dòng thanh toán để in phiếu thu.",
    "is_pattern": false,
    "locations": [
@@ -13465,6 +13495,10 @@
     {
      "area": "Đặt phòng › RoomPlanPage",
      "route": "/reservation"
+    },
+    {
+     "area": "Thông báo hệ thống › registration-card-template",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -30227,6 +30261,10 @@
     {
      "area": "Đặt phòng › BookingPrintPreviewModal",
      "route": "/reservation"
+    },
+    {
+     "area": "Thông báo hệ thống › registration-card-template",
+     "route": "/frontdesk"
     }
    ]
   },

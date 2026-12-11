@@ -45,5 +45,5 @@ test('Task 572: chỉ 2 mẫu xác nhận đặt phòng dùng mẫu đã chọn 
 test('Task 572: màn xem trước in đăng ký gọi mẫu đã chọn (BOOKING_CONFIRMATION)', () => {
   const src = readFileSync(new URL('../src/pages/reservation/components/BookingPrintPreviewModal.vue', import.meta.url), 'utf8')
   assert.ok(src.includes('buildBookingConfirmationTemplateData('))
-  assert.ok(src.includes('/print-template-slots/${BOOKING_CONFIRMATION_SLOT}/render'))
+  assert.ok(src.includes('/print-template-slots/${slotCode}/render'))
 })

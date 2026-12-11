@@ -4296,9 +4296,9 @@ onUnmounted(() => {
             type="button"
             data-testid="print-invoice-menu-btn"
             :disabled="!invoiceCan('print')"
-            @mouseenter="invoiceCan('print') && openPrintMenu()"
+            @mouseenter="invoiceCan('print') && openPrintMenu($event)"
             @mouseleave="closePrintMenuSoon"
-            @click="invoiceCan('print') && openPrintMenu()"
+            @click="invoiceCan('print') && openPrintMenu($event)"
             :class="['w-full flex items-center gap-1.5 px-2 py-[5px] rounded transition-colors text-xs', !invoiceCan('print') ? 'opacity-40 cursor-not-allowed text-[#64748b]' : printMenu.open ? 'bg-[#334155] text-white' : 'text-[#cbd5e1] hover:bg-[#334155] hover:text-white']"
             :title="invoiceLockTitle('print', isSidebarCollapsed ? 'In hóa đơn' : '')"
           >

@@ -8399,3 +8399,10 @@
 - 608: Trả phòng nhận realtime của booking khác thì cập nhật ngầm, chỉ hiện vòng quay khi trùng booking đang mở. Quay lại Phòng trống / Kế hoạch phòng / Tạo đăng ký / D.S công việc hiện ngay dữ liệu cũ rồi tải ngầm (`utils/screen-cache.js`; riêng Đăng ký bỏ bản nhớ khi có thao tác ghi hoặc reservation.updated).
 - Test: BE 1518 (19 fail + 28 error như cũ); FE 703/709 (6 lỗi cũ); build OK; Playwright pw/t568_e2e*.py, t608_rt.py, t608_measure.py, t608_fresh*.py, ảnh pw/1211/.
 - 404: chạy lại pw/t404c.py đạt 18/18, không sửa.
+
+## 11/12 - Task 577, 578, 572
+- 577 (note 10/12): Nhận phòng nhanh đặt tên đăng ký "Walkin Guest", tên khách trong phòng vẫn "Guest 1".
+- 578: tạo đăng ký từ Kế hoạch phòng không bật cứng ăn sáng nữa: có mã giá theo IncludeBF, không thì theo DefaultBreakfast.
+- 572 (note 11/12): nút "In hóa đơn" ở màn Hóa đơn không mở menu (openPrintMenu thiếu $event, lỗi từ commit phân quyền 22ff506f). Phiếu đăng ký khách in theo thiết kế gán ở REGISTRATION_CARD (`utils/registration-card-template.js`), chưa gán thì mẫu mặc định. Màn Mẫu in ghi rõ vị trí đang dùng mẫu mặc định; Deposit/Invoice/Room Morning Worksheet/Breakfast Ticket chưa áp dụng thiết kế.
+- Test: FE 711/717 (6 lỗi cũ), build OK; Playwright pw/e577n.py, e578.py, e572*.py, ảnh pw/1211/.
+- 572: ô Deposit ghi "Chưa có chức năng in phiếu cọc" (phần mềm chưa có nút in phiếu cọc).
