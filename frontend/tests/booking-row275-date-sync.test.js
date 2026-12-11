@@ -37,7 +37,7 @@ for (const handler of ['handleMainDateChange', 'handleMainNightsChange']) {
       activeTab: { value: tab }, systemDate: { value: '2026-08-31' },
       isSyncRoomDateEnabled: { value: true }, isEditableAllocationRoom,
       warnSyncRoomDateDisabled: () => assert.fail('Synchronization must be enabled'),
-      parseApiDate: () => '2026-10-23', applyRateCodeDailyPricesToRoom: () => {}, updateRoomAvailability: async () => {},
+      parseApiDate: () => '2026-10-23', applyRatesAfterStayDateChange: () => {}, updateRoomAvailability: async () => {},
     }
     await new Function(...Object.keys(bindings), `${source.slice(start, end)}; return ${handler}()`)(...Object.values(bindings))
     assert.equal(tab.rooms[1].checkIn, '2026-08-31')

@@ -4642,7 +4642,7 @@ function getRateCodePrice(rateCodeMa, roomClassCode, dateStr, roomClassId, roomF
 // keepSavedRates: dùng khi nạp booking từ server, không ghi đè giá đêm đã lưu.
 // Dòng 526 (note 03/12): booking tạo trước khi đổi bảng giá của mã giá giữ nguyên giá đã chốt
 // (giá từng đêm và giá phòng) với mọi loại mã giá; chỉ đêm chưa có giá lưu mới lấy bảng giá hiện tại.
-// Đổi mã giá / loại phòng / ngày (không truyền keepSavedRates) vẫn tính lại theo bảng giá.
+// Đổi mã giá / loại phòng (không truyền keepSavedRates) vẫn tính lại theo bảng giá.
 function applyRateCodeDailyPricesToRoom(room, { keepSavedRates = false } = {}) {
   if (!room?.rateCode || room.rateCode === 'Vui lòng chọn giá phòng') return false
   const keepSaved = keepSavedRates
@@ -4675,7 +4675,7 @@ function applyRateCodeDailyPricesToRoom(room, { keepSavedRates = false } = {}) {
     }
 
     if (keepSaved && existingRoomCharge) {
-      dailyPrices[date] = Number(existingRoomCharge.rate) || 0
+      dailyPrices[date] = Number(room.dailyRoomPrices?.[date] ?? existingRoomCharge.rate) || 0
       return
     }
 
@@ -4695,6 +4695,12 @@ function applyRateCodeDailyPricesToRoom(room, { keepSavedRates = false } = {}) {
   room.basePrice = room.price
   room.total = calculateRoomTotal(room)
   return true
+}
+
+// Dòng 526: đổi ngày ở của phòng đã lưu thì đêm đã chốt và giá phòng giữ nguyên, chỉ đêm mới thêm lấy
+// bảng giá hiện tại. Phòng chưa lưu vẫn tính lại theo bảng giá.
+function applyRatesAfterStayDateChange(room) {
+  return applyRateCodeDailyPricesToRoom(room, { keepSavedRates: hasBookingRoomId(room) })
 }
 
 function applyAllocationRateCodeDailyPrices(row) {
@@ -5280,7 +5286,7 @@ async function handleMainDateChange() {
               return s.service_date < tab.checkOut
             })
           }
-          applyRateCodeDailyPricesToRoom(r)
+          applyRatesAfterStayDateChange(r)
         })
       }
     }
@@ -5345,7 +5351,7 @@ async function handleMainNightsChange() {
               return s.service_date < tab.checkOut
             })
           }
-          applyRateCodeDailyPricesToRoom(r)
+          applyRatesAfterStayDateChange(r)
         })
       }
     }
@@ -5439,7 +5445,7 @@ async function handleRowDateChangeInline(room) {
       const diffTime = new Date(room.checkOut).getTime() - new Date(room.checkIn).getTime()
       const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
       room.nights = diffDays >= 0 ? diffDays : 0
-      applyRateCodeDailyPricesToRoom(room)
+      applyRatesAfterStayDateChange(room)
       room.total = calculateRoomTotal(room)
 
       // Đồng bộ ngược lại allocation của tab hiện tại để khi lưu sẽ update đúng
@@ -5473,7 +5479,7 @@ async function handleRowNightsChangeInline(room) {
         co.setDate(ci.getDate() + requestedNights)
         room.checkOut = co.toISOString().split('T')[0]
       }
-      applyRateCodeDailyPricesToRoom(room)
+      applyRatesAfterStayDateChange(room)
       room.total = calculateRoomTotal(room)
 
       // Đồng bộ ngược lại allocation của tab hiện tại

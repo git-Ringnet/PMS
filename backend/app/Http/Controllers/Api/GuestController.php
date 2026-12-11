@@ -1488,6 +1488,12 @@ class GuestController extends Controller
                     ? (float) $request->input('rate')
                     : null;
                 $freshRoom = $room->fresh();
+                // Dòng 526: đổi sang mã giá theo ngày thì từng đêm lấy theo lịch giá của mã giá (TT/CT...),
+                // không lấy một giá gửi kèm từ màn hình cho mọi đêm.
+                if ($rateCodeChanged && filled($freshRoom->rate_code)
+                    && \App\Models\RoomRateCode::find($freshRoom->rate_code)?->IsDaily) {
+                    $explicitRate = null;
+                }
                 // Dòng 381: chỉ mã giá theo ngày (không có giá nhập) mới cần dòng RM cho từng đêm.
                 app(BookingRoomStayChargeService::class)->synchronize(
                     $freshRoom,
