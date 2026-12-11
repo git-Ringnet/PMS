@@ -8392,3 +8392,10 @@
 - 325: log ghi lúc tiền tố trống (02-03/12) chỉ có số -> hiển thị kèm tiền tố hiện hành ở cột Mã ĐK và mô tả; lọc theo mã tìm được cả các dòng này.
 - 383: đã đúng từ task 543 ("Dịch vụ phòng nghỉ 406", "Extrabed/Thêm Giường 406"). 555: đã đúng (commit 02/12), thử chuyển phòng thật: khách đã out giữ status 2 ở phòng mới.
 - Test: FE 677/683 (6 lỗi cũ), BE 19F+28E (không có lỗi mới), build OK. Ảnh: .agents/scratch/pw/1210/.
+
+## 11/12 - Task 606, 568, 608
+- 606: cột "Ngày thao tác" + lọc từ/đến ngày + lọc nhanh theo ngày thực tế (created_at), không theo ngày hệ thống. Mẫu in & Chứng từ ghi log riêng (`app/Support/TemplateLogText.php`): thêm/sửa/xóa/sao chép/mặc định/khôi phục phiên bản/đổi thiết kế của vị trí in; render/upload-image không ghi log.
+- 568: thêm log check out từng khách, trẻ em, khôi phục phòng/khách/đăng ký; in hóa đơn ghi "In Hóa Đơn ..." (action Report); đổi màu nền chỉ lưu khi thả chuột, 1 dòng "cũ -> mới". Ý tiền tố mã booking đã xử lý ở 325.
+- 608: Trả phòng nhận realtime của booking khác thì cập nhật ngầm, chỉ hiện vòng quay khi trùng booking đang mở. Quay lại Phòng trống / Kế hoạch phòng / Tạo đăng ký / D.S công việc hiện ngay dữ liệu cũ rồi tải ngầm (`utils/screen-cache.js`; riêng Đăng ký bỏ bản nhớ khi có thao tác ghi hoặc reservation.updated).
+- Test: BE 1518 (19 fail + 28 error như cũ); FE 703/709 (6 lỗi cũ); build OK; Playwright pw/t568_e2e*.py, t608_rt.py, t608_measure.py, t608_fresh*.py, ảnh pw/1211/.
+- 404: chạy lại pw/t404c.py đạt 18/18, không sửa.

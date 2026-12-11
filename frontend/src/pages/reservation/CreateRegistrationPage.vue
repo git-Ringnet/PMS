@@ -133,8 +133,13 @@ import { useAuthStore } from '@/stores/auth-store'
 import { useRoomStore } from '@/stores/room-store'
 import { saveWithOverConfirm } from '@/utils/booking-over-confirm'
 import { bookingCodePlaceholder } from '@/utils/booking-prefix'
+import { readScreenCache, writeScreenCache, dropScreenCacheOnChanges } from '@/utils/screen-cache'
 const authStore = useAuthStore()
 const roomStore = useRoomStore()
+// Task 608: nhớ danh mục và danh sách đăng ký để mở lại màn không phải chờ; ai lưu gì thì bỏ bản nhớ.
+const DROPDOWNS_CACHE = 'registration:dropdowns'
+const BOOKINGS_CACHE = 'registration:bookings'
+dropScreenCacheOnChanges('registration:', http, echo)
 
 let pmsBc = null
 function getPmsBroadcastChannel() {
@@ -2909,9 +2914,14 @@ onMounted(async () => {
   if (bc) bc.addEventListener('message', handleBookingUpdatedBroadcast)
   // Dòng 400: máy khác gán số phòng thì danh sách phòng trống cũng phải tải lại.
   if (echo) echo.channel('pms-channel').listen('.reservation.updated', handleReservationUpdatedEcho)
+  const cachedDropdowns = readScreenCache(authStore, DROPDOWNS_CACHE)
+  const cachedBookings = readScreenCache(authStore, BOOKINGS_CACHE)
+  const fromCache = Boolean(cachedDropdowns && cachedBookings)
   try {
-    isLoading.value = true
-    await Promise.all([loadDropdowns(), loadBookings()])
+    isLoading.value = !fromCache
+    await Promise.all(fromCache
+      ? [loadDropdowns({ cached: cachedDropdowns }), loadBookings({ cached: cachedBookings })]
+      : [loadDropdowns(), loadBookings()])
     hydrateLoadedRateCodePrices()
     
     const initialCode = route.query.bookingCode || route.query.edit_id || route.query.booking_code || route.query.booking_id || route.query.edit_code
@@ -2929,7 +2939,16 @@ onMounted(async () => {
   } finally {
     isLoading.value = false
   }
+  if (fromCache) refreshCachedRegistration().catch(console.error)
 })
+
+// Sau khi dựng màn từ bản nhớ thì tải mới ngầm; đang sửa hoặc đang mở form thì không thay dữ liệu dưới tay người dùng.
+async function refreshCachedRegistration() {
+  await loadDropdowns()
+  if (isEditing.value || isModalOpen.value || tabs.value.some(tab => !tab.dbId)) return
+  await loadBookings()
+  hydrateLoadedRateCodePrices()
+}
 
 function handleTabsWheel(e) {
   if (e.deltaY) {
@@ -3072,11 +3091,11 @@ watch(activeTabId, (newId, oldId) => {
   }
 })
 
-async function loadDropdowns() {
+async function loadDropdowns(options) {
   try {
     diagnosticErrors.value = []
-    const res = await fetchBookingInitDropdowns()
-    const data = res.data?.data || {}
+    const data = options?.cached || (await fetchBookingInitDropdowns()).data?.data || {}
+    if (!options?.cached && data.room_classes?.length) writeScreenCache(authStore, DROPDOWNS_CACHE, data)
 
     markets.value              = data.markets || []
     customerSources.value      = data.customer_sources || []
@@ -3300,11 +3319,15 @@ function handleBookingUpdatedBroadcast(event) {
   return refreshMatchingBooking(bookingId)
 }
 
-async function loadBookings() {
+async function loadBookings(options) {
   isLoadingBookings.value = true
   try {
-    const res = await fetchBookings({ status: '0,1', stay_only: true })
-    const allList = res.data?.data || res.data || []
+    let allList = options?.cached
+    if (!allList) {
+      const res = await fetchBookings({ status: '0,1', stay_only: true })
+      allList = res.data?.data || res.data || []
+      writeScreenCache(authStore, BOOKINGS_CACHE, allList)
+    }
 
     // Kiểm tra lần đầu vào trang: closedIds chưa có trong localStorage
     const isFirstLoad = localStorage.getItem(CLOSED_TABS_KEY) === null

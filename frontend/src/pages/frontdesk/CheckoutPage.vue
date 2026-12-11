@@ -964,8 +964,10 @@ const isPendingMasterCheckout = booking => {
 
 // register: nạp theo nhóm khác bộ lọc đang xem (vd danh sách nơi nhận khi chuyển bill);
 // assign = false chỉ trả về danh sách, không thay đổi màn hình đang xem.
-const loadCheckoutBookings = async ({ register = null, assign = true } = {}) => {
-  if (assign) isLoading.value = true
+const loadCheckoutBookings = async ({ register = null, assign = true, silent = false } = {}) => {
+  // Task 608: silent = cập nhật ngầm (máy khác lưu booking không liên quan), không che màn hình bằng vòng quay.
+  const showLoading = assign && !silent
+  if (showLoading) isLoading.value = true
   try {
     const activeFilter = register
       ? { ...appliedCheckoutFilter.value, register, departureEnabled: false }
@@ -1341,15 +1343,15 @@ const loadCheckoutBookings = async ({ register = null, assign = true } = {}) => 
     console.error('Lỗi khi nạp danh sách booking cho Checkout:', err)
     if (!assign) return []
   } finally {
-    if (assign) isLoading.value = false
+    if (showLoading) isLoading.value = false
   }
 }
 
 // notifyOthers=false khi làm mới do nhận tin từ tab/màn khác: không phát lại để các tab Hóa đơn không đẩy tin qua lại vô hạn.
-const refreshCheckoutData = async ({ notifyOthers = true } = {}) => {
+const refreshCheckoutData = async ({ notifyOthers = true, silent = false } = {}) => {
   const previousDisplayedKeys = displayedBookingsList.value.map(booking => booking.id)
 
-  await loadCheckoutBookings()
+  await loadCheckoutBookings({ silent })
 
   // Dòng 509: lấy dòng đang chọn SAU khi tải xong. Người dùng có thể đã bấm sang dòng khác (vd Master)
   // trong lúc chờ tải; không được kéo lựa chọn về phòng cũ (thao tác tiếp theo sẽ lưu nhầm phòng).
@@ -4029,6 +4031,10 @@ const applyCheckoutRoute = async () => {
 // (ngày đến ~ ngày đi, trạng thái) không giữ dữ liệu cũ. Màn đang ẩn thì đánh dấu và tải lại khi hiện lại.
 let checkoutDataStale = false
 let externalRefreshTimer = null
+// Task 608: chỉ hiện vòng quay khi máy/màn khác vừa lưu đúng đăng ký đang mở; đăng ký khác thì cập nhật ngầm.
+let externalRefreshTouchesOpenBooking = false
+const isOpenCheckoutBooking = bookingId => Boolean(bookingId)
+  && String(bookingId) === String(selectedBooking.value?.bookingId ?? '')
 const handleExternalBookingUpdate = (payload) => {
   if (!payload || typeof payload !== 'object') return
   // Tin do chính màn Hóa đơn của tab này phát thì bỏ qua; tin từ Hóa đơn ở tab khác vẫn phải tải lại.
@@ -4038,15 +4044,21 @@ const handleExternalBookingUpdate = (payload) => {
     checkoutDataStale = true
     return
   }
+  // Một lần lưu phát nhiều tin: chỉ cần một tin thuộc đăng ký đang mở là hiện vòng quay.
+  if (isOpenCheckoutBooking(payload.bookingId)) externalRefreshTouchesOpenBooking = true
   clearTimeout(externalRefreshTimer)
-  externalRefreshTimer = setTimeout(() => { refreshCheckoutData({ notifyOthers: false }) }, 300)
+  externalRefreshTimer = setTimeout(() => {
+    const silent = !externalRefreshTouchesOpenBooking
+    externalRefreshTouchesOpenBooking = false
+    refreshCheckoutData({ notifyOthers: false, silent })
+  }, 300)
 }
 const onWindowBookingUpdated = event => handleExternalBookingUpdate(event?.detail || {})
 const onRoomUpdatesBroadcast = event => handleExternalBookingUpdate(
   event?.data === 'rooms-updated' ? { type: 'rooms-updated' } : event?.data
 )
 // Task 570: kênh pms-channel dùng chung nhiều màn; phải gỡ đúng hàm của màn này, nếu không sẽ gỡ luôn listener của màn khác.
-const onEchoCheckoutChanged = () => handleExternalBookingUpdate({ type: 'rooms-updated' })
+const onEchoCheckoutChanged = event => handleExternalBookingUpdate({ type: 'rooms-updated', bookingId: event?.reservationId })
 let checkoutUpdatesChannel = null
 onMounted(() => {
   window.addEventListener('booking-updated', onWindowBookingUpdated)
@@ -4077,7 +4089,7 @@ onActivated(() => {
     applyCheckoutRoute()
   } else if (checkoutDataStale) {
     checkoutDataStale = false
-    refreshCheckoutData({ notifyOthers: false })
+    refreshCheckoutData({ notifyOthers: false, silent: true })
   }
 })
 

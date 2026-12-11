@@ -385,6 +385,7 @@ class GuestController extends Controller
         ]);
 
         app(BookingStatusSyncService::class)->sync($room->booking_id);
+        \App\Services\ActivityLogService::logGuestCheckOut($room, $this->guestNames([$guestId]), false, $request);
 
         return response()->json([
             'success' => true,
@@ -414,7 +415,11 @@ class GuestController extends Controller
                 return response()->json(['success' => false, 'code' => 'unpaid_guest_bill', 'message' => 'Khách ' . implode(', ', $unpaidGuestNames) . ' còn dịch vụ chưa thanh toán, không thể check out.'], 422);
             }
         }
+        $leavingGuestIds = $activeGuestIds->intersect($guestIds)->values();
         $response = $this->checkoutScope($room, $guestIds, true, $isFullRoomCheckout);
+        if (!$isFullRoomCheckout && $response->getData()->success && $leavingGuestIds->isNotEmpty()) {
+            \App\Services\ActivityLogService::logGuestCheckOut($room, $this->guestNames($leavingGuestIds), false, $request);
+        }
         if ($isFullRoomCheckout && $response->getData()->success) {
             $booking = $room->booking()->first();
             $hasActiveRooms = $booking->bookingRooms()
@@ -528,6 +533,7 @@ class GuestController extends Controller
         $countColumn = $child->age_group === 'baby' ? 'babies' : 'children_qty';
         $room->update([$countColumn => max(0, (int) $room->{$countColumn} - 1)]);
         app(BookingStatusSyncService::class)->sync($room->booking_id);
+        \App\Services\ActivityLogService::logGuestCheckOut($room, [$child->full_name], true);
         return response()->json(['success' => true, 'message' => 'Checkout trẻ em thành công.']);
     }
 
@@ -733,6 +739,7 @@ class GuestController extends Controller
                 }
             }
             app(BookingStatusSyncService::class)->sync($room->booking_id);
+            \App\Services\ActivityLogService::logRestoreRoomCheckOut($room, $this->guestNames($restoredGuests->pluck('guest_id')));
 
             return response()->json([
                 'success' => true,
@@ -776,6 +783,7 @@ class GuestController extends Controller
             $activeAdults = $room->guests()->whereNotIn('status', [BookingRoomGuest::STATUS_CHECKED_OUT, BookingRoomGuest::STATUS_CANCELLED, 100])->count();
             $room->update(['adults' => max((int) $room->adults + 1, $activeAdults)]);
             app(BookingStatusSyncService::class)->sync($room->booking_id);
+            \App\Services\ActivityLogService::logRestoreGuestCheckOut($room, $this->guestNames([$pivot->guest_id])[0] ?? $pivot->guest_id);
 
             return response()->json([
                 'success' => true,
@@ -804,8 +812,18 @@ class GuestController extends Controller
             // Chỉ mở lại trạng thái Master (2 -> 1). Phòng con giữ nguyên trạng thái checkout
             // và phải khôi phục riêng từng phòng theo điều kiện ngày hệ thống/phòng trống.
             $booking->update(['status' => Booking::STATUS_CHECKIN]);
+            \App\Services\ActivityLogService::logRestoreBookingCheckOut($booking->id);
             return response()->json(['success' => true, 'message' => 'Khôi phục checkout Master thành công.']);
         });
+    }
+
+    /** Tên khách để ghi lịch sử thao tác, giữ đúng thứ tự mã khách truyền vào. */
+    private function guestNames(iterable $guestIds): array
+    {
+        $ids = collect($guestIds)->values();
+        $names = \App\Models\Guest::whereIn('id', $ids)->pluck('full_name', 'id');
+
+        return $ids->map(fn ($id) => $names[$id] ?? (string) $id)->all();
     }
 
     private function timeToSeconds($time): int

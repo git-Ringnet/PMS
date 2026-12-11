@@ -9,6 +9,8 @@ import echo from '@/services/echo'
 import DateRangePicker from '@/components/DateRangePicker.vue'
 import AvailabilityDetailModal from './components/AvailabilityDetailModal.vue'
 import { getAvailableRoomsDateRange, setAvailableRoomsDateRange } from './available-rooms-view-state'
+import { useAuthStore } from '@/stores/auth-store'
+import { readScreenCache, writeScreenCache } from '@/utils/screen-cache'
 
 const uiStore = useUiStore()
 const route = useRoute()
@@ -371,27 +373,34 @@ const totalAvailableRow = computed(() => {
   return rowSums
 })
 
+const authStore = useAuthStore()
+const AVAILABILITY_CACHE = 'available-rooms'
+
+function applyAvailability(data) {
+  dates.value = data.dates
+  roomClasses.value = (data.room_classes || []).slice().sort((a, b) => {
+    const orderA = a.orders !== undefined && a.orders !== null ? Number(a.orders) : 9999
+    const orderB = b.orders !== undefined && b.orders !== null ? Number(b.orders) : 9999
+    return orderA - orderB || Number(a.id || 0) - Number(b.id || 0)
+  })
+  gridData.value = data.grid
+  occBookings.value = data.occ_bookings || {}
+  statistics.value = data.statistics
+  totals.value = data.totals
+
+  startDateYMD.value = data.start_date
+  endDateYMD.value = data.end_date
+  setAvailableRoomsDateRange(startDateYMD.value, endDateYMD.value)
+}
+
 // Fetch grid and stats data
-async function loadAvailability(start = null, end = null) {
-  isLoading.value = true
+async function loadAvailability(start = null, end = null, { silent = false } = {}) {
+  isLoading.value = !silent
   try {
     const response = await fetchAvailabilityGrid(start, end)
     if (response.data && response.data.success) {
-      const data = response.data
-      dates.value = data.dates
-      roomClasses.value = (data.room_classes || []).slice().sort((a, b) => {
-        const orderA = a.orders !== undefined && a.orders !== null ? Number(a.orders) : 9999
-        const orderB = b.orders !== undefined && b.orders !== null ? Number(b.orders) : 9999
-        return orderA - orderB || Number(a.id || 0) - Number(b.id || 0)
-      })
-      gridData.value = data.grid
-      occBookings.value = data.occ_bookings || {}
-      statistics.value = data.statistics
-      totals.value = data.totals
-
-      startDateYMD.value = data.start_date
-      endDateYMD.value = data.end_date
-      setAvailableRoomsDateRange(startDateYMD.value, endDateYMD.value)
+      applyAvailability(response.data)
+      writeScreenCache(authStore, AVAILABILITY_CACHE, response.data)
     }
   } catch (error) {
     console.error('Error fetching availability:', error)
@@ -423,7 +432,14 @@ const handleClickOutside = (event) => {
 
 onMounted(async () => {
   window.addEventListener('click', handleClickOutside)
-  
+
+  // Task 608: quay lại màn thì hiện ngay số liệu lần trước, tải mới ngầm
+  const cached = readScreenCache(authStore, AVAILABILITY_CACHE)
+  if (cached) {
+    applyAvailability(cached)
+    isLoading.value = false
+  }
+
   // 1. Fetch system date first
   try {
     const sysRes = await fetchSystemDate()
@@ -453,7 +469,8 @@ onMounted(async () => {
   const savedDateRange = getAvailableRoomsDateRange()
   await loadAvailability(
     savedDateRange?.startDate || systemDate.value || null,
-    savedDateRange?.endDate || null
+    savedDateRange?.endDate || null,
+    { silent: Boolean(cached) }
   )
 
   // Lắng nghe sự kiện realtime qua Laravel Echo

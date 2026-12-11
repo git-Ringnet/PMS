@@ -521,32 +521,41 @@ class ActivityLogSheetTest extends TestCase
 
     private function seedFilterLogs(): void
     {
+        // Ngày hệ thống (03/09, 04/09/2026) cố tình khác xa ngày thực tế thao tác (09/12, 10/12/2026)
         \App\Models\SystemDateRoll::create(['system_date' => '2026-09-03', 'actual_date' => now(), 'shift' => '1', 'username' => 'sheet_user']);
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-09 23:59:30', 'Asia/Ho_Chi_Minh'));
         ActivityLogService::record('Add', 'log ngày 03', ['force_screen' => 'Room map', 'booking_code' => 22, 'room_code' => $this->room->id]);
         \App\Models\SystemDateRoll::create(['system_date' => '2026-09-04', 'actual_date' => now(), 'shift' => '1', 'username' => 'sheet_user']);
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-10 00:00:30', 'Asia/Ho_Chi_Minh'));
         ActivityLogService::record('Cancel', 'log ngày 04, số tiền 220,000', ['force_screen' => 'Trả phòng', 'booking_code' => 220, 'room_code' => 'G0009999']);
         // Log cũ (log_version 1) dùng action "create"
         ActivityLog::create(['user_name' => 'x', 'action' => 'create', 'module' => 'config', 'description' => 'log cũ', 'created_at' => now()]);
+        $this->travelBack();
     }
 
-    public function test_operation_date_is_system_date_not_machine_date(): void
+    public function test_operation_date_is_actual_date_not_system_date(): void
     {
         $this->seedFilterLogs();
 
         $rows = collect($this->getJson('/api/activity-logs?per_page=50')->assertOk()->json('data'))->keyBy('description');
-        $this->assertSame('03/09/2026', $rows['log ngày 03']['created_date']);
-        $this->assertSame('04/09/2026', $rows['log ngày 04, số tiền 220,000']['created_date']);
+        $this->assertSame('09/12/2026', $rows['log ngày 03']['created_date']);
+        $this->assertSame('23:59', $rows['log ngày 03']['created_time']);
+        $this->assertSame('10/12/2026', $rows['log ngày 04, số tiền 220,000']['created_date']);
+        // Ngày hệ thống vẫn được lưu để đối chiếu nghiệp vụ
+        $this->assertSame('2026-09-03', $rows['log ngày 03']['system_date']);
     }
 
-    public function test_date_filters_use_system_date(): void
+    public function test_date_filters_use_actual_date(): void
     {
         $this->seedFilterLogs();
         $descs = fn (string $q) => collect($this->getJson("/api/activity-logs?per_page=50&{$q}")->assertOk()->json('data'))->pluck('description')->all();
 
-        $this->assertSame(['log ngày 03'], $descs('date_from=2026-09-03&date_to=2026-09-03'));
-        $this->assertEqualsCanonicalizing(['log cũ', 'log ngày 04, số tiền 220,000'], $descs('date_from=2026-09-04&date_to=2026-09-04'));
-        $this->assertCount(3, $descs('date_from=2026-08-29&date_to=2026-09-04'));
-        $this->assertSame([], $descs('date_from=2026-09-05'));
+        $this->assertSame(['log ngày 03'], $descs('date_from=2026-12-09&date_to=2026-12-09'));
+        $this->assertEqualsCanonicalizing(['log cũ', 'log ngày 04, số tiền 220,000'], $descs('date_from=2026-12-10&date_to=2026-12-10'));
+        $this->assertCount(3, $descs('date_from=2026-12-04&date_to=2026-12-10'));
+        $this->assertSame([], $descs('date_from=2026-12-11'));
+        // Lọc theo ngày hệ thống không còn ra kết quả
+        $this->assertSame([], $descs('date_from=2026-09-03&date_to=2026-09-04'));
     }
 
     public function test_registration_room_and_action_filters(): void

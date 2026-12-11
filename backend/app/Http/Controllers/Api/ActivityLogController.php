@@ -124,20 +124,12 @@ class ActivityLogController extends Controller
             });
         }
 
-        // Lọc theo NGÀY HỆ THỐNG (ngày thao tác); log cũ chưa có system_date thì theo ngày ghi log
+        // Task 606: lọc theo ngày thực tế thao tác (cùng giá trị cột "Ngày thao tác")
         if ($request->filled('date_from')) {
-            $from = \Carbon\Carbon::createFromFormat('Y-m-d', $request->date_from, 'Asia/Ho_Chi_Minh')->startOfDay();
-            $query->where(function ($q) use ($from) {
-                $q->whereDate('system_date', '>=', $from->toDateString())
-                    ->orWhere(fn ($legacy) => $legacy->whereNull('system_date')->where('created_at', '>=', $from));
-            });
+            $query->where('created_at', '>=', \Carbon\Carbon::createFromFormat('Y-m-d', $request->date_from, 'Asia/Ho_Chi_Minh')->startOfDay());
         }
         if ($request->filled('date_to')) {
-            $to = \Carbon\Carbon::createFromFormat('Y-m-d', $request->date_to, 'Asia/Ho_Chi_Minh')->endOfDay();
-            $query->where(function ($q) use ($to) {
-                $q->whereDate('system_date', '<=', $to->toDateString())
-                    ->orWhere(fn ($legacy) => $legacy->whereNull('system_date')->where('created_at', '<=', $to));
-            });
+            $query->where('created_at', '<=', \Carbon\Carbon::createFromFormat('Y-m-d', $request->date_to, 'Asia/Ho_Chi_Minh')->endOfDay());
         }
 
         // Tìm kiếm full-text

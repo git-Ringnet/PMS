@@ -123,6 +123,7 @@ async function setHeaderColor(colorVal) {
   try {
     await authStore.updateSystemTheme(colorVal)
   } catch (error) {
+    await authStore.fetchSystemTheme()
     uiStore.showToast(error.response?.data?.message || 'Không thể cập nhật màu nền hệ thống.', 'error')
   }
 }
@@ -143,13 +144,23 @@ watch(() => authStore.themeColor, (newColor) => {
   }
 }, { immediate: true })
 
+const customGradient = () => `linear-gradient(${customGradientAngle.value}deg, ${customGradientStart.value}, ${customGradientMiddle.value}, ${customGradientEnd.value})`
+
+// Task 568: đang kéo bảng màu chỉ xem trước trên máy này; thả ra (change) mới lưu, tránh ghi lịch sử liên tục.
+function previewCustomSolid() {
+  if (/^#[0-9a-f]{6}$/i.test(customSolidColor.value)) authStore.systemThemeColor = customSolidColor.value
+}
+
+function previewCustomGradient() {
+  authStore.systemThemeColor = customGradient()
+}
+
 function updateCustomSolid() {
   setHeaderColor(customSolidColor.value)
 }
 
 function updateCustomGradient() {
-  const gradStr = `linear-gradient(${customGradientAngle.value}deg, ${customGradientStart.value}, ${customGradientMiddle.value}, ${customGradientEnd.value})`
-  setHeaderColor(gradStr)
+  setHeaderColor(customGradient())
 }
 
 // Compute if header bg is dark to set high-contrast white text
@@ -1285,14 +1296,14 @@ function handleHeaderBookingSelected(booking) {
                     <input 
                       type="color" 
                       v-model="customSolidColor" 
-                      @input="updateCustomSolid"
+                      @input="previewCustomSolid" @change="updateCustomSolid"
                       class="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
                     />
                   </div>
                   <input 
                     type="text" 
                     v-model="customSolidColor" 
-                    @input="updateCustomSolid"
+                    @input="previewCustomSolid" @change="updateCustomSolid"
                     class="w-20 px-1 py-0.5 text-[11px] font-bold bg-slate-50 border border-slate-200 rounded dark:bg-zinc-900 dark:border-zinc-800 uppercase text-center focus:outline-none focus:border-[#0ea5e9]"
                   />
                 </div>
@@ -1330,14 +1341,14 @@ function handleHeaderBookingSelected(booking) {
                       <input 
                         type="color" 
                         v-model="customGradientStart" 
-                        @input="updateCustomGradient"
+                        @input="previewCustomGradient" @change="updateCustomGradient"
                         class="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
                       />
                     </div>
                     <input 
                       type="text" 
                       v-model="customGradientStart" 
-                      @input="updateCustomGradient"
+                      @input="previewCustomGradient" @change="updateCustomGradient"
                       class="w-20 px-1 py-0.5 text-[10px] font-bold bg-slate-50 border border-slate-200 rounded dark:bg-zinc-900 dark:border-zinc-800 uppercase text-center focus:outline-none focus:border-[#0ea5e9]"
                     />
                   </div>
@@ -1349,14 +1360,14 @@ function handleHeaderBookingSelected(booking) {
                       <input 
                         type="color" 
                         v-model="customGradientMiddle" 
-                        @input="updateCustomGradient"
+                        @input="previewCustomGradient" @change="updateCustomGradient"
                         class="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
                       />
                     </div>
                     <input 
                       type="text" 
                       v-model="customGradientMiddle" 
-                      @input="updateCustomGradient"
+                      @input="previewCustomGradient" @change="updateCustomGradient"
                       class="w-20 px-1 py-0.5 text-[10px] font-bold bg-slate-50 border border-slate-200 rounded dark:bg-zinc-900 dark:border-zinc-800 uppercase text-center focus:outline-none focus:border-[#0ea5e9]"
                     />
                   </div>
@@ -1368,14 +1379,14 @@ function handleHeaderBookingSelected(booking) {
                       <input 
                         type="color" 
                         v-model="customGradientEnd" 
-                        @input="updateCustomGradient"
+                        @input="previewCustomGradient" @change="updateCustomGradient"
                         class="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
                       />
                     </div>
                     <input 
                       type="text" 
                       v-model="customGradientEnd" 
-                      @input="updateCustomGradient"
+                      @input="previewCustomGradient" @change="updateCustomGradient"
                       class="w-20 px-1 py-0.5 text-[10px] font-bold bg-slate-50 border border-slate-200 rounded dark:bg-zinc-900 dark:border-zinc-800 uppercase text-center focus:outline-none focus:border-[#0ea5e9]"
                     />
                   </div>
@@ -1389,7 +1400,7 @@ function handleHeaderBookingSelected(booking) {
                     min="0" 
                     max="360" 
                     v-model="customGradientAngle" 
-                    @input="updateCustomGradient"
+                    @input="previewCustomGradient" @change="updateCustomGradient"
                     class="w-full h-1 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#0ea5e9] dark:bg-zinc-800"
                   />
                 </div>

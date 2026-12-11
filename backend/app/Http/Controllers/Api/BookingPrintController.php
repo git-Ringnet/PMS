@@ -511,6 +511,8 @@ class BookingPrintController extends Controller
         $user = Auth::user();
         $folio = (string) ($validated['folio'] ?? '');
 
+        \App\Services\ActivityLogService::logInvoicePrint($booking, $room, $validated['scope'] === 'total', $request);
+
         return response()->json([
             'success' => true,
             'data' => [
