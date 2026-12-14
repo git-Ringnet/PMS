@@ -206,7 +206,8 @@
             v-if="group.isEditing"
             :value="group.name"
             @blur="updateGroupName(group.id, $event.target.value)"
-            @keyup.enter="updateGroupName(group.id, $event.target.value)"
+            @keyup.enter="$event.target.blur()"
+            @keydown.esc="group.isEditing = false"
             class="border border-sky-400 rounded-lg px-2.5 py-1 text-xs font-semibold text-[#000000D9] outline-none w-[200px] shadow-xs focus:ring-1 focus:ring-sky-200 transition-all bg-white"
             v-focus
           />
@@ -887,27 +888,23 @@ const escapePrintHtml = (value) => String(value ?? '')
   .replace(/"/g, '&quot;')
   .replace(/'/g, '&#039;')
 
-const printMenu = () => {
-  const printableGroups = filteredGroups.value.filter(group => group.products.length > 0)
-  if (!printableGroups.length) {
-    uiStore.showToast('Không có sản phẩm đang hiển thị để in.', 'warning')
-    return
-  }
+const resolveUnitLabel = (currency) => {
+  const normalized = String(currency || '').trim().toLowerCase()
+  if (!normalized) return '—'
+  const matched = units.value.find(
+    item => String(item.code || '').trim().toLowerCase() === normalized || String(item.name || '').trim().toLowerCase() === normalized
+  )
+  return matched?.name || currency || '—'
+}
 
-  const printWindow = window.open('', '_blank', 'width=1000,height=700')
-  if (!printWindow) {
-    uiStore.showToast('Trình duyệt đã chặn cửa sổ in. Vui lòng cho phép popup.', 'warning')
-    return
-  }
-
+const buildPrintMenuHtml = (printableGroups) => {
   const outlet = housekeepingOutlets.value.find(item => item.code === activeTab.value)
   const productRows = printableGroups.map(group => {
     const rows = group.products.map(product => {
-      const unit = units.value.find(item => String(item.code) === String(product.currency))
       return `<tr>
         <td>${escapePrintHtml(product.product_code || product.id)}</td>
         <td>${escapePrintHtml(product.name)}</td>
-        <td>${escapePrintHtml(unit?.name || product.currency || '—')}</td>
+        <td>${escapePrintHtml(resolveUnitLabel(product.currency))}</td>
         <td class="number">${escapePrintHtml(formatNumber(product.priceNum))}</td>
         <td>${product.isActive ? 'Đang sử dụng' : 'Ngưng sử dụng'}</td>
         <td>${product.trackStock ? 'Có' : 'Không'}</td>
@@ -916,7 +913,7 @@ const printMenu = () => {
     return `<tr class="group"><td colspan="6">${escapePrintHtml(toTitleCase(group.name))}</td></tr>${rows}`
   }).join('')
   const generatedAt = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' }).format(new Date())
-  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Danh sách menu buồng phòng</title>
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Danh sách menu buồng phòng</title>
     <style>
       body { font-family: Roboto, Arial, sans-serif; color: #000000d9; margin: 18mm; font-size: 12px; }
       h1 { font-size: 16px; margin: 0 0 6px; } .meta { color: #475569; margin-bottom: 14px; }
@@ -928,12 +925,83 @@ const printMenu = () => {
     <div class="meta">Outlet: ${escapePrintHtml(outlet?.name || activeTab.value)} · In lúc: ${escapePrintHtml(generatedAt)}</div>
     <table><thead><tr><th>Mã Sản Phẩm</th><th>Tên Sản Phẩm</th><th>Đơn Vị Tính</th><th>Giá</th><th>Trạng Thái</th><th>Theo Dõi Tồn</th></tr></thead>
     <tbody>${productRows}</tbody></table></body></html>`
+}
 
-  printWindow.document.open()
-  printWindow.document.write(html)
-  printWindow.document.close()
-  printWindow.focus()
-  window.setTimeout(() => printWindow.print(), 350)
+const printViaHiddenIframe = (html) => {
+  if (typeof document === 'undefined' || !document.body) return false
+  const iframe = document.createElement('iframe')
+  iframe.setAttribute('aria-hidden', 'true')
+  iframe.style.position = 'fixed'
+  iframe.style.right = '0'
+  iframe.style.bottom = '0'
+  iframe.style.width = '0'
+  iframe.style.height = '0'
+  iframe.style.border = '0'
+  iframe.style.visibility = 'hidden'
+  document.body.appendChild(iframe)
+
+  const doc = iframe.contentDocument || iframe.contentWindow?.document
+  const win = iframe.contentWindow
+  if (!doc || !win) {
+    iframe.remove()
+    return false
+  }
+
+  const cleanup = () => {
+    window.setTimeout(() => iframe.remove(), 500)
+  }
+
+  doc.open()
+  doc.write(html)
+  doc.close()
+
+  win.onafterprint = cleanup
+  window.setTimeout(() => {
+    try {
+      win.focus()
+      win.print()
+    } finally {
+      window.setTimeout(() => iframe.remove(), 60000)
+    }
+  }, 200)
+  return true
+}
+
+const printMenu = () => {
+  const printableGroups = filteredGroups.value.filter(group => group.products.length > 0)
+  if (!printableGroups.length) {
+    uiStore.showToast('Không có sản phẩm đang hiển thị để in.', 'warning')
+    return
+  }
+
+  const html = buildPrintMenuHtml(printableGroups)
+  const printWindow = typeof window.open === 'function'
+    ? window.open('', '_blank', 'width=1000,height=700')
+    : null
+
+  if (printWindow) {
+    printWindow.document.open()
+    printWindow.document.write(html)
+    printWindow.document.close()
+    printWindow.focus()
+    window.setTimeout(() => printWindow.print(), 250)
+    return
+  }
+
+  if (!printViaHiddenIframe(html)) {
+    uiStore.showToast('Trình duyệt đã chặn cửa sổ in. Vui lòng cho phép popup.', 'warning')
+  }
+}
+
+const formatImportErrorMessage = (error) => {
+  const data = error?.response?.data
+  const rowErrors = Array.isArray(data?.errors) ? data.errors : []
+  if (rowErrors.length > 0) {
+    const preview = rowErrors.slice(0, 6).map(item => `Dòng ${item.row}: ${item.message}`).join('; ')
+    const remaining = rowErrors.length > 6 ? `; còn ${rowErrors.length - 6} lỗi khác` : ''
+    return `${preview}${remaining}`
+  }
+  return data?.message || 'Lỗi khi nhập dữ liệu'
 }
 
 const handleFileUpload = async (event) => {
@@ -951,14 +1019,21 @@ const handleFileUpload = async (event) => {
         'Content-Type': 'multipart/form-data'
       }
     })
-    
+
     uiStore.showToast('Nhập dữ liệu thành công', 'success')
     fetchGroupsAndProducts()
     if (fileInput.value) fileInput.value.value = ''
-    
   } catch (error) {
     if (fileInput.value) fileInput.value.value = ''
-    uiStore.showToast('Lỗi khi nhập dữ liệu', 'error')
+    const detailMessage = formatImportErrorMessage(error)
+    const rowErrors = error?.response?.data?.errors
+    if (Array.isArray(rowErrors) && rowErrors.length > 0 && typeof uiStore.alert === 'function') {
+      uiStore.alert({
+        title: error?.response?.data?.message || 'Lỗi khi nhập dữ liệu',
+        message: detailMessage
+      })
+    }
+    uiStore.showToast(detailMessage, 'error', 7000)
   }
 }
 
@@ -1390,12 +1465,20 @@ const editProduct = (product) => {
   const storedBasePrice = hasStoredBasePrice ? Number(product.original_amount) || 0 : Number(product.basePriceNum) || 0
   const storedFinalPrice = hasStoredBasePrice ? Number(product.priceNum) || 0 : Number(product.priceNum) || 0
 
+  const rawCurr = String(product.currency || '').trim().toLowerCase()
+  const matchedUnit = units.value.find(
+    u => String(u.code || '').trim().toLowerCase() === rawCurr || String(u.name || '').trim().toLowerCase() === rawCurr
+  )
+  const resolvedCurrency = matchedUnit
+    ? matchedUnit.code
+    : (product.currency && !['vnđ', 'vnd'].includes(rawCurr) ? product.currency : '')
+
   newProduct.value = {
     id: product.id,
     name: product.name,
     price: storedFinalPrice,
     original_amount: storedBasePrice,
-    currency: product.currency || (units.value.length > 0 ? units.value[0].code : ''),
+    currency: resolvedCurrency,
     groupId: product.product_category_id,
     isActive: product.isActive,
     openKey: Number(product.open_key) === 1,
@@ -1485,7 +1568,7 @@ const saveProduct = async () => {
     fetchGroupsAndProducts()
   } catch (error) {
     console.error('Error saving product', error)
-    uiStore.showToast('Lỗi lưu sản phẩm', 'error')
+    uiStore.showToast(error.response?.data?.message || 'Lỗi lưu sản phẩm', 'error')
   }
 }
 
@@ -1540,14 +1623,17 @@ const updateGroupName = async (id, newName) => {
   const g = groups.value.find(g => g.id === id)
   if (!g) return
   g.isEditing = false
+  const trimmedName = String(newName || '').trim()
+  if (!trimmedName || trimmedName === g.name) return
   try {
     await http.put(`/product-categories/${g.id}`, {
-      name: newName,
+      name: trimmedName,
       outlet: g.outlet || activeTab.value
     })
-    g.name = newName
+    g.name = trimmedName
   } catch (e) {
     console.error(e)
+    uiStore.showToast(e.response?.data?.message || 'Lỗi cập nhật tên nhóm', 'error')
   }
 }
 

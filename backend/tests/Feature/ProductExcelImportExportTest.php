@@ -79,6 +79,149 @@ class ProductExcelImportExportTest extends TestCase
         ]);
     }
 
+    public function test_export_includes_attributes_outlet_names_and_generates_missing_code(): void
+    {
+        HousekeepingOutlet::firstOrCreate(['code' => 'MB'], ['name' => 'Minibar']);
+        $category = ProductCategory::create(['name' => 'Đồ uống', 'outlet' => 'Minibar']);
+        UnitOfMeasure::firstOrCreate(['code' => '005'], ['name' => 'Chai']);
+        $product = Product::create([
+            'name' => 'Nước ngọt',
+            'product_category_id' => $category->id,
+            'product_code' => null,
+            'currency' => 'VNĐ',
+            'original_amount' => 17316,
+            'service_charge_percent' => 5,
+            'special_tax_percent' => 0,
+            'tax_percent' => 10,
+            'price' => 20000,
+            'is_active' => true,
+            'open_key' => true,
+            'track_stock' => true,
+            'flexible_price' => true,
+        ]);
+
+        $response = app(ProductController::class)->exportExcel();
+        $spreadsheet = IOFactory::load($response->getFile()->getPathname());
+
+        $productSheet = $spreadsheet->getSheetByName('Sản phẩm');
+        $this->assertSame('Đang Sử Dụng (1/0)', $productSheet->getCell('J1')->getValue());
+        $this->assertSame('MB-00' . $product->id, $productSheet->getCell('D2')->getValue());
+        $this->assertSame(1, $productSheet->getCell('J2')->getValue());
+        $this->assertSame(1, $productSheet->getCell('K2')->getValue());
+        $this->assertSame(1, $productSheet->getCell('L2')->getValue());
+        $this->assertSame(1, $productSheet->getCell('M2')->getValue());
+        $this->assertEquals(5, $productSheet->getCell('O2')->getValue());
+        $this->assertNotNull($productSheet->getCell('P2')->getValue());
+        $this->assertEquals(0, $productSheet->getCell('P2')->getValue());
+        $this->assertEquals(10, $productSheet->getCell('Q2')->getValue());
+
+        $categorySheet = $spreadsheet->getSheetByName('Nhóm sản phẩm');
+        $this->assertSame('MB', $categorySheet->getCell('C2')->getValue());
+        $this->assertSame('Minibar', $categorySheet->getCell('D2')->getValue());
+    }
+
+    public function test_round_trip_export_and_import_preserves_legacy_currency_and_attributes(): void
+    {
+        HousekeepingOutlet::firstOrCreate(['code' => 'MB'], ['name' => 'Minibar']);
+        $category = ProductCategory::create(['name' => 'Đồ uống', 'outlet' => 'Minibar']);
+        UnitOfMeasure::firstOrCreate(['code' => '005'], ['name' => 'Chai']);
+        $product = Product::create([
+            'name' => 'Coca Cola',
+            'product_category_id' => $category->id,
+            'product_code' => 'MB-001',
+            'currency' => 'VNĐ',
+            'price' => 20000,
+            'original_amount' => 17316,
+            'service_charge_percent' => 5,
+            'tax_percent' => 10,
+            'is_active' => false,
+            'open_key' => true,
+            'track_stock' => true,
+            'flexible_price' => true,
+        ]);
+
+        $exportResponse = app(ProductController::class)->exportExcel();
+        $exportedPath = $exportResponse->getFile()->getPathname();
+        $spreadsheet = IOFactory::load($exportedPath);
+        $sheet = $spreadsheet->getSheetByName('Sản phẩm');
+        $sheet->setCellValue('B2', 'Coca Cola Updated');
+        $sheet->setCellValue('F2', '25,000');
+
+        $roundTripPath = tempnam(sys_get_temp_dir(), 'pms-roundtrip-');
+        (new Xlsx($spreadsheet))->save($roundTripPath);
+
+        $importResponse = app(ProductController::class)->importExcel($this->importRequest($roundTripPath));
+
+        $this->assertSame(200, $importResponse->getStatusCode());
+        $product->refresh();
+        $this->assertSame('Coca Cola Updated', $product->name);
+        $this->assertSame('VNĐ', $product->currency);
+        $this->assertEquals(25000.0, (float) $product->price);
+        $this->assertFalse($product->is_active);
+        $this->assertTrue($product->open_key);
+        $this->assertTrue($product->track_stock);
+        $this->assertTrue($product->flexible_price);
+        $this->assertEquals(5.0, (float) $product->service_charge_percent);
+        $this->assertEquals(10.0, (float) $product->tax_percent);
+    }
+
+    public function test_import_validates_structure_duplicate_codes_and_negative_price(): void
+    {
+        HousekeepingOutlet::firstOrCreate(['code' => 'MB'], ['name' => 'Minibar']);
+        $category = ProductCategory::create(['name' => 'Đồ uống', 'outlet' => 'Minibar']);
+        UnitOfMeasure::firstOrCreate(['code' => '005'], ['name' => 'Chai']);
+        Product::create([
+            'name' => 'Existing',
+            'product_category_id' => $category->id,
+            'product_code' => 'MB-001',
+            'currency' => '005',
+            'price' => 15000,
+        ]);
+
+        // 1. Invalid header structure
+        $wrongSpreadsheet = new Spreadsheet();
+        $wrongSpreadsheet->getActiveSheet()->fromArray(['Họ Tên', 'SĐT', 'Email'], null, 'A1');
+        $wrongSpreadsheet->getActiveSheet()->fromArray(['Nguyễn Văn A', '0900', 'a@test.com'], null, 'A2');
+        $wrongPath = tempnam(sys_get_temp_dir(), 'pms-wrong-');
+        (new Xlsx($wrongSpreadsheet))->save($wrongPath);
+        $wrongResponse = app(ProductController::class)->importExcel($this->importRequest($wrongPath));
+        $this->assertSame(422, $wrongResponse->getStatusCode());
+
+        // 2. Duplicate code (existing in DB + duplicate within file) and negative price
+        $dupFile = $this->newTemplateFile([
+            [null, 'SP Trùng DB', $category->id, 'MB-001', '005', 10000, ''],
+            [null, 'SP Trùng File 1', $category->id, 'MB-010', '005', 12000, ''],
+            [null, 'SP Trùng File 2', $category->id, 'mb-010', '005', -5000, ''],
+        ]);
+        $dupResponse = app(ProductController::class)->importExcel($this->importRequest($dupFile));
+        $this->assertSame(422, $dupResponse->getStatusCode());
+        $this->assertSame(1, Product::count());
+        $messages = collect($dupResponse->getData(true)['errors'])->pluck('message')->implode(' | ');
+        $this->assertStringContainsString('đã tồn tại', $messages);
+        $this->assertStringContainsString('bị trùng', $messages);
+        $this->assertStringContainsString('Giá phải là số không âm', $messages);
+    }
+
+    public function test_import_matches_unit_name_and_generates_code_for_new_rows(): void
+    {
+        HousekeepingOutlet::firstOrCreate(['code' => 'MB'], ['name' => 'Minibar']);
+        $category = ProductCategory::create(['name' => 'Đồ uống', 'outlet' => 'Minibar']);
+        UnitOfMeasure::firstOrCreate(['code' => '005'], ['name' => 'Chai']);
+
+        $file = $this->newTemplateFile([
+            [null, 'Nước khoáng mới', $category->id, '', 'chai', '30,000', 'Nhập bằng tên ĐVT'],
+        ]);
+
+        $response = app(ProductController::class)->importExcel($this->importRequest($file));
+
+        $this->assertSame(200, $response->getStatusCode());
+        $created = Product::where('name', 'Nước khoáng mới')->firstOrFail();
+        $this->assertSame('005', $created->currency);
+        $this->assertEquals(30000.0, (float) $created->price);
+        $this->assertTrue($created->open_key);
+        $this->assertStringStartsWith('MB-', (string) $created->product_code);
+    }
+
     private function newTemplateFile(array $rows): string
     {
         $spreadsheet = new Spreadsheet();
