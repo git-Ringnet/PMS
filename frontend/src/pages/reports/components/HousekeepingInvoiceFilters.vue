@@ -67,12 +67,15 @@ const orderTypeId = controlId('order-type')
 const detailsId = controlId('show-details')
 const viewTypeName = controlId('view-type')
 
-const viewTypes = [
+const primaryViewTypes = [
   { value: 'all', label: 'All' },
   { value: 'post', label: 'Post' },
-  { value: 'correct', label: 'Correct' },
   { value: 'free', label: 'Free' },
 ]
+const secondaryViewTypes = [
+  { value: 'correct', label: 'Correct' },
+]
+const viewTypes = [...primaryViewTypes, ...secondaryViewTypes]
 
 const isTrue = (value) => value === true || value === 1 || value === '1' || value === 'true'
 
@@ -168,7 +171,7 @@ const availableSortOptions = computed(() => props.sortOptions.length
     <fieldset :disabled="disabled || loading" class="m-0 min-w-0 border-0 p-0 disabled:cursor-not-allowed">
       <legend class="sr-only">Điều kiện báo cáo</legend>
 
-      <div class="mb-3 block text-[11px] font-bold text-slate-600">
+      <div class="mb-3 block text-xs font-bold text-slate-600">
         <span :id="dateLabelId">Chọn ngày</span>
         <div :id="dateRangeId" :aria-labelledby="dateLabelId">
           <ReportDateRangePicker
@@ -181,7 +184,7 @@ const availableSortOptions = computed(() => props.sortOptions.length
         </div>
       </div>
 
-      <div v-if="hasParameter('p_shift')" class="mb-3 block text-[11px] font-bold text-slate-600">
+      <div v-if="hasParameter('p_shift')" class="mb-3 block text-xs font-bold text-slate-600">
         <label :for="shiftId">Ca làm việc</label>
         <select
           :id="shiftId"
@@ -196,7 +199,7 @@ const availableSortOptions = computed(() => props.sortOptions.length
         </select>
       </div>
 
-      <div v-if="hasParameter('p_department')" class="mb-3 block text-[11px] font-bold text-slate-600">
+      <div v-if="hasParameter('p_department')" class="mb-3 block text-xs font-bold text-slate-600">
         <label :for="departmentId">Chọn bộ phận</label>
         <select
           :id="departmentId"
@@ -211,7 +214,7 @@ const availableSortOptions = computed(() => props.sortOptions.length
         </select>
       </div>
 
-      <div v-if="hasParameter('p_user')" class="mb-3 block text-[11px] font-bold text-slate-600">
+      <div v-if="hasParameter('p_user')" class="mb-3 block text-xs font-bold text-slate-600">
         <label :for="userId">Chọn người dùng</label>
         <select
           :id="userId"
@@ -229,7 +232,7 @@ const availableSortOptions = computed(() => props.sortOptions.length
       <label
         v-for="parameter in checkboxParameters"
         :key="parameter.name"
-        class="mb-3 flex h-8 cursor-pointer items-center gap-2 text-[11px] font-bold text-slate-600"
+        class="mb-3 flex h-8 cursor-pointer items-center gap-2 text-xs font-bold text-slate-600"
       >
         <input
           type="checkbox"
@@ -249,7 +252,7 @@ const availableSortOptions = computed(() => props.sortOptions.length
           : (parameter.label || parameter.name) }}</span>
       </label>
 
-      <div v-if="hasParameter('p_order_by') && hasParameter('p_order_type')" class="mb-3 block text-[11px] font-bold text-slate-600">
+      <div v-if="hasParameter('p_order_by') && hasParameter('p_order_type')" class="mb-3 block text-xs font-bold text-slate-600">
         <span>Sắp xếp theo</span>
         <div class="mt-1" :class="sortInline ? 'grid grid-cols-[minmax(0,1fr)_96px] gap-2' : 'space-y-2'">
           <label class="sr-only" :for="orderById">Trường sắp xếp</label>
@@ -279,22 +282,37 @@ const availableSortOptions = computed(() => props.sortOptions.length
 
       <fieldset v-if="hasParameter('p_view_type')" class="mb-3 border-0 p-0">
         <legend class="sr-only">Loại dữ liệu</legend>
-        <div class="mt-1 flex flex-wrap items-center gap-4 text-xs font-normal text-slate-700">
-          <label v-for="option in viewTypes" :key="option.value" class="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap">
-            <input
-              :checked="draft.p_view_type === option.value"
-              :name="viewTypeName"
-              type="radio"
-              :value="option.value"
-              class="h-4 w-4 border-sky-500 text-sky-600 accent-sky-600 focus:ring-sky-500"
-              @change="updateField('p_view_type', option.value)"
-            />
-            <span>{{ option.label }}</span>
-          </label>
+        <div class="mt-1 space-y-2 text-xs font-normal text-slate-700">
+          <div class="flex flex-wrap items-center gap-4">
+            <label v-for="option in primaryViewTypes" :key="option.value" class="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap">
+              <input
+                :checked="draft.p_view_type === option.value"
+                :name="viewTypeName"
+                type="radio"
+                :value="option.value"
+                class="h-4 w-4 border-sky-500 text-sky-600 accent-sky-600 focus:ring-sky-500"
+                @change="updateField('p_view_type', option.value)"
+              />
+              <span>{{ option.label }}</span>
+            </label>
+          </div>
+          <div class="flex flex-wrap items-center gap-4">
+            <label v-for="option in secondaryViewTypes" :key="option.value" class="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap">
+              <input
+                :checked="draft.p_view_type === option.value"
+                :name="viewTypeName"
+                type="radio"
+                :value="option.value"
+                class="h-4 w-4 border-sky-500 text-sky-600 accent-sky-600 focus:ring-sky-500"
+                @change="updateField('p_view_type', option.value)"
+              />
+              <span>{{ option.label }}</span>
+            </label>
+          </div>
         </div>
       </fieldset>
 
-      <label v-if="hasParameter('p_show_details')" class="mb-3 flex h-8 cursor-pointer items-center gap-2 text-[11px] font-bold text-slate-600" :for="detailsId">
+      <label v-if="hasParameter('p_show_details')" class="mb-3 flex h-8 cursor-pointer items-center gap-2 text-xs font-bold text-slate-600" :for="detailsId">
         <input
           :id="detailsId"
           :checked="draft.p_show_details"
