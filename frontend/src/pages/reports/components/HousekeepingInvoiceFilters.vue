@@ -126,7 +126,11 @@ const reportModel = () => {
 const updateField = (key, value) => {
   if (isLocked() || !FILTER_KEYS.includes(key)) return
   draft[key] = value
-  emit('update:modelValue', reportModel())
+  const nextModel = reportModel()
+  emit('update:modelValue', nextModel)
+  if (key === 'p_freeitem') {
+    emit('submit', nextModel)
+  }
 }
 
 const updateDate = (key, value) => updateField(key, value)

@@ -418,3 +418,24 @@ test('schema-defined product toggles and hidden values survive update and submit
   assert.equal(original.p_freeitem, 0)
   app.unmount()
 })
+
+test('toggling p_freeitem submits immediately and Correct sits below All Post Free row', () => {
+  const { app, container, submissions } = mountFilters({ p_freeitem: 0, p_group_by_date: false }, {
+    parameterSchema: [
+      { name: 'p_freeitem', label: 'Hàng bán', control: 'pill-toggle', inactive_label: 'Hàng bán', active_label: 'Miễn phí' },
+      { name: 'p_group_by_date', label: 'Nhóm theo ngày', control: 'checkbox' },
+    ],
+  })
+  const toggle = findElement(container, node => node.type === 'input' && node.props.type === 'checkbox')
+  toggle.props.onChange({ target: { checked: true } })
+  assert.equal(submissions.length, 1)
+  assert.equal(submissions[0].p_freeitem, 1)
+  app.unmount()
+
+  const detail = mountFilters({ p_view_type: 'post' })
+  const rows = walk(detail.container).filter(node => node.type === 'div' && String(node.props.class || '').includes('gap-4'))
+  assert.equal(rows.length, 2)
+  assert.equal(textContent(rows[0]).replace(/\s+/g, ''), 'AllPostFree')
+  assert.equal(textContent(rows[1]).replace(/\s+/g, ''), 'Correct')
+  detail.app.unmount()
+})
