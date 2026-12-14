@@ -8,6 +8,8 @@ export function groupProductSuggestions(categories) {
 
 // Ô chọn phòng / khách ở màn Thêm DV buồng phòng: bỏ khách đã chuyển phòng (booking_room_guests.status = 100),
 // đã hủy (3) hoặc noshow (4) để một khách không hiện ở nhiều phòng.
-export function postableRoomGuests(guests) {
-  return (Array.isArray(guests) ? guests : []).filter(guest => ![100, 3, 4].includes(Number(guest?.status)))
+// Task 613: bỏ cả khách đã check out (2); chỉ giữ khi chính phòng đó đã trả và được mở để post bill bổ sung.
+export function postableRoomGuests(guests, { includeCheckedOut = false } = {}) {
+  const excluded = includeCheckedOut ? [100, 3, 4] : [100, 3, 4, 2]
+  return (Array.isArray(guests) ? guests : []).filter(guest => !excluded.includes(Number(guest?.status)))
 }

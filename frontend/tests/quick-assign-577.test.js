@@ -31,3 +31,9 @@ test('Task 577: Nhận phòng nhanh có công tắc Ăn sáng, gửi breakfast, 
 test('Task 577: giá phòng, tăng/giảm giá, giá thêm giường dùng ô có dấu ,', () => {
   assert.equal((src.match(/data-money-input/g) || []).length, 3)
 })
+
+test('Task 577 (note 10/12): tên đăng ký mặc định là Walkin Guest, tên khách trong phòng vẫn là Guest 1', () => {
+  assert.match(src, /booking_name: 'Walkin Guest'/)
+  assert.doesNotMatch(src, /booking_name: 'Guest 1'/)
+  assert.match(src, /guestName: 'Guest 1'/)
+})

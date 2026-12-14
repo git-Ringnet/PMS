@@ -293,8 +293,8 @@ class ActivityLogResource extends JsonResource
             'duration_ms' => $this->duration_ms,
             'created_at' => $this->created_at?->toIso8601String(),
             'created_at_human' => $this->created_at?->timezone('Asia/Ho_Chi_Minh')->diffForHumans(),
-            // Ngày thao tác = ngày hệ thống lúc thao tác (log cũ chưa có thì lấy ngày ghi log)
-            'created_date' => $this->system_date?->format('d/m/Y') ?? $this->created_at?->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y'),
+            // Task 606: ngày thao tác = ngày thực tế lúc thao tác (ngày hệ thống vẫn trả ở system_date)
+            'created_date' => $this->created_at?->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y'),
             'system_date' => $this->system_date?->toDateString(),
             'created_time' => $this->created_at?->timezone('Asia/Ho_Chi_Minh')->format('H:i'),
             'created_time_full' => $this->created_at?->timezone('Asia/Ho_Chi_Minh')->format('H:i:s'),

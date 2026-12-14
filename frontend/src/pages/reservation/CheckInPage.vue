@@ -2,7 +2,7 @@
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { fetchBookings, checkInRoomWithConfirmations, undoCheckInRoom, cancelBookingRoom, fetchSystemDate } from '@/services/booking-service'
-import { isPendingDepartureRoom } from './departure-rooms'
+import { isArrivedRoom, isPendingDepartureRoom } from './departure-rooms'
 import { ROOM_STATUS_ICON_MAP, roomService } from '@/services/room-service'
 import { useUiStore } from '@/stores/ui-store'
 import { useRoomStore } from '@/stores/room-store'
@@ -135,7 +135,7 @@ const loadBookings = async () => {
     const res = await fetchBookings({
       arrival_date: searchDate.value,
       // Dòng 392: phòng đi gồm cả phòng chưa nhận có ngày đến = ngày đi (status 0)
-      status: isDepartureMode.value ? '0,1,2' : isOccupiedMode.value ? (isFutureView.value ? '0,1' : '1') : '0,1',
+      status: isDepartureMode.value ? '0,1,2' : isOccupiedMode.value ? (isFutureView.value ? '0,1' : '1') : '0,1,2',
       ...(isDepartureMode.value ? { list_mode: 'departures' } : isOccupiedMode.value ? { list_mode: 'inhouse' } : {}),
       ...(isFutureView.value ? { projected: true } : {}),
       with_billing: true,
@@ -257,10 +257,7 @@ const daDenBookings = computed(() => {
           && normalizeDate(room.arrival_date || room.actual_arrival_date) <= viewDate
         return departsToday || isRoomInhouseOnDate(room, searchDate.value)
       }
-      // Phòng chuyển giữ ngày đến gốc ở actual_arrival_date (sớm hơn arrival_date = ngày chuyển):
-      // khách đã đến từ ngày trước thì không tính là phòng đã đến của ngày chuyển.
-      const arrivalDates = [room.arrival_date, room.actual_arrival_date].map(normalizeDate).filter(Boolean).sort()
-      return Number(room.status) === 1 && arrivalDates[0] === normalizeDate(searchDate.value)
+      return isArrivedRoom(room, searchDate.value, normalizeDate)
     })
     if (checkedInRooms.length === 0) return null
     return {
@@ -359,11 +356,14 @@ const pendingSelectedCount = computed(() => {
   return count
 })
 
+// Phòng đã trả vẫn hiện ở "Phòng đã đến" nhưng không còn hủy nhận phòng được.
+const isCheckedOutArrival = (room) => isArrivalMode.value && Number(room.status) === 2
+
 const checkedInSelectedCount = computed(() => {
   let count = 0
   daDenBookings.value.forEach(b => {
     b.booking_rooms.forEach(r => {
-      if (selectedRooms.value.includes(r.id)) count++
+      if (selectedRooms.value.includes(r.id) && !isCheckedOutArrival(r)) count++
     })
   })
   return count
@@ -467,7 +467,7 @@ const handleUndoCheckIn = () => {
   const selectedRoomsToProcess = []
   daDenBookings.value.forEach(b => {
     b.booking_rooms.forEach(r => {
-      if (selectedRooms.value.includes(r.id)) {
+      if (selectedRooms.value.includes(r.id) && !isCheckedOutArrival(r)) {
         selectedRoomsToProcess.push({ bookingId: b.id, roomId: r.id, roomNumber: r.room_number })
       }
     })
@@ -1196,7 +1196,7 @@ watch(() => props.displayMode, async () => {
                 <tr class="hover:bg-slate-50/50 transition-colors h-10 bg-slate-50/20 text-[#000000D9]">
                   <td class="p-2.5 text-center border-slate-200">
                     <input
-                      v-if="!isReadOnlyModule"
+                      v-if="!isReadOnlyModule && !booking.booking_rooms.every(isCheckedOutArrival)"
                       type="checkbox"
                       :checked="isBookingAllSelected(booking, daDenBookings)"
                       :indeterminate="isBookingPartiallySelected(booking, daDenBookings)"
@@ -1242,7 +1242,7 @@ watch(() => props.displayMode, async () => {
                 >
                   <td class="p-2.5 text-center bg-slate-50/5 border-slate-200">
                     <input
-                      v-if="!isReadOnlyModule"
+                      v-if="!isReadOnlyModule && !isCheckedOutArrival(room)"
                       type="checkbox"
                       :checked="isRoomSelected(room.id)"
                       @change="toggleSelectRoom(room.id)"

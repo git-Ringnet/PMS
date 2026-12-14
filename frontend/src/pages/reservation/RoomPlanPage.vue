@@ -23,9 +23,10 @@ import { resolveRoomPlanDayUseLayout, arrangeRoomPlanRowItems } from '@/utils/ro
 import { resolveRoomPlanNights } from '@/utils/room-plan-nights.js'
 import { isRoomPlanVirtualRoomVisible } from '@/utils/room-plan-virtual-room-visibility.js'
 import { buildRoomPlanSelectionRectangle } from '@/utils/room-plan-selection.js'
-import { normalizeRoomPlanQuickBookingRateCode, resolveRoomPlanQuickBookingRateMode, resolveRoomPlanQuickBookingSelectedRateCode, resolveRoomPlanQuickBookingUnitPrice } from '@/utils/room-plan-quick-booking-pricing.js'
+import { normalizeRoomPlanQuickBookingRateCode, resolveRoomPlanQuickBookingBreakfast, resolveRoomPlanQuickBookingRateMode, resolveRoomPlanQuickBookingSelectedRateCode, resolveRoomPlanQuickBookingUnitPrice } from '@/utils/room-plan-quick-booking-pricing.js'
 import { standardCheckInTime, standardCheckOutTime, applyStandardStayTimes } from '@/utils/standard-stay-times'
 import { statusesSelectableForRoomAssignment } from '@/utils/registration-status'
+import { readScreenCache, writeScreenCache } from '@/utils/screen-cache'
 
 const uiStore = useUiStore()
 const roomStore = useRoomStore()
@@ -1692,14 +1693,45 @@ const roomLocks = ref([])
 const loadingBookings = ref(false)
 let loadBookingsRequestId = 0
 
+const ROOM_PLAN_CACHE = 'room-plan'
+
+// Task 608: quay lại Kế hoạch phòng thì dựng ngay lưới của lần xem trước (cùng giai đoạn)
+function restoreRoomPlanSnapshot() {
+  const snapshot = readScreenCache(authStore, ROOM_PLAN_CACHE)
+  if (!snapshot) return false
+  // Người dùng đã tự chọn giai đoạn khác thì bản nhớ không còn đúng; chưa chọn thì bản nhớ là giai đoạn mặc định.
+  const saved = getRoomPlanDateRange()
+  if (saved && (snapshot.start !== saved.startDate || snapshot.end !== saved.endDate)) return false
+  const range = { startDate: snapshot.start, endDate: snapshot.end }
+
+  const toDate = ymd => {
+    const [year, month, day] = ymd.split('-').map(Number)
+    return new Date(year, month - 1, day)
+  }
+  systemDate.value = snapshot.systemDate
+  hotelSettings.value = snapshot.hotelSettings
+  activeGroupSetting.value = snapshot.groupSetting
+  showNights.value = snapshot.showNights
+  showNotes.value = snapshot.showNotes
+  suppressDateRangeReload = true
+  startDate.value = toDate(range.startDate)
+  endDate.value = toDate(range.endDate)
+  bookings.value = snapshot.bookings
+  emit('loading', false)
+  return true
+}
+
 // Function to fetch actual bookings from backend
-async function loadBookings() {
+async function loadBookings(options) {
   const requestId = ++loadBookingsRequestId
   hideTooltip()
 
   try {
-    loadingBookings.value = true
-    emit('loading', true)
+    // Task 608: vừa mở lại màn đã có dữ liệu cũ thì tải ngầm
+    if (options?.silent !== true) {
+      loadingBookings.value = true
+      emit('loading', true)
+    }
     
     const formatDateStr = (d) => {
       const year = d.getFullYear()
@@ -1864,6 +1896,16 @@ async function loadBookings() {
       } else {
         bookings.value = []
       }
+      writeScreenCache(authStore, ROOM_PLAN_CACHE, {
+        bookings: bookings.value,
+        start: formatDateStr(startDate.value),
+        end: formatDateStr(endDate.value),
+        systemDate: systemDate.value,
+        hotelSettings: hotelSettings.value,
+        groupSetting: activeGroupSetting.value,
+        showNights: showNights.value,
+        showNotes: showNotes.value,
+      })
     } else {
       bookings.value = []
     }
@@ -1947,6 +1989,7 @@ const onEchoRoomPlanChanged = () => {
 }
 
 onMounted(async () => {
+  const restored = restoreRoomPlanSnapshot()
   // 1. Fetch system date, user settings, and hotel settings in parallel
   let sysDateStr = null
   try {
@@ -2017,8 +2060,8 @@ onMounted(async () => {
   settingsLoaded.value = true
 
   // 4. Load data
-  refreshRoomPlanRooms()
-  loadBookings()
+  refreshRoomPlanRooms({ silent: restored })
+  loadBookings({ silent: restored })
   loadCompanies()
   loadRateCodes()
   restoreRoomPlanScrollPosition()
@@ -4679,7 +4722,7 @@ async function saveQuickBooking() {
           price: unitPrice,
           rateCode: selectedRateCode,
           manualRateOverride: false,
-          breakfastIncluded: true,
+          breakfastIncluded: resolveRoomPlanQuickBookingBreakfast({ rateCode: selectedQuickBookingRateCode.value, settings: hotelSettings.value }),
           rooms: []
         }
       }
