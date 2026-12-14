@@ -191,3 +191,4 @@
 | `sessions` | Không import | Phiên đăng nhập mới. |
 | `password_reset_tokens` | Không import | Dữ liệu xác thực mới. |
 | `personal_access_tokens` | Không import | Token xác thực mới. |
+| `permissions` | Không import | Danh mục quyền của System DB. Migration `2026_12_14_100000` mở rộng `action` từ `VARCHAR(10)` lên `VARCHAR(30)` và bổ sung các cột quyền màn hình còn thiếu trước seed. Khóa và dữ liệu cấp quyền được giữ nguyên. |
