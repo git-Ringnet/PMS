@@ -30,7 +30,7 @@ import {
 import { fetchBookings, transferBookingRoomServicesFolio, splitBookingRoomServicesFolio, fetchQuickTransferCandidates, quickTransferBookingRoomServices, cancelBookingRoomServices, transferPaymentFolio, splitPayment, transferPayments, fetchSystemDate, deleteBookingPayment, updatePayment, updateBookingNoPost, updateBookingRoomNoPost, checkoutRoom, checkoutChild, previewCheckoutRooms, checkoutBooking, restoreRoomCheckout, restoreGuestCheckout, restoreBookingCheckout, postRoomCharge, fetchServiceBillDetails } from '@/services/booking-service'
 import http from '@/services/http'
 import { isCheckedOutRecord } from '@/utils/checkout-status'
-import { billBelongsToCurrentRoom, isMasterBillRecord, isMasterOwnedBill, serviceBillCurrentGuestId } from '@/utils/service-bill-ownership'
+import { billBelongsToCurrentRoom, isMasterBillRecord, isMasterOwnedBill, serviceBillCurrentGuestId, serviceBillMovedOffRoom } from '@/utils/service-bill-ownership'
 import { deletedServiceBills, filterServiceItems, normalizeServiceDate } from '@/utils/service-filter'
 import { clearCheckoutSelection, loadCheckoutSelection, saveCheckoutSelection } from '@/utils/checkout-selection-storage'
 import { isFromOtherTab } from '@/utils/broadcast-origin'
@@ -322,6 +322,8 @@ import { applyColumnFilters, columnFilterOptions, hasActiveColumnFilter, mergeCo
 import TransferPaymentModal from './components/TransferPaymentModal.vue'
 import SplitServiceModal from './components/SplitServiceModal.vue'
 import PrintPreviewModal from './components/PrintPreviewModal.vue'
+import { renderPrintSlot } from '@/utils/print-slot'
+import { PRINT_SLOTS, buildInvoiceTemplateData } from '@/utils/print-slot-data'
 import CheckoutInvoicePaper from './components/CheckoutInvoicePaper.vue'
 import CancelServiceModal from './components/CancelServiceModal.vue'
 import SplitDepositModal from './components/SplitDepositModal.vue'
@@ -1059,9 +1061,15 @@ const loadCheckoutBookings = async ({ register = null, assign = true, silent = f
           // Luôn đưa khách chính hiện hữu của phòng lên đầu danh sách.
           roomGuests.sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary))
 
+          // 1. Lấy từ master_service_bills / service_bills của booking nếu bill đó gắn với phòng này
+          const roomBills = mergeServiceBills(r.service_bills || r.serviceBills || [], r.current_service_bills || r.currentServiceBills || [])
+          const allBookingBills = mergeServiceBills(b.master_service_bills || [], b.service_bills || [], roomBills)
+          // Dịch vụ phòng có bill đã về Master (đêm noshow) / phòng khác thì không tính cho phòng này nữa.
+          const roomServices = (r.services || []).filter(s => !serviceBillMovedOffRoom(s, allBookingBills, r))
+
           let extraSvc = 0
-          if (r.services && r.services.length > 0) {
-            extraSvc = r.services
+          if (roomServices.length > 0) {
+            extraSvc = roomServices
               .filter(s => getServiceRoomFlag(s) === 1 && !isRoomCharge(s) && isPostedBookingService(s))
               .reduce((acc, s) => {
                 const itemTotal = Number(s.total_amount) || (Number(s.quantity || 1) * (Number(s.rate) || Number(s.price) || Number(s.amount) || 0))
@@ -1073,9 +1081,6 @@ const loadCheckoutBookings = async ({ register = null, assign = true, silent = f
           let unpaidRoomCharge = 0
           const processedBillIdsInRoom = new Set()
 
-          // 1. Lấy từ master_service_bills / service_bills của booking nếu bill đó gắn với phòng này
-          const roomBills = mergeServiceBills(r.service_bills || r.serviceBills || [], r.current_service_bills || r.currentServiceBills || [])
-          const allBookingBills = mergeServiceBills(b.master_service_bills || [], b.service_bills || [], roomBills)
           allBookingBills.forEach(sb => {
             if (Number(sb.Edit) === 1) return
             if (!isRoomCharge(sb)) return
@@ -1092,8 +1097,8 @@ const loadCheckoutBookings = async ({ register = null, assign = true, silent = f
           })
 
           // 2. Lấy thêm dịch vụ phòng từ r.services nếu chưa có trong service_bills
-          if (r.services && r.services.length > 0) {
-            r.services.forEach(s => {
+          if (roomServices.length > 0) {
+            roomServices.forEach(s => {
               if (getServiceRoomFlag(s) !== 1) return
               if (isRoomCharge(s) && isPostedBookingService(s)) {
                 if (s.service_bill_id && processedBillIdsInRoom.has(String(s.service_bill_id))) return
@@ -1132,8 +1137,8 @@ const loadCheckoutBookings = async ({ register = null, assign = true, silent = f
             let guestSvcTotal = 0
             const processedBillIds = new Set()
 
-            if (r.services && r.services.length > 0) {
-              r.services.forEach(s => {
+            if (roomServices.length > 0) {
+              roomServices.forEach(s => {
                 if (!isPostedBookingService(s)) return
                 if (getServiceRoomFlag(s) !== 1) return
                 const sGuestId = s.guest_id || s.guestId || s.CustomerId1 || s.customerId1 || s.customer_id_1 || null
@@ -1644,8 +1649,11 @@ const servicesList = computed(() => {
     const processedBillIds = new Set()
 
     const isPrimary = String(guestId) === String(room.primaryGuestId)
+    const bookingBills = previewBookingBills(selectedBooking.value)
 
     ;(room.rawRoom?.services || []).forEach((service, idx) => {
+      // Bill đã về Master (đêm noshow) / phòng khác: chỉ hiện ở nơi đang giữ bill, không tính trùng cho phòng.
+      if (serviceBillMovedOffRoom(service, bookingBills, room)) return
       const roomCharge = isRoomCharge(service)
       const linkedBill = findLinkedBill(service, room.roomNumber, room.roomId)
       if (!isPostedBookingService(service)) return
@@ -2168,7 +2176,10 @@ const openCheckoutInvoice = async ({ showPrice = true, total = false } = {}) => 
   printPreview.value = { show: true, kind: 'invoice', title: total ? 'In tổng' : 'Hóa đơn thanh toán', loading: true, html: '', invoice: null, showPrice }
   try {
     const response = await http.post('/checkout/invoice-print', payload)
-    if (printPreview.value.kind === 'invoice') printPreview.value.invoice = response.data.data
+    if (printPreview.value.kind === 'invoice') {
+      printPreview.value.invoice = response.data.data
+      await renderInvoiceSlot()
+    }
   } catch (error) {
     closePrintPreview()
     uiStore.showToast(error?.response?.data?.message || 'Không thể tải dữ liệu hóa đơn.', 'error')
@@ -2176,6 +2187,19 @@ const openCheckoutInvoice = async ({ showPrice = true, total = false } = {}) => 
     printPreview.value.loading = false
   }
 }
+
+// Note 11/12: in theo mẫu đã chọn ở Định nghĩa khách sạn › Mẫu in; chưa có mẫu thì hiện tờ hóa đơn có sẵn.
+let invoiceSlotRequestId = 0
+const renderInvoiceSlot = async () => {
+  const requestId = ++invoiceSlotRequestId
+  const { invoice, showPrice } = printPreview.value
+  const slot = await renderPrintSlot(PRINT_SLOTS.invoice, { data: buildInvoiceTemplateData(invoice, showPrice) })
+  if (requestId !== invoiceSlotRequestId || printPreview.value.invoice !== invoice) return
+  printPreview.value.html = slot?.html || ''
+}
+watch(() => printPreview.value.showPrice, () => {
+  if (printPreview.value.kind === 'invoice' && printPreview.value.invoice) renderInvoiceSlot()
+})
 
 // DisablePrintBillAfterPayment: 1 = tự động in hóa đơn folio sau khi thanh toán thành công, 0 = không in.
 const shouldAutoPrintAfterPayment = async () => {
@@ -2352,8 +2376,10 @@ const roomTransferPreviewServices = (booking, room, targetGuestId = null) => {
   const guestId = targetGuestId || room.primaryGuestId
   const isPrimary = String(guestId) === String(room.primaryGuestId)
 
+  const bookingBills = previewBookingBills(booking)
   const roomServices = (room.rawRoom?.services || []).filter(service => {
     if (!isPostedBookingService(service)) return false
+    if (serviceBillMovedOffRoom(service, bookingBills, room)) return false
     const belongsToGuest = service.guest_id
       ? String(service.guest_id) === String(guestId)
       : isPrimary
@@ -2377,10 +2403,12 @@ const guestRoomServiceAmount = (booking, room, guestId) => {
 
   let total = 0
   const processedBillIds = new Set()
+  const bookingBills = previewBookingBills(booking)
 
   ;(room.rawRoom?.services || []).forEach(service => {
     if (!isPostedBookingService(service)) return
     if (getServiceRoomFlag(service) !== 1) return
+    if (serviceBillMovedOffRoom(service, bookingBills, room)) return
     const belongsToGuest = service.guest_id
       ? String(service.guest_id) === String(targetGuestId)
       : isPrimary
@@ -5217,7 +5245,7 @@ onUnmounted(() => {
       :show="printPreview.show"
       :title="printPreview.title"
       :loading="printPreview.loading"
-      :html="printPreview.kind === 'receipt' ? printPreview.html : ''"
+      :html="printPreview.html"
       :show-price-toggle="printPreview.kind === 'invoice'"
       v-model:show-price="printPreview.showPrice"
       @close="closePrintPreview"

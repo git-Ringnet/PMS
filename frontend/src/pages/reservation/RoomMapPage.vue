@@ -39,6 +39,8 @@ import { useHkStore } from '@/stores/hk-store'
 import { compareRooms } from '@/utils/hk-room-status'
 import { EXACT_POSITION_VERSION, resolveExactPosition, useExactLayout } from '@/utils/room-map-exact'
 import { applyHousekeepingFlags } from '@/utils/room-housekeeping-flags'
+import { renderPrintSlot, writeSlotPreview } from '@/utils/print-slot'
+import { PRINT_SLOTS, buildWorksheetTemplatePages } from '@/utils/print-slot-data'
 import { hkPrintRoomFromRoomMap, getEnglishShiftName, buildWorksheetLegend, legendGridHtml, openHkPrintPreview, worksheetPagesHtml, supervisorChecklistHtml, WORKSHEET_PRINT_STYLE, SUPERVISOR_PRINT_STYLE } from '@/utils/hk-print-templates'
 
 const roomStore = useRoomStore()
@@ -57,7 +59,10 @@ const getQueryParam = (name) => {
 
 // Dòng 502: trang này được KeepAlive giữ lại ở nhiều module. Bản đang ẩn không được đọc
 // route của module khác, nếu không sẽ dựng thêm Tạo đăng ký/Hóa đơn/Tìm kiếm ẩn chạy song song.
-const ownerModulePath = resolveModulePath(route.path)
+// Trang cha truyền module: trang có thể được dựng lúc đang ẩn, khi đó route là của module khác
+// và sơ đồ phòng nhận nhầm module, bấm menu không đổi màn (phải F5).
+const props = defineProps({ modulePath: { type: String, default: '' } })
+const ownerModulePath = props.modulePath || resolveModulePath(route.path)
 const routeTab = () => route.query.tab || getQueryParam('tab') || 'room-map'
 const currentTab = ref(routeTab())
 // Dòng 404: các tab giữ lại khi chuyển tab (KeepAlive), quay lại không tải lại
@@ -1445,16 +1450,22 @@ async function openRoomMapPrintPreview(template) {
   const dateStr = workDate.split('-').reverse().join('/')
   const legendHtml = legendGridHtml(buildWorksheetLegend(hkStore.activeSymbols))
 
-  const opened = template === 'supervisor'
-    ? openHkPrintPreview('FL/Supervisor Check List', supervisorChecklistHtml({
-      rooms: printRooms, cols: hkStore.activeSupervisorCols, engShiftName, dateStr, legendHtml,
-    }), SUPERVISOR_PRINT_STYLE)
-    : openHkPrintPreview('Worksheet', worksheetPagesHtml({
-      sheets: [{ staffNames: '', rooms: printRooms }], cols: hkStore.activeWorksheetCols, engShiftName, dateStr, legendHtml,
-    }).join(''), WORKSHEET_PRINT_STYLE)
-  if (!opened) {
+  const win = window.open('', '_blank')
+  if (!win) {
     uiStore.showToast('Trình duyệt đang chặn mở tab mới. Vui lòng cho phép pop-up để xem bản in.', 'warning')
+    return
   }
+  if (template === 'supervisor') {
+    openHkPrintPreview('FL/Supervisor Check List', supervisorChecklistHtml({
+      rooms: printRooms, cols: hkStore.activeSupervisorCols, engShiftName, dateStr, legendHtml,
+    }), SUPERVISOR_PRINT_STYLE, win)
+    return
+  }
+  // Note 11/12: in theo mẫu đã chọn ở Định nghĩa khách sạn › Mẫu in; chưa có mẫu thì in tờ có sẵn
+  const args = { sheets: [{ staffNames: '', rooms: printRooms }], cols: hkStore.activeWorksheetCols, engShiftName, dateStr, legendHtml }
+  const slot = await renderPrintSlot(PRINT_SLOTS.worksheet, { pages: buildWorksheetTemplatePages(args) })
+  if (slot) writeSlotPreview(win, 'Worksheet', slot.html)
+  else openHkPrintPreview('Worksheet', worksheetPagesHtml(args).join(''), WORKSHEET_PRINT_STYLE, win)
 }
 
 // Show Warning toast for features under development

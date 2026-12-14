@@ -1035,7 +1035,33 @@ class TemplateRendererService
             'no_nights' => '11',
             'deposit_method' => 'Credit Card / Visa',
             'payment_method' => 'Bank Transfer / Chuyển khoản',
+            'special_requests' => 'High floor',
+            'rate_label' => 'Giá phòng/đêm',
+            'rate_label_en' => 'Room Rate',
+            'deposit' => '2,000,000 VND',
+            'staff' => 'Lễ tân',
+            'signer' => 'MURZAGALIYEVA MARZHAN',
+            'rooms' => [
+                ['room_type' => 'Deluxe Sea View', 'room_number' => '408', 'arrival_date' => '24/06/2026', 'departure_date' => '05/07/2026', 'adults' => 2, 'children' => 0, 'rate' => '1,200,000 VND'],
+            ],
         ];
+
+        $customerMock['address'] = 'Nha Trang';
+        $bookingMock['payments'] = array_map(
+            static fn (array $row): array => $row + ['description' => $row['method'] ?? ''],
+            $bookingMock['payments']
+        );
+        $invoiceMock = [
+            'folio_label' => $bookingMock['code'].' - 1',
+            'net' => '6,137,566', 'service_charge' => '306,878', 'tax' => '515,556',
+            'day' => '20', 'month' => '6', 'year' => '2025', 'cashier' => 'Lễ tân',
+        ];
+        $worksheetMock = [
+            'shift' => 'MORNING', 'date' => '24/06/2026', 'staff' => '<strong>Nguyễn Thị A</strong>', 'total_rooms' => '2',
+            'table' => '<table style="width:100%;border-collapse:collapse;font-size:9px;border:1px solid #1e293b;"><tr><th style="border:1px solid #1e293b">STT</th><th style="border:1px solid #1e293b">PHÒNG</th><th style="border:1px solid #1e293b">LOẠI</th><th style="border:1px solid #1e293b">TÌNH TRẠNG</th></tr><tr><td style="border:1px solid #1e293b">1</td><td style="border:1px solid #1e293b">101</td><td style="border:1px solid #1e293b">DLX</td><td style="border:1px solid #1e293b">OD</td></tr><tr><td style="border:1px solid #1e293b">2</td><td style="border:1px solid #1e293b">102</td><td style="border:1px solid #1e293b">SUP</td><td style="border:1px solid #1e293b">VC</td></tr></table>',
+            'legend' => '<div style="font-size:9px"><strong>OD</strong>: Occupied Dirty</div><div style="font-size:9px"><strong>VC</strong>: Vacant Clean</div>',
+        ];
+        $breakfastMock = ['booking_info' => 'GAL271/PEGAS', 'room_number' => '202', 'date' => '24/06/2026', 'guest_name' => 'NGUYEN VAN A'];
 
         return [
             'hotel' => $hotelMock,
@@ -1044,6 +1070,9 @@ class TemplateRendererService
             'room' => $roomMock,
             'payment' => $paymentMock,
             'registration' => $registrationMock,
+            'invoice' => $invoiceMock,
+            'worksheet' => $worksheetMock,
+            'breakfast' => $breakfastMock,
             // Receipt fields at top level for easy access
             'date' => '20260328-503282-',
             'guest_name' => 'NGUYEN VAN A',

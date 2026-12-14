@@ -3,6 +3,7 @@ import { ref, computed, watch } from 'vue'
 import { fetchMoveTargetRooms, moveBookingRoom, fetchRoomRateCodes } from '@/services/booking-service'
 import http from '@/services/http'
 import { useUiStore } from '@/stores/ui-store'
+import { resolveRateCodePrice } from '@/utils/rate-code-pricing'
 import LoadingOverlay from '@/components/LoadingOverlay.vue'
 
 const props = defineProps({
@@ -297,81 +298,6 @@ function populateStandardExtraBedRate() {
   }
 }
 
-function getPriceFromRatePlans(matchedRc, roomClassId, roomClassCode, roomFormName) {
-  const plans = matchedRc?.rate_plans || matchedRc?.ratePlans || []
-  if (!matchedRc || plans.length === 0) return null
-
-  for (const plan of plans) {
-    if (!plan.Period) continue
-    let periodObj = plan.Period
-    if (typeof periodObj === 'string') {
-      try { periodObj = JSON.parse(periodObj) } catch (e) { periodObj = {} }
-    }
-    if (!periodObj || typeof periodObj !== 'object') continue
-
-    const planCode = (plan.Code || 'DEFAULT').trim().toUpperCase()
-    const rateCodeMa = (matchedRc.Ma || matchedRc.code || '').trim().toUpperCase()
-    const rcCode = (roomClassCode || '').trim().toUpperCase()
-    const rfName = (roomFormName || '').trim()
-    const rfUpper = rfName.toUpperCase()
-
-    const matrixKeys = [
-      `${planCode}_${rcCode}_${rfName}`,
-      `${planCode}_${rcCode}_${rfUpper}`,
-      `${rateCodeMa}_${rcCode}_${rfName}`,
-      `${rateCodeMa}_${rcCode}_${rfUpper}`,
-      `DEFAULT_${rcCode}_${rfName}`,
-      `DEFAULT_${rcCode}_${rfUpper}`,
-      `${rcCode}_${rfName}`,
-      `${rcCode}_${rfUpper}`,
-    ]
-
-    for (const key of matrixKeys) {
-      if (key && periodObj[key] !== undefined && periodObj[key] !== '' && periodObj[key] !== null) {
-        const val = Number(periodObj[key])
-        if (!isNaN(val) && val > 0) return val
-      }
-    }
-
-    const keys = Object.keys(periodObj)
-    if (rcCode && rfUpper) {
-      const matchedKey = keys.find(k => {
-        const kUpper = k.toUpperCase()
-        return kUpper.includes(rcCode) && kUpper.includes(rfUpper)
-      })
-      if (matchedKey && periodObj[matchedKey] !== undefined) {
-        const val = Number(periodObj[matchedKey])
-        if (!isNaN(val) && val > 0) return val
-      }
-    }
-
-    if (rcCode) {
-      const matchedKey = keys.find(k => k.toUpperCase().includes(rcCode))
-      if (matchedKey && periodObj[matchedKey] !== undefined) {
-        const val = Number(periodObj[matchedKey])
-        if (!isNaN(val) && val > 0) return val
-      }
-    }
-
-    const legacyKeys = [
-      `${planCode}_${roomClassId}_${rfName}`,
-      `${planCode}_${roomClassId}_${rfUpper}`,
-      `${roomClassId}_${rfName}`,
-      `${roomClassId}_${rfUpper}`,
-      `${roomClassId}`,
-    ]
-
-    for (const key of legacyKeys) {
-      if (key && periodObj[key] !== undefined && periodObj[key] !== '' && periodObj[key] !== null) {
-        const val = Number(periodObj[key])
-        if (!isNaN(val) && val > 0) return val
-      }
-    }
-  }
-
-  return null
-}
-
 function applyRateCodePrice() {
   if (!isChangeRate.value) return
 
@@ -392,10 +318,14 @@ function applyRateCodePrice() {
   let foundPrice = null
 
   if (matchedRc) {
-    foundPrice = getPriceFromRatePlans(matchedRc, roomClassId, roomClassCode, roomFormName)
-    if (foundPrice === null && matchedRc.Value && Number(matchedRc.Value) > 0) {
-      foundPrice = Number(matchedRc.Value)
-    }
+    // Dòng 526: mã giá theo ngày lấy theo lịch giá của ngày chuyển phòng, như màn đăng ký.
+    foundPrice = resolveRateCodePrice([matchedRc], {
+      rateCode: selectedRateCode.value,
+      roomClassCode,
+      roomForm: roomFormName,
+      date: currentRoom.value?.move_date || currentRoom.value?.arrival_date,
+      roomClassId,
+    })
   }
 
   if (foundPrice === null) {

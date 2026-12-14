@@ -9,6 +9,55 @@
 - **Ngày ghi**: `YYYY-MM-DD`
 - **Module / Nghiệp vụ**: Tên module (Housekeeping, Booking, Thu ngân, Cài đặt,...)
 
+## [2026-12-14] - Local: `migrate:all` lỗi "PROCEDURE rpt_weekly_room_report does not exist"
+
+- **Nguyên nhân**: DB local `pms_hkt1..4` thiếu 29 store báo cáo (bảng migrations ghi đã tạo), các store còn lại (tạo 09/12 10:30 ngoài migration) không khớp chuỗi patch → migration 12/03–12/08 đang chờ lỗi. Chỉ là dữ liệu local, không phải lỗi code.
+- **Xử lý (chỉ local)**: sao lưu store (scratchpad `bk_routines/`), dựng lại toàn bộ store bằng cách chạy lại theo thứ tự mọi migration đã ghi nhận có tạo/sửa store trên DB nháp, chép sang từng chi nhánh; hkt2..4 xóa dòng ghi nhận `2026_12_14_110000/120000` để chạy lại sau `2026_12_10_120000`. Chạy thử trên DB nháp từng chi nhánh qua rồi mới chạy thật `migrate:all`: thành công cả 4 chi nhánh, store Công suất công ty 4 chi nhánh giống nhau, số liệu không đổi.
+
+## [2026-12-14] - Báo cáo: Công suất công ty / Chi tiết công suất công ty lệch Dự đoán bán phòng
+
+- **Nguyên nhân** (đối chiếu hệ thống cũ SP_055 → func_store148): phần hôm nay/tương lai (1) lấy `booking_rooms.rate` thay vì giá RM từng đêm, (2) bỏ phòng chưa xếp số, (3) bỏ bill đã post cho ngày hôm nay/tương lai; (4) số chụp Sang ngày cộng bill BF post riêng vào tiền phòng (cũ đưa vào Khác); (5) Chi tiết phần live thiếu EB/ER/F&B/Khác.
+- **Sửa**: migration `2026_12_14_120000_fix_company_occupancy_live_rows_like_room_forecast` (patch phần live của 2 store: bill đã post + dịch vụ dự kiến chưa post, LEFT JOIN rooms); `NightAuditSnapshotService`: BF post riêng vào `other_revenue`.
+- **Lỗi gốc bị reset store**: migration `2026_10_30_103000` và `2026_10_30_190000` hardcode `mysql, mysql_hkt1..4` → mỗi lần chạy test (RefreshDatabase) cài lại store, template, tham số bản cũ lên DB thật. Đã sửa chỉ chạy trên connection hiện tại; khôi phục lại template/definition/data source bị ghi đè trên `pms_hkt1..4`.
+- **Kiểm chứng**: pms_hkt1 30/08–10/09: DT phòng CSCT = DDBP mọi ngày; 17/17 booking chi tiết = DDBP; tổng = chi tiết theo công ty; mọi kiểu nhóm chạy được strict mode. Câu truy vấn `docs/sql/TRUY_VAN_KIEM_TRA_BAO_CAO.txt` mục 2, 3 viết lại, khớp store mới. Test `CompanyOccupancyLiveRowsFixTest` pass.
+- **Lưu ý**: số chụp cũ vẫn tính BF trong tiền phòng (chỉ Sang ngày mới đổi); cột Khác nay gồm bill minibar/BC/BD đã post cho hôm nay/tương lai. `CompanyOccupancyDetailReportTest::test_runtime_data_cross_validation_with_summary_report` fail do local không có số chụp 20/08 (dữ liệu). Production cần `php artisan migrate:all`.
+
+## [2026-12-14] - Báo cáo: Công suất công ty / Chi tiết công suất công ty bị cài lại bản cũ
+
+- **Hiện tượng**: local 4 chi nhánh `pms_hkt1..4` có `rpt_company_occupancy` và `rpt_company_occupancy_detail` bị ghi đè lại bản cũ 30/10 lúc 11/12 17:15:11 (không dùng số chụp Sang ngày, đếm sai FOC và SL khách), dù bảng migrations ghi đã chạy bản snapshot. Không tìm thấy script nào trong code làm việc này.
+- **Sửa**: migration `2026_12_14_110000_reinstall_company_occupancy_snapshot_procedures`: DB nào còn bản cũ thì dựng lại bằng `2026_11_26_140000`, `2026_11_26_190000`, `2026_12_10_120000`; đã là bản snapshot thì bỏ qua. `down()` không trả về bản cũ.
+- **Kiểm chứng**: local hkt2 đưa về bản cũ rồi chạy migration ra bản giống hệt hkt1; hkt1/3/4 bỏ qua. Câu truy vấn đối chiếu `docs/sql/TRUY_VAN_KIEM_TRA_BAO_CAO.txt` khớp store mới.
+- **Lưu ý**: bản mới lấy ngày quá khứ từ số chụp Sang ngày; ngày nào chưa chạy Sang ngày từ khi có tính năng thì báo cáo ra 0.
+
+## [2026-12-14] - Báo cáo: Dự đoán bán phòng và Dự báo công suất phòng (Starlet) báo "Unable to execute the report stored procedure."
+
+- **Dự đoán bán phòng (`rpt_room_forecast`)**: bản tối ưu `2026_12_08_013000` dùng bảng tạm `tmp_rf_posted_room` 2 lần trong cùng một câu lệnh (CTE `eligible_rooms` + JOIN `prs`). MySQL 8 trên server báo "Can't reopen table", MariaDB local thì không lỗi.
+- **Starlet**: ngày mặc định `current_date` không được `ReportsPage.resolveDefault` hiểu (chỉ hiểu `$today`), nên ô ngày hiện chữ "current_date" và gửi chữ đó vào tham số DATE -> 1292 Incorrect date value.
+- **Sửa**: migration `2026_12_14_100000_fix_room_forecast_reports_on_mysql8`: thêm bảng tạm riêng `tmp_rf_posted_room_rm` cho CTE; đổi mặc định ngày Starlet thành `$today`.
+- **Kiểm chứng**: local `pms_hkt1`, giai đoạn 20/08–15/09/2026, 2 tổ hợp tùy chọn: kết quả trước/sau giống hệt; rollback được; Starlet chạy ra số liệu với ngày thật. Chưa chạy được trên MySQL 8 (local là MariaDB).
+- **Tồn đọng**: 5 báo cáo khác cùng dùng `current_date` (D365–D369: quốc tịch, DK13, DK14, nhật ký đặt phòng, thống kê doanh thu quản lý) có cùng lỗi, chưa sửa. `RoomForecastReportTest` lỗi 3 test từ trước (số cột template cũ), không do lần sửa này.
+
+## [2026-12-11] - Mã giá phòng: task 526 - đổi ngày ở của booking cũ bị nhảy giá mới
+
+- **Nguyên nhân**: 4 chỗ đổi ngày/số đêm ở `CreateRegistrationPage.vue` tính lại mọi đêm theo bảng giá hiện tại; mã giá cố định cho phép đổi giá thì backend ghi đè giá đã chốt.
+- **Sửa**: hàm `applyRatesAfterStayDateChange` - phòng đã lưu giữ giá đêm đã chốt và giá phòng, chỉ đêm mới thêm lấy giá hiện tại. Test: `rate-code-date-change-526.test.js`. Chưa thử trên giao diện.
+- **Sửa thêm**: popup Thông tin phòng đổi sang mã giá theo ngày lấy giá từng đêm theo lịch; nâng hạng có đổi giá lưu mã giá và đổi giá các đêm chưa ghi nhận; giá gợi ý nâng hạng/chuyển phòng theo đúng mã giá. Test: `Row526RateChangeNightsTest`, `rate-code-upgrade-move-526.test.js`.
+- **Chuyển/gộp phòng có đổi giá**: các đêm chưa ghi nhận đổi theo giá mới (trước đây sang ngày vẫn tính giá cũ); chỉ sửa giường phụ thì giữ giá từng đêm. Chưa thử trên giao diện.
+
+## [2026-12-11] - Mẫu in: nút In hóa đơn không bấm được
+
+- **Nguyên nhân**: commit phân quyền `22ff506f` (09/12) đổi `@click="openPrintMenu"` thành `openPrintMenu()` làm mất sự kiện chuột -> lỗi khi đọc `event.currentTarget`.
+- **Sửa**: truyền `$event` ở `CheckoutPage.vue`; cập nhật `checkout-invoice-print.test.js`. Chưa thử trên giao diện.
+- **Mẫu mặc định**: migration `2026_12_11_100000` thêm 4 mẫu (`report_templates/print_slot_defaults.php`: Invoice, Room Morning Worksheet, Breakfast Ticket, Registration Card) và chọn sẵn cho vị trí đang trống; vị trí đã chọn giữ nguyên.
+- Hóa đơn, In phiếu ăn sáng, Phân công phòng, Room map, in ở Đăng ký lấy mẫu đang chọn qua `renderPrintSlot`; chưa chọn / mẫu trống / lỗi thì in tờ có sẵn.
+- **Deposit**: modal Đặt cọc có nút In, in các dòng cọc đang chọn ra mẫu Phiếu thu (PAYMENT_RECEIPT). Test: `deposit-print-receipt.test.js`.
+- **Tồn đọng**: FL/Supervisor Check List vẫn in mẫu cố định (không có vị trí ở màn Mẫu in). Chưa thử trên giao diện.
+
+## [2026-12-11] - Lễ tân: bấm Tạo đăng ký / Kế hoạch phòng luôn ra sơ đồ phòng, phải F5
+
+- **Nguyên nhân**: mở/F5 ở Trả phòng rồi ghé module khác (Trang chủ, Đặt phòng, F&B): sơ đồ phòng của Lễ tân được dựng ngầm lúc route là module khác nên nhận nhầm module, bỏ qua mọi lần đổi tab.
+- **Sửa**: `FrontDeskPage` truyền `modulePath='/frontdesk'` cho `RoomMapPage`. Tái hiện và kiểm tra lại bằng trình duyệt (dữ liệu giả). Test: `general-search-row-502.test.js`.
+
 ## [2026-12-11] - Check out đăng ký bị chặn bởi bill đã chuyển sang booking khác (GAL22)
 
 - **Nguyên nhân**: `validateMasterCheckout` xét cả nơi gốc của bill (`RegisterId1`/`RentalRoomId1`); bill 199 của khách đã chuyển BK 22 -> phòng 802 BK 24 vẫn chặn BK 22.

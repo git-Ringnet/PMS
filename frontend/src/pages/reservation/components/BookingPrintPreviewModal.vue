@@ -3,8 +3,8 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import http from '@/services/http'
 import { useUiStore } from '@/stores/ui-store'
 import { BOOKING_PRINT_TEMPLATES, printExportFileName, buildPrintExportHtml } from '@/utils/booking-print-export'
-import { buildBookingConfirmationTemplateData } from '@/utils/booking-confirmation-template'
-import { REGISTRATION_CARD_SLOT, buildRegistrationCardTemplateData, printSlotCodeFor } from '@/utils/registration-card-template'
+import { BOOKING_CONFIRMATION_SLOT, buildBookingConfirmationTemplateData, usesBookingConfirmationSlot } from '@/utils/booking-confirmation-template'
+import { PRINT_SLOTS, buildRegistrationCardTemplateData } from '@/utils/print-slot-data'
 
 const props = defineProps({
   isOpen: {
@@ -139,25 +139,38 @@ const currentBalance = computed(() => {
 })
 
 // Task 572 (note 03/12): Xác nhận đặt phòng in theo mẫu đã chọn ở Định nghĩa khách sạn › Mẫu in.
-// Note 11/12: Phiếu đăng ký khách cũng in theo mẫu đã chọn.
-// Vị trí chưa chọn mẫu (API báo 422) thì dùng mẫu có sẵn như trước.
+// Vị trí BOOKING_CONFIRMATION chưa chọn mẫu (API báo 422) thì dùng mẫu có sẵn như trước.
 const slotHtml = ref('')
 const slotTemplateName = ref('')
+const slotType = ref('')
 const slotFrameRef = ref(null)
 let slotRequestId = 0
 async function loadSlotTemplate() {
   const requestId = ++slotRequestId
-  const slotCode = printSlotCodeFor(currentType.value)
-  if (!props.isOpen || !slotCode) {
+  const isRegistrationCard = currentType.value === 'registration_card'
+  if (!props.isOpen || (!isRegistrationCard && !usesBookingConfirmationSlot(currentType.value))) {
     slotHtml.value = ''
+    slotType.value = ''
     return
   }
+  // Đổi sang loại mẫu khác: bỏ bản in cũ ngay, không để in nhầm mẫu trong lúc chờ
+  if (slotType.value !== currentType.value) {
+    slotHtml.value = ''
+    slotType.value = currentType.value
+  }
   try {
-    const printData = props.printData || {}
-    const data = slotCode === REGISTRATION_CARD_SLOT
-      ? buildRegistrationCardTemplateData({ printData, rooms: displayRooms.value, showPrice: isShowPrice.value })
-      : buildBookingConfirmationTemplateData({ printData, services: displayServices.value, showPrice: isShowPrice.value })
-    const response = await http.post(`/print-template-slots/${slotCode}/render`, { data })
+    const data = isRegistrationCard ? buildRegistrationCardTemplateData({
+      printData: props.printData || {},
+      rooms: displayRooms.value,
+      showPrice: isShowPrice.value,
+    }) : buildBookingConfirmationTemplateData({
+      printData: props.printData || {},
+      services: displayServices.value,
+      showPrice: isShowPrice.value,
+    })
+    const response = isRegistrationCard
+      ? await http.post(`/print-template-slots/${PRINT_SLOTS.registrationCard}/render`, { data })
+      : await http.post(`/print-template-slots/${BOOKING_CONFIRMATION_SLOT}/render`, { data })
     if (requestId !== slotRequestId) return
     slotHtml.value = response.data?.html || ''
     slotTemplateName.value = response.data?.template?.name || ''

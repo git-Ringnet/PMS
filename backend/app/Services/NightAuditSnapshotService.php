@@ -436,11 +436,9 @@ class NightAuditSnapshotService
                 $group['extra_bed_revenue'] += $amount;
             } elseif ($isExtraRollaway) {
                 $group['extra_rollaway_revenue'] += $amount;
-            } elseif ($serviceCode === 'BF') {
-                $group['room_revenue'] += $amount;
-                $group['breakfast_revenue'] += $amount;
-                $group['total_by_date'] += $amount;
             } else {
+                // BF post riêng (không nằm trong mã doanh thu phòng) vào Doanh thu khác như hệ thống cũ
+                // func_store148 và Dự đoán bán phòng.
                 $group['other_revenue'] += $amount;
             }
 

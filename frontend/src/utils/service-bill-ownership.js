@@ -28,6 +28,17 @@ export function billBelongsToCurrentRoom(bill, roomOrId) {
   return matchesCandidate(serviceBillCurrentRoomId(bill), candidates)
 }
 
+/**
+ * Dịch vụ phòng đã post nhưng bill của nó không còn thuộc phòng này (vd đêm noshow post về Master,
+ * hoặc bill đã chuyển phòng/chuyển lên Phiếu Tổng): không được tính vào phòng nữa.
+ */
+export function serviceBillMovedOffRoom(service, bills, roomOrId) {
+  const billId = service?.service_bill_id ?? service?.serviceBillId
+  if (!hasValue(billId)) return false
+  const bill = (bills || []).find(candidate => String(candidate?.Ma ?? candidate?.id) === String(billId))
+  return Boolean(bill) && !billBelongsToCurrentRoom(bill, roomOrId)
+}
+
 export function isMasterBillRecord(bill, booking) {
   if (Number(bill?.Edit) === 1) return false
   const bookingId = booking?.id

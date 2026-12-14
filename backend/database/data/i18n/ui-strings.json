@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-11T09:09:52.039Z",
+ "generated_at": "2026-12-11T10:39:28.301Z",
  "count": 6480,
  "items": [
   {
@@ -544,16 +544,6 @@
    "locations": [
     {
      "area": "Cấu hình › HousekeepingMenuDefinition",
-     "route": "/config"
-    }
-   ]
-  },
-  {
-   "source": "-- Đang dùng mẫu mặc định của hệ thống --",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình › TemplateTab",
      "route": "/config"
     }
    ]
@@ -3447,6 +3437,10 @@
     {
      "area": "Đặt phòng › QuickAssignModal",
      "route": "/reservation"
+    },
+    {
+     "area": "Thông báo hệ thống › print-slot-data",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -4911,16 +4905,6 @@
    ]
   },
   {
-   "source": "Bản in đang dùng mẫu mặc định của hệ thống, thiết kế chọn tại đây chưa áp dụng.",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình › TemplateTab",
-     "route": "/config"
-    }
-   ]
-  },
-  {
    "source": "Bạn không có quyền chỉnh sửa thông tin đăng ký đã checkout.",
    "is_pattern": false,
    "locations": [
@@ -5985,6 +5969,10 @@
     {
      "area": "Đặt phòng › BookingPrintPreviewModal",
      "route": "/reservation"
+    },
+    {
+     "area": "Thông báo hệ thống › print-slot-data",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -9354,6 +9342,16 @@
   },
   {
    "source": "Chỉ có thể chuyển cọc của booking đã lưu.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Đặt phòng › DepositModal",
+     "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Chỉ có thể in cọc của booking đã lưu.",
    "is_pattern": false,
    "locations": [
     {
@@ -12795,16 +12793,6 @@
    ]
   },
   {
-   "source": "Chưa có chức năng in phiếu cọc.",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình › TemplateTab",
-     "route": "/config"
-    }
-   ]
-  },
-  {
    "source": "Chưa có dòng thanh toán để in phiếu thu.",
    "is_pattern": false,
    "locations": [
@@ -13497,7 +13485,7 @@
      "route": "/reservation"
     },
     {
-     "area": "Thông báo hệ thống › registration-card-template",
+     "area": "Thông báo hệ thống › print-slot-data",
      "route": "/frontdesk"
     }
    ]
@@ -25477,6 +25465,10 @@
     {
      "area": "Đặt phòng › BookingPrintPreviewModal",
      "route": "/reservation"
+    },
+    {
+     "area": "Thông báo hệ thống › print-slot-data",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -28995,6 +28987,10 @@
      "route": "/reports"
     },
     {
+     "area": "Đặt phòng › DepositModal",
+     "route": "/reservation"
+    },
+    {
      "area": "Đặt phòng › CreateRegistrationPage",
      "route": "/reservation"
     }
@@ -30263,7 +30259,7 @@
      "route": "/reservation"
     },
     {
-     "area": "Thông báo hệ thống › registration-card-template",
+     "area": "Thông báo hệ thống › print-slot-data",
      "route": "/frontdesk"
     }
    ]
@@ -32289,6 +32285,10 @@
     {
      "area": "Đặt phòng › BookingPrintPreviewModal",
      "route": "/reservation"
+    },
+    {
+     "area": "Thông báo hệ thống › print-slot-data",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -33435,6 +33435,10 @@
     {
      "area": "Lễ tân › CheckoutPage",
      "route": "/frontdesk"
+    },
+    {
+     "area": "Đặt phòng › DepositModal",
+     "route": "/reservation"
     }
    ]
   },
@@ -48969,6 +48973,10 @@
     {
      "area": "Lễ tân › CheckoutPage",
      "route": "/frontdesk"
+    },
+    {
+     "area": "Đặt phòng › DepositModal",
+     "route": "/reservation"
     }
    ]
   },
@@ -68617,6 +68625,16 @@
    ]
   },
   {
+   "source": "Vui lòng chọn cọc muốn in!",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Đặt phòng › DepositModal",
+     "route": "/reservation"
+    }
+   ]
+  },
+  {
    "source": "Vui lòng chọn công ty đang hoạt động.",
    "is_pattern": false,
    "locations": [
@@ -72297,6 +72315,16 @@
     {
      "area": "Cấu hình hệ thống › LanguageTab",
      "route": "/system"
+    }
+   ]
+  },
+  {
+   "source": "Xem trước phiếu ăn sáng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Lễ tân › BreakfastPage",
+     "route": "/frontdesk"
     }
    ]
   },

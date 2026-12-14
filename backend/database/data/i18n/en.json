@@ -52,6 +52,7 @@
  "-- Không chọn --": "-- None --",
  "-- Không có --": "-- None --",
  "-- Nhấp để chọn vai trò được phép --": "-- Click to select allowed roles --",
+ "Chỉ có thể in cọc của booking đã lưu.": "Deposits can only be printed for a saved booking.",
  "Không có trong hệ thống": "Not in the system",
  "Chưa tải được danh sách vai trò": "Role list is not loaded",
  "Không tải được danh sách vai trò": "Unable to load the role list",
@@ -62,6 +63,7 @@
  "--Chọn--": "--Select--",
  "Chỉ chốt thanh toán 0đ khi có bill dịch vụ chưa thanh toán và số tiền còn phải trả bằng 0.": "A 0đ payment can only close unpaid service bills when the remaining amount due is 0.",
  "Thanh toán 0đ": "0đ payment",
+ "Vui lòng chọn cọc muốn in!": "Please select the deposit to print!",
  "— (tắt)": "— (off)",
  "— Chọn địa điểm —": "— Select location —",
  "— Chọn giá phòng —": "— Select room rate —",
@@ -6984,8 +6986,5 @@
  "Hủy phòng trên kế hoạch phòng": "Cancel room on the room plan",
  "Thêm nhóm / sản phẩm menu": "Add menu group / product",
  "Xóa nhóm / sản phẩm menu": "Delete menu group / product",
- "Nhận phòng / giao phòng nhanh": "Check-in / quick room assignment",
- "-- Đang dùng mẫu mặc định của hệ thống --": "-- Using the system default template --",
- "Bản in đang dùng mẫu mặc định của hệ thống, thiết kế chọn tại đây chưa áp dụng.": "Printing uses the system default template; a design selected here is not applied yet.",
- "Chưa có chức năng in phiếu cọc.": "Deposit slip printing is not available yet."
+ "Nhận phòng / giao phòng nhanh": "Check-in / quick room assignment"
 }
