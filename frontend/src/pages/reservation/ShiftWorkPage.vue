@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useUiStore } from '@/stores/ui-store'
 import { useAuthStore } from '@/stores/auth-store'
+import { readScreenCache, writeScreenCache } from '@/utils/screen-cache'
 import { fetchSystemDate } from '@/services/booking-service'
 import {
   fetchArrivals,
@@ -540,7 +541,16 @@ async function handleExportExcel() {
 }
 
 async function loadTabData() {
-  isLoading.value = true
+  // Task 608: đã xem đúng danh sách này thì hiện ngay bản cũ, tải mới ngầm không che vòng quay
+  const tab = activeTab.value
+  const target = {
+    arrivals: arrivalsData, departures: departuresData, pending: pendingConfirmationData,
+    shuttle: shuttleData, noshow: noshowData, birthdays: birthdaysData,
+  }[tab]
+  const cacheName = `shift-work:${[tab, searchDate.value, searchDateFrom.value, searchDateTo.value, arrivalsStatus.value, departuresStatus.value, shuttleType.value, searchTerm.value].join('|')}`
+  const cached = target ? readScreenCache(authStore, cacheName) : null
+  if (cached) target.value = cached
+  isLoading.value = !cached
   try {
     if (activeTab.value === 'arrivals') {
       const res = await fetchArrivals({
@@ -585,6 +595,7 @@ async function loadTabData() {
       })
       birthdaysData.value = res.data?.data || []
     }
+    if (target) writeScreenCache(authStore, cacheName, target.value)
   } catch (err) {
     console.error('Lỗi tải dữ liệu ca làm việc:', err)
     uiStore.showToast('Không thể tải dữ liệu ca làm việc: ' + (err.message || ''), 'error')

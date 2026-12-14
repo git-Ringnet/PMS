@@ -10,6 +10,7 @@ import { fetchCompanies, fetchMarkets, fetchCustomerSources } from '@/services/c
 import { bulkUpdateRoomPlanBookingRoomStays, updateRoomPlanBookingRoomStay } from '@/services/room-plan-service'
 import CancelReasonModal from './components/CancelReasonModal.vue'
 import { useAuthStore } from '@/stores/auth-store'
+import { featureAllowed, lockMessage } from '@/utils/screen-features'
 import http from '@/services/http'
 import echo from '@/services/echo'
 import { calculateRoomPlanBookingAmounts, calculateRoomPlanPaymentAmounts, calculateRoomPlanRoomAmounts, resolveRoomPlanBookingNote } from '@/utils/room-plan-amounts.js'
@@ -18,13 +19,14 @@ import { resolveRateCodePrice } from '@/utils/rate-code-pricing.js'
 import SingleDatePicker from '@/components/SingleDatePicker.vue'
 import { getRoomPlanDateRange, setRoomPlanDateRange } from './room-plan-view-state.js'
 import { roomPlanStayRange, markRoomPlanConflicts } from '@/utils/room-plan-conflicts.js'
-import { resolveRoomPlanDayUseLayout } from '@/utils/room-plan-day-use-layout.js'
+import { resolveRoomPlanDayUseLayout, arrangeRoomPlanRowItems } from '@/utils/room-plan-day-use-layout.js'
 import { resolveRoomPlanNights } from '@/utils/room-plan-nights.js'
 import { isRoomPlanVirtualRoomVisible } from '@/utils/room-plan-virtual-room-visibility.js'
 import { buildRoomPlanSelectionRectangle } from '@/utils/room-plan-selection.js'
-import { normalizeRoomPlanQuickBookingRateCode, resolveRoomPlanQuickBookingRateMode, resolveRoomPlanQuickBookingSelectedRateCode, resolveRoomPlanQuickBookingUnitPrice } from '@/utils/room-plan-quick-booking-pricing.js'
+import { normalizeRoomPlanQuickBookingRateCode, resolveRoomPlanQuickBookingBreakfast, resolveRoomPlanQuickBookingRateMode, resolveRoomPlanQuickBookingSelectedRateCode, resolveRoomPlanQuickBookingUnitPrice } from '@/utils/room-plan-quick-booking-pricing.js'
 import { standardCheckInTime, standardCheckOutTime, applyStandardStayTimes } from '@/utils/standard-stay-times'
 import { statusesSelectableForRoomAssignment } from '@/utils/registration-status'
+import { readScreenCache, writeScreenCache } from '@/utils/screen-cache'
 
 const uiStore = useUiStore()
 const roomStore = useRoomStore()
@@ -1691,14 +1693,45 @@ const roomLocks = ref([])
 const loadingBookings = ref(false)
 let loadBookingsRequestId = 0
 
+const ROOM_PLAN_CACHE = 'room-plan'
+
+// Task 608: quay lại Kế hoạch phòng thì dựng ngay lưới của lần xem trước (cùng giai đoạn)
+function restoreRoomPlanSnapshot() {
+  const snapshot = readScreenCache(authStore, ROOM_PLAN_CACHE)
+  if (!snapshot) return false
+  // Người dùng đã tự chọn giai đoạn khác thì bản nhớ không còn đúng; chưa chọn thì bản nhớ là giai đoạn mặc định.
+  const saved = getRoomPlanDateRange()
+  if (saved && (snapshot.start !== saved.startDate || snapshot.end !== saved.endDate)) return false
+  const range = { startDate: snapshot.start, endDate: snapshot.end }
+
+  const toDate = ymd => {
+    const [year, month, day] = ymd.split('-').map(Number)
+    return new Date(year, month - 1, day)
+  }
+  systemDate.value = snapshot.systemDate
+  hotelSettings.value = snapshot.hotelSettings
+  activeGroupSetting.value = snapshot.groupSetting
+  showNights.value = snapshot.showNights
+  showNotes.value = snapshot.showNotes
+  suppressDateRangeReload = true
+  startDate.value = toDate(range.startDate)
+  endDate.value = toDate(range.endDate)
+  bookings.value = snapshot.bookings
+  emit('loading', false)
+  return true
+}
+
 // Function to fetch actual bookings from backend
-async function loadBookings() {
+async function loadBookings(options) {
   const requestId = ++loadBookingsRequestId
   hideTooltip()
 
   try {
-    loadingBookings.value = true
-    emit('loading', true)
+    // Task 608: vừa mở lại màn đã có dữ liệu cũ thì tải ngầm
+    if (options?.silent !== true) {
+      loadingBookings.value = true
+      emit('loading', true)
+    }
     
     const formatDateStr = (d) => {
       const year = d.getFullYear()
@@ -1867,6 +1900,16 @@ async function loadBookings() {
       } else {
         bookings.value = []
       }
+      writeScreenCache(authStore, ROOM_PLAN_CACHE, {
+        bookings: bookings.value,
+        start: formatDateStr(startDate.value),
+        end: formatDateStr(endDate.value),
+        systemDate: systemDate.value,
+        hotelSettings: hotelSettings.value,
+        groupSetting: activeGroupSetting.value,
+        showNights: showNights.value,
+        showNotes: showNotes.value,
+      })
     } else {
       bookings.value = []
     }
@@ -1943,7 +1986,14 @@ function notifyRoomUpdates() {
   }
 }
 
+// Task 570: kênh pms-channel dùng chung nhiều màn; phải gỡ đúng hàm của màn này, nếu không sẽ gỡ luôn listener của màn khác.
+const onEchoRoomPlanChanged = () => {
+  refreshRoomPlanRooms({ silent: true })
+  loadBookings()
+}
+
 onMounted(async () => {
+  const restored = restoreRoomPlanSnapshot()
   // 1. Fetch system date, user settings, and hotel settings in parallel
   let sysDateStr = null
   try {
@@ -2014,8 +2064,8 @@ onMounted(async () => {
   settingsLoaded.value = true
 
   // 4. Load data
-  refreshRoomPlanRooms()
-  loadBookings()
+  refreshRoomPlanRooms({ silent: restored })
+  loadBookings({ silent: restored })
   loadCompanies()
   loadRateCodes()
   restoreRoomPlanScrollPosition()
@@ -2045,14 +2095,8 @@ onMounted(async () => {
   // Lắng nghe sự kiện realtime qua Laravel Echo
   if (echo) {
     echo.channel('pms-channel')
-      .listen('.room.status.updated', () => {
-        refreshRoomPlanRooms({ silent: true })
-        loadBookings()
-      })
-      .listen('.reservation.updated', () => {
-        refreshRoomPlanRooms({ silent: true })
-        loadBookings()
-      })
+      .listen('.room.status.updated', onEchoRoomPlanChanged)
+      .listen('.reservation.updated', onEchoRoomPlanChanged)
   }
 
   window.addEventListener('keydown', handleKeyDown)
@@ -2100,8 +2144,8 @@ onBeforeUnmount(() => {
 
   // Hủy lắng nghe sự kiện realtime qua Laravel Echo
   if (echo) {
-    echo.channel('pms-channel').stopListening('.room.status.updated')
-    echo.channel('pms-channel').stopListening('.reservation.updated')
+    echo.channel('pms-channel').stopListening('.room.status.updated', onEchoRoomPlanChanged)
+    echo.channel('pms-channel').stopListening('.reservation.updated', onEchoRoomPlanChanged)
   }
 })
 
@@ -2768,9 +2812,11 @@ const processedBookings = computed(() => {
       const endBoundary = isCheckOutVisible ? endIdx : days.value.length
       span = endBoundary - startIdx - leftRatio
     }
+    // Dòng 322: đến và đi trong ngày thì vẽ kiểu trong ngày, có bật "Ở theo giờ" hay không.
+    const isSameDayStay = !isLockItem && checkInDateStr === checkOutDateStr
     const dayUseLayout = resolveRoomPlanDayUseLayout({
-      isDayUse: isPersistedDayUse,
-      status: bk.status,
+      isDayUse: isSameDayStay,
+      status: isPersistedDayUse ? bk.status : null,
       showNights: showNights.value,
       arrivalTime: bk.arrival_time,
       departureTime: bk.departure_time,
@@ -2779,7 +2825,7 @@ const processedBookings = computed(() => {
       leftRatio = dayUseLayout.leftRatio
       span = dayUseLayout.widthRatio
     }
-    const showCheckOutIndicator = !showNights.value && isCheckOutVisible && !isPersistedDayUse && !bk.isMoveHistory
+    const showCheckOutIndicator = !showNights.value && isCheckOutVisible && !isSameDayStay && !bk.isMoveHistory
 
     // Calculate past days offset for text shift (Phương án 1: Trượt tự nhiên theo timeline quá khứ)
     const checkInMid = new Date(checkInDate)
@@ -2850,7 +2896,10 @@ const processedBookings = computed(() => {
 
   // Dòng 395: các thanh trùng giai đoạn trên cùng số phòng được đánh dấu và
   // xếp thành nhiều làn để không che nhau.
-  Object.values(map).forEach(markRoomPlanConflicts)
+  Object.keys(map).forEach(room => {
+    map[room] = arrangeRoomPlanRowItems(map[room], { showNights: showNights.value })
+    markRoomPlanConflicts(map[room])
+  })
 
   return map
 })
@@ -4111,6 +4160,11 @@ function handleBookingPointerMove(event) {
     const bk = pending.booking
     bookingPointerPending = null
 
+    if (!featureAllowed(authStore, 'fo.room_plan.room_move')) {
+      uiStore.showToast(lockMessage('fo.room_plan.room_move'), 'warning')
+      stopBookingPointerDrag()
+      return
+    }
     if (bk.isWithoutAvailability) {
       uiStore.showToast(ROOM_PLAN_NO_AVAILABILITY_DRAG_MESSAGE, 'warning')
       stopBookingPointerDrag()
@@ -4675,7 +4729,7 @@ async function saveQuickBooking() {
           price: unitPrice,
           rateCode: selectedRateCode,
           manualRateOverride: false,
-          breakfastIncluded: true,
+          breakfastIncluded: resolveRoomPlanQuickBookingBreakfast({ rateCode: selectedQuickBookingRateCode.value, settings: hotelSettings.value }),
           rooms: []
         }
       }
@@ -5801,6 +5855,7 @@ function getRoomStatusIconName(item) {
       <template v-if="contextMenu.type === 'cell-actions'">
         <button 
           v-if="!isHousekeepingModule"
+          v-feature="'fo.room_plan.create_booking'"
           @click="triggerMenuAction('Tạo')"
           class="w-full text-left px-4 py-2.5 text-xs font-normal text-[#000000D9] hover:bg-slate-50 border-none bg-transparent cursor-pointer transition-colors"
         >
@@ -5838,6 +5893,7 @@ function getRoomStatusIconName(item) {
           v-if="canCheckInBooking(contextMenu.booking)"
           :disabled="isSaleModule"
           :title="isSaleModule ? 'Module Sale không cho phép giao phòng (check in)' : ''"
+          v-feature="'fo.room_plan.checkin'"
           @click="!isSaleModule && triggerMenuAction('Giao phòng')"
           :class="isSaleModule ? 'text-slate-400 opacity-50 cursor-not-allowed' : 'text-emerald-600 hover:bg-emerald-50 cursor-pointer'"
           class="w-full text-left px-4 py-2.5 text-xs font-normal border-none bg-transparent transition-colors"
@@ -5846,6 +5902,7 @@ function getRoomStatusIconName(item) {
         </button>
         <button 
           v-if="!contextMenu.booking?.isVirtual"
+          v-feature="'fo.room_plan.split'"
           @click="triggerMenuAction('Tách Phòng')"
           class="w-full text-left px-4 py-2.5 text-xs font-normal text-[#000000D9] hover:bg-slate-50 border-none bg-transparent cursor-pointer transition-colors"
         >
@@ -5853,6 +5910,7 @@ function getRoomStatusIconName(item) {
         </button>
         <button 
           v-if="!contextMenu.booking?.isDoNotMove"
+          v-feature="'fo.room_plan.lock_move'"
           @click="triggerMenuAction('Khóa Di Chuyển Phòng')"
           class="w-full text-left px-4 py-2.5 text-xs font-normal text-[#000000D9] hover:bg-slate-50 border-none bg-transparent cursor-pointer transition-colors"
         >
@@ -5860,18 +5918,21 @@ function getRoomStatusIconName(item) {
         </button>
         <button 
           v-else
+          v-feature="'fo.room_plan.lock_move'"
           @click="triggerMenuAction('Mở Khóa Di Chuyển Phòng')"
           class="w-full text-left px-4 py-2.5 text-xs font-normal text-[#000000D9] hover:bg-slate-50 border-none bg-transparent cursor-pointer transition-colors"
         >
           Mở Khóa Di Chuyển Phòng
         </button>
         <button 
+          v-feature="'fo.room_plan.unassign'"
           @click="triggerMenuAction('Gỡ số phòng')"
           class="w-full text-left px-4 py-2.5 text-xs font-normal text-[#000000D9] hover:bg-slate-50 border-none bg-transparent cursor-pointer transition-colors"
         >
           Gỡ số phòng
         </button>
         <button 
+          v-feature="'fo.room_plan.cancel_room'"
           @click="triggerMenuAction('Hủy phòng')"
           class="w-full text-left px-4 py-2.5 text-xs font-normal text-rose-600 hover:bg-rose-50 border-none bg-transparent cursor-pointer transition-colors"
         >
@@ -5883,6 +5944,7 @@ function getRoomStatusIconName(item) {
       <template v-else-if="contextMenu.type === 'blue-booking' && !isHousekeepingModule">
         <button 
           v-if="!contextMenu.booking?.isDoNotMove"
+          v-feature="'fo.room_plan.lock_move'"
           @click="triggerMenuAction('Khóa Di Chuyển Phòng')"
           class="w-full text-left px-4 py-2.5 text-xs font-normal text-[#000000D9] hover:bg-slate-50 border-none bg-transparent cursor-pointer transition-colors"
         >
@@ -5890,6 +5952,7 @@ function getRoomStatusIconName(item) {
         </button>
         <button 
           v-else
+          v-feature="'fo.room_plan.lock_move'"
           @click="triggerMenuAction('Mở Khóa Di Chuyển Phòng')"
           class="w-full text-left px-4 py-2.5 text-xs font-normal text-[#000000D9] hover:bg-slate-50 border-none bg-transparent cursor-pointer transition-colors"
         >

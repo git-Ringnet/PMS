@@ -505,17 +505,16 @@ watch(activeFilterTab, () => {
   }
 })
 
+// Task 570: kênh pms-channel dùng chung nhiều màn; phải gỡ đúng hàm của màn này, nếu không sẽ gỡ luôn listener của màn khác.
+const onEchoDayCloseChanged = () => { fetchRealData() }
+
 onMounted(() => {
   fetchRealData()
   window.addEventListener('keydown', handleModalEscape)
   if (echo) {
     echo.channel('pms-channel')
-      .listen('.room.status.updated', () => {
-        fetchRealData()
-      })
-      .listen('.reservation.updated', () => {
-        fetchRealData()
-      })
+      .listen('.room.status.updated', onEchoDayCloseChanged)
+      .listen('.reservation.updated', onEchoDayCloseChanged)
   }
 })
 
@@ -523,8 +522,8 @@ onUnmounted(() => {
   window.removeEventListener('keydown', handleModalEscape)
   stopModalDrag()
   if (echo) {
-    echo.channel('pms-channel').stopListening('.room.status.updated')
-    echo.channel('pms-channel').stopListening('.reservation.updated')
+    echo.channel('pms-channel').stopListening('.room.status.updated', onEchoDayCloseChanged)
+    echo.channel('pms-channel').stopListening('.reservation.updated', onEchoDayCloseChanged)
   }
 })
 
@@ -1012,6 +1011,7 @@ async function confirmNoshow() {
         <!-- Tab Arrivals Footer Buttons -->
         <template v-if="activeFilterTab === 'arrivals'">
           <button
+            v-feature="'fo.night_audit.noshow'"
             @click="handleUpdateArrivalDate"
             class="bg-[#6184c7] hover:bg-[#4b6cb7] active:bg-[#395697] text-white px-3.5 py-1.5 rounded font-semibold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer text-xs"
           >
@@ -1020,6 +1020,7 @@ async function confirmNoshow() {
           </button>
 
           <button
+            v-feature="'fo.night_audit.noshow'"
             @click="handleNoShow"
             class="bg-[#6184c7] hover:bg-[#4b6cb7] active:bg-[#395697] text-white px-3.5 py-1.5 rounded font-semibold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer text-xs"
           >
@@ -1102,7 +1103,7 @@ async function confirmNoshow() {
           </div>
         </div>
         <div class="bg-white px-4 py-3 flex justify-end border-t border-slate-200 rounded-b-xl">
-          <button type="button" class="btn-pms-primary flex items-center gap-1.5" @click="confirmNoshow">
+          <button v-feature="'fo.night_audit.noshow'" type="button" class="btn-pms-primary flex items-center gap-1.5" @click="confirmNoshow">
             <CheckCircle2 class="w-3.5 h-3.5" />
             <span>Xác nhận Noshow</span>
           </button>

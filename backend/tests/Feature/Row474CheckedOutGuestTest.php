@@ -27,6 +27,8 @@ class Row474CheckedOutGuestTest extends TestCase
     use RefreshDatabase;
 
     private User $user;
+    private ?BookingRoom $room568 = null;
+    private ?Guest $leaving568 = null;
     private RoomClass $roomClass;
 
     protected function setUp(): void
@@ -394,5 +396,60 @@ class Row474CheckedOutGuestTest extends TestCase
 
         $this->postJson("/api/booking-rooms/{$room->id}/guests/{$staying->id}/restore-checkout")->assertStatus(422);
         $this->assertSame(1, (int) $room->fresh()->adults);
+    }
+
+    // ---- Task 568: check out / khôi phục / in hóa đơn phải có lịch sử thao tác đọc được ----
+
+    private function logsAfter(\Closure $action): array
+    {
+        $last = (int) \App\Models\ActivityLog::max('id');
+        $action();
+
+        return \App\Models\ActivityLog::where('id', '>', $last)->orderBy('id')->get(['action', 'component', 'description'])
+            ->map(fn ($log) => [$log->action, $log->component, preg_replace('/Đăng Ký [A-Z]*\d+/u', 'Đăng Ký #', $log->description)])->all();
+    }
+
+    public function test_row568_partial_guest_checkout_and_restore_are_logged(): void
+    {
+        $this->grantCheckout();
+        $logs = $this->logsAfter(fn () => [$this->room568, $this->leaving568] = [...$this->checkOutOneGuest()]);
+        $room = $this->room568;
+
+        $this->assertSame([['CheckOut', 'Trả phòng', "* Check Out Khách: Guest 2 - Phòng: 401 ({$room->id}) - Đăng Ký #"]], $logs);
+
+        $logs = $this->logsAfter(fn () => $this->postJson("/api/booking-rooms/{$room->id}/guests/{$this->leaving568->id}/restore-checkout")->assertSuccessful());
+        $this->assertSame([['Restore', 'Trả phòng', "* Khôi Phục Check Out Khách: Guest 2 - Phòng: 401 ({$room->id}) - Đăng Ký #"]], $logs);
+    }
+
+    private function checkOutOneGuest(): array
+    {
+        [$room, , $leaving] = $this->roomWithOneGuestCheckedOut();
+
+        return [$room, $leaving];
+    }
+
+    public function test_row568_child_checkout_is_logged(): void
+    {
+        $this->grantCheckout();
+        $booking = $this->booking('2026-08-09', '2026-08-11');
+        $room = $this->inhouseRoom($booking, '401');
+        $this->guest($room, 'Guest 1', BookingRoomGuest::STATUS_CHECKED_IN, true);
+        $child = BookingChild::create(['booking_id' => $booking->id, 'booking_room_id' => $room->id, 'full_name' => 'Child 1', 'age_group' => 'child', 'child_status' => 1]);
+
+        $logs = $this->logsAfter(fn () => $this->postJson("/api/booking-rooms/{$room->id}/children/{$child->id}/checkout")->assertSuccessful());
+
+        $this->assertSame([['CheckOut', 'Trả phòng', "* Check Out Trẻ Em: Child 1 - Phòng: 401 ({$room->id}) - Đăng Ký #"]], $logs);
+    }
+
+    public function test_row568_invoice_print_is_logged_as_print_not_as_new_record(): void
+    {
+        $this->grantCheckout();
+        $booking = $this->booking('2026-08-09', '2026-08-11');
+        $this->inhouseRoom($booking, '401');
+
+        $logs = $this->logsAfter(fn () => $this->postJson('/api/checkout/invoice-print', ['scope' => 'total', 'booking_id' => $booking->id])->assertSuccessful());
+
+        $this->assertSame([['Report', 'Trả phòng', '* In Hóa Đơn Cho Đăng Ký ' . \App\Services\ActivityLogService::bookingCode($booking->id) . ' - Toàn bộ đăng ký']],
+            array_map(fn ($row) => [$row[0], $row[1], str_replace('Đăng Ký #', 'Đăng Ký ' . \App\Services\ActivityLogService::bookingCode($booking->id), $row[2])], $logs));
     }
 }

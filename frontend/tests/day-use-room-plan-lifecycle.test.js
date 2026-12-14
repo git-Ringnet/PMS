@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm'
 import { parse } from '@babel/parser'
 import { parse as parseSfc } from 'vue/compiler-sfc'
 import { computed, ref } from 'vue'
-import { resolveRoomPlanDayUseLayout } from '../src/utils/room-plan-day-use-layout.js'
+import { arrangeRoomPlanRowItems, resolveRoomPlanDayUseLayout } from '../src/utils/room-plan-day-use-layout.js'
 import { markRoomPlanConflicts, roomPlanStayRange } from '../src/utils/room-plan-conflicts.js'
 
 const day = '2026-09-30'
@@ -48,6 +48,7 @@ function createRoomPlan(items, { nightView = true, rooms = [{ room: '101' }, { r
     resizeState: ref(null),
     hotelSettings: ref({}),
     resolveRoomPlanDayUseLayout,
+    arrangeRoomPlanRowItems,
     markRoomPlanConflicts,
     roomPlanStayRange,
   })
@@ -65,6 +66,8 @@ const baseDayUse = {
   bookingRoomId: 'DU-101',
   checkIn: `${day} 14:00:00`,
   checkOut: `${day} 18:00:00`,
+  arrival_date: day,
+  departure_date: day,
   arrival_time: '14:00:00',
   departure_time: '18:00:00',
   isDayUse: true,
@@ -110,14 +113,14 @@ test('Day Use đã out (2) vẫn hiện trạng thái CheckedOut theo line giờ
   const nightPlan = createRoomPlan([checkedOut], { nightView: true })
   const nightBar = nightPlan.processedBookings.value['101'][0]
   assert.equal(nightBar.isDayUseLayout, true)
-  closeTo(nightBar.leftRatio, 2 / 24)
-  closeTo(nightBar.span, 4 / 24)
+  closeTo(nightBar.leftRatio, 0)
+  closeTo(nightBar.span, 0.5)
   assert.equal(nightPlan.dynamicStats.value.occ[0], 0)
   assert.equal(nightPlan.dynamicStats.value.av[0], 2)
   assert.equal(nightPlan.isCellOccupied('101', day), false)
 })
 
-test('Day Use đã out (2) vẫn hiện khi bán lại phòng cho khách mới trong cùng ngày, không cảnh báo trùng và OCC chỉ đếm lượt mới', () => {
+test('Day Use đã out không che lượt mới cùng phòng và OCC chỉ đếm lượt mới', () => {
   const checkedOut = { ...baseDayUse, status: 2, type: 'CheckedOut' }
   const nextStay = {
     room: '101',
@@ -128,6 +131,8 @@ test('Day Use đã out (2) vẫn hiện khi bán lại phòng cho khách mới t
     type: 'Reservation',
     checkIn: `${day} 19:00:00`,
     checkOut: `${nextDay} 12:00:00`,
+    arrival_date: day,
+    departure_date: nextDay,
     arrival_time: '19:00:00',
     departure_time: '12:00:00',
     isDayUse: false,
@@ -136,7 +141,8 @@ test('Day Use đã out (2) vẫn hiện khi bán lại phòng cho khách mới t
 
   const plan = createRoomPlan([nextStay, checkedOut], { nightView: false })
   const bars = plan.processedBookings.value['101']
-  assert.equal(bars.length, 2)
+  assert.equal(bars.length, 1)
+  assert.equal(bars[0].bookingRoomId, 'NEW-101')
   assert.ok(bars.every(bar => !bar.hasConflict))
   assert.equal(plan.dynamicStats.value.occ[0], 1)
   assert.equal(plan.dynamicStats.value.av[0], 1)

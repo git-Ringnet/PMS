@@ -79,7 +79,7 @@ class ScreenFeatures
             'tabs' => ['room-map'],
             'features' => [
                 'open_booking' => ['Mở đăng ký', [['fo.booking.view']]],
-                'quick_checkin' => ['Nhận phòng nhanh / giao phòng nhanh', [['fo.checkin']]],
+                'quick_checkin' => ['Nhận phòng / giao phòng nhanh', [['fo.checkin']]],
                 'undo_checkin' => ['Hủy nhận phòng', [['fo.checkin']]],
                 'deposit' => ['Đặt cọc', [['fo.deposit.view'], ['fo.deposit.create']]],
                 'open_bill' => ['Mở hóa đơn / nhóm hóa đơn', [['fo.bill.view']]],
@@ -184,6 +184,45 @@ class ScreenFeatures
                 'POST api/hk/staff' => ['manage_staff'],
                 'PUT api/hk/staff/{id}' => ['manage_staff'],
                 'DELETE api/hk/staff/{id}' => ['manage_staff'],
+            ],
+        ],
+
+        // Task 597: No-show ở màn Sang ngày.
+        'fo.night_audit' => [
+            'tabs' => ['day-close'],
+            'features' => [
+                'noshow' => ['Xử lý No-show', [['fo.night_audit'], ['fo.booking.noshow']]],
+            ],
+            'routes' => [
+                'POST api/night-audit/no-show' => ['noshow'],
+                'POST api/night-audit/late-check-in' => ['noshow'],
+            ],
+        ],
+
+        // Task 598: các thao tác trên Kế hoạch phòng có ô quyền riêng.
+        'fo.room_plan' => [
+            'tabs' => ['room-plan'],
+            'features' => [
+                'create_booking' => ['Tạo booking trên kế hoạch phòng', [['fo.booking.create']]],
+                'checkin' => ['Giao phòng trên kế hoạch phòng', [['fo.checkin']]],
+                'room_move' => ['Kéo chuyển phòng / nâng hạng', [['fo.room.move']]],
+                'split' => ['Tách phòng', [['fo.booking.edit']]],
+                'lock_move' => ['Khóa / mở di chuyển phòng', [['fo.booking.edit']]],
+                'unassign' => ['Gỡ số phòng', [['fo.booking.edit']]],
+                'cancel_room' => ['Hủy phòng trên kế hoạch phòng', [['fo.booking.cancel']]],
+            ],
+            'routes' => [
+                'POST api/bookings' => ['create_booking'],
+                'PATCH api/bookings/{bookingId}/rooms/{roomId}/check-in' => ['checkin'],
+                // Kéo thả đổi phòng trên Kế hoạch phòng gọi API cập nhật phòng.
+                'PUT api/bookings/{bookingId}/rooms/{roomId}' => ['room_move'],
+                'POST api/bookings/{bookingId}/rooms/{roomId}/move' => ['room_move'],
+                'PATCH api/bookings/{bookingId}/rooms/{roomId}/upgrade' => ['room_move'],
+                'POST api/bookings/{bookingId}/rooms/{roomId}/split' => ['split'],
+                'POST api/bookings/{bookingId}/rooms/{roomId}/lock-move' => ['lock_move'],
+                'DELETE api/bookings/{bookingId}/rooms/{roomId}/lock-move' => ['lock_move'],
+                'PATCH api/bookings/{bookingId}/rooms/{roomId}/unassign' => ['unassign'],
+                'DELETE api/bookings/{bookingId}/rooms/{roomId}/cancel' => ['cancel_room'],
             ],
         ],
 

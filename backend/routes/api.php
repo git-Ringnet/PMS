@@ -99,7 +99,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\EnforceAccessRestriction
     // API Day Close / Night Audit
     Route::prefix('night-audit')->group(function () {
         Route::post('/late-check-in', [NightAuditController::class, 'lateCheckIn'])->middleware('permission:fo.night_audit');
-        Route::post('/no-show', [NightAuditController::class, 'noShowRoom'])->middleware('permission:fo.night_audit,fo.booking.noshow');
+        Route::post('/no-show', [NightAuditController::class, 'noShowRoom'])->middleware('permission:fo.booking.noshow');
         Route::post('/extend-stay', [NightAuditController::class, 'extendStay'])->middleware('permission:fo.night_audit');
         Route::post('/split-old-services', [NightAuditController::class, 'splitOldServices'])->middleware('permission:fo.night_audit');
 
@@ -373,9 +373,9 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\EnforceAccessRestriction
 
 
     Route::get('/products/next-code', [\App\Http\Controllers\Api\ProductController::class, 'nextCode']);
-    Route::post('/products/bulk-toggle-active', [\App\Http\Controllers\Api\ProductController::class, 'bulkToggleActive'])->middleware($canWrite('config.housekeeping.*', 'hk.warehouse.manage', 'hk.create_menu.edit'));
+    Route::post('/products/bulk-toggle-active', [\App\Http\Controllers\Api\ProductController::class, 'bulkToggleActive'])->middleware($canWrite('config.housekeeping.*', 'hk.warehouse.manage', 'hk.create_menu.*'));
     Route::get('/products/export', [\App\Http\Controllers\Api\ProductController::class, 'exportExcel']);
-    Route::post('/products/import', [\App\Http\Controllers\Api\ProductController::class, 'importExcel'])->middleware($canWrite('config.housekeeping.*', 'hk.warehouse.manage', 'hk.create_menu.create', 'hk.create_menu.edit'));
+    Route::post('/products/import', [\App\Http\Controllers\Api\ProductController::class, 'importExcel'])->middleware($canWrite('config.housekeeping.*', 'hk.warehouse.manage', 'hk.create_menu.add', 'hk.create_menu.create'));
     Route::apiResource('products', \App\Http\Controllers\Api\ProductController::class)->middleware($canWrite('config.housekeeping.*', 'hk.warehouse.manage', 'hk.create_menu.*'));
     Route::apiResource('inventories', \App\Http\Controllers\Api\InventoryController::class)->middleware($canWrite('hk.warehouse.*', 'hk.warehouse.import', 'hk.warehouse.manage', 'fb.menu.manage'));
 

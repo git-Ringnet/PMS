@@ -28,6 +28,13 @@ return new class extends Migration
 
     private const BACKUP_KEY = '_previous_lookup_20261208_0145';
 
+    // Bản snapshot Night Audit (migration 2026_11_04/2026_11_23) đã viết lại 2 procedure này;
+    // patch bên dưới chỉ dành cho bản cũ, gặp bản snapshot thì bỏ qua để không chặn migrate.
+    private const OCCUPANCY_SNAPSHOT_MARKERS = [
+        'rpt_company_occupancy' => 'night_audit_company_occupancy_snapshots',
+        'rpt_company_occupancy_detail' => 'night_audit_company_occupancy_snapshots',
+    ];
+
     public function up(): void
     {
         $this->applyProcedurePatches(false);
@@ -58,7 +65,10 @@ return new class extends Migration
 
             // MariaDB indents this routine characteristic in SHOW CREATE.
             $signatureAndBody = preg_replace('/^[ \t]+(READS SQL DATA\nBEGIN)$/m', '$1', $match[1], 1);
-            if (hash('sha256', rtrim($signatureAndBody, "; \t\n\r")) === $expectedHash) {
+            $isKnownSnapshot = hash('sha256', rtrim($signatureAndBody, "; \t\n\r")) === $expectedHash;
+            $isLaterSnapshot = str_contains($signatureAndBody, self::OCCUPANCY_SNAPSHOT_MARKERS[$name])
+                && str_contains($signatureAndBody, 'COALESCE(rs.is_availability, rs_legacy.is_availability, 1)');
+            if ($isKnownSnapshot || $isLaterSnapshot) {
                 unset($patches[$name]);
             }
         }

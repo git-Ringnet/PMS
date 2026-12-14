@@ -1,3 +1,5 @@
+import { defaultBreakfastOn } from './money-input.js'
+
 export function normalizeRoomPlanQuickBookingRateCode(rateCode) {
   const normalized = String(rateCode ?? '').trim()
   return normalized === '' || normalized === 'Vui lòng chọn giá phòng' ? null : normalized
@@ -35,4 +37,10 @@ export function resolveRoomPlanQuickBookingRateMode({ unitRates = [], rateCode }
     formRate: hasDifferentRates ? 0 : firstRate,
     useConfiguredPricePerRoom: Boolean(normalizeRoomPlanQuickBookingRateCode(rateCode)) && hasDifferentRates,
   }
+}
+
+/** Task 578: ăn sáng của đăng ký tạo từ Kế hoạch phòng - có mã giá thì theo mã giá, không thì theo thông số DefaultBreakfast. */
+export function resolveRoomPlanQuickBookingBreakfast({ rateCode = null, settings = null } = {}) {
+  if (rateCode) return Boolean(Number(rateCode.IncludeBF))
+  return defaultBreakfastOn(settings)
 }

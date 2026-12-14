@@ -9,6 +9,87 @@
 - **Ngày ghi**: `YYYY-MM-DD`
 - **Module / Nghiệp vụ**: Tên module (Housekeeping, Booking, Thu ngân, Cài đặt,...)
 
+## [2026-12-14] - Local: `migrate:all` lỗi "PROCEDURE rpt_weekly_room_report does not exist"
+
+- **Nguyên nhân**: DB local `pms_hkt1..4` thiếu 29 store báo cáo (bảng migrations ghi đã tạo), các store còn lại (tạo 09/12 10:30 ngoài migration) không khớp chuỗi patch → migration 12/03–12/08 đang chờ lỗi. Chỉ là dữ liệu local, không phải lỗi code.
+- **Xử lý (chỉ local)**: sao lưu store (scratchpad `bk_routines/`), dựng lại toàn bộ store bằng cách chạy lại theo thứ tự mọi migration đã ghi nhận có tạo/sửa store trên DB nháp, chép sang từng chi nhánh; hkt2..4 xóa dòng ghi nhận `2026_12_14_110000/120000` để chạy lại sau `2026_12_10_120000`. Chạy thử trên DB nháp từng chi nhánh qua rồi mới chạy thật `migrate:all`: thành công cả 4 chi nhánh, store Công suất công ty 4 chi nhánh giống nhau, số liệu không đổi.
+
+## [2026-12-14] - Báo cáo: Công suất công ty / Chi tiết công suất công ty lệch Dự đoán bán phòng
+
+- **Nguyên nhân** (đối chiếu hệ thống cũ SP_055 → func_store148): phần hôm nay/tương lai (1) lấy `booking_rooms.rate` thay vì giá RM từng đêm, (2) bỏ phòng chưa xếp số, (3) bỏ bill đã post cho ngày hôm nay/tương lai; (4) số chụp Sang ngày cộng bill BF post riêng vào tiền phòng (cũ đưa vào Khác); (5) Chi tiết phần live thiếu EB/ER/F&B/Khác.
+- **Sửa**: migration `2026_12_14_120000_fix_company_occupancy_live_rows_like_room_forecast` (patch phần live của 2 store: bill đã post + dịch vụ dự kiến chưa post, LEFT JOIN rooms); `NightAuditSnapshotService`: BF post riêng vào `other_revenue`.
+- **Lỗi gốc bị reset store**: migration `2026_10_30_103000` và `2026_10_30_190000` hardcode `mysql, mysql_hkt1..4` → mỗi lần chạy test (RefreshDatabase) cài lại store, template, tham số bản cũ lên DB thật. Đã sửa chỉ chạy trên connection hiện tại; khôi phục lại template/definition/data source bị ghi đè trên `pms_hkt1..4`.
+- **Kiểm chứng**: pms_hkt1 30/08–10/09: DT phòng CSCT = DDBP mọi ngày; 17/17 booking chi tiết = DDBP; tổng = chi tiết theo công ty; mọi kiểu nhóm chạy được strict mode. Câu truy vấn `docs/sql/TRUY_VAN_KIEM_TRA_BAO_CAO.txt` mục 2, 3 viết lại, khớp store mới. Test `CompanyOccupancyLiveRowsFixTest` pass.
+- **Lưu ý**: số chụp cũ vẫn tính BF trong tiền phòng (chỉ Sang ngày mới đổi); cột Khác nay gồm bill minibar/BC/BD đã post cho hôm nay/tương lai. `CompanyOccupancyDetailReportTest::test_runtime_data_cross_validation_with_summary_report` fail do local không có số chụp 20/08 (dữ liệu). Production cần `php artisan migrate:all`.
+
+## [2026-12-14] - Báo cáo: Công suất công ty / Chi tiết công suất công ty bị cài lại bản cũ
+
+- **Hiện tượng**: local 4 chi nhánh `pms_hkt1..4` có `rpt_company_occupancy` và `rpt_company_occupancy_detail` bị ghi đè lại bản cũ 30/10 lúc 11/12 17:15:11 (không dùng số chụp Sang ngày, đếm sai FOC và SL khách), dù bảng migrations ghi đã chạy bản snapshot. Không tìm thấy script nào trong code làm việc này.
+- **Sửa**: migration `2026_12_14_110000_reinstall_company_occupancy_snapshot_procedures`: DB nào còn bản cũ thì dựng lại bằng `2026_11_26_140000`, `2026_11_26_190000`, `2026_12_10_120000`; đã là bản snapshot thì bỏ qua. `down()` không trả về bản cũ.
+- **Kiểm chứng**: local hkt2 đưa về bản cũ rồi chạy migration ra bản giống hệt hkt1; hkt1/3/4 bỏ qua. Câu truy vấn đối chiếu `docs/sql/TRUY_VAN_KIEM_TRA_BAO_CAO.txt` khớp store mới.
+- **Lưu ý**: bản mới lấy ngày quá khứ từ số chụp Sang ngày; ngày nào chưa chạy Sang ngày từ khi có tính năng thì báo cáo ra 0.
+
+## [2026-12-14] - Báo cáo: Dự đoán bán phòng và Dự báo công suất phòng (Starlet) báo "Unable to execute the report stored procedure."
+
+- **Dự đoán bán phòng (`rpt_room_forecast`)**: bản tối ưu `2026_12_08_013000` dùng bảng tạm `tmp_rf_posted_room` 2 lần trong cùng một câu lệnh (CTE `eligible_rooms` + JOIN `prs`). MySQL 8 trên server báo "Can't reopen table", MariaDB local thì không lỗi.
+- **Starlet**: ngày mặc định `current_date` không được `ReportsPage.resolveDefault` hiểu (chỉ hiểu `$today`), nên ô ngày hiện chữ "current_date" và gửi chữ đó vào tham số DATE -> 1292 Incorrect date value.
+- **Sửa**: migration `2026_12_14_100000_fix_room_forecast_reports_on_mysql8`: thêm bảng tạm riêng `tmp_rf_posted_room_rm` cho CTE; đổi mặc định ngày Starlet thành `$today`.
+- **Kiểm chứng**: local `pms_hkt1`, giai đoạn 20/08–15/09/2026, 2 tổ hợp tùy chọn: kết quả trước/sau giống hệt; rollback được; Starlet chạy ra số liệu với ngày thật. Chưa chạy được trên MySQL 8 (local là MariaDB).
+- **Tồn đọng**: 5 báo cáo khác cùng dùng `current_date` (D365–D369: quốc tịch, DK13, DK14, nhật ký đặt phòng, thống kê doanh thu quản lý) có cùng lỗi, chưa sửa. `RoomForecastReportTest` lỗi 3 test từ trước (số cột template cũ), không do lần sửa này.
+
+## [2026-12-11] - Mã giá phòng: task 526 - đổi ngày ở của booking cũ bị nhảy giá mới
+
+- **Nguyên nhân**: 4 chỗ đổi ngày/số đêm ở `CreateRegistrationPage.vue` tính lại mọi đêm theo bảng giá hiện tại; mã giá cố định cho phép đổi giá thì backend ghi đè giá đã chốt.
+- **Sửa**: hàm `applyRatesAfterStayDateChange` - phòng đã lưu giữ giá đêm đã chốt và giá phòng, chỉ đêm mới thêm lấy giá hiện tại. Test: `rate-code-date-change-526.test.js`. Chưa thử trên giao diện.
+- **Sửa thêm**: popup Thông tin phòng đổi sang mã giá theo ngày lấy giá từng đêm theo lịch; nâng hạng có đổi giá lưu mã giá và đổi giá các đêm chưa ghi nhận; giá gợi ý nâng hạng/chuyển phòng theo đúng mã giá. Test: `Row526RateChangeNightsTest`, `rate-code-upgrade-move-526.test.js`.
+- **Chuyển/gộp phòng có đổi giá**: các đêm chưa ghi nhận đổi theo giá mới (trước đây sang ngày vẫn tính giá cũ); chỉ sửa giường phụ thì giữ giá từng đêm. Chưa thử trên giao diện.
+
+## [2026-12-11] - Mẫu in: nút In hóa đơn không bấm được
+
+- **Nguyên nhân**: commit phân quyền `22ff506f` (09/12) đổi `@click="openPrintMenu"` thành `openPrintMenu()` làm mất sự kiện chuột -> lỗi khi đọc `event.currentTarget`.
+- **Sửa**: truyền `$event` ở `CheckoutPage.vue`; cập nhật `checkout-invoice-print.test.js`. Chưa thử trên giao diện.
+- **Mẫu mặc định**: migration `2026_12_11_100000` thêm 4 mẫu (`report_templates/print_slot_defaults.php`: Invoice, Room Morning Worksheet, Breakfast Ticket, Registration Card) và chọn sẵn cho vị trí đang trống; vị trí đã chọn giữ nguyên.
+- Hóa đơn, In phiếu ăn sáng, Phân công phòng, Room map, in ở Đăng ký lấy mẫu đang chọn qua `renderPrintSlot`; chưa chọn / mẫu trống / lỗi thì in tờ có sẵn.
+- **Deposit**: modal Đặt cọc có nút In, in các dòng cọc đang chọn ra mẫu Phiếu thu (PAYMENT_RECEIPT). Test: `deposit-print-receipt.test.js`.
+- **Tồn đọng**: FL/Supervisor Check List vẫn in mẫu cố định (không có vị trí ở màn Mẫu in). Chưa thử trên giao diện.
+
+## [2026-12-11] - Lễ tân: bấm Tạo đăng ký / Kế hoạch phòng luôn ra sơ đồ phòng, phải F5
+
+- **Nguyên nhân**: mở/F5 ở Trả phòng rồi ghé module khác (Trang chủ, Đặt phòng, F&B): sơ đồ phòng của Lễ tân được dựng ngầm lúc route là module khác nên nhận nhầm module, bỏ qua mọi lần đổi tab.
+- **Sửa**: `FrontDeskPage` truyền `modulePath='/frontdesk'` cho `RoomMapPage`. Tái hiện và kiểm tra lại bằng trình duyệt (dữ liệu giả). Test: `general-search-row-502.test.js`.
+
+## [2026-12-11] - Check out đăng ký bị chặn bởi bill đã chuyển sang booking khác (GAL22)
+
+- **Nguyên nhân**: `validateMasterCheckout` xét cả nơi gốc của bill (`RegisterId1`/`RentalRoomId1`); bill 199 của khách đã chuyển BK 22 -> phòng 802 BK 24 vẫn chặn BK 22.
+- **Sửa**: xét nơi bill đang nằm, chỉ dùng nơi gốc khi chưa có nơi hiện tại. Test: 3 ca mới trong `CheckoutBusinessRulesTest`.
+- `hasUnpaidMasterBills` (trạng thái booking sau khi out phòng cuối) sửa cùng nguyên tắc. Chưa sửa: danh sách `master_unpaid_bills` của `previewCheckoutRooms` (giao diện không dùng).
+
+## [2026-12-11] - Hóa đơn: task 610 tách dịch vụ ghi đè toàn bảng service_bill_details
+
+- **Nguyên nhân**: `splitWholeBillByAmount` gọi `$detail->save()` trên model không có khóa chính -> UPDATE không WHERE, ghi đè Amount/Quantity của MỌI dòng `service_bill_details` (cả khách sạn). Có từ 06/08 ở bill Master (`75bae88c`), mở rộng sang bill gắn thẳng phòng từ 10/12 (`fb520657`).
+- **Sửa**: helper `splitBillDetailByAmount` cập nhật đúng (BillServiceId, Ma); số lượng và thuế phí chia cùng tỷ lệ.
+- **Tồn đọng**: dữ liệu đã bị ghi đè chưa khôi phục (local `pms_hkt1`: 73/87 bill lệch với chi tiết); cần kiểm tra DB khách.
+
+## [2026-12-11] - Hóa đơn: task 570 realtime giữa 2 máy
+
+- **Nguyên nhân**: `CheckoutPage`, `DayClosePage`, `AvailableRoomsPage`, `RoomPlanPage` khi đóng gọi `stopListening(event)` không kèm hàm nên gỡ luôn listener của màn khác trên kênh `pms-channel` (Hóa đơn đang giữ ẩn mất realtime giữa 2 máy; 2 tab cùng trình duyệt vẫn chạy nhờ BroadcastChannel).
+- **Sửa**: mỗi màn gỡ đúng hàm của mình; Hóa đơn gộp tin 300ms, màn ẩn thì tải khi hiện lại. Đổi folio bill gắn thẳng phòng/Master (update hàng loạt) phát thêm `ReservationUpdated`.
+- **Test**: `realtime-listener-570.test.js`, `test_task_570_folio_move_...`; thử 2 kết nối Reverb local. Chưa thử trên UI/2 máy thật.
+- Rà 459, 545-548, 552, 554, 585, 457: đã có trong `main`, không sửa thêm.
+
+## [2026-12-10] - Báo cáo: gỡ chặn deploy production đợt báo cáo merge từ `kainning`
+
+- **Vấn đề**: Migration `2026_12_08_014500` vá `rpt_company_occupancy` / `rpt_company_occupancy_detail` theo bản procedure cũ, nhưng production đã có bản snapshot Night Audit (`2026_11_04_120000`, `2026_11_23_140000`) → `Unexpected SQL in rpt_company_occupancy`, chặn luôn 11 migration sau (6 báo cáo mới D365–D370). `migrate:fresh` cũng lỗi tương tự.
+- **Sửa**: Migration `014500` tự bỏ qua 2 procedure Công suất công ty khi đã là bản snapshot (`night_audit_company_occupancy_snapshots`); các patch HK/công nợ/thu ngân/lookup vẫn áp dụng.
+- **Kiểm chứng**: DB tạm `pms_upgrade_test` dựng ở trạng thái trước merge (312 migration + seed) → `migrate` lên 367 migration, đủ 71 procedure `rpt_*`, không lỗi. Đợt báo cáo chỉ sửa `templates`, `report_definitions`, `report_data_sources`, `report_definition_template` và procedure → **không cần fresh dữ liệu**, deploy bằng `php artisan migrate:all --force`.
+- **Sửa dứt điểm D302/D303 trên bản snapshot** (`2026_12_10_120000_fix_company_occupancy_snapshot_live_rows`, phần ngày >= ngày hệ thống của `rpt_company_occupancy` / `_detail`):
+  - Join `registration_statuses` theo `booking_status_id` (fallback `id`) → không còn tính booking Waiting/Cancelled (trước đây join `rs.id` nên `is_availability` luôn = 1).
+  - Phòng Day Use (ngày đến = ngày đi, `is_day_use = 1`) tính 1 đêm phòng tại ngày đến.
+  - Loại `booking_rooms.deleted_at IS NOT NULL`.
+  - `NightAuditSnapshotService` (snapshot công suất công ty): join trạng thái đăng ký tương tự.
+  - Hotfix khi deploy: production báo `Unexpected SQL in rpt_company_occupancy` ở `120000` vì DB còn procedure bản cũ (trước snapshot, đã được `014500` vá các điểm tương đương) → `120000` chỉ áp khi procedure là bản snapshot (`night_audit_company_occupancy_snapshots`).
+- **Kiểm chứng**: DB `pms_occ_test` (bản sao `pms_hkt1` + procedure snapshot), 4 ca 10–12/09/2026: bình thường giữ 2 đêm; Waiting và phòng đã xóa bị loại; Day Use hiện 1 đêm / 500,000. Rollback khớp bản trước, áp lại khớp bản sau. Test `CompanyOccupancy|NightAudit`: 55/56 đạt (1 test phụ thuộc dữ liệu local ngày 20/08 lỗi sẵn từ trước).
+
 ## [2026-12-14] - Dòng 501: Hoàn thiện Popup Thống Kê / Công Suất Room Map (`RoomOccupancyStatisticsService`, `RoomMapPage`, i18n)
 
 - **Phạm vi**: Hoàn thiện các phần còn thiếu của dòng 501 (`Modun: Room map`, `Màn hình: Công Suất`) mà không làm thay đổi Dashboard, báo cáo `ROOM_FORECAST`, thanh chỉ số ngoài popup hay màn hình Cấu hình loại phòng:
@@ -61,6 +142,7 @@
 - **Kiểm chứng**:
   - PHPUnit (`ProductExcelImportExportTest` 7/7, `ModuleScreenPermissionTest` 11/11 / 97 assertions), Node tests (`18/18`), `vite build`, và E2E trình duyệt (Chrome CDP) đều đạt kèm ảnh nghiệm thu.
 
+
 ## [2026-12-08] - Báo cáo Lễ tân & Điều hành (`TC_BC_LT_01`–`TC_BC_LT_12`, `D300–D370`)
 
 - **Phạm vi & Nguyên tắc**: Triển khai hoàn thiện toàn bộ lỗi cô lập của nhóm báo cáo Lễ tân/Housekeeping/Công nợ (`2026_12_08_013000`–`015500`) và tạo mới 6 báo cáo còn thiếu (`D365`–`D370`: `2026_12_08_016000`–`018500`) cùng 6 reference templates và tài liệu `.codex/docs/reports/`. Không sửa các file dùng chung và không migrate trực tiếp `pms_hkt1..4`.
@@ -89,6 +171,12 @@
   - `pms_parity_clone_navy`: `3,191` bookings, `6,237` booking_rooms, `12,537` guests, `362` booking_children, `16,929` service_bills, `35,893` service_bill_details, `4,701` payments, `1,000` housekeeping_service_bills, `1,085` housekeeping_service_bill_details (`RegisterId1 +16,813`, `RegisterID2 +3,758`).
   - `pms_parity_clone_dtx`: `8,235` bookings, `12,150` booking_rooms, `22,894` guests, `1,616` booking_children, `39,004` service_bills, `79,465` service_bill_details, `11,280` payments, `2,514` housekeeping_service_bills, `2,832` housekeeping_service_bill_details (`RegisterId1 +37,768`, `RegisterID2 +7,188`).
 - **Kiểm tra đối chiếu**: dry-run `services:backfill-legacy-register-ids` = `0` dòng ở cả 3 DB; `pms_hkt1.bookings = 0` và `pms_system.users = 5` không bị ảnh hưởng; các procedure báo cáo đạt mốc (`LT04_SSI_ARMY_RANGE_DEL_GRP=625` / `621` / `170`, `LT04_SSI_NAVY_RANGE=176` / `173`, `LT03_MB_ARMY_FOC_UNPAID=362`, `LT09_NA_DTX_SYSDATE=101`, `LT09_NA_ARMY_SYSDATE=5`, `LT09_NA_NAVY_SYSDATE=48`, `LT10_RRS_NAVY_ALL=1` với `25/04/2026`, `SUP_HK_BR_DTX_DISC100_CL=3`).
+## [2026-12-10] - Vai trò & Phân quyền: task 597-603 (note 10/12), chưa commit
+
+- Một chức năng còn một ô: bỏ dòng Nhận/trả phòng, Thao tác nhanh trên sơ đồ, Thanh toán & thu tiền, Chuyển phòng, Xử lý No-show, Trạng thái phòng (BP), 3 ô Post/Hủy/In bill BP. Quyền cũ phía sau tự tính theo ô còn lại khi lưu (app/Support/PermissionMerge.php).
+- Thêm ô: Sang ngày > Xử lý No-show; Kế hoạch phòng > Tạo booking, Giao phòng, Kéo chuyển phòng, Tách, Khóa di chuyển, Gỡ số phòng, Hủy phòng; Tạo menu tách Thêm/Sửa/Xóa. Nút Nhận phòng (danh sách chưa đến) và In sơ đồ (BP) theo ô quyền.
+- Server: `php artisan migrate --force` (2026_12_10_100000_merge_duplicate_screen_permissions), không cần seeder.
+- Test: FE 681 pass / 6 lỗi cũ, BE không lỗi mới, build OK, kiểm web (.agents/scratch/pw/1210/).
 
 ## [2026-12-09] - Mẫu & Báo cáo › Trình thiết kế: lưu phiên bản làm vỡ Báo cáo tổng doanh thu
 
@@ -8399,6 +8487,32 @@
 ### 09/12/2026 – Task 552: tách lại tiền ăn sáng ngày cũ theo khách đã ở đêm đó
 - NightAuditController::splitOldServices: người lớn mỗi đêm lấy từ booking_room_guests (ChildBreakfastService::adultsForNight; khách check out sớm vẫn tính cho các đêm trước ngày rời), phòng chưa gán khách thì dùng booking_rooms.adults như cũ; trẻ em lọc theo booking_room_children (chưa đến / đã check out trước đêm đó thì bỏ).
 - Test: NightAuditTest 3 test row_552 mới (73 pass nhóm liên quan); full BE 21F+28E = baseline, FE 6 lỗi cũ.
+
+### 10/12/2026 – Task 322, 531, 325 (sửa) và 383, 555 (xác minh)
+- 322: Xem đêm mọi phòng đến = đi trong ngày (có/không tick Ở theo giờ) chiếm nửa ô, nhiều lượt chia nhau; Xem ngày vẽ line theo giờ; day use đã check out vẫn hiện trên lưới nhưng không đếm OCC / không báo trùng.
+- 531: thanh lịch sử trong ngày (đã chuyển phòng / đã check out) bị ẩn khi số phòng đó có đăng ký mới (utils/room-plan-day-use-layout.js: arrangeRoomPlanRowItems).
+- 325: log ghi lúc tiền tố trống (02-03/12) chỉ có số -> hiển thị kèm tiền tố hiện hành ở cột Mã ĐK và mô tả; lọc theo mã tìm được cả các dòng này.
+- 383: đã đúng từ task 543 ("Dịch vụ phòng nghỉ 406", "Extrabed/Thêm Giường 406"). 555: đã đúng (commit 02/12), thử chuyển phòng thật: khách đã out giữ status 2 ở phòng mới.
+- Test: FE 677/683 (6 lỗi cũ), BE 19F+28E (không có lỗi mới), build OK. Ảnh: .agents/scratch/pw/1210/.
+
+## 11/12 - Task 606, 568, 608
+- 606: cột "Ngày thao tác" + lọc từ/đến ngày + lọc nhanh theo ngày thực tế (created_at), không theo ngày hệ thống. Mẫu in & Chứng từ ghi log riêng (`app/Support/TemplateLogText.php`): thêm/sửa/xóa/sao chép/mặc định/khôi phục phiên bản/đổi thiết kế của vị trí in; render/upload-image không ghi log.
+- 568: thêm log check out từng khách, trẻ em, khôi phục phòng/khách/đăng ký; in hóa đơn ghi "In Hóa Đơn ..." (action Report); đổi màu nền chỉ lưu khi thả chuột, 1 dòng "cũ -> mới". Ý tiền tố mã booking đã xử lý ở 325.
+- 608: Trả phòng nhận realtime của booking khác thì cập nhật ngầm, chỉ hiện vòng quay khi trùng booking đang mở. Quay lại Phòng trống / Kế hoạch phòng / Tạo đăng ký / D.S công việc hiện ngay dữ liệu cũ rồi tải ngầm (`utils/screen-cache.js`; riêng Đăng ký bỏ bản nhớ khi có thao tác ghi hoặc reservation.updated).
+- Test: BE 1518 (19 fail + 28 error như cũ); FE 703/709 (6 lỗi cũ); build OK; Playwright pw/t568_e2e*.py, t608_rt.py, t608_measure.py, t608_fresh*.py, ảnh pw/1211/.
+- 404: chạy lại pw/t404c.py đạt 18/18, không sửa.
+
+## 11/12 - Task 577, 578, 572
+- 577 (note 10/12): Nhận phòng nhanh đặt tên đăng ký "Walkin Guest", tên khách trong phòng vẫn "Guest 1".
+- 578: tạo đăng ký từ Kế hoạch phòng không bật cứng ăn sáng nữa: có mã giá theo IncludeBF, không thì theo DefaultBreakfast.
+- 572 (note 11/12): nút "In hóa đơn" ở màn Hóa đơn không mở menu (openPrintMenu thiếu $event, lỗi từ commit phân quyền 22ff506f). Phiếu đăng ký khách in theo thiết kế gán ở REGISTRATION_CARD (`utils/registration-card-template.js`), chưa gán thì mẫu mặc định. Màn Mẫu in ghi rõ vị trí đang dùng mẫu mặc định; Deposit/Invoice/Room Morning Worksheet/Breakfast Ticket chưa áp dụng thiết kế.
+- Test: FE 711/717 (6 lỗi cũ), build OK; Playwright pw/e577n.py, e578.py, e572*.py, ảnh pw/1211/.
+- 572: ô Deposit ghi "Chưa có chức năng in phiếu cọc" (phần mềm chưa có nút in phiếu cọc).
+
+## 11/12 - Task 613, 591, 586
+- 613: màn Thêm DV buồng phòng không còn hiện khách đã check out (status 2); phòng đã trả mở từ màn Hóa đơn vẫn lấy được khách.
+- 591: Sơ đồ phòng > Đã đến hiện cả phòng đã check out trong ngày (day use); phòng đã trả không có ô tick Hủy nhận phòng.
+- 586: menu Báo cáo tự giãn theo tên dài, không xuống dòng.
 
 ### 14/12/2026 – Kế hoạch phòng: Hiển thị phòng Day Use theo trạng thái ở và trả phòng
 - `room-plan-day-use-layout.js`: `resolveRoomPlanDayUseLayout` nhận thêm `status`; chỉ thu gọn dạng line theo giờ khi Day Use đã checkout (`status = 2`), giữ `status = 0` (chưa ở) và `status = 1` (đang ở) trả `null` để hiển thị đầy đủ 1 ô như booking dài ngày (`Xem đêm` `[0, 1]`, `Xem ngày` `[0.5, 1.5]`).

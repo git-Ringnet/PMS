@@ -20,7 +20,7 @@ export function printedAtLabel(now = new Date()) {
   return `${WEEKDAYS[now.getDay()]}, ${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(h12)}:${pad(now.getMinutes())}:${pad(now.getSeconds())} ${h < 12 ? 'AM' : 'PM'}`
 }
 
-function logoHtml(path) {
+export function printLogoHtml(path) {
   const value = String(path || '')
   if (!value) return ''
   const src = /^(https?:|blob:|data:|\/)/.test(value) ? value : `/${value}`
@@ -70,7 +70,7 @@ export function buildBookingConfirmationTemplateData({ printData = {}, services 
       fax: '',
       email: hotel.email || '',
       website: hotel.website || '',
-      logo: logoHtml(hotel.logo_url),
+      logo: printLogoHtml(hotel.logo_url),
     },
     customer: {
       name: booking.booker_name || booking.booking_name || '',

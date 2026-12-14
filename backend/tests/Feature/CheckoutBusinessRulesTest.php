@@ -208,6 +208,73 @@ class CheckoutBusinessRulesTest extends TestCase
         ]);
     }
 
+    /** Booking B và phòng của B, dùng cho các test bill chuyển sang booking khác. */
+    private function makeOtherBookingRoom(): array
+    {
+        $other = Booking::create(['booking_name' => 'BK B', 'arrival_date' => '2026-08-03', 'departure_date' => '2026-08-04',
+            'num_of_days' => 1, 'booking_date' => '2026-08-03', 'created_by' => 'checkout_rules_user']);
+        $otherRoom = BookingRoom::create(['booking_id' => $other->id, 'room_class_id' => $this->room->room_class_id,
+            'arrival_date' => '2026-08-03', 'departure_date' => '2026-08-04', 'status' => BookingRoom::STATUS_CHECKED_IN, 'rate' => 0]);
+        BookingRoomGuest::create(['booking_room_id' => $otherRoom->id, 'guest_id' => Guest::create(['full_name' => 'Guest B'])->id,
+            'status' => BookingRoomGuest::STATUS_CHECKED_IN, 'is_primary' => true]);
+        return [$other, $otherRoom];
+    }
+
+    /** GAL22: bill phòng 207 -> Master BK 22 -> phòng 802 của BK 24 chưa thanh toán: không chặn BK 22, vẫn chặn BK 24. */
+    public function test_master_checkout_ignores_unpaid_bill_transferred_to_a_room_of_another_booking(): void
+    {
+        $this->room->update(['departure_date' => '2026-08-04']);
+        [$other, $otherRoom] = $this->makeOtherBookingRoom();
+        $this->unpaidBillFor($this->room, $this->guest)->update(['RegisterID2' => $other->id, 'RentalRoomId2' => $otherRoom->id]);
+
+        $this->postJson("/api/bookings/{$other->id}/checkout")->assertStatus(422)->assertJsonPath('code', 'unpaid_master');
+        $this->postJson("/api/bookings/{$this->booking->id}/checkout")->assertSuccessful();
+    }
+
+    public function test_master_checkout_ignores_unpaid_bill_transferred_to_the_master_of_another_booking(): void
+    {
+        $this->room->update(['departure_date' => '2026-08-04']);
+        [$other] = $this->makeOtherBookingRoom();
+        $this->unpaidBillFor($this->room, $this->guest)->update(['RegisterID2' => $other->id, 'RentalRoomId2' => null, 'CustomerId2' => null]);
+
+        $this->postJson("/api/bookings/{$other->id}/checkout")->assertStatus(422)->assertJsonPath('code', 'unpaid_master');
+        $this->postJson("/api/bookings/{$this->booking->id}/checkout")->assertSuccessful();
+    }
+
+    /** Out phòng cuối: bill đã chuyển sang Master của booking khác không giữ booking gốc ở trạng thái đang ở. */
+    public function test_last_room_checkout_closes_booking_when_unpaid_bill_was_transferred_to_another_master(): void
+    {
+        $this->room->update(['departure_date' => '2026-08-04']);
+        [$other] = $this->makeOtherBookingRoom();
+        $this->unpaidBillFor($this->room, $this->guest)->update(['RegisterID2' => $other->id, 'RentalRoomId2' => null, 'CustomerId2' => null]);
+
+        $this->postJson("/api/booking-rooms/{$this->room->id}/checkout", ['guest_ids' => [$this->guest->id]])->assertSuccessful();
+
+        $this->assertDatabaseHas('bookings', ['id' => $this->booking->id, 'status' => Booking::STATUS_CHECKOUT]);
+    }
+
+    /** Còn bill chưa thanh toán ở Master của chính booking thì out phòng cuối vẫn giữ trạng thái đang ở. */
+    public function test_last_room_checkout_keeps_booking_open_when_own_master_bill_is_unpaid(): void
+    {
+        $this->room->update(['departure_date' => '2026-08-04']);
+        $this->unpaidBillFor($this->room, $this->guest)->update(['RentalRoomId2' => null, 'CustomerId2' => null]);
+
+        $this->postJson("/api/booking-rooms/{$this->room->id}/checkout", ['guest_ids' => [$this->guest->id]])->assertSuccessful();
+
+        $this->assertDatabaseHas('bookings', ['id' => $this->booking->id, 'status' => Booking::STATUS_CHECKIN]);
+    }
+
+    /** Bill dữ liệu cũ chỉ có nơi gốc (chưa có RegisterID2 / RentalRoomId2) vẫn là nợ của booking gốc. */
+    public function test_master_checkout_still_blocks_on_legacy_bill_that_only_has_its_origin(): void
+    {
+        $this->room->update(['departure_date' => '2026-08-04']);
+        $bill = $this->unpaidBillFor($this->room, $this->guest);
+        \Illuminate\Support\Facades\DB::table('service_bills')->where('Ma', $bill->Ma)
+            ->update(['RegisterID2' => null, 'RentalRoomId2' => null, 'CustomerId2' => null]);
+
+        $this->postJson("/api/bookings/{$this->booking->id}/checkout")->assertStatus(422)->assertJsonPath('code', 'unpaid_master');
+    }
+
     public function test_master_checkout_ignores_unpaid_bill_of_a_room_that_was_already_checked_out(): void
     {
         $this->room->update(['departure_date' => '2026-08-04']);
@@ -482,6 +549,40 @@ class CheckoutBusinessRulesTest extends TestCase
         $this->assertSame(3, ServiceBillDetail::where('BillServiceId', $adjustment->Ma)->count());
         $this->assertDatabaseHas('service_bill_details', ['BillServiceId' => $adjustment->Ma, 'Ma' => 2, 'ServiceId' => 'BF', 'Amount' => 100000]);
         $this->assertDatabaseHas('service_bill_details', ['BillServiceId' => $adjustment->Ma, 'Ma' => 3, 'ServiceId' => 'RM', 'Amount' => -100000]);
+    }
+
+    /** Task 459: charge các đêm còn lại khi check out sớm (màn Hóa đơn không gửi mô tả) ghi mô tả chuẩn của tiền phòng. */
+    public function test_task_459_early_checkout_room_charge_uses_the_standard_room_description(): void
+    {
+        $this->room->update(['rate' => 500000, 'base_price' => 500000]);
+
+        $this->postJson('/api/booking-room-services/post-room-charge', [
+            'booking_room_id' => $this->room->id, 'date_from' => '2026-08-05', 'date_to' => '2026-08-05',
+            'mode' => 'auto', 'folio' => 1, 'charge_percent' => 100, 'currency' => 'VND',
+        ])->assertSuccessful();
+
+        $bill = ServiceBill::where('RentalRoomId1', $this->room->id)->where('ServiceId', 'RM')->whereDate('Date', '2026-08-05')->firstOrFail();
+        $this->assertSame('Dịch vụ phòng nghỉ 101', $bill->DescriptionServive);
+    }
+
+    /** Task 459 (note 09/12): dòng âm điều chỉnh tiền phòng mang đúng mô tả bill gốc, không ghi "Dòng âm điều chỉnh tiền phòng: ...". */
+    public function test_task_459_adjust_room_rate_negative_line_keeps_the_original_description(): void
+    {
+        $original = ServiceBill::create([
+            'Date' => '2026-08-03', 'OpenTime' => '12:00', 'Guest' => $this->guest->full_name,
+            'DepartmentId' => 'FO', 'ServiceId' => 'RM', 'DescriptionServive' => 'Dịch vụ phòng nghỉ 101', 'Amount' => 650000,
+            'Username' => 'checkout_rules_user', 'Edit' => 0, 'Status' => 1, 'RegisterId1' => $this->booking->id, 'RegisterID2' => $this->booking->id,
+            'RentalRoomId1' => $this->room->id, 'RentalRoomId2' => $this->room->id,
+        ]);
+
+        $this->postJson("/api/bookings/{$this->booking->id}/adjust-room-rate", [
+            'booking_room_id' => $this->room->id, 'service_date' => '2026-08-03', 'rate' => 700000, 'reason' => 'abc',
+        ])->assertSuccessful();
+
+        $negative = ServiceBill::where('AdjustmentBillId', $original->Ma)->where('Amount', -650000)->firstOrFail();
+        $this->assertSame('Dịch vụ phòng nghỉ 101 (Điều chỉnh: abc)', $original->fresh()->DescriptionServive);
+        $this->assertSame($original->fresh()->DescriptionServive, $negative->DescriptionServive);
+        $this->assertStringNotContainsString('Dòng âm điều chỉnh tiền phòng', $negative->DescriptionServive);
     }
 
     public function test_adjust_room_rate_for_many_rooms_in_one_request_skips_nights_outside_each_stay(): void

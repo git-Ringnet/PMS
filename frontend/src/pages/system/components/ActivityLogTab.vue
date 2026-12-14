@@ -111,18 +111,9 @@ const perPage = ref(30)
 const totalItems = ref(0)
 const lastPage = ref(1)
 
-import http from '@/services/http'
-
-const pmsSystemDate = ref('')
-
-// Ngày gốc cho bộ lọc = ngày hệ thống (YYYY-MM-DD), tạo Date theo giờ địa phương để không lệch múi giờ
-const systemBaseDate = () => {
-  const m = String(pmsSystemDate.value || '').match(/^(\d{4})-(\d{2})-(\d{2})/)
-  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date()
-}
-
+// Task 606: bộ lọc nhanh tính theo ngày thực tế, cùng cơ sở với cột "Ngày Thao Tác"
 const getTodayString = (offsetDays = 0) => {
-  const base = systemBaseDate()
+  const base = new Date()
   if (offsetDays !== 0) {
     base.setDate(base.getDate() + offsetDays)
   }
@@ -133,7 +124,7 @@ const getTodayString = (offsetDays = 0) => {
 }
 
 const getMonthStartString = () => {
-  const base = systemBaseDate()
+  const base = new Date()
   const year = base.getFullYear()
   const month = String(base.getMonth() + 1).padStart(2, '0')
   return `${year}-${month}-01`
@@ -241,14 +232,6 @@ onMounted(async () => {
   applyRouteRegistrationFilter()
   activityLogInstanceActive = true
   startActivityLogListeners()
-  try {
-    const res = await http.get('/system-date')
-    if (res.data?.data?.system_date) {
-      pmsSystemDate.value = res.data.data.system_date
-    }
-  } catch (e) {
-    // fallback
-  }
   activityLogReady = true
   if (activityLogInstanceActive) {
     activityLogWasDeactivated = false
@@ -293,7 +276,7 @@ const setQuickDate = (val) => {
     filterDateFrom.value = getTodayString(-1)
     filterDateTo.value = getTodayString(-1)
   } else if (val === 'last7days') {
-    // 7 ngày tính cả ngày hệ thống hiện tại
+    // 7 ngày tính cả hôm nay
     filterDateFrom.value = getTodayString(-6)
     filterDateTo.value = getTodayString()
   } else if (val === 'this_month') {
@@ -700,7 +683,7 @@ const handleExport = async () => {
           <label class="font-semibold text-[#000000D9] text-xs">Từ ngày</label>
           <SingleDatePicker
             v-model="filterDateFrom"
-            :start-date="pmsSystemDate"
+            :start-date="getTodayString()"
             input-class="h-8 !border-slate-300"
             @change="handleManualDateChange"
           />
@@ -711,7 +694,7 @@ const handleExport = async () => {
           <label class="font-semibold text-[#000000D9] text-xs">Đến ngày</label>
           <SingleDatePicker
             v-model="filterDateTo"
-            :start-date="pmsSystemDate"
+            :start-date="getTodayString()"
             :min-date="filterDateFrom || null"
             input-class="h-8 !border-slate-300"
             @change="handleManualDateChange"

@@ -69,7 +69,8 @@ class ActivityLogController extends Controller
                 $code = \App\Services\ActivityLogService::bookingPrefix() . ltrim($numericId, '0');
                 $query->where(function ($q) use ($code, $numericId) {
                     // Log ghi trước khi đổi tiền tố (GAL -> NV) vẫn thuộc đúng đăng ký
-                    $q->whereIn('booking_code', array_unique([$code, 'GAL' . ltrim($numericId, '0')]))
+                    // Log ghi lúc tiền tố còn trống chỉ lưu số.
+                    $q->whereIn('booking_code', array_unique([$code, 'GAL' . ltrim($numericId, '0'), ltrim($numericId, '0')]))
                         // Log cũ (chưa có cột booking_code)
                         ->orWhere(function ($legacy) use ($code, $numericId) {
                             $legacy->whereNull('booking_code')->where(function ($inner) use ($code, $numericId) {
@@ -123,20 +124,12 @@ class ActivityLogController extends Controller
             });
         }
 
-        // Lọc theo NGÀY HỆ THỐNG (ngày thao tác); log cũ chưa có system_date thì theo ngày ghi log
+        // Task 606: lọc theo ngày thực tế thao tác (cùng giá trị cột "Ngày thao tác")
         if ($request->filled('date_from')) {
-            $from = \Carbon\Carbon::createFromFormat('Y-m-d', $request->date_from, 'Asia/Ho_Chi_Minh')->startOfDay();
-            $query->where(function ($q) use ($from) {
-                $q->whereDate('system_date', '>=', $from->toDateString())
-                    ->orWhere(fn ($legacy) => $legacy->whereNull('system_date')->where('created_at', '>=', $from));
-            });
+            $query->where('created_at', '>=', \Carbon\Carbon::createFromFormat('Y-m-d', $request->date_from, 'Asia/Ho_Chi_Minh')->startOfDay());
         }
         if ($request->filled('date_to')) {
-            $to = \Carbon\Carbon::createFromFormat('Y-m-d', $request->date_to, 'Asia/Ho_Chi_Minh')->endOfDay();
-            $query->where(function ($q) use ($to) {
-                $q->whereDate('system_date', '<=', $to->toDateString())
-                    ->orWhere(fn ($legacy) => $legacy->whereNull('system_date')->where('created_at', '<=', $to));
-            });
+            $query->where('created_at', '<=', \Carbon\Carbon::createFromFormat('Y-m-d', $request->date_to, 'Asia/Ho_Chi_Minh')->endOfDay());
         }
 
         // Tìm kiếm full-text

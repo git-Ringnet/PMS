@@ -1256,6 +1256,8 @@ class BookingRoomServiceController extends Controller
                     abort(422, 'Có bill Master không hợp lệ, đã xóa hoặc đã chuyển đi.');
                 }
                 ServiceBill::whereIn('Ma', $bills->pluck('Ma'))->update(['Folio' => (string) $validated['folio']]);
+                // Task 570: cập nhật hàng loạt không phát sự kiện model, báo tay để Hóa đơn ở máy khác tải lại.
+                event(new \App\Events\ReservationUpdated($bookingId, 'updated', 'Service bill folio updated'));
                 $items = $bills->map(fn ($bill) => $bill->DescriptionServive . ' - ' . \App\Services\ActivityLogService::money($bill->Amount))->implode(', ');
                 $this->logMasterBill('Modify', "* Chuyển bill - ( {$items}) mã đăng ký " . \App\Services\ActivityLogService::bookingCode($bookingId)
                     . " - Master sang folio {$validated['folio']}", $bookingId, null, $request);
@@ -1341,6 +1343,10 @@ class BookingRoomServiceController extends Controller
                     BookingRoomService::where('booking_room_id', $room->id)
                         ->whereIn('service_bill_id', $directBillIds)
                         ->update(['folio' => $validated['folio']]);
+                }
+                // Task 570: cập nhật hàng loạt không phát sự kiện model, báo tay để Hóa đơn ở máy khác tải lại.
+                if ($billIdsFromServices->isNotEmpty() && $room->booking_id) {
+                    event(new \App\Events\ReservationUpdated($room->booking_id, 'updated', 'Service bill folio updated'));
                 }
             });
 
@@ -1745,10 +1751,33 @@ class BookingRoomServiceController extends Controller
             $lineTotal = (float) $detail->Amount;
             $lineTarget = $index === $details->count() - 1 ? round($target - $allocated, 2) : round($target * ($lineTotal / ($total ?: 1)), 2);
             $allocated += $lineTarget;
-            $detail->Amount = round($lineTotal - $lineTarget, 2); $detail->Quantity = $detail->OriginalRate ? $detail->Amount / (float) $detail->OriginalRate : $detail->Quantity; $detail->save();
-            $splitDetail = $detail->replicate(); $splitDetail->BillServiceId = $split->Ma; $splitDetail->Amount = $lineTarget; $splitDetail->Quantity = $detail->OriginalRate ? $lineTarget / (float) $detail->OriginalRate : $detail->Quantity; $splitDetail->save();
+            $this->splitBillDetailByAmount($detail, $split->Ma, $lineTarget);
         }
         return $split;
+    }
+
+    /**
+     * Task 610: tách một dòng chi tiết theo số tiền; số lượng và các cột tiền/thuế phí chia cùng tỷ lệ, hai phần cộng lại bằng dòng gốc.
+     * service_bill_details dùng khóa ghép (BillServiceId, Ma) nên KHÔNG được gọi $detail->save() trên dòng đã có:
+     * Eloquent sinh UPDATE không WHERE, ghi đè chi tiết của mọi bill.
+     */
+    private function splitBillDetailByAmount(ServiceBillDetail $detail, int $splitBillId, float $targetAmount): void
+    {
+        $total = (float) $detail->Amount;
+        $target = ['Amount' => $targetAmount];
+        $source = ['Amount' => round($total - $targetAmount, 2)];
+        if ($total != 0) {
+            foreach (['Quantity', 'ServiceChargeAmount', 'SpecialTaxAmount', 'TaxAmount', 'OriginalAmount', 'DetailBillOriginalAmount',
+                'DetailBillServiceChargeAmount', 'DetailBillSpecialTaxAmount', 'DetailBillTaxAmount', 'DetailBillTotalAmount',
+                'BillExchangeAmount', 'DiscountAmount', 'IncreaseAmount'] as $column) {
+                if ($detail->$column === null) continue;
+                $target[$column] = round((float) $detail->$column * $targetAmount / $total, 2);
+                $source[$column] = round((float) $detail->$column - $target[$column], 2);
+            }
+        }
+
+        $detail->replicate()->fill($target + ['BillServiceId' => $splitBillId])->save();
+        ServiceBillDetail::where('BillServiceId', $detail->BillServiceId)->where('Ma', $detail->Ma)->update($source);
     }
 
     /** Dòng 55: "* Dịch vụ X, số tiền: 500,000, tách làm 2, số tiền 1 250,000, folio 1, số tiền 2 250,000, folio 1" */
@@ -1904,18 +1933,7 @@ class BookingRoomServiceController extends Controller
                     'housekeeping_service_bill_detail_no' => $service->housekeeping_service_bill_detail_no,
                 ]);
 
-                $detailRate = (float) ($detail->OriginalRate ?? 0);
-                $sourceDetailQuantity = $detailRate != 0 ? $sourceLineAmount / $detailRate : 1;
-                $splitDetailQuantity = $detailRate != 0 ? $targetAmount / $detailRate : 1;
-                ServiceBillDetail::where('BillServiceId', $serviceBill->Ma)
-                    ->where('Ma', $detail->Ma)
-                    ->update(['Amount' => $sourceLineAmount, 'Quantity' => $sourceDetailQuantity]);
-                $splitDetail = $detail->replicate();
-                $splitDetail->BillServiceId = $splitBill->Ma;
-                $splitDetail->Ma = $detail->Ma;
-                $splitDetail->Amount = $targetAmount;
-                $splitDetail->Quantity = $splitDetailQuantity;
-                $splitDetail->save();
+                $this->splitBillDetailByAmount($detail, $splitBill->Ma, $targetAmount);
 
                 $this->splitHousekeepingBillDetail($service, $splitHousekeepingBill, $sourceLineAmount, $targetAmount);
             }
@@ -2931,7 +2949,7 @@ class BookingRoomServiceController extends Controller
                 $negative = $original->replicate();
                 $negative->Amount = -$oldAmount; $negative->Edit = 1; $negative->Status = 3; $negative->PaymentId = null; $negative->VatId = null;
                 $negative->Pack1 = (string) $original->Ma; $negative->AdjustmentBillId = $original->Ma; $negative->IsAdjustment = true;
-                $negative->DescriptionServive = 'Dòng âm điều chỉnh tiền phòng: ' . $reason; $negative->CreatedUser = $user; $negative->CreatedDate = now(); $negative->CreatedHour = now()->format('H:i'); $negative->save();
+                /* Task 459 (note 09/12): dòng âm là bản đảo của bill gốc nên mang đúng mô tả bill gốc (replicate sau khi đã ghi chú điều chỉnh). */ $negative->CreatedUser = $user; $negative->CreatedDate = now(); $negative->CreatedHour = now()->format('H:i'); $negative->save();
                 ServiceBillDetail::where('BillServiceId', $original->Ma)->delete(); BookingRoomService::where('service_bill_id', $original->Ma)->delete(); RoomNightBill::where('bill_id', $original->Ma)->delete();
             }
             $roomService = HotelService::where('code', 'RM')->first();

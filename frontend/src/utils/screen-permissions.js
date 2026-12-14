@@ -93,7 +93,7 @@ const HK_TAB_PERMISSIONS = {
   compensation: ['hk.service.view', 'hk.service.bill'],
   'invoice-search': ['hk.service.view', 'hk.service.bill'],
   inventory: ['hk.warehouse.view'],
-  'create-menu': ['hk.create_menu.view', 'hk.create_menu.create', 'hk.create_menu.edit', 'hk.create_menu.delete'],
+  'create-menu': ['hk.create_menu.view', 'hk.create_menu.add', 'hk.create_menu.create', 'hk.create_menu.edit', 'hk.create_menu.delete'],
   'lost-found': ['hk.lost_found.view', 'hk.lost_found.create', 'hk.lost_found.manage', 'hk.lost_found.delete'],
   history: ['mgmt.activity_log'],
   reports: ['hk.report.view', 'mgmt.report.view'],

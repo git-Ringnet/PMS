@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm'
 import { parse } from '@babel/parser'
 import { parse as parseSfc } from 'vue/compiler-sfc'
 import { computed, ref } from 'vue'
-import { resolveRoomPlanDayUseLayout } from '../src/utils/room-plan-day-use-layout.js'
+import { resolveRoomPlanDayUseLayout, arrangeRoomPlanRowItems } from '../src/utils/room-plan-day-use-layout.js'
 import { markRoomPlanConflicts, roomPlanStayRange } from '../src/utils/room-plan-conflicts.js'
 
 const day = '2026-08-30'
@@ -37,6 +37,7 @@ function roomPlan(items, { nightView = true, dates = [new Date(2026, 7, 30), new
     resizeState: ref(null),
     hotelSettings: ref({}),
     resolveRoomPlanDayUseLayout,
+    arrangeRoomPlanRowItems,
     markRoomPlanConflicts,
     roomPlanStayRange,
   })

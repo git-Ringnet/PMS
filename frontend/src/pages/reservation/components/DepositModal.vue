@@ -358,6 +358,10 @@
                     <i class="fa-solid fa-arrow-left text-[11px]"></i>
                     <span>Quay lại</span>
                 </button>
+                <button type="button" data-testid="deposit-print-btn" @click="printDeposits" :disabled="isSubmitting || isEditing" class="btn-pms-secondary" :class="{ 'opacity-50 cursor-not-allowed': isSubmitting || isEditing }">
+                    <i class="fa-solid fa-print text-[11px]"></i>
+                    <span>In</span>
+                </button>
                 <button type="button" v-if="canDeleteDeposit" data-testid="deposit-delete-btn" @click="deleteDeposits" :disabled="isSubmitting || isEditing" class="btn-pms-danger" :class="{ 'opacity-50 cursor-not-allowed': isSubmitting || isEditing }">
                     <i class="fa-solid fa-trash-can text-[11px]"></i>
                     <span>Xóa</span>
@@ -681,12 +685,23 @@
             </div>
         </div>
     </div>
+
+    <PrintPreviewModal
+      :show="receiptPreview.show"
+      title="Phiếu thu"
+      :loading="receiptPreview.loading"
+      :html="receiptPreview.html"
+      z-class="z-[100001]"
+      @close="closeReceiptPreview"
+    />
   </div>
 </template>
 
 <script setup>
 import { ref, watch, computed, onUnmounted, nextTick } from 'vue'
 import SingleDatePicker from '@/components/SingleDatePicker.vue'
+import PrintPreviewModal from '@/pages/frontdesk/components/PrintPreviewModal.vue'
+import http from '@/services/http'
 import {
   fetchPayments,
   createPayment,
@@ -963,7 +978,8 @@ watch(isTransferOpen, (open) => {
 // TC_DP_16 (Modal): nhấn Esc đóng lớp trên cùng — ảnh chứng từ → lý do xóa → tách/chuyển cọc → modal đặt cọc.
 function closeTopLayerOnEscape(event) {
   if (event.key !== 'Escape' || event.defaultPrevented) return
-  if (previewImageUrl.value) previewImageUrl.value = null
+  if (receiptPreview.value.show) closeReceiptPreview()
+  else if (previewImageUrl.value) previewImageUrl.value = null
   else if (isDeleteReasonOpen.value) closeDeleteReason()
   else if (isSplitOpen.value) isSplitOpen.value = false
   else if (isTransferOpen.value) isTransferOpen.value = false
@@ -1301,6 +1317,7 @@ watch(() => props.show, async (newVal) => {
     resetForm()
     selectedDepositIds.value = []
     showDeleted.value = false
+    closeReceiptPreview()
     receiptImageErrors.value = {}
     isDeleteReasonOpen.value = false
     deleteReason.value = ''
@@ -1651,6 +1668,39 @@ async function saveDeposit() {
     uiStore.showToast(err.response?.data?.message || 'Không thể lưu cọc!', 'error')
   } finally {
     isSubmitting.value = false
+  }
+}
+
+// In phiếu thu các dòng cọc đang chọn theo mẫu Receipt (Cấu hình > Mẫu in).
+const receiptPreview = ref({ show: false, loading: false, html: '' })
+let receiptRequestId = 0
+
+function closeReceiptPreview() {
+  receiptRequestId++
+  receiptPreview.value = { show: false, loading: false, html: '' }
+}
+
+async function printDeposits() {
+  if (isSubmitting.value || isEditing.value) return
+  if (selectedDepositIds.value.length === 0) {
+    uiStore.showToast('Vui lòng chọn cọc muốn in!', 'warning')
+    return
+  }
+  if (!props.bookingId) {
+    uiStore.showToast('Chỉ có thể in cọc của booking đã lưu.', 'warning')
+    return
+  }
+  const requestId = ++receiptRequestId
+  receiptPreview.value = { show: true, loading: true, html: '' }
+  try {
+    const response = await http.post('/print-template-slots/payment-receipt', { payment_ids: selectedDepositIds.value.map(Number) })
+    if (requestId !== receiptRequestId) return
+    receiptPreview.value = { show: true, loading: false, html: response.data.html }
+  } catch (error) {
+    if (requestId !== receiptRequestId) return
+    closeReceiptPreview()
+    const errors = error?.response?.data?.errors
+    uiStore.showToast((errors && Object.values(errors).flat()[0]) || error?.response?.data?.message || 'Không thể in phiếu thu.', 'error')
   }
 }
 

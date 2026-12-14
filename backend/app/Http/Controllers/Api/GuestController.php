@@ -385,6 +385,7 @@ class GuestController extends Controller
         ]);
 
         app(BookingStatusSyncService::class)->sync($room->booking_id);
+        \App\Services\ActivityLogService::logGuestCheckOut($room, $this->guestNames([$guestId]), false, $request);
 
         return response()->json([
             'success' => true,
@@ -414,7 +415,11 @@ class GuestController extends Controller
                 return response()->json(['success' => false, 'code' => 'unpaid_guest_bill', 'message' => 'Khách ' . implode(', ', $unpaidGuestNames) . ' còn dịch vụ chưa thanh toán, không thể check out.'], 422);
             }
         }
+        $leavingGuestIds = $activeGuestIds->intersect($guestIds)->values();
         $response = $this->checkoutScope($room, $guestIds, true, $isFullRoomCheckout);
+        if (!$isFullRoomCheckout && $response->getData()->success && $leavingGuestIds->isNotEmpty()) {
+            \App\Services\ActivityLogService::logGuestCheckOut($room, $this->guestNames($leavingGuestIds), false, $request);
+        }
         if ($isFullRoomCheckout && $response->getData()->success) {
             $booking = $room->booking()->first();
             $hasActiveRooms = $booking->bookingRooms()
@@ -528,6 +533,7 @@ class GuestController extends Controller
         $countColumn = $child->age_group === 'baby' ? 'babies' : 'children_qty';
         $room->update([$countColumn => max(0, (int) $room->{$countColumn} - 1)]);
         app(BookingStatusSyncService::class)->sync($room->booking_id);
+        \App\Services\ActivityLogService::logGuestCheckOut($room, [$child->full_name], true);
         return response()->json(['success' => true, 'message' => 'Checkout trẻ em thành công.']);
     }
 
@@ -733,6 +739,7 @@ class GuestController extends Controller
                 }
             }
             app(BookingStatusSyncService::class)->sync($room->booking_id);
+            \App\Services\ActivityLogService::logRestoreRoomCheckOut($room, $this->guestNames($restoredGuests->pluck('guest_id')));
 
             return response()->json([
                 'success' => true,
@@ -776,6 +783,7 @@ class GuestController extends Controller
             $activeAdults = $room->guests()->whereNotIn('status', [BookingRoomGuest::STATUS_CHECKED_OUT, BookingRoomGuest::STATUS_CANCELLED, 100])->count();
             $room->update(['adults' => max((int) $room->adults + 1, $activeAdults)]);
             app(BookingStatusSyncService::class)->sync($room->booking_id);
+            \App\Services\ActivityLogService::logRestoreGuestCheckOut($room, $this->guestNames([$pivot->guest_id])[0] ?? $pivot->guest_id);
 
             return response()->json([
                 'success' => true,
@@ -804,8 +812,18 @@ class GuestController extends Controller
             // Chỉ mở lại trạng thái Master (2 -> 1). Phòng con giữ nguyên trạng thái checkout
             // và phải khôi phục riêng từng phòng theo điều kiện ngày hệ thống/phòng trống.
             $booking->update(['status' => Booking::STATUS_CHECKIN]);
+            \App\Services\ActivityLogService::logRestoreBookingCheckOut($booking->id);
             return response()->json(['success' => true, 'message' => 'Khôi phục checkout Master thành công.']);
         });
+    }
+
+    /** Tên khách để ghi lịch sử thao tác, giữ đúng thứ tự mã khách truyền vào. */
+    private function guestNames(iterable $guestIds): array
+    {
+        $ids = collect($guestIds)->values();
+        $names = \App\Models\Guest::whereIn('id', $ids)->pluck('full_name', 'id');
+
+        return $ids->map(fn ($id) => $names[$id] ?? (string) $id)->all();
     }
 
     private function timeToSeconds($time): int
@@ -999,13 +1017,17 @@ class GuestController extends Controller
             ->where('Edit', 0)
             ->where(function ($q) { $q->whereNull('PaymentId')->orWhere('PaymentId', ''); })
             ->where('Status', '!=', 2)
+            // Xét theo nơi bill đang nằm; chỉ dùng nơi gốc khi bill chưa có nơi hiện tại.
+            // Bill đã chuyển sang booking khác là nợ của booking nhận, không chặn booking gốc.
             ->where(function ($q) use ($booking, $roomIds) {
                 $q->whereRaw('CAST(RegisterID2 AS CHAR) = ?', [(string) $booking->id])
-                    ->orWhereRaw('CAST(RegisterId1 AS CHAR) = ?', [(string) $booking->id]);
-                if ($roomIds) {
-                    $q->orWhereIn(DB::raw('CAST(RentalRoomId2 AS CHAR)'), $roomIds)
-                        ->orWhereIn(DB::raw('CAST(RentalRoomId1 AS CHAR)'), $roomIds);
-                }
+                    ->orWhereIn(DB::raw('CAST(RentalRoomId2 AS CHAR)'), $booking->bookingRooms->pluck('id')->map(fn ($id) => (string) $id)->all())
+                    ->orWhere(function ($origin) use ($booking, $roomIds) {
+                        $origin->where(fn ($o) => $o->whereNull('RegisterID2')->orWhereIn(DB::raw('CAST(RegisterID2 AS CHAR)'), ['', '0']))
+                            ->where(fn ($o) => $o->whereNull('RentalRoomId2')->orWhereIn(DB::raw('CAST(RentalRoomId2 AS CHAR)'), ['', '0']))
+                            ->where(fn ($o) => $o->whereRaw('CAST(RegisterId1 AS CHAR) = ?', [(string) $booking->id])
+                                ->orWhereIn(DB::raw('CAST(RentalRoomId1 AS CHAR)'), $roomIds));
+                    });
             })
             ->when($checkedOutRoomIds, function ($query) use ($checkedOutRoomIds) {
                 $query->where(function ($q) use ($checkedOutRoomIds) {
@@ -1108,9 +1130,13 @@ class GuestController extends Controller
             ->where('Edit', 0)
             ->where(function ($q) { $q->whereNull('PaymentId')->orWhere('PaymentId', ''); })
             ->where('Status', '!=', 2)
+            // Bill đã chuyển sang booking khác (RegisterID2) là nợ của booking nhận; chỉ dùng booking gốc khi chưa có RegisterID2.
             ->where(function ($q) use ($booking) {
                 $q->whereRaw('CAST(RegisterID2 AS CHAR) = ?', [(string) $booking->id])
-                    ->orWhereRaw('CAST(RegisterId1 AS CHAR) = ?', [(string) $booking->id]);
+                    ->orWhere(function ($origin) use ($booking) {
+                        $origin->whereRaw('CAST(RegisterId1 AS CHAR) = ?', [(string) $booking->id])
+                            ->where(fn ($o) => $o->whereNull('RegisterID2')->orWhereIn(DB::raw('CAST(RegisterID2 AS CHAR)'), ['', '0']));
+                    });
             })
             ->where(function ($q) use ($booking, $checkedOutRoomIds) {
                 $q->whereNull('RentalRoomId2')->orWhere('RentalRoomId2', '')->orWhere('RentalRoomId2', '0');
@@ -1480,6 +1506,12 @@ class GuestController extends Controller
                     ? (float) $request->input('rate')
                     : null;
                 $freshRoom = $room->fresh();
+                // Dòng 526: đổi sang mã giá theo ngày thì từng đêm lấy theo lịch giá của mã giá (TT/CT...),
+                // không lấy một giá gửi kèm từ màn hình cho mọi đêm.
+                if ($rateCodeChanged && filled($freshRoom->rate_code)
+                    && \App\Models\RoomRateCode::find($freshRoom->rate_code)?->IsDaily) {
+                    $explicitRate = null;
+                }
                 // Dòng 381: chỉ mã giá theo ngày (không có giá nhập) mới cần dòng RM cho từng đêm.
                 app(BookingRoomStayChargeService::class)->synchronize(
                     $freshRoom,

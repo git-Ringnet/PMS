@@ -133,8 +133,13 @@ import { useAuthStore } from '@/stores/auth-store'
 import { useRoomStore } from '@/stores/room-store'
 import { saveWithOverConfirm } from '@/utils/booking-over-confirm'
 import { bookingCodePlaceholder } from '@/utils/booking-prefix'
+import { readScreenCache, writeScreenCache, dropScreenCacheOnChanges } from '@/utils/screen-cache'
 const authStore = useAuthStore()
 const roomStore = useRoomStore()
+// Task 608: nhớ danh mục và danh sách đăng ký để mở lại màn không phải chờ; ai lưu gì thì bỏ bản nhớ.
+const DROPDOWNS_CACHE = 'registration:dropdowns'
+const BOOKINGS_CACHE = 'registration:bookings'
+dropScreenCacheOnChanges('registration:', http, echo)
 
 let pmsBc = null
 function getPmsBroadcastChannel() {
@@ -2909,9 +2914,14 @@ onMounted(async () => {
   if (bc) bc.addEventListener('message', handleBookingUpdatedBroadcast)
   // Dòng 400: máy khác gán số phòng thì danh sách phòng trống cũng phải tải lại.
   if (echo) echo.channel('pms-channel').listen('.reservation.updated', handleReservationUpdatedEcho)
+  const cachedDropdowns = readScreenCache(authStore, DROPDOWNS_CACHE)
+  const cachedBookings = readScreenCache(authStore, BOOKINGS_CACHE)
+  const fromCache = Boolean(cachedDropdowns && cachedBookings)
   try {
-    isLoading.value = true
-    await Promise.all([loadDropdowns(), loadBookings()])
+    isLoading.value = !fromCache
+    await Promise.all(fromCache
+      ? [loadDropdowns({ cached: cachedDropdowns }), loadBookings({ cached: cachedBookings })]
+      : [loadDropdowns(), loadBookings()])
     hydrateLoadedRateCodePrices()
     
     const initialCode = route.query.bookingCode || route.query.edit_id || route.query.booking_code || route.query.booking_id || route.query.edit_code
@@ -2929,7 +2939,16 @@ onMounted(async () => {
   } finally {
     isLoading.value = false
   }
+  if (fromCache) refreshCachedRegistration().catch(console.error)
 })
+
+// Sau khi dựng màn từ bản nhớ thì tải mới ngầm; đang sửa hoặc đang mở form thì không thay dữ liệu dưới tay người dùng.
+async function refreshCachedRegistration() {
+  await loadDropdowns()
+  if (isEditing.value || isModalOpen.value || tabs.value.some(tab => !tab.dbId)) return
+  await loadBookings()
+  hydrateLoadedRateCodePrices()
+}
 
 function handleTabsWheel(e) {
   if (e.deltaY) {
@@ -3072,11 +3091,11 @@ watch(activeTabId, (newId, oldId) => {
   }
 })
 
-async function loadDropdowns() {
+async function loadDropdowns(options) {
   try {
     diagnosticErrors.value = []
-    const res = await fetchBookingInitDropdowns()
-    const data = res.data?.data || {}
+    const data = options?.cached || (await fetchBookingInitDropdowns()).data?.data || {}
+    if (!options?.cached && data.room_classes?.length) writeScreenCache(authStore, DROPDOWNS_CACHE, data)
 
     markets.value              = data.markets || []
     customerSources.value      = data.customer_sources || []
@@ -3300,11 +3319,15 @@ function handleBookingUpdatedBroadcast(event) {
   return refreshMatchingBooking(bookingId)
 }
 
-async function loadBookings() {
+async function loadBookings(options) {
   isLoadingBookings.value = true
   try {
-    const res = await fetchBookings({ status: '0,1', stay_only: true })
-    const allList = res.data?.data || res.data || []
+    let allList = options?.cached
+    if (!allList) {
+      const res = await fetchBookings({ status: '0,1', stay_only: true })
+      allList = res.data?.data || res.data || []
+      writeScreenCache(authStore, BOOKINGS_CACHE, allList)
+    }
 
     // Kiểm tra lần đầu vào trang: closedIds chưa có trong localStorage
     const isFirstLoad = localStorage.getItem(CLOSED_TABS_KEY) === null
@@ -4646,7 +4669,7 @@ function getRateCodePrice(rateCodeMa, roomClassCode, dateStr, roomClassId, roomF
 // keepSavedRates: dùng khi nạp booking từ server, không ghi đè giá đêm đã lưu.
 // Dòng 526 (note 03/12): booking tạo trước khi đổi bảng giá của mã giá giữ nguyên giá đã chốt
 // (giá từng đêm và giá phòng) với mọi loại mã giá; chỉ đêm chưa có giá lưu mới lấy bảng giá hiện tại.
-// Đổi mã giá / loại phòng / ngày (không truyền keepSavedRates) vẫn tính lại theo bảng giá.
+// Đổi mã giá / loại phòng (không truyền keepSavedRates) vẫn tính lại theo bảng giá.
 function applyRateCodeDailyPricesToRoom(room, { keepSavedRates = false } = {}) {
   if (!room?.rateCode || room.rateCode === 'Vui lòng chọn giá phòng') return false
   const keepSaved = keepSavedRates
@@ -4684,7 +4707,7 @@ function applyRateCodeDailyPricesToRoom(room, { keepSavedRates = false } = {}) {
     }
 
     if (preserveAgreed && existingRoomCharge) {
-      dailyPrices[date] = Number(existingRoomCharge.rate) || 0
+      dailyPrices[date] = Number(previousDailyPrices[date] ?? existingRoomCharge.rate) || 0
       return
     }
 
@@ -4714,6 +4737,12 @@ function applyRateCodeDailyPricesToRoom(room, { keepSavedRates = false } = {}) {
   room.basePrice = room.price
   room.total = calculateRoomTotal(room)
   return true
+}
+
+// Dòng 526: đổi ngày ở của phòng đã lưu thì đêm đã chốt và giá phòng giữ nguyên, chỉ đêm mới thêm lấy
+// bảng giá hiện tại. Phòng chưa lưu vẫn tính lại theo bảng giá.
+function applyRatesAfterStayDateChange(room) {
+  return applyRateCodeDailyPricesToRoom(room, { keepSavedRates: hasBookingRoomId(room) })
 }
 
 function applyAllocationRateCodeDailyPrices(row) {
@@ -5299,7 +5328,7 @@ async function handleMainDateChange() {
               return s.service_date < tab.checkOut
             })
           }
-          applyRateCodeDailyPricesToRoom(r, { keepSavedRates: !!(r.bookingRoomId || r._preserveAgreedRate) })
+          applyRatesAfterStayDateChange(r)
         })
       }
     }
@@ -5364,7 +5393,7 @@ async function handleMainNightsChange() {
               return s.service_date < tab.checkOut
             })
           }
-          applyRateCodeDailyPricesToRoom(r, { keepSavedRates: !!(r.bookingRoomId || r._preserveAgreedRate) })
+          applyRatesAfterStayDateChange(r)
         })
       }
     }
@@ -5458,7 +5487,7 @@ async function handleRowDateChangeInline(room) {
       const diffTime = new Date(room.checkOut).getTime() - new Date(room.checkIn).getTime()
       const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
       room.nights = diffDays >= 0 ? diffDays : 0
-      applyRateCodeDailyPricesToRoom(room, { keepSavedRates: !!(room.bookingRoomId || room._preserveAgreedRate) })
+      applyRatesAfterStayDateChange(room)
       room.total = calculateRoomTotal(room)
 
       // Đồng bộ ngược lại allocation của tab hiện tại để khi lưu sẽ update đúng
@@ -5492,7 +5521,7 @@ async function handleRowNightsChangeInline(room) {
         co.setDate(ci.getDate() + requestedNights)
         room.checkOut = co.toISOString().split('T')[0]
       }
-      applyRateCodeDailyPricesToRoom(room, { keepSavedRates: !!(room.bookingRoomId || room._preserveAgreedRate) })
+      applyRatesAfterStayDateChange(room)
       room.total = calculateRoomTotal(room)
 
       // Đồng bộ ngược lại allocation của tab hiện tại

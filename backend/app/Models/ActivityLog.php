@@ -49,7 +49,7 @@ class ActivityLog extends Model
 
     protected static function booted(): void
     {
-        // "Ngày thao tác" = ngày hệ thống (ngày nghiệp vụ) tại thời điểm ghi log, không phải ngày máy
+        // Lưu kèm ngày hệ thống (ngày nghiệp vụ) lúc ghi log; cột "Ngày thao tác" dùng created_at (task 606)
         static::creating(function (self $log): void {
             if (empty($log->system_date)) {
                 $log->system_date = self::currentSystemDate();

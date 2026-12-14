@@ -861,7 +861,7 @@ async function handleSave() {
     }
 
     const payload = {
-      booking_name: 'Guest 1',
+      booking_name: 'Walkin Guest',
       arrival_date: arrivalDate.value,
       departure_date: departureDate.value,
       num_of_days: isDayUse.value ? 0 : nights.value,

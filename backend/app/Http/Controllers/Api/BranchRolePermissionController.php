@@ -68,7 +68,9 @@ class BranchRolePermissionController extends Controller
             ->where('action', 'view')
             ->whereIn('screen_code', $selectedPermissions->where('action', '!=', 'view')->pluck('screen_code')->filter())
             ->pluck('id');
-        $validIds = $selectedPermissions->pluck('id')->merge($requiredViewIds)->unique();
+        // Task 597-603: các quyền đã ẩn khỏi bảng được tính theo ô còn lại.
+        $validIds = collect(\App\Support\PermissionMerge::apply($selectedPermissions->pluck('id')->merge($requiredViewIds)->all()));
+        $validIds = Permission::query()->where('application_code', $applicationCode)->whereIn('id', $validIds)->pluck('id');
         $beforeIds = BranchRolePermission::query()
             ->where('system_branch_id', $validated['system_branch_id'])
             ->where('role_id', $role->id)

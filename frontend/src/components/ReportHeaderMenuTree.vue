@@ -37,7 +37,7 @@ const isLeafList = computed(() => props.items.every(item => item.type === 'repor
 </template>
 
 <style scoped>
-.pms-report-menu { min-width: 220px; max-width: min(360px, calc(100vw - 28px)); border: 1px solid rgb(226 232 240 / .9); border-radius: 8px; background: #fff; padding: 4px; box-shadow: 0 12px 24px rgb(15 23 42 / .16); }
+.pms-report-menu { width: max-content; min-width: 220px; max-width: min(560px, calc(100vw - 28px)); border: 1px solid rgb(226 232 240 / .9); border-radius: 8px; background: #fff; padding: 4px; box-shadow: 0 12px 24px rgb(15 23 42 / .16); }
 .pms-report-menu--scrollable { max-height: calc(100vh - 64px); overflow-y: auto; overscroll-behavior: contain; }
 .pms-report-menu-item { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; border: 0; border-radius: 6px; background: transparent; padding: 6px 10px; color: #334155; cursor: pointer; font-size: 12px; line-height: 18px; text-align: left; }
 .pms-report-menu-item:hover { background: #f0f9ff; color: #0369a1; }

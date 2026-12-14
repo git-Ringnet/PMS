@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { X, XCircle, Save, Calendar } from '@lucide/vue'
+import { X, XCircle, Save } from '@lucide/vue'
+import SingleDatePicker from '@/components/SingleDatePicker.vue'
 import { adjustRoomRate } from '@/services/booking-service'
 
 const props = defineProps({ show: Boolean, booking: Object, systemDate: String })
@@ -190,53 +191,12 @@ const availableNights = computed(() => {
   return nights
 })
 
+// Hiển thị ngày theo DD/MM/YYYY (Hóa đơn note 10/12).
 function formatToDisplayDate(ymdStr) {
   if (!ymdStr || typeof ymdStr !== 'string') return ''
   const parts = ymdStr.split('-')
   if (parts.length !== 3) return ymdStr
-  return `${parts[1]}/${parts[2]}/${parts[0]}`
-}
-
-function parseDisplayToYmd(displayStr) {
-  if (!displayStr) return ''
-  const clean = displayStr.replace(/\s+/g, '')
-  const parts = clean.split('/')
-  if (parts.length === 3) {
-    const month = parts[0].padStart(2, '0')
-    const day = parts[1].padStart(2, '0')
-    const year = parts[2]
-    if (year.length === 4) return `${year}-${month}-${day}`
-  }
-  return ''
-}
-
-const displayDateFrom = ref('')
-const displayDateTo = ref('')
-
-watch(dateFrom, val => {
-  displayDateFrom.value = formatToDisplayDate(val)
-}, { immediate: true })
-
-watch(dateTo, val => {
-  displayDateTo.value = formatToDisplayDate(val)
-}, { immediate: true })
-
-function onDisplayDateFromInput(e) {
-  const val = e.target.value
-  displayDateFrom.value = val
-  const parsed = parseDisplayToYmd(val)
-  if (parsed && parsed.length === 10) {
-    dateFrom.value = parsed
-  }
-}
-
-function onDisplayDateToInput(e) {
-  const val = e.target.value
-  displayDateTo.value = val
-  const parsed = parseDisplayToYmd(val)
-  if (parsed && parsed.length === 10) {
-    dateTo.value = parsed
-  }
+  return `${parts[2]}/${parts[1]}/${parts[0]}`
 }
 
 function toYmd(date) {
@@ -408,36 +368,11 @@ async function submit() {
         <div>
           <label class="mb-1 block text-slate-700"><span class="font-bold text-slate-900">Ngày</span></label>
           <div class="flex items-center gap-3">
-            <div class="flex h-[32px] items-center gap-1 rounded-[6px] border border-slate-300 bg-white px-2.5 shadow-sm focus-within:border-[#0788eb]">
-              <input
-                :value="displayDateFrom"
-                @input="onDisplayDateFromInput"
-                type="text"
-                placeholder="MM/DD/YYYY"
-                :disabled="isNight"
-                class="w-[85px] bg-transparent text-[12px] text-slate-800 outline-none text-center disabled:cursor-not-allowed disabled:text-slate-400"
-              />
+            <!-- Dùng SingleDatePicker chung: gõ/hiển thị DD/MM/YYYY, mỗi ô có icon lịch bấm được. -->
+            <div class="flex items-center gap-1.5">
+              <SingleDatePicker v-model="dateFrom" :min-date="minDate" :max-date="rangeEndMax" :disabled="isNight" placeholder="dd/mm/yyyy" four-digit-year input-class="h-[32px] w-[140px] rounded-[6px] border-slate-300" />
               <span class="font-medium text-slate-400 px-0.5">~</span>
-              <input
-                :value="displayDateTo"
-                @input="onDisplayDateToInput"
-                type="text"
-                placeholder="MM/DD/YYYY"
-                :disabled="isNight"
-                class="w-[85px] bg-transparent text-[12px] text-slate-800 outline-none text-center disabled:cursor-not-allowed disabled:text-slate-400"
-              />
-              <div class="relative flex items-center ml-1">
-                <Calendar class="h-4 w-4 shrink-0 text-emerald-500 stroke-[1.8] cursor-pointer" />
-                <input
-                  type="date"
-                  :value="dateFrom"
-                  :min="minDate"
-                  :max="rangeEndMax"
-                  @input="dateFrom = $event.target.value"
-                  :disabled="isNight"
-                  class="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
-                />
-              </div>
+              <SingleDatePicker v-model="dateTo" :min-date="dateFrom || minDate" :max-date="departureDate" :disabled="isNight" placeholder="dd/mm/yyyy" four-digit-year input-class="h-[32px] w-[140px] rounded-[6px] border-slate-300" />
             </div>
             <label class="flex shrink-0 cursor-pointer items-center gap-1.5 text-[12px] text-slate-700 select-none ml-1">
               <input v-model="isNight" type="checkbox" class="h-4 w-4 rounded border-slate-300 text-[#0788eb] focus:ring-[#0788eb]" />

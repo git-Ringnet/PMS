@@ -197,7 +197,7 @@ class ModuleScreenPermissionTest extends TestCase
             $this->assertTrue($this->deniedByPermission($viewer, $method, $uri, 'housekeeping', 'create-menu'), "viewer $method $uri");
         }
 
-        $creator = $this->userWith(['hk.view', 'hk.create_menu.view', 'hk.create_menu.create']);
+        $creator = $this->userWith(['hk.view', 'hk.create_menu.view', 'hk.create_menu.add']);
         foreach ([['POST', '/api/products'], ['POST', '/api/product-categories'], ['POST', '/api/products/import']] as [$method, $uri]) {
             $this->assertFalse($this->deniedByPermission($creator, $method, $uri, 'housekeeping', 'create-menu'), "creator allow $method $uri");
         }
@@ -206,10 +206,10 @@ class ModuleScreenPermissionTest extends TestCase
         }
 
         $editor = $this->userWith(['hk.view', 'hk.create_menu.view', 'hk.create_menu.edit']);
-        foreach ([['PUT', "/api/products/{$product->id}"], ['PUT', "/api/product-categories/{$category->id}"], ['POST', '/api/products/bulk-toggle-active'], ['POST', '/api/products/import']] as [$method, $uri]) {
+        foreach ([['PUT', "/api/products/{$product->id}"], ['PUT', "/api/product-categories/{$category->id}"], ['POST', '/api/products/bulk-toggle-active']] as [$method, $uri]) {
             $this->assertFalse($this->deniedByPermission($editor, $method, $uri, 'housekeeping', 'create-menu'), "editor allow $method $uri");
         }
-        foreach ([['POST', '/api/products'], ['DELETE', "/api/products/{$product->id}"], ['POST', '/api/product-categories'], ['DELETE', "/api/product-categories/{$category->id}"]] as [$method, $uri]) {
+        foreach ([['POST', '/api/products'], ['POST', '/api/products/import'], ['DELETE', "/api/products/{$product->id}"], ['POST', '/api/product-categories'], ['DELETE', "/api/product-categories/{$category->id}"]] as [$method, $uri]) {
             $this->assertTrue($this->deniedByPermission($editor, $method, $uri, 'housekeeping', 'create-menu'), "editor deny $method $uri");
         }
 
@@ -224,7 +224,21 @@ class ModuleScreenPermissionTest extends TestCase
         // R603: action column in permissions table must align with RoleManageTab matrix (view/add/edit/delete)
         ModuleScreens::sync();
         $this->assertSame('view', Permission::where('code', 'hk.create_menu.view')->value('action'));
-        $this->assertSame('add', Permission::where('code', 'hk.create_menu.create')->value('action'));
+        $this->assertSame('add', Permission::where('code', 'hk.create_menu.add')->value('action'));
+
+        $addPermission = Permission::where('code', 'hk.create_menu.add')->firstOrFail();
+        $legacyPermission = $addPermission->replicate(['code']);
+        $legacyPermission->code = 'hk.create_menu.create';
+        $legacyPermission->save();
+        $role = Role::create(['code' => 'legacy_menu_editor', 'name' => 'Legacy Menu', 'level' => 3, 'is_active' => true]);
+        $role->permissions()->attach($legacyPermission->id);
+        $legacyUser = User::factory()->create();
+        $legacyUser->roles()->attach($role->id);
+        $this->assertFalse($this->deniedByPermission($legacyUser, 'POST', '/api/products', 'housekeeping', 'create-menu'));
+
+        ModuleScreens::sync();
+        $this->assertFalse(Permission::where('code', 'hk.create_menu.create')->exists());
+        $this->assertTrue($role->permissions()->where('permissions.id', $addPermission->id)->exists());
         $this->assertSame('edit', Permission::where('code', 'hk.create_menu.edit')->value('action'));
         $this->assertSame('delete', Permission::where('code', 'hk.create_menu.delete')->value('action'));
 

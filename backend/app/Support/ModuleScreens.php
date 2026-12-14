@@ -47,9 +47,9 @@ final class ModuleScreens
         'fo.print_breakfast' => ['FO', 'In phiếu ăn sáng', ['view' => ['In phiếu ăn sáng', ['fo.frontdesk.view']]]],
         'hk.create_menu' => ['HK', 'Tạo menu', [
             'view' => ['Xem tạo menu', ['hk.warehouse.manage', 'config.housekeeping.view']],
-            'create' => ['Thêm menu buồng phòng', ['hk.create_menu.edit', 'hk.warehouse.manage'], 'add'],
             'edit' => ['Sửa menu buồng phòng', ['hk.warehouse.manage']],
-            'delete' => ['Xóa menu buồng phòng', ['hk.create_menu.edit', 'hk.warehouse.manage']],
+            'add' => ['Thêm nhóm / sản phẩm menu', ['hk.create_menu.create', 'hk.create_menu.edit', 'hk.warehouse.manage']],
+            'delete' => ['Xóa nhóm / sản phẩm menu', ['hk.create_menu.edit', 'hk.warehouse.manage']],
         ]],
     ];
 
@@ -98,6 +98,15 @@ final class ModuleScreens
         $order = (int) $db->table('permissions')->max('sort_order');
         $created = [];
         foreach (self::baseRows($db, $baseScreen) as $row) {
+            // "Tách dịch vụ ngày cũ" dùng bản riêng của quyền Sang ngày nhưng không có chức năng No-show.
+            if ($baseScreen === 'fo.night_audit' && $row->screen_type === 'feature') {
+                continue;
+            }
+            // Kế hoạch phòng của Buồng phòng chỉ để xem; Sales không được giao phòng -> không tạo ô quyền thừa.
+            if ($baseScreen === 'fo.room_plan' && $row->screen_type === 'feature'
+                && (str_starts_with($scope, 'HK') || (str_starts_with($scope, 'SALE') && $row->action === 'checkin'))) {
+                continue;
+            }
             $code = self::aliasCode($baseScreen, $target, $row->code, $row->action);
             $values = [
                 'name' => $row->name,
@@ -195,11 +204,31 @@ final class ModuleScreens
         foreach (self::NEW_SCREENS as $screen => [$module, $name, $actions]) {
             self::createScreen($screen, $module, $name, $actions, $regrant);
         }
+        self::mergeCreateMenuAddPermission();
         foreach (self::ALIASES as [$scope, $base, $target, $name, $viewAlsoFrom]) {
             self::createAlias($scope, $base, $target, $name, true, $viewAlsoFrom, $regrant);
         }
         self::syncMenuItems();
         self::forget();
+    }
+
+    private static function mergeCreateMenuAddPermission(): void
+    {
+        $db = DB::connection(config('database_domains.system_connection', 'mysql_system'));
+        $db->transaction(function () use ($db): void {
+            $legacy = $db->table('permissions')->where('code', 'hk.create_menu.create')->lockForUpdate()->first();
+            if (! $legacy) {
+                return;
+            }
+
+            $permissionId = $db->table('permissions')->where('code', 'hk.create_menu.add')->value('id');
+            if (! $permissionId) {
+                return;
+            }
+
+            self::grantLike($db, (int) $permissionId, [$legacy->code]);
+            $db->table('permissions')->where('id', $legacy->id)->delete();
+        });
     }
 
     /**

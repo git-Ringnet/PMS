@@ -30,7 +30,7 @@ import {
 import { fetchBookings, transferBookingRoomServicesFolio, splitBookingRoomServicesFolio, fetchQuickTransferCandidates, quickTransferBookingRoomServices, cancelBookingRoomServices, transferPaymentFolio, splitPayment, transferPayments, fetchSystemDate, deleteBookingPayment, updatePayment, updateBookingNoPost, updateBookingRoomNoPost, checkoutRoom, checkoutChild, previewCheckoutRooms, checkoutBooking, restoreRoomCheckout, restoreGuestCheckout, restoreBookingCheckout, postRoomCharge, fetchServiceBillDetails } from '@/services/booking-service'
 import http from '@/services/http'
 import { isCheckedOutRecord } from '@/utils/checkout-status'
-import { billBelongsToCurrentRoom, isMasterBillRecord, isMasterOwnedBill, serviceBillCurrentGuestId } from '@/utils/service-bill-ownership'
+import { billBelongsToCurrentRoom, isMasterBillRecord, isMasterOwnedBill, serviceBillCurrentGuestId, serviceBillMovedOffRoom } from '@/utils/service-bill-ownership'
 import { deletedServiceBills, filterServiceItems, normalizeServiceDate } from '@/utils/service-filter'
 import { clearCheckoutSelection, loadCheckoutSelection, saveCheckoutSelection } from '@/utils/checkout-selection-storage'
 import { isFromOtherTab } from '@/utils/broadcast-origin'
@@ -322,6 +322,8 @@ import { applyColumnFilters, columnFilterOptions, hasActiveColumnFilter, mergeCo
 import TransferPaymentModal from './components/TransferPaymentModal.vue'
 import SplitServiceModal from './components/SplitServiceModal.vue'
 import PrintPreviewModal from './components/PrintPreviewModal.vue'
+import { renderPrintSlot } from '@/utils/print-slot'
+import { PRINT_SLOTS, buildInvoiceTemplateData } from '@/utils/print-slot-data'
 import CheckoutInvoicePaper from './components/CheckoutInvoicePaper.vue'
 import CancelServiceModal from './components/CancelServiceModal.vue'
 import SplitDepositModal from './components/SplitDepositModal.vue'
@@ -625,8 +627,9 @@ const chargeEarlyCheckout = async () => {
   if (!earlyCheckoutData.value || earlyChargeDates.value.length === 0) { checkoutError.value = 'Chọn ít nhất một ngày để charge tiền phòng.'; return }
   isServiceOperationLoading.value = true
   try {
+    // Task 459: không gửi mô tả riêng; server ghi mô tả chuẩn như tiền phòng thường (vd "Dịch vụ phòng nghỉ 108").
     for (const date of earlyChargeDates.value) {
-      await postRoomCharge({ booking_room_id: earlyCheckoutData.value.room_id, date_from: date, date_to: date, mode: 'auto', folio: 1, charge_percent: earlyChargePercent.value, description: 'Tiền phòng các đêm còn lại khi checkout sớm', currency: 'VND' })
+      await postRoomCharge({ booking_room_id: earlyCheckoutData.value.room_id, date_from: date, date_to: date, mode: 'auto', folio: 1, charge_percent: earlyChargePercent.value, currency: 'VND' })
     }
     await refreshCheckoutData()
     showEarlyChargeModal.value = false
@@ -963,8 +966,10 @@ const isPendingMasterCheckout = booking => {
 
 // register: nạp theo nhóm khác bộ lọc đang xem (vd danh sách nơi nhận khi chuyển bill);
 // assign = false chỉ trả về danh sách, không thay đổi màn hình đang xem.
-const loadCheckoutBookings = async ({ register = null, assign = true } = {}) => {
-  if (assign) isLoading.value = true
+const loadCheckoutBookings = async ({ register = null, assign = true, silent = false } = {}) => {
+  // Task 608: silent = cập nhật ngầm (máy khác lưu booking không liên quan), không che màn hình bằng vòng quay.
+  const showLoading = assign && !silent
+  if (showLoading) isLoading.value = true
   try {
     const activeFilter = register
       ? { ...appliedCheckoutFilter.value, register, departureEnabled: false }
@@ -1056,9 +1061,15 @@ const loadCheckoutBookings = async ({ register = null, assign = true } = {}) => 
           // Luôn đưa khách chính hiện hữu của phòng lên đầu danh sách.
           roomGuests.sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary))
 
+          // 1. Lấy từ master_service_bills / service_bills của booking nếu bill đó gắn với phòng này
+          const roomBills = mergeServiceBills(r.service_bills || r.serviceBills || [], r.current_service_bills || r.currentServiceBills || [])
+          const allBookingBills = mergeServiceBills(b.master_service_bills || [], b.service_bills || [], roomBills)
+          // Dịch vụ phòng có bill đã về Master (đêm noshow) / phòng khác thì không tính cho phòng này nữa.
+          const roomServices = (r.services || []).filter(s => !serviceBillMovedOffRoom(s, allBookingBills, r))
+
           let extraSvc = 0
-          if (r.services && r.services.length > 0) {
-            extraSvc = r.services
+          if (roomServices.length > 0) {
+            extraSvc = roomServices
               .filter(s => getServiceRoomFlag(s) === 1 && !isRoomCharge(s) && isPostedBookingService(s))
               .reduce((acc, s) => {
                 const itemTotal = Number(s.total_amount) || (Number(s.quantity || 1) * (Number(s.rate) || Number(s.price) || Number(s.amount) || 0))
@@ -1070,9 +1081,6 @@ const loadCheckoutBookings = async ({ register = null, assign = true } = {}) => 
           let unpaidRoomCharge = 0
           const processedBillIdsInRoom = new Set()
 
-          // 1. Lấy từ master_service_bills / service_bills của booking nếu bill đó gắn với phòng này
-          const roomBills = mergeServiceBills(r.service_bills || r.serviceBills || [], r.current_service_bills || r.currentServiceBills || [])
-          const allBookingBills = mergeServiceBills(b.master_service_bills || [], b.service_bills || [], roomBills)
           allBookingBills.forEach(sb => {
             if (Number(sb.Edit) === 1) return
             if (!isRoomCharge(sb)) return
@@ -1089,8 +1097,8 @@ const loadCheckoutBookings = async ({ register = null, assign = true } = {}) => 
           })
 
           // 2. Lấy thêm dịch vụ phòng từ r.services nếu chưa có trong service_bills
-          if (r.services && r.services.length > 0) {
-            r.services.forEach(s => {
+          if (roomServices.length > 0) {
+            roomServices.forEach(s => {
               if (getServiceRoomFlag(s) !== 1) return
               if (isRoomCharge(s) && isPostedBookingService(s)) {
                 if (s.service_bill_id && processedBillIdsInRoom.has(String(s.service_bill_id))) return
@@ -1129,8 +1137,8 @@ const loadCheckoutBookings = async ({ register = null, assign = true } = {}) => 
             let guestSvcTotal = 0
             const processedBillIds = new Set()
 
-            if (r.services && r.services.length > 0) {
-              r.services.forEach(s => {
+            if (roomServices.length > 0) {
+              roomServices.forEach(s => {
                 if (!isPostedBookingService(s)) return
                 if (getServiceRoomFlag(s) !== 1) return
                 const sGuestId = s.guest_id || s.guestId || s.CustomerId1 || s.customerId1 || s.customer_id_1 || null
@@ -1340,15 +1348,15 @@ const loadCheckoutBookings = async ({ register = null, assign = true } = {}) => 
     console.error('Lỗi khi nạp danh sách booking cho Checkout:', err)
     if (!assign) return []
   } finally {
-    if (assign) isLoading.value = false
+    if (showLoading) isLoading.value = false
   }
 }
 
 // notifyOthers=false khi làm mới do nhận tin từ tab/màn khác: không phát lại để các tab Hóa đơn không đẩy tin qua lại vô hạn.
-const refreshCheckoutData = async ({ notifyOthers = true } = {}) => {
+const refreshCheckoutData = async ({ notifyOthers = true, silent = false } = {}) => {
   const previousDisplayedKeys = displayedBookingsList.value.map(booking => booking.id)
 
-  await loadCheckoutBookings()
+  await loadCheckoutBookings({ silent })
 
   // Dòng 509: lấy dòng đang chọn SAU khi tải xong. Người dùng có thể đã bấm sang dòng khác (vd Master)
   // trong lúc chờ tải; không được kéo lựa chọn về phòng cũ (thao tác tiếp theo sẽ lưu nhầm phòng).
@@ -1641,8 +1649,11 @@ const servicesList = computed(() => {
     const processedBillIds = new Set()
 
     const isPrimary = String(guestId) === String(room.primaryGuestId)
+    const bookingBills = previewBookingBills(selectedBooking.value)
 
     ;(room.rawRoom?.services || []).forEach((service, idx) => {
+      // Bill đã về Master (đêm noshow) / phòng khác: chỉ hiện ở nơi đang giữ bill, không tính trùng cho phòng.
+      if (serviceBillMovedOffRoom(service, bookingBills, room)) return
       const roomCharge = isRoomCharge(service)
       const linkedBill = findLinkedBill(service, room.roomNumber, room.roomId)
       if (!isPostedBookingService(service)) return
@@ -2165,7 +2176,10 @@ const openCheckoutInvoice = async ({ showPrice = true, total = false } = {}) => 
   printPreview.value = { show: true, kind: 'invoice', title: total ? 'In tổng' : 'Hóa đơn thanh toán', loading: true, html: '', invoice: null, showPrice }
   try {
     const response = await http.post('/checkout/invoice-print', payload)
-    if (printPreview.value.kind === 'invoice') printPreview.value.invoice = response.data.data
+    if (printPreview.value.kind === 'invoice') {
+      printPreview.value.invoice = response.data.data
+      await renderInvoiceSlot()
+    }
   } catch (error) {
     closePrintPreview()
     uiStore.showToast(error?.response?.data?.message || 'Không thể tải dữ liệu hóa đơn.', 'error')
@@ -2173,6 +2187,19 @@ const openCheckoutInvoice = async ({ showPrice = true, total = false } = {}) => 
     printPreview.value.loading = false
   }
 }
+
+// Note 11/12: in theo mẫu đã chọn ở Định nghĩa khách sạn › Mẫu in; chưa có mẫu thì hiện tờ hóa đơn có sẵn.
+let invoiceSlotRequestId = 0
+const renderInvoiceSlot = async () => {
+  const requestId = ++invoiceSlotRequestId
+  const { invoice, showPrice } = printPreview.value
+  const slot = await renderPrintSlot(PRINT_SLOTS.invoice, { data: buildInvoiceTemplateData(invoice, showPrice) })
+  if (requestId !== invoiceSlotRequestId || printPreview.value.invoice !== invoice) return
+  printPreview.value.html = slot?.html || ''
+}
+watch(() => printPreview.value.showPrice, () => {
+  if (printPreview.value.kind === 'invoice' && printPreview.value.invoice) renderInvoiceSlot()
+})
 
 // DisablePrintBillAfterPayment: 1 = tự động in hóa đơn folio sau khi thanh toán thành công, 0 = không in.
 const shouldAutoPrintAfterPayment = async () => {
@@ -2349,8 +2376,10 @@ const roomTransferPreviewServices = (booking, room, targetGuestId = null) => {
   const guestId = targetGuestId || room.primaryGuestId
   const isPrimary = String(guestId) === String(room.primaryGuestId)
 
+  const bookingBills = previewBookingBills(booking)
   const roomServices = (room.rawRoom?.services || []).filter(service => {
     if (!isPostedBookingService(service)) return false
+    if (serviceBillMovedOffRoom(service, bookingBills, room)) return false
     const belongsToGuest = service.guest_id
       ? String(service.guest_id) === String(guestId)
       : isPrimary
@@ -2374,10 +2403,12 @@ const guestRoomServiceAmount = (booking, room, guestId) => {
 
   let total = 0
   const processedBillIds = new Set()
+  const bookingBills = previewBookingBills(booking)
 
   ;(room.rawRoom?.services || []).forEach(service => {
     if (!isPostedBookingService(service)) return
     if (getServiceRoomFlag(service) !== 1) return
+    if (serviceBillMovedOffRoom(service, bookingBills, room)) return
     const belongsToGuest = service.guest_id
       ? String(service.guest_id) === String(targetGuestId)
       : isPrimary
@@ -4032,16 +4063,6 @@ onMounted(async () => {
   document.addEventListener('click', handleClickOutside)
   window.addEventListener('hotel-config-updated', onCheckoutRoleConfigUpdated)
   window.addEventListener('keydown', handleCheckoutModalEsc)
-  // Lắng nghe sự kiện realtime qua Laravel Echo
-  if (echo) {
-    echo.channel('pms-channel')
-      .listen('.room.status.updated', () => {
-        refreshCheckoutData({ notifyOthers: false })
-      })
-      .listen('.reservation.updated', () => {
-        refreshCheckoutData({ notifyOthers: false })
-      })
-  }
 })
 
 // Dòng 502: bản Hóa đơn nằm trong sơ đồ phòng được KeepAlive giữ ẩn khi chuyển màn hình/module;
@@ -4057,6 +4078,10 @@ const applyCheckoutRoute = async () => {
 // (ngày đến ~ ngày đi, trạng thái) không giữ dữ liệu cũ. Màn đang ẩn thì đánh dấu và tải lại khi hiện lại.
 let checkoutDataStale = false
 let externalRefreshTimer = null
+// Task 608: chỉ hiện vòng quay khi máy/màn khác vừa lưu đúng đăng ký đang mở; đăng ký khác thì cập nhật ngầm.
+let externalRefreshTouchesOpenBooking = false
+const isOpenCheckoutBooking = bookingId => Boolean(bookingId)
+  && String(bookingId) === String(selectedBooking.value?.bookingId ?? '')
 const handleExternalBookingUpdate = (payload) => {
   if (!payload || typeof payload !== 'object') return
   // Tin do chính màn Hóa đơn của tab này phát thì bỏ qua; tin từ Hóa đơn ở tab khác vẫn phải tải lại.
@@ -4066,16 +4091,30 @@ const handleExternalBookingUpdate = (payload) => {
     checkoutDataStale = true
     return
   }
+  // Một lần lưu phát nhiều tin: chỉ cần một tin thuộc đăng ký đang mở là hiện vòng quay.
+  if (isOpenCheckoutBooking(payload.bookingId)) externalRefreshTouchesOpenBooking = true
   clearTimeout(externalRefreshTimer)
-  externalRefreshTimer = setTimeout(() => { refreshCheckoutData({ notifyOthers: false }) }, 300)
+  externalRefreshTimer = setTimeout(() => {
+    const silent = !externalRefreshTouchesOpenBooking
+    externalRefreshTouchesOpenBooking = false
+    refreshCheckoutData({ notifyOthers: false, silent })
+  }, 300)
 }
 const onWindowBookingUpdated = event => handleExternalBookingUpdate(event?.detail || {})
 const onRoomUpdatesBroadcast = event => handleExternalBookingUpdate(
   event?.data === 'rooms-updated' ? { type: 'rooms-updated' } : event?.data
 )
+// Task 570: kênh pms-channel dùng chung nhiều màn; phải gỡ đúng hàm của màn này, nếu không sẽ gỡ luôn listener của màn khác.
+const onEchoCheckoutChanged = event => handleExternalBookingUpdate({ type: 'rooms-updated', bookingId: event?.reservationId })
 let checkoutUpdatesChannel = null
 onMounted(() => {
   window.addEventListener('booking-updated', onWindowBookingUpdated)
+  // Tin realtime từ máy khác (Laravel Echo)
+  if (echo) {
+    echo.channel('pms-channel')
+      .listen('.room.status.updated', onEchoCheckoutChanged)
+      .listen('.reservation.updated', onEchoCheckoutChanged)
+  }
   if (typeof BroadcastChannel !== 'undefined') {
     checkoutUpdatesChannel = new BroadcastChannel('pms-room-updates')
     checkoutUpdatesChannel.addEventListener('message', onRoomUpdatesBroadcast)
@@ -4097,7 +4136,7 @@ onActivated(() => {
     applyCheckoutRoute()
   } else if (checkoutDataStale) {
     checkoutDataStale = false
-    refreshCheckoutData({ notifyOthers: false })
+    refreshCheckoutData({ notifyOthers: false, silent: true })
   }
 })
 
@@ -4138,8 +4177,8 @@ onUnmounted(() => {
   window.removeEventListener('keydown', handleCheckoutModalEsc)
     // Hủy lắng nghe sự kiện realtime qua Laravel Echo
   if (echo) {
-    echo.channel('pms-channel').stopListening('.room.status.updated')
-    echo.channel('pms-channel').stopListening('.reservation.updated')
+    echo.channel('pms-channel').stopListening('.room.status.updated', onEchoCheckoutChanged)
+    echo.channel('pms-channel').stopListening('.reservation.updated', onEchoCheckoutChanged)
   }
 })
 </script>
@@ -4304,9 +4343,9 @@ onUnmounted(() => {
             type="button"
             data-testid="print-invoice-menu-btn"
             :disabled="!invoiceCan('print')"
-            @mouseenter="invoiceCan('print') && openPrintMenu()"
+            @mouseenter="invoiceCan('print') && openPrintMenu($event)"
             @mouseleave="closePrintMenuSoon"
-            @click="invoiceCan('print') && openPrintMenu()"
+            @click="invoiceCan('print') && openPrintMenu($event)"
             :class="['w-full flex items-center gap-1.5 px-2 py-[5px] rounded transition-colors text-xs', !invoiceCan('print') ? 'opacity-40 cursor-not-allowed text-[#64748b]' : printMenu.open ? 'bg-[#334155] text-white' : 'text-[#cbd5e1] hover:bg-[#334155] hover:text-white']"
             :title="invoiceLockTitle('print', isSidebarCollapsed ? 'In hóa đơn' : '')"
           >
@@ -5225,7 +5264,7 @@ onUnmounted(() => {
       :show="printPreview.show"
       :title="printPreview.title"
       :loading="printPreview.loading"
-      :html="printPreview.kind === 'receipt' ? printPreview.html : ''"
+      :html="printPreview.html"
       :show-price-toggle="printPreview.kind === 'invoice'"
       v-model:show-price="printPreview.showPrice"
       @close="closePrintPreview"

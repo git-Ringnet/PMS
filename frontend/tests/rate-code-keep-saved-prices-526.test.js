@@ -84,10 +84,10 @@ test('row 526: saved room missing RM rows and room-class swap keep agreed price 
 })
 
 test('row 526: date/nights handlers, loadBookings, and openBookingModalByCode preserve saved or agreed rates', () => {
-  const occurrences = source.match(/applyRateCodeDailyPricesToRoom\(r,\s*\{\s*keepSavedRates:\s*!!\((r\.bookingRoomId \|\| r\._preserveAgreedRate)\)\s*\}\)/g) || []
-  const roomOccurrences = source.match(/applyRateCodeDailyPricesToRoom\(room,\s*\{\s*keepSavedRates:\s*!!\((room\.bookingRoomId \|\| room\._preserveAgreedRate)\)\s*\}\)/g) || []
-  assert.ok(occurrences.length >= 2)
-  assert.ok(roomOccurrences.length >= 2)
+  assert.equal((source.match(/applyRatesAfterStayDateChange\(r\)/g) || []).length, 2)
+  assert.equal((source.match(/applyRatesAfterStayDateChange\(room\)/g) || []).length, 3)
+  assert.match(source, /return applyRateCodeDailyPricesToRoom\(room, \{ keepSavedRates: hasBookingRoomId\(room\) \}\)/)
+  assert.match(source, /const preserveAgreed = keepSaved \|\| !!room\._preserveAgreedRate/)
   const loadBookingsBlock = source.slice(source.indexOf('async function loadBookings('), source.indexOf('function bookingToTab('))
   assert.ok((loadBookingsBlock.match(/hydrateLoadedRateCodePrices\(\)/g) || []).length >= 2)
   const openByCodeBlock = source.slice(source.indexOf('async function openBookingModalByCode('), source.indexOf('async function openBookingModalByCode(') + 1800)

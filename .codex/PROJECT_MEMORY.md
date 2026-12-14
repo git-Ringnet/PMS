@@ -2164,6 +2164,8 @@ everb và pusher với SafePusherBroadcaster trong AppServiceProvider.php. Cấu
 
 ## Current Status
 
+- 2026-12-14: Đã giải quyết 16 file xung đột khi hợp nhất `main` vào `kainning`. PHPUnit mục tiêu đạt 160/160 và frontend build thành công.
+
 - 2026-12-14: Đã sửa task báo cáo Phòng Đến 582, Phòng Đi 583 và Phòng Hủy 592. Đối chiếu SQL Server legacy DTX/Army/Navy theo quyền chỉ đọc. MariaDB cô lập đạt 41 kiểm tra, PHPUnit 16/16, nhóm kiểm thử Designer và menu 32/32, frontend build thành công. Chi tiết tại `.codex/docs/reports/room_reports_582_583_592.md`.
 
 - 2026-12-14: Hoàn thiện toàn bộ phần còn thiếu của dòng 501 (`Room map › Công Suất`): xử lý thêm 4 ca biên backend ở `RoomOccupancyStatisticsService` (reservation chưa gán thuộc loại phòng ngưng dùng, `BOOKED` quá hạn ở `!$isFutureView`, `Khách lẻ`/`Khách đoàn` khi xem ngày tương lai ở popup, và Day Use đánh dấu trên header booking `bookings.is_day_use`), sửa listener `Escape` đóng modal `THỐNG KÊ` ngay khi tải trang trên `RoomMapPage.vue`, bổ sung/đồng bộ bản dịch tiếng Anh (`Gia hạn lưu trú`, `Không tải được số liệu thống kê.`, `Đang tải số liệu thống kê…`, `Doanh thu`). Kiểm thử đạt `RoomMapPopupStatistics501Test` (2/2), `RoomOccupancyStatisticsTest` (13/13), các suite liên quan (`29/29`), `BookingBusinessRulesTest` (`120/120`), Node tests (`7/7`), `vite build`, đối chiếu rollback MySQL trên `pms_hkt1` và E2E Chrome CDP qua 3 module (`/reservation`, `/frontdesk`, `/housekeeping`), ngày tương lai `31/08/2026`, `Esc`, và chế độ tiếng Anh (`0` lỗi HTTP/console).
@@ -2346,6 +2348,8 @@ everb và pusher với SafePusherBroadcaster trong AppServiceProvider.php. Cấu
 
 
 ## Recent Changes
+
+- 2026-12-14: Tạo Menu dùng một ô Thêm với mã `hk.create_menu.add`, chấp nhận mã `.create` giai đoạn chuyển tiếp và hợp nhất quyền cũ khi đồng bộ RBAC. Nhập Excel yêu cầu quyền Thêm tại màn Tạo Menu. Kế hoạch phòng giữ đủ một ô cho Day Use chưa ở/đang ở, hiển thị lượt đã trả theo giờ ở Xem ngày và nửa ô ở Xem đêm.
 
 - 2026-12-14: Thêm hai migration chi nhánh cho chuỗi chuyển phòng, số đêm, giờ trả thực tế, BF, tổng loại phòng và ba mẫu chuẩn. `ReportsPage.vue` chỉ ẩn số dòng/cột cho `CANCELLED_ROOMS`. Procedure Phòng Hủy giữ quy tắc lọc lịch sử theo Ngày hủy và trạng thái theo Ngày đến.
 
@@ -2887,6 +2891,8 @@ everb và pusher với SafePusherBroadcaster trong AppServiceProvider.php. Cấu
 
 
 ## Known Risks
+
+- 2026-12-14: Có 7 ca frontend không đạt đã tái hiện trên các nhánh cha trước merge, liên quan dòng 275, hóa đơn, Sang ngày dòng 253, khai báo lưu trú dòng 295 và xác nhận dòng 211. Chưa chạy migration trên DB đang dùng trong lượt xử lý xung đột.
 
 - 2026-12-14: HKT1 chưa áp dụng hai migration báo cáo 582/583/592 và thiếu ca chuyển phòng, hủy rồi khôi phục để đối soát hai giao diện bằng dữ liệu hiện có. Xem `.codex/docs/reports/room_reports_582_583_592_gemini_uat.md` để chọn ca từ SSMS.
 

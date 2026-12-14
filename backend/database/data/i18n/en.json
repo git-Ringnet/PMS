@@ -7018,5 +7018,16 @@
   "Nhãn khi tắt": "Inactive Label",
   "Nhãn khi bật": "Active Label",
   "VD: Hàng bán": "e.g. Sale Items",
-  "VD: Miễn phí": "e.g. Free Items"
+  "VD: Miễn phí": "e.g. Free Items",
+  "Chỉ có thể in cọc của booking đã lưu.": "Deposits can only be printed for a saved booking.",
+  "Vui lòng chọn cọc muốn in!": "Please select the deposit to print!",
+  "Tạo booking trên kế hoạch phòng": "Create booking on the room plan",
+  "Giao phòng trên kế hoạch phòng": "Check in on the room plan",
+  "Kéo chuyển phòng / nâng hạng": "Drag to move / upgrade room",
+  "Tách phòng": "Split room",
+  "Khóa / mở di chuyển phòng": "Lock / unlock room move",
+  "Hủy phòng trên kế hoạch phòng": "Cancel room on the room plan",
+  "Thêm nhóm / sản phẩm menu": "Add menu group / product",
+  "Xóa nhóm / sản phẩm menu": "Delete menu group / product",
+  "Nhận phòng / giao phòng nhanh": "Check-in / quick room assignment"
 }

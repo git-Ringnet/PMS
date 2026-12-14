@@ -6,14 +6,10 @@ use Illuminate\Support\Facades\DB;
 return new class extends Migration {
     public function up(): void
     {
-        $connections = array_unique(array_filter([
-            DB::getDefaultConnection(),
-            'mysql',
-            'mysql_hkt1',
-            'mysql_hkt2',
-            'mysql_hkt3',
-            'mysql_hkt4',
-        ]));
+        // Chỉ chạy trên DB đang migrate (migrate:all truyền --database cho từng chi nhánh).
+        // Trước đây ghi cứng mysql_hkt1..4 nên mỗi lần chạy test (DB test là sqlite) lại cài đè
+        // procedure bản cũ lên DB MySQL thật của các chi nhánh.
+        $connections = [DB::getDefaultConnection()];
         $templateRef = require database_path('report_templates/company_occupancy_reference.php');
         $def = $templateRef->definition();
 

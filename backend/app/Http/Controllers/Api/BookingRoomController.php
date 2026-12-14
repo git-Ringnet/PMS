@@ -1587,7 +1587,7 @@ class BookingRoomController extends Controller
         $request->validate([
             'room_class_id' => 'required|exists:room_classes,id',
             'rate'          => 'nullable|numeric|min:0',
-            'rate_code'     => 'nullable|string|max:50',
+            'rate_code'     => 'nullable|string|max:50|exists:room_rate_codes,Ma',
         ]);
 
         $newClassId = (int) $request->room_class_id;
@@ -1634,20 +1634,9 @@ class BookingRoomController extends Controller
             // original_room_class_id giữ nguyên — không bao giờ ghi đè
             $bookingRoom->update($data);
 
-            // Dòng 526: chỉ khi người dùng chủ động đổi giá khi nâng hạng mới cập nhật rate_code và các đêm RM chưa post;
-            // nếu giữ nguyên giá cũ thì bảo toàn rate, rate_code và giá từng đêm đã thỏa thuận.
+            // Dòng 526: chỉ cập nhật các đêm chưa ghi nhận khi có thay đổi giá hoặc mã giá.
             if ($request->filled('rate') || $request->has('rate_code')) {
-                $freshRoom = $bookingRoom->fresh();
-                $useDailyRatePlan = filled($freshRoom->rate_code)
-                    && \App\Models\RoomRateCode::where('Ma', (string) $freshRoom->rate_code)
-                        ->where('IsDaily', true)
-                        ->exists();
-                app(\App\Services\BookingRoomStayChargeService::class)->synchronize(
-                    $freshRoom,
-                    $useDailyRatePlan ? null : ($request->filled('rate') ? (float) $request->rate : null),
-                    true,
-                    false
-                );
+                $this->applyChangedRateToNights($bookingRoom, $request);
             }
 
             return ['av' => $avAfter];
@@ -1989,6 +1978,32 @@ class BookingRoomController extends Controller
     private function upsertRoomChargeServices(BookingRoom $room): void
     {
         app(\App\Services\BookingRoomStayChargeService::class)->synchronize($room, (float) $room->rate, true, false);
+    }
+
+    /**
+     * Dòng 526: nâng hạng / chuyển phòng có đổi giá thì các đêm chưa ghi nhận đổi theo giá mới.
+     * Chọn mã giá theo ngày thì từng đêm lấy theo lịch giá của mã giá.
+     */
+    private function applyChangedRateToNights(BookingRoom $room, Request $request): void
+    {
+        $rateCode = $request->input('rate_code');
+        $isDailyCode = filled($rateCode)
+            && (bool) \App\Models\RoomRateCode::find($rateCode)?->IsDaily;
+        $fallbackRate = $request->filled('rate') ? (float) $request->rate : null;
+
+        app(\App\Services\BookingRoomStayChargeService::class)->synchronize(
+            $room->fresh(),
+            $isDailyCode ? null : $fallbackRate,
+            true,
+            $isDailyCode
+        );
+    }
+
+    /** Chuyển phòng: người dùng có đổi giá phòng thật không (tick đổi giá chỉ để sửa giường phụ thì không). */
+    private function moveChangesRoomRate(Request $request, float|string|null $oldRate): bool
+    {
+        return $request->boolean('is_change_rate') && $request->filled('rate')
+            && ($request->filled('rate_code') || (float) $request->rate !== (float) $oldRate);
     }
 
     /**
@@ -2956,6 +2971,9 @@ class BookingRoomController extends Controller
                             $movedGuestIds,
                         );
                     }
+                    if ($this->moveChangesRoomRate($request, $logOldRate)) {
+                        $this->applyChangedRateToNights($newRoom, $request);
+                    }
                     // A room move keeps the stay in-house. Re-read the room
                     // statuses so a stale reservation header cannot survive
                     // the move, and so the header never drops to 0 mid-flow.
@@ -2993,6 +3011,9 @@ class BookingRoomController extends Controller
                         elseif ($request->has('rate') && (float)$request->rate !== (float)$bookingRoom->rate) $updateData['rate_code'] = null;
                     }
                     $bookingRoom->update($updateData);
+                    if ($this->moveChangesRoomRate($request, $logOldRate)) {
+                        $this->applyChangedRateToNights($bookingRoom, $request);
+                    }
 
                     DB::commit();
 
@@ -3208,7 +3229,11 @@ class BookingRoomController extends Controller
                     if ($request->filled('rate_code')) $targetUpdateData['rate_code'] = $request->rate_code;
                     elseif ($request->has('rate') && (float)$request->rate !== (float)$targetBookingRoom->rate) $targetUpdateData['rate_code'] = null;
                 }
+                $targetOldRate = $targetBookingRoom->rate;
                 $targetBookingRoom->update($targetUpdateData);
+                if ($this->moveChangesRoomRate($request, $targetOldRate)) {
+                    $this->applyChangedRateToNights($targetBookingRoom, $request);
+                }
 
                 // --- 4. UPDATE OLD ROOM (Sp2100) ---
                 if ($isAllGuestsMoved) {

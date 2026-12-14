@@ -254,13 +254,15 @@ const activeRoomRateCodes = computed(() => {
   return (props.roomRateCodes || []).filter(rc => !rc.Disable)
 })
 
+// Dòng 526: lấy giá theo mã giá như màn đăng ký (mã giá theo ngày lấy theo lịch giá của ngày đến).
 function getRateCodePrice(rateCodeMa, classId) {
   if (!rateCodeMa || !classId) return null
   const matchedRc = props.roomRateCodes?.find(rc => rc.Ma === rateCodeMa || rc.code === rateCodeMa)
   if (!matchedRc) return null
 
   const matchedClass = props.roomClasses?.find(c => Number(c.id) === Number(classId))
-  const matchedForm = matchedClass?.room_form_name
+  const matchedForm = props.roomForms?.find(f => Number(f.id) === Number(upgradeTargetFormId.value))?.name
+    || matchedClass?.room_form_name
     || props.roomForms?.find(f => Number(f.id) === Number(matchedClass?.room_form_id))?.name
     || ''
   const targetDate = props.targetRooms?.[0]?.checkIn || props.targetRooms?.[0]?.arrival_date || ''

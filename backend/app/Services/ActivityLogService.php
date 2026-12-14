@@ -373,6 +373,30 @@ class ActivityLogService
         return ($text === null || $prefix === 'GAL') ? $text : preg_replace('/(?<![A-Za-z])GAL(?=\d)/', $prefix, $text);
     }
 
+    /**
+     * Task 325 (note 3/12): log ghi lúc tiền tố đăng ký còn trống chỉ lưu số ("16").
+     * Hiển thị lại kèm tiền tố hiện hành, cả ở cột Mã đăng ký lẫn trong mô tả.
+     *
+     * @return array{0: ?string, 1: ?string} [mã đăng ký, mô tả]
+     */
+    public static function withBookingPrefix(?string $bookingCode, ?string $description): array
+    {
+        $number = trim((string) $bookingCode);
+        $prefix = self::bookingPrefix();
+        if ($prefix === '' || !preg_match('/^\d+$/', $number)) {
+            return [$bookingCode, $description];
+        }
+        if ($description !== null) {
+            $description = preg_replace(
+                '/((?:đăng ký|Đăng ký|Đăng Ký)\s*:?\s*)' . $number . '(?!\d|[.,]\d)/u',
+                '${1}' . $prefix . $number,
+                $description
+            );
+        }
+
+        return [$prefix . $number, $description];
+    }
+
     /** Danh sách mã phòng thuê "G0000048, G0000049" (bỏ trùng, bỏ rỗng). */
     public static function roomCodes(mixed $value): ?string
     {
@@ -868,6 +892,68 @@ class ActivityLogService
             'target_type' => 'BookingRoom',
             'target_id' => implode(',', $ids),
         ]), $request);
+    }
+
+    /** Task 568: check out lẻ khách / trẻ em (phòng vẫn còn người ở). */
+    public static function logGuestCheckOut(\App\Models\BookingRoom $room, iterable $names, bool $child = false, ?Request $request = null): ActivityLog
+    {
+        $who = ($child ? 'Trẻ Em' : 'Khách') . ': ' . implode(', ', collect($names)->filter()->all());
+
+        return self::record('CheckOut', "* Check Out {$who} - " . self::roomOfBooking($room), self::checkOutLogOptions($room->booking_id, $room), $request);
+    }
+
+    /** Task 568: khôi phục check out cả phòng, kèm các khách được mở lại. */
+    public static function logRestoreRoomCheckOut(\App\Models\BookingRoom $room, iterable $guestNames, ?Request $request = null): ActivityLog
+    {
+        $names = implode(', ', collect($guestNames)->filter()->all());
+
+        return self::record('Restore', '* Khôi Phục Check Out Phòng - ' . self::roomOfBooking($room) . ($names !== '' ? " - Khách: {$names}" : ''),
+            self::checkOutLogOptions($room->booking_id, $room), $request);
+    }
+
+    /** Task 568: khôi phục một khách đã check out lẻ. */
+    public static function logRestoreGuestCheckOut(\App\Models\BookingRoom $room, ?string $guestName, ?Request $request = null): ActivityLog
+    {
+        return self::record('Restore', "* Khôi Phục Check Out Khách: {$guestName} - " . self::roomOfBooking($room),
+            self::checkOutLogOptions($room->booking_id, $room), $request);
+    }
+
+    /** Task 568: khôi phục check out cấp đăng ký (Master). */
+    public static function logRestoreBookingCheckOut($bookingId, ?Request $request = null): ActivityLog
+    {
+        $code = self::bookingCode($bookingId);
+
+        return self::record('Restore', "* Khôi Phục Check Out Cho Đăng Ký {$code}.", self::checkOutLogOptions($bookingId), $request);
+    }
+
+    /** Task 568: in hóa đơn trước đây bị ghi tự động thành "Thêm mới Trả phòng Trả phòng". */
+    public static function logInvoicePrint(?\App\Models\Booking $booking, ?\App\Models\BookingRoom $room, bool $total, ?Request $request = null): ActivityLog
+    {
+        $bookingId = $booking?->id ?? $room?->booking_id;
+        $code = self::bookingCode($bookingId);
+        $target = $code ? " Cho Đăng Ký {$code}" : '';
+        $roomText = ($room && !$total) ? ' - Phòng: ' . ($room->room_number ?: 'Chưa gán') . " ({$room->id})" : ($total ? ' - Toàn bộ đăng ký' : '');
+
+        return self::record('Report', "* In Hóa Đơn{$target}{$roomText}", self::checkOutLogOptions($bookingId, $total ? null : $room), $request);
+    }
+
+    private static function roomOfBooking(\App\Models\BookingRoom $room): string
+    {
+        return 'Phòng: ' . ($room->room_number ?: 'Chưa gán') . " ({$room->id}) - Đăng Ký " . self::bookingCode($room->booking_id);
+    }
+
+    private static function checkOutLogOptions($bookingId, ?\App\Models\BookingRoom $room = null): array
+    {
+        $code = self::bookingCode($bookingId);
+
+        return [
+            'screen' => \App\Support\ActivityScreen::CHECKOUT,
+            'booking_code' => $code,
+            'room_code' => $room?->id,
+            'target_type' => $room ? 'BookingRoom' : 'Booking',
+            'target_id' => $room?->id ?? $bookingId,
+            'target_label' => $code,
+        ];
     }
 
     /**
