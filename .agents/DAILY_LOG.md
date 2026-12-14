@@ -8514,6 +8514,7 @@
 - 591: Sơ đồ phòng > Đã đến hiện cả phòng đã check out trong ngày (day use); phòng đã trả không có ô tick Hủy nhận phòng.
 - 586: menu Báo cáo tự giãn theo tên dài, không xuống dòng.
 
+
 ### 14/12/2026 – Kế hoạch phòng: Hiển thị phòng Day Use theo trạng thái ở và trả phòng
 - `room-plan-day-use-layout.js`: `resolveRoomPlanDayUseLayout` nhận thêm `status`; chỉ thu gọn dạng line theo giờ khi Day Use đã checkout (`status = 2`), giữ `status = 0` (chưa ở) và `status = 1` (đang ở) trả `null` để hiển thị đầy đủ 1 ô như booking dài ngày (`Xem đêm` `[0, 1]`, `Xem ngày` `[0.5, 1.5]`).
 - `RoomPlanPage.vue`:
@@ -8528,3 +8529,9 @@
 - Task 566 (`*_FREE_INVOICES`): đồng bộ `sb_chain`, prefix `GAL`, phòng, điều kiện giảm giá `100%`, và sửa nhãn `Detail` -> `Xem chi tiết`.
 - Task 584 (`COMPANY_DEBT`): `rpt_company_debt_legacy_dtx_v2` dùng số tiền `AC` (`COALESCE(NULLIF(p.amount, 0), NULLIF(p.legacy_payment_total_amount0, 0), si.amount)`) cho `TotalAmount`/`RemainingAmount`/`PaidMarker`/`unpaid`/`paid`, xử lý trọn ngày `p_to_date`, xuất `CheckoutRoomId`; cập nhật sub-table giải trừ (`2|2|2|1|3`, chân `6|1|3`, nền `#e2e8f0` đậm, cột `NV thanh toán` rộng `23%`); nhấp đúp `Mã ĐK` mở `/frontdesk?tab=checkout` đúng phòng hoặc Master kể cả partial checkout.
 - Test: migration `2026_12_14_150000` đã chạy trên `pms_hkt1`; kiểm thử MySQL 10 procedures + XLSX số cột `G` đạt; FE filter tests `14/14`, `vite build` đạt, Feature suite (`103 pass, 1 skip SQLite`), và Chrome CDP E2E đạt đầy đủ các màn hình trước khi dọn sạch dữ liệu test.
+
+## 14/12 - Task 410 (kiểm tra lại 408/409/410)
+- 410: Tìm kiếm chung tab Phòng thiếu hóa đơn minibar / đền bù / đổ vỡ của phòng. `InvoiceFolioAmountService::roomServiceTotal` cộng mọi bill phòng đang sở hữu như màn Hóa đơn; bill đã chuyển phòng / lên Phiếu Tổng không tính ở phòng cũ.
+- Test: BE GeneralSearch 42/42; UI NV5 (6.215.000), NV6 (2.490.000) khớp màn Hóa đơn.
+- 408, 409: không sửa.
+
