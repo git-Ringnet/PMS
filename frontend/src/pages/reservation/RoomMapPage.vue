@@ -4,6 +4,7 @@ import { toPng } from 'html-to-image'
 import { useRouter, useRoute } from 'vue-router'
 import { useRoomStore } from '@/stores/room-store'
 import { ROOM_STATUSES, ROOM_STATUS_CODES, ROOM_STATUS_ICON_MAP, roomService } from '@/services/room-service'
+import http from '@/services/http'
 import { housekeepingStatistics, isLockedRoom as isHousekeepingLocked } from '@/pages/reservation/room-map-housekeeping-stats'
 import { useUiStore } from '@/stores/ui-store'
 import { useAuthStore } from '@/stores/auth-store'
@@ -94,6 +95,9 @@ const depositBooking = ref({ id: null, name: '', code: '', rooms: [], deposits: 
 const depositPaymentMethods = ref([])
 const depositCurrencies = ref([])
 const showStatsModal = ref(false)
+const popupStats = ref(null)
+const popupStatsError = ref(false)
+let popupStatsRequest = 0
 const showRoomMapPrintMenu = ref(false)
 const isLoaded = ref(false)
 const isInitialLoad = ref(true)
@@ -488,9 +492,11 @@ async function exportRoomMapImage() {
 watch(rawDate, async () => {
   if (isInitialLoad.value || currentTab.value === 'room-plan') return
 
+  if (showStatsModal.value) popupStats.value = null
   await Promise.all([
     roomStore.fetchRooms({ date: rawDate.value, silent: true }),
-    roomStore.fetchStats(rawDate.value)
+    roomStore.fetchStats(rawDate.value),
+    ...(showStatsModal.value ? [fetchPopupStats(rawDate.value)] : []),
   ])
 })
 
@@ -545,9 +551,10 @@ function formatOccupancyRate(value) {
   return (Number(value) || 0).toFixed(2)
 }
 
-// Popup dùng cùng kết quả công suất từ API với thẻ Room Map để không lệch công thức nghiệp vụ.
 const roomMapStatistics = computed(() => {
-  const rooms = roomStore.rooms || []
+  const stats = popupStats.value
+  const physicalRooms = new Set((stats?.physical_room_numbers || []).map(String))
+  const rooms = (roomStore.rooms || []).filter(room => physicalRooms.has(String(room.room_number)))
   const isLocked = isHousekeepingLocked
   const isOccupied = (room) => room.booking_status === 'occupied'
   const isCheckout = (room) => room.booking_status === 'checkout'
@@ -561,16 +568,16 @@ const roomMapStatistics = computed(() => {
   const occupied = rooms.filter(isOccupied)
   const checkout = rooms.filter(isCheckout)
   const arrivals = rooms.filter(isArrival)
-  const groupRooms = endOfDayStay.filter(room => Boolean(room.is_git))
-  const retailRooms = endOfDayStay.filter(room => !room.is_git)
-  // Dòng 150 (note 27/11): phòng COMP = giá 0đ; phòng nội bộ = mã giá HU (fallback khi API chưa trả số liệu dự báo).
+  // Các chỉ tiêu dự báo theo dòng 501 của popup Công suất.
   const huRooms = endOfDayStay.filter(room => hasRateCode(room, /(^|[^a-z])hu([^a-z]|$)|house\s*use/i))
-  const compRooms = endOfDayStay.filter(room => rate(room) === 0 && !huRooms.includes(room))
+  const compRooms = endOfDayStay.filter(room => room.rate != null && rate(room) === 0 && hasRateCode(room, /^\s*FOC\s*$/i))
   const internalRooms = huRooms
-  const chargeableRooms = endOfDayStay.filter(room => !hasRateCode(room, /comp|(^|[^a-z])hu([^a-z]|$)|house\s*use|noi\s*bo|internal/i))
+  const chargeableRooms = endOfDayStay.filter(room => !huRooms.includes(room) && !compRooms.includes(room))
+  const groupRooms = chargeableRooms.filter(room => Boolean(room.is_git))
+  const retailRooms = chargeableRooms.filter(room => !room.is_git)
   const projectedRevenue = chargeableRooms.reduce((sum, room) => sum + rate(room), 0)
   const apiStat = (key, fallback = 0) => {
-    const value = roomStore.stats?.[key]
+    const value = stats?.[key]
     return value === undefined || value === null ? fallback : (Number(value) || 0)
   }
   const occupiedPax = (list) => list.reduce((sum, room) => sum + pax(room), 0)
@@ -583,7 +590,7 @@ const roomMapStatistics = computed(() => {
     ...housekeepingStatistics(rooms),
     pendingCheckoutRooms: apiStat('departures_pending', checkout.length),
     pendingCheckoutPax: apiStat('departures_pending_pax', occupiedPax(checkout)),
-    checkedOutRooms: Number(roomStore.stats?.departures_checked_out) || 0,
+    checkedOutRooms: apiStat('departures_checked_out'),
     checkedOutPax: apiStat('departures_checked_out_pax'),
     // Dòng 150 (note 27/11): Phòng đến = tổng phòng sẽ đến - tổng phòng đã đến (phòng còn chờ đến).
     arrivalsRooms: apiStat('arrivals_pending', arrivals.length),
@@ -594,7 +601,9 @@ const roomMapStatistics = computed(() => {
     checkedInPax: apiStat('arrivals_checked_in_pax', occupiedPax(occupied)),
     occupiedRooms: apiStat('occupied_current', currentStay.length),
     occupiedPax: apiStat('occupied_current_pax', occupiedPax(currentStay)),
-    earlyCheckoutRooms: Number(roomStore.stats?.early_departures) || 0,
+    extendedStayRooms: apiStat('extended_stays'),
+    extendedStayPax: apiStat('extended_stays_pax'),
+    earlyCheckoutRooms: apiStat('early_departures'),
     earlyCheckoutPax: apiStat('early_departures_pax'),
     hourlyRooms: apiStat('day_rooms'),
     hourlyPax: apiStat('day_rooms_pax'),
@@ -602,7 +611,7 @@ const roomMapStatistics = computed(() => {
     sameDayPax: apiStat('same_day_reservations_pax'),
     walkInRooms: apiStat('walk_in_rooms'),
     walkInPax: apiStat('walk_in_pax'),
-    // Khách đoàn / lẻ theo công tắc GIT của booking (Tiền phòng gửi Master), trên phòng đang ở + đến; tính ở API.
+    // API phân khách lẻ/đoàn theo cờ legacy, fallback về GIT cho booking PMS.
     retailRooms: apiStat('forecast_retail_rooms', retailRooms.length),
     retailPax: apiStat('forecast_retail_pax', occupiedPax(retailRooms)),
     groupRooms: apiStat('forecast_group_rooms', groupRooms.length),
@@ -2137,6 +2146,8 @@ function handleRoomMapShortcut(event) {
     }
   }
 
+  if (!roomMapReady) return
+
   const target = event.target
   if (target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return
   if (currentTab.value !== 'room-map') return
@@ -2614,7 +2625,7 @@ let roomMapSyncActive = false
 let roomMapWasDeactivated = false
 
 function syncRoomMapShortcutListener() {
-  const shouldAttach = roomMapInstanceActive && roomMapReady && currentTab.value === 'room-map'
+  const shouldAttach = roomMapInstanceActive && currentTab.value === 'room-map'
 
   if (shouldAttach && !roomMapKeyboardAttached) {
     window.addEventListener('keydown', handleRoomMapShortcut)
@@ -2627,16 +2638,41 @@ function syncRoomMapShortcutListener() {
 
 async function refreshRoomMapSnapshot() {
   if (currentTab.value !== 'room-map') return
+  const date = rawDate.value
   await Promise.allSettled([
-    roomStore.fetchRooms({ date: rawDate.value, silent: true }),
-    roomStore.fetchStats(rawDate.value),
+    roomStore.fetchRooms({ date, silent: true }),
+    roomStore.fetchStats(date),
+    ...(showStatsModal.value ? [fetchPopupStats(date)] : []),
   ])
 }
 
+async function fetchPopupStats(date = rawDate.value) {
+  const request = ++popupStatsRequest
+  popupStatsError.value = false
+  try {
+    const response = await http.get('/rooms/stats', { params: { date, view: 'room_map_popup', _ts: Date.now() } })
+    if (request !== popupStatsRequest || !showStatsModal.value || date !== rawDate.value) return
+    const stats = response.data?.data
+    if (!Array.isArray(stats?.physical_room_numbers)) {
+      popupStatsError.value = true
+      return
+    }
+    popupStats.value = stats
+  } catch {
+    if (request === popupStatsRequest && showStatsModal.value && date === rawDate.value) {
+      popupStatsError.value = true
+    }
+  }
+}
+
 async function openStatsModal() {
+  popupStats.value = null
   showStatsModal.value = true
-  // Luôn lấy snapshot mới khi mở popup, không dùng số liệu của lần mở trước.
-  await refreshRoomMapSnapshot()
+  const date = rawDate.value
+  await Promise.allSettled([
+    roomStore.fetchRooms({ date, silent: true }),
+    fetchPopupStats(date),
+  ])
 }
 
 function refreshWhenVisible() {
@@ -2695,6 +2731,7 @@ function stopRoomMapSync() {
 
 onMounted(async () => {
   roomMapInstanceActive = true
+  syncRoomMapShortcutListener()
 
   // Fetch system date and set rawDate
   try {
@@ -5123,7 +5160,12 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
           </div>
 
           <!-- Scrollable content -->
-          <div class="p-6 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-5 bg-slate-50 flex-1">
+          <div v-if="popupStatsError" class="p-5 flex items-center gap-3 text-xs text-[#000000D9]" role="alert">
+            <span>Không tải được số liệu thống kê.</span>
+            <button type="button" class="btn-pms-secondary h-8" @click="fetchPopupStats()">Tải lại</button>
+          </div>
+          <div v-else-if="!popupStats" class="p-5 text-xs text-[#000000D9]" role="status">Đang tải số liệu thống kê…</div>
+          <div v-else class="p-6 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-5 bg-slate-50 flex-1">
             <!-- 1. Tổng quan Card -->
             <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
               <h4 class="text-sm font-semibold text-[#000000D9] mb-3 pb-1.5 border-b border-slate-100 uppercase tracking-wide">Tổng quan</h4>
@@ -5231,6 +5273,11 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
                     <td class="font-normal text-sky-700 border-slate-200">Phòng đang ở</td>
                     <td class="text-center font-normal text-sky-700 tabular-nums border-slate-200">{{ roomMapStatistics.occupiedRooms }}</td>
                     <td class="text-center font-normal text-sky-700 tabular-nums border-slate-200">{{ roomMapStatistics.occupiedPax }}</td>
+                  </tr>
+                  <tr class="h-7.5">
+                    <td class="font-normal text-[#000000D9] border-slate-200">Gia hạn lưu trú</td>
+                    <td class="text-center font-normal text-[#000000D9] tabular-nums border-slate-200">{{ roomMapStatistics.extendedStayRooms }}</td>
+                    <td class="text-center font-normal text-[#000000D9] tabular-nums border-slate-200">{{ roomMapStatistics.extendedStayPax }}</td>
                   </tr>
                   <tr class="h-7.5">
                     <td class="font-normal text-[#000000D9] border-slate-200">Trả phòng sớm</td>

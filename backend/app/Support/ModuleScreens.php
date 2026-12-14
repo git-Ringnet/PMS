@@ -48,9 +48,8 @@ final class ModuleScreens
         'hk.create_menu' => ['HK', 'Tạo menu', [
             'view' => ['Xem tạo menu', ['hk.warehouse.manage', 'config.housekeeping.view']],
             'edit' => ['Sửa menu buồng phòng', ['hk.warehouse.manage']],
-            // Task 603: Thêm / Xóa tách khỏi Sửa; vai trò đang sửa được thì được tích sẵn.
-            'add' => ['Thêm nhóm / sản phẩm menu', ['hk.create_menu.edit']],
-            'delete' => ['Xóa nhóm / sản phẩm menu', ['hk.create_menu.edit']],
+            'add' => ['Thêm nhóm / sản phẩm menu', ['hk.create_menu.create', 'hk.create_menu.edit', 'hk.warehouse.manage']],
+            'delete' => ['Xóa nhóm / sản phẩm menu', ['hk.create_menu.edit', 'hk.warehouse.manage']],
         ]],
     ];
 
@@ -150,9 +149,17 @@ final class ModuleScreens
         $db = DB::connection(config('database_domains.system_connection', 'mysql_system'));
         $order = (int) $db->table('permissions')->max('sort_order');
         $application = $db->table('permissions')->where('code', 'like', strtolower($module) . '.%')->value('application_code') ?: 'PMS';
-        foreach ($actions as $action => [$label, $sources]) {
+        foreach ($actions as $action => $definition) {
+            [$label, $sources] = $definition;
+            $dbAction = $definition[2] ?? $action;
             $code = $screen . '.' . $action;
             if ($existing = $db->table('permissions')->where('code', $code)->value('id')) {
+                $db->table('permissions')->where('id', $existing)->update([
+                    'name' => $label,
+                    'screen_name' => $name,
+                    'action' => $dbAction,
+                    'updated_at' => now(),
+                ]);
                 if ($regrant) {
                     self::grantLike($db, $existing, $sources);
                 }
@@ -160,7 +167,7 @@ final class ModuleScreens
             }
             $id = $db->table('permissions')->insertGetId([
                 'code' => $code, 'name' => $label, 'module' => $module, 'application_code' => $application,
-                'screen_code' => $screen, 'screen_name' => $name, 'action' => $action, 'screen_type' => 'screen',
+                'screen_code' => $screen, 'screen_name' => $name, 'action' => $dbAction, 'screen_type' => 'screen',
                 'is_custom' => false, 'sort_order' => ++$order, 'created_at' => now(), 'updated_at' => now(),
             ]);
             self::grantLike($db, $id, $sources);
@@ -197,11 +204,31 @@ final class ModuleScreens
         foreach (self::NEW_SCREENS as $screen => [$module, $name, $actions]) {
             self::createScreen($screen, $module, $name, $actions, $regrant);
         }
+        self::mergeCreateMenuAddPermission();
         foreach (self::ALIASES as [$scope, $base, $target, $name, $viewAlsoFrom]) {
             self::createAlias($scope, $base, $target, $name, true, $viewAlsoFrom, $regrant);
         }
         self::syncMenuItems();
         self::forget();
+    }
+
+    private static function mergeCreateMenuAddPermission(): void
+    {
+        $db = DB::connection(config('database_domains.system_connection', 'mysql_system'));
+        $db->transaction(function () use ($db): void {
+            $legacy = $db->table('permissions')->where('code', 'hk.create_menu.create')->lockForUpdate()->first();
+            if (! $legacy) {
+                return;
+            }
+
+            $permissionId = $db->table('permissions')->where('code', 'hk.create_menu.add')->value('id');
+            if (! $permissionId) {
+                return;
+            }
+
+            self::grantLike($db, (int) $permissionId, [$legacy->code]);
+            $db->table('permissions')->where('id', $legacy->id)->delete();
+        });
     }
 
     /**

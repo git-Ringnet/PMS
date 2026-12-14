@@ -190,11 +190,11 @@ return new class
                             'listMode' => 'header',
                             'className' => 'settlement-header-row',
                             'cells' => [
-                                ['id' => 'settlement_header_date', 'type' => 'text', 'content' => 'Ngày', 'colspan' => 2, 'align' => 'center'],
-                                ['id' => 'settlement_header_method', 'type' => 'text', 'content' => 'Hình thức thanh toán', 'colspan' => 3, 'align' => 'center'],
-                                ['id' => 'settlement_header_note', 'type' => 'text', 'content' => 'Ghi chú', 'colspan' => 2, 'align' => 'center'],
-                                ['id' => 'settlement_header_amount', 'type' => 'text', 'content' => 'Tổng tiền', 'colspan' => 2, 'align' => 'center'],
-                                ['id' => 'settlement_header_user', 'type' => 'text', 'content' => 'NV thanh toán', 'colspan' => 1, 'align' => 'center'],
+                                ['id' => 'settlement_header_date', 'type' => 'text', 'content' => 'Ngày', 'colspan' => 2, 'align' => 'center', 'style' => ['backgroundColor' => '#e2e8f0', 'fontWeight' => 'bold', 'textAlign' => 'center']],
+                                ['id' => 'settlement_header_method', 'type' => 'text', 'content' => 'Hình thức thanh toán', 'colspan' => 2, 'align' => 'center', 'style' => ['backgroundColor' => '#e2e8f0', 'fontWeight' => 'bold', 'textAlign' => 'center']],
+                                ['id' => 'settlement_header_note', 'type' => 'text', 'content' => 'Ghi chú', 'colspan' => 2, 'align' => 'center', 'style' => ['backgroundColor' => '#e2e8f0', 'fontWeight' => 'bold', 'textAlign' => 'center']],
+                                ['id' => 'settlement_header_amount', 'type' => 'text', 'content' => 'Tổng tiền', 'colspan' => 1, 'align' => 'center', 'style' => ['backgroundColor' => '#e2e8f0', 'fontWeight' => 'bold', 'textAlign' => 'center']],
+                                ['id' => 'settlement_header_user', 'type' => 'text', 'content' => 'NV thanh toán', 'colspan' => 3, 'align' => 'center', 'style' => ['backgroundColor' => '#e2e8f0', 'fontWeight' => 'bold', 'textAlign' => 'center']],
                             ],
                         ],
                         [
@@ -205,10 +205,10 @@ return new class
                             'className' => 'settlement-item-row',
                             'cells' => [
                                 ['id' => 'settlement_item_date', 'type' => 'binding', 'binding' => 'item.Date', 'colspan' => 2, 'align' => 'center'],
-                                ['id' => 'settlement_item_method', 'type' => 'binding', 'binding' => 'item.PaymentMethod', 'colspan' => 3, 'align' => 'left'],
+                                ['id' => 'settlement_item_method', 'type' => 'binding', 'binding' => 'item.PaymentMethod', 'colspan' => 2, 'align' => 'left'],
                                 ['id' => 'settlement_item_note', 'type' => 'binding', 'binding' => 'item.Reference', 'colspan' => 2, 'align' => 'left'],
-                                ['id' => 'settlement_item_amount', 'type' => 'binding', 'binding' => 'item.Amount', 'format' => 'number', 'colspan' => 2, 'align' => 'right', 'className' => 'money'],
-                                ['id' => 'settlement_item_user', 'type' => 'binding', 'binding' => 'item.Username', 'colspan' => 1, 'align' => 'center'],
+                                ['id' => 'settlement_item_amount', 'type' => 'binding', 'binding' => 'item.Amount', 'format' => 'number', 'colspan' => 1, 'align' => 'right', 'className' => 'money'],
+                                ['id' => 'settlement_item_user', 'type' => 'binding', 'binding' => 'item.Username', 'colspan' => 3, 'align' => 'center'],
                             ],
                         ],
                         [
@@ -218,8 +218,9 @@ return new class
                             'listMode' => 'footer',
                             'className' => 'settlement-balance-row',
                             'cells' => [
-                                ['id' => 'settlement_balance_label', 'type' => 'text', 'content' => 'Số tiền còn nợ', 'colspan' => 7, 'align' => 'right'],
-                                ['id' => 'settlement_balance_value', 'type' => 'binding', 'binding' => 'row.RemainingAmount', 'format' => 'number', 'colspan' => 3, 'align' => 'right', 'className' => 'money'],
+                                ['id' => 'settlement_balance_label', 'type' => 'text', 'content' => 'Số tiền còn nợ', 'colspan' => 6, 'align' => 'right'],
+                                ['id' => 'settlement_balance_value', 'type' => 'binding', 'binding' => 'row.RemainingAmount', 'format' => 'number', 'colspan' => 1, 'align' => 'right', 'className' => 'money'],
+                                ['id' => 'settlement_balance_spacer', 'type' => 'text', 'content' => '', 'colspan' => 3],
                             ],
                         ],
                     ],
@@ -278,9 +279,9 @@ return new class
       <tr class="pms-group-header" data-group-level="0" data-group-field="DateGroup" data-group-sort="ASC" data-group-enabled-by="parameters.p_group_by_date"><td colspan="10" class="date-group">Ngày: {{row.DateGroup}}</td></tr>
       <tr class="pms-group-header" data-group-level="1" data-group-field="CompanyId" data-group-sort="ASC"><td colspan="5" class="company-group">Công ty: {{row.CompanyName}}</td><td colspan="5" class="max-debt">Công nợ tối đa: {{row.MaxDebt|number}}</td></tr>
       <tr class="pms-detail-row"><td>{{row.BookingId}}</td><td>{{row.Room}}</td><td>{{row.CompanyName}}</td><td>{{row.ArrivalDate}}</td><td>{{row.DepartureDate}}</td><td>{{row.Description}}</td><td class="money">{{row.TotalAmount|number}}</td><td>{{row.Date}}</td><td>{{row.Username}}</td><td class="paid-marker">{{row.PaidMarker}}</td></tr>
-      <tr class="pms-detail-list-row settlement-header-row" data-list-field="SettlementDetails" data-list-mode="header"><td colspan="2">Ngày</td><td colspan="3">Hình thức thanh toán</td><td colspan="2">Ghi chú</td><td colspan="2">Tổng tiền</td><td>NV thanh toán</td></tr>
-      <tr class="pms-detail-list-row settlement-item-row" data-list-field="SettlementDetails"><td colspan="2">{{item.Date}}</td><td colspan="3">{{item.PaymentMethod}}</td><td colspan="2">{{item.Reference}}</td><td colspan="2" class="money">{{item.Amount|number}}</td><td>{{item.Username}}</td></tr>
-      <tr class="pms-detail-list-row settlement-balance-row" data-list-field="SettlementDetails" data-list-mode="footer"><td colspan="7">Số tiền còn nợ</td><td colspan="3" class="money">{{row.RemainingAmount|number}}</td></tr>
+      <tr class="pms-detail-list-row settlement-header-row" data-list-field="SettlementDetails" data-list-mode="header"><td colspan="2">Ngày</td><td colspan="2">Hình thức thanh toán</td><td colspan="2">Ghi chú</td><td>Tổng tiền</td><td colspan="3">NV thanh toán</td></tr>
+      <tr class="pms-detail-list-row settlement-item-row" data-list-field="SettlementDetails"><td colspan="2">{{item.Date}}</td><td colspan="2">{{item.PaymentMethod}}</td><td colspan="2">{{item.Reference}}</td><td class="money">{{item.Amount|number}}</td><td colspan="3">{{item.Username}}</td></tr>
+      <tr class="pms-detail-list-row settlement-balance-row" data-list-field="SettlementDetails" data-list-mode="footer"><td colspan="6">Số tiền còn nợ</td><td class="money">{{row.RemainingAmount|number}}</td><td colspan="3"></td></tr>
       <tr class="pms-group-custom-row company-total-row" data-group-level="1"><td colspan="3" class="total-label">Tổng</td><td colspan="2" class="money company-group-total-value">{{group.sum.TotalAmount|number}}</td><td colspan="2" class="remaining-label">Số tiền còn nợ</td><td colspan="3" class="money company-group-total-value">{{group.sum.RemainingAmount|number}}</td></tr>
     </tbody>
   </table>
@@ -315,7 +316,7 @@ h1 { margin: 0; text-align: center; font-size: 20px; line-height: 1.25; }
 .company-debt-table th, #company_debt_detail_table th, .company-debt-summary th, #company_debt_summary_table th { background: #e2e8f0; color: #334155; text-align: center; font-weight: 700; }
 .company-debt-table td, #company_debt_detail_table td { text-align: center; }
 .company-debt-table td:nth-child(3), .company-debt-table td:nth-child(6), #company_debt_detail_table td:nth-child(3), #company_debt_detail_table td:nth-child(6), .company-debt-summary td:first-child, #company_debt_summary_table td:first-child { text-align: left; }
-.money { text-align: right !important; }
+.money, .company-debt-table td.money, #company_debt_detail_table td.money, .company-debt-summary td.money, #company_debt_summary_table td.money { text-align: right !important; }
 .paid-marker { text-align: center !important; }
 .date-group { color: #334155; background: #f8fafc; font-weight: 700; text-align: left !important; }
 .company-group { background: #fff; font-weight: 700; text-align: left !important; }
@@ -323,9 +324,9 @@ h1 { margin: 0; text-align: center; font-size: 20px; line-height: 1.25; }
 .max-debt-label { float: right; }
 .pms-group-footer td { font-weight: 700; background: #f8fafc; }
 .pms-group-custom-row td { font-weight: 700; background: #f8fafc; }
-.settlement-header-row td { background: #e2e8f0; font-weight: 700; text-align: center !important; }
-.settlement-item-row td { background: #fff; font-size: 8px; }
-.settlement-balance-row td { background: #fff; border-top: 0 !important; font-weight: 700; text-align: right !important; }
+.settlement-header-row td { background: #e2e8f0 !important; font-weight: 700 !important; text-align: center !important; padding: 2px 3px; line-height: 1.05; }
+.settlement-item-row td { background: #fff; font-size: 8px; padding: 2px 3px; line-height: 1.05; }
+.settlement-balance-row td { background: #fff; border-top: 0 !important; font-weight: 700; text-align: right !important; padding: 2px 3px; line-height: 1.05; }
 .total-label { text-align: left !important; }
 .remaining-label { text-align: left !important; }
 .missing-value { color: #64748b; text-align: right !important; }

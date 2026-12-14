@@ -20,7 +20,7 @@ const OUT = path.resolve(ROOT, '../backend/database/data/i18n/ui-strings.json')
 const VI_CHARS = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i
 const MAX_LENGTH = 300
 // Chữ tiếng Việt không dấu hay dùng làm nhãn (không nhận ra được bằng dấu tiếng Việt)
-const UNACCENTED_LABELS = new Set(['STT', 'SL', 'In', 'Xem', 'SĐT'])
+const UNACCENTED_LABELS = new Set(['STT', 'SL', 'In', 'Xem', 'SĐT', 'Doanh thu'])
 // Thuộc tính không phải chữ hiển thị
 const SKIP_ATTRS = new Set(['class', 'style', 'id', 'key', 'ref', 'name', 'type', 'src', 'href', 'to', 'value', 'for', 'role', 'tab', 'd', 'viewBox'])
 

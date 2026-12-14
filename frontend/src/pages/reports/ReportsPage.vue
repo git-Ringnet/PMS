@@ -235,6 +235,7 @@ const effectiveTemplateIdForTab = tab => {
 
 const executedReportForTab = tab => reports.value.find(report => report.code === tab?.executionReportCode)
   || effectiveReportForTab(tab)
+const showDatasetDimensions = computed(() => executedReportForTab(activeTab.value)?.code !== 'CANCELLED_ROOMS')
 
 const reportParameterNames = report => (report?.report_data_source?.parameter_schema || []).map(parameter => parameter.name)
 
@@ -766,8 +767,18 @@ const printReportForTab = (tab) => {
   reportViewer.value?.printAll()
 }
 
-// Nhấp đúp mã BK trong báo cáo: mở màn hình đăng ký của booking ở tab mới để giữ nguyên kết quả báo cáo.
-const openBookingFromReport = (bookingCode) => {
+// Nhấp đúp mã BK trong báo cáo: mở màn hình đăng ký (hoặc Hóa đơn thanh toán đối với công nợ công ty) ở tab mới để giữ nguyên kết quả báo cáo.
+const openBookingFromReport = (payload) => {
+  const isObject = payload && typeof payload === 'object'
+  const bookingCode = isObject ? String(payload.bookingCode || '').trim() : String(payload || '').trim()
+  if (!bookingCode) return
+  if (isObject && payload.target === 'checkout') {
+    const query = { tab: 'checkout', bookingCode }
+    if (payload.roomId) query.roomId = payload.roomId
+    const checkoutTarget = router.resolve({ path: '/frontdesk', query })
+    window.open(checkoutTarget.href, '_blank', 'noopener')
+    return
+  }
   const path = route.path.startsWith('/frontdesk') ? '/frontdesk' : '/reservation'
   const target = router.resolve({ path, query: { tab: 'create-res', bookingCode } })
   window.open(target.href, '_blank', 'noopener')
@@ -1121,8 +1132,8 @@ onBeforeUnmount(() => {
               </button>
             </template>
 
-            <div v-if="activeTab.dataset" class="mt-4 rounded-lg border border-emerald-100 bg-emerald-50 p-3 text-xs font-semibold text-emerald-700">
-              {{ activeTab.dataset.summary?.row_count || 0 }} dòng · {{ activeTab.dataset.fields?.length || 0 }} cột
+            <div v-if="activeTab.dataset && (showDatasetDimensions || activeTab.dataset.summary?.truncated)" class="mt-4 rounded-lg border border-emerald-100 bg-emerald-50 p-3 text-xs font-semibold text-emerald-700">
+              <span v-if="showDatasetDimensions">{{ activeTab.dataset.summary?.row_count || 0 }} dòng · {{ activeTab.dataset.fields?.length || 0 }} cột</span>
               <span v-if="activeTab.dataset.summary?.truncated" class="block text-amber-600">Dữ liệu đã bị giới hạn theo cấu hình Store.</span>
             </div>
           </aside>

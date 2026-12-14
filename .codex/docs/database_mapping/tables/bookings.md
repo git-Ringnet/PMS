@@ -17,6 +17,8 @@
 
 ## Mapping cột
 
+- `SP2000.WalkIn` → `bookings.legacy_walk_in` (`boolean`, nullable, mặc định `NULL`). `sp_195` dùng `1` cho Khách lẻ, `0` cho Khách đoàn. Popup có thể dùng công tắc GIT của PMS với bản ghi `NULL`. Cờ này không liên quan mã nguồn khách `WI` hoặc công tắc gửi tiền phòng Master.
+- Script nhập nhận `0`/`false` và `1`/`true`, giữ `NULL` khi bản xuất bỏ trống. Giá trị khác dừng trước bước xóa dữ liệu đích. Khóa, thứ tự import và dữ liệu đã nhập giữ nguyên, không backfill từ `MasterFolio`.
 - Mapping cấp bảng đã được ghi tại `../TABLE_MAP.md`.
 - Chưa được dùng file này để import production cho đến khi các cột, khóa, nullable/default và quy tắc chuyển đổi được đối chiếu đầy đủ.
 - Khi thay đổi schema hoặc viết import cho bảng này, phải bổ sung mapping từng cột và tác động khóa ngoại tại đây.

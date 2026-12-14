@@ -259,7 +259,7 @@ watch(() => props.selectedReportId, reportId => {
               <input v-model="parameter.label" placeholder="Nhãn hiển thị" class="rounded border border-slate-200 px-2 py-1.5 text-xs" />
               <select v-model="parameter.control" class="rounded border border-slate-200 bg-white px-2 py-1.5 text-xs">
                 <option value="text">Chữ</option><option value="number">Số</option><option value="date">Ngày</option><option value="date-range">Phạm vi ngày</option><option value="multi-select">Nhiều lựa chọn</option>
-                <option value="datetime-local">Ngày giờ</option><option value="select">Danh sách</option><option value="radio">Chọn một</option><option value="checkbox">Bật / tắt</option><option value="hidden">Ẩn</option>
+                <option value="datetime-local">Ngày giờ</option><option value="select">Danh sách</option><option value="radio">Chọn một</option><option value="checkbox">Bật / tắt</option><option value="pill-toggle">Nút gạt nhãn</option><option value="hidden">Ẩn</option>
               </select>
               <input v-model="parameter.default" placeholder="Mặc định" class="rounded border border-slate-200 px-2 py-1.5 text-xs" />
               <label class="text-[10px] text-slate-500"><input v-model="parameter.required" type="checkbox" /> Bắt buộc</label>
@@ -282,6 +282,14 @@ watch(() => props.selectedReportId, reportId => {
                 </label>
                 <label class="text-[10px] font-bold text-slate-500">Các lựa chọn cho dropdown
                   <input :disabled="!!parameter.options_source" :value="optionText(parameter)" @change="updateOptions(parameter, $event.target.value)" placeholder="Ví dụ: Tất cả=ALL, Đảm bảo=GUARANTEED" class="mt-1 w-full rounded border border-slate-200 bg-white px-2 py-1.5 text-xs disabled:bg-slate-100" />
+                </label>
+              </div>
+              <div v-else-if="parameter.control === 'pill-toggle'" class="col-span-5 grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-2">
+                <label class="block text-xs font-bold text-slate-500">Nhãn khi tắt
+                  <input v-model="parameter.inactive_label" placeholder="VD: Hàng bán" class="mt-1 w-full rounded border border-slate-200 bg-white px-2 py-1.5 text-xs" />
+                </label>
+                <label class="block text-xs font-bold text-slate-500">Nhãn khi bật
+                  <input v-model="parameter.active_label" placeholder="VD: Miễn phí" class="mt-1 w-full rounded border border-slate-200 bg-white px-2 py-1.5 text-xs" />
                 </label>
               </div>
               <div v-else-if="parameter.control === 'date-range'" class="col-span-5 rounded-lg bg-slate-50 p-2">

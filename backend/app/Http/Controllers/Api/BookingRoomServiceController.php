@@ -1180,6 +1180,7 @@ class BookingRoomServiceController extends Controller
                 $positive->Edit = 0; $positive->Status = 1; $positive->Pack1 = null; $positive->UpdatedDate = now(); $positive->save();
                 $negative = $bill->replicate(); $negative->Amount = -abs((float) $bill->Amount); $negative->Edit = 1; $negative->Status = 4; $negative->Pack1 = (string) $positive->Ma; $negative->UpdatedDate = now(); $negative->save();
                 $bill->Edit = 1; $bill->Status = 4; $bill->UpdatedDate = now(); $bill->save();
+                $this->relinkHousekeepingBillsAfterTransfer((int) $bill->Ma, (int) $positive->Ma);
                 $details = ServiceBillDetail::where('BillServiceId', $bill->Ma)->get();
                 foreach ($details as $detail) { $p = $detail->replicate(); $p->BillServiceId = $positive->Ma; $p->save(); $n = $detail->replicate(); $n->BillServiceId = $negative->Ma; $n->Amount = -abs((float) $detail->Amount); $n->save(); }
                 $services->each(function (BookingRoomService $service) use ($targetRoom, $targetGuest, $positive) { $copy = $service->replicate(); $service->delete(); if (!$targetRoom) return; $copy->booking_room_id = $targetRoom->id; $copy->guest_id = $targetGuest?->guest_id; $copy->service_bill_id = $positive->Ma; $copy->folio = 1; $copy->note = mb_substr((string)$positive->DescriptionServive, 0, 950); $copy->service_name = mb_substr((string)($service->service_name ?: $positive->DescriptionServive), 0, 950); $copy->posted_at = $service->posted_at; $copy->created_at = $service->created_at; $copy->deleted_at = null; $copy->save(); });
@@ -1498,6 +1499,7 @@ class BookingRoomServiceController extends Controller
                 $bill->Status = 4;
                 $bill->UpdatedDate = now();
                 $bill->save();
+                $this->relinkHousekeepingBillsAfterTransfer((int) $bill->Ma, (int) $positive->Ma);
 
                 foreach (ServiceBillDetail::where('BillServiceId', $bill->Ma)->get() as $detail) {
                     $positiveDetail = $detail->replicate();
@@ -1676,6 +1678,7 @@ class BookingRoomServiceController extends Controller
                 $bill->Status = 4;
                 $bill->UpdatedDate = now();
                 $bill->save();
+                $this->relinkHousekeepingBillsAfterTransfer((int) $bill->Ma, (int) $positive->Ma);
 
                 foreach (ServiceBillDetail::where('BillServiceId', $bill->Ma)->lockForUpdate()->get() as $detail) {
                     $positiveDetail = $detail->replicate();
@@ -2520,6 +2523,13 @@ class BookingRoomServiceController extends Controller
     }
 
     /** Dòng 341: thông số SearchHouseKeeping_AllowHKCorrectBillFO cho phép Buồng phòng hủy bill do Lễ tân post. */
+    private function relinkHousekeepingBillsAfterTransfer(int $fromServiceBillId, int $toServiceBillId): void
+    {
+        // Legacy SP6000 preserves original BookingId/RoomNo/NumOfRoom while moving BillServiceId to the active folio row.
+        HousekeepingServiceBill::where('BillServiceId', $fromServiceBillId)
+            ->update(['BillServiceId' => $toServiceBillId]);
+    }
+
     private function allowHkCorrectFoBill(): bool
     {
         return trim((string) \App\Models\HotelConfig::where('name', 'SearchHouseKeeping_AllowHKCorrectBillFO')->value('value')) === '1';

@@ -17,7 +17,7 @@ class Booking extends Model
         return HotelSetting::bookingCodePrefix() . $this->id;
     }
 
-    protected $hidden = ['registration_status_pk_before_codes'];
+    protected $hidden = ['registration_status_pk_before_codes', 'legacy_walk_in'];
 
     protected $fillable = [
         'is_service_only',

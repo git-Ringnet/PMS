@@ -1,0 +1,30 @@
+# Room Map statistics
+
+- API: `GET /api/rooms/stats?date=YYYY-MM-DD`, served by `RoomController::stats`. Popup Thống kê tại Đặt phòng, Lễ tân và Buồng phòng thêm `view=room_map_popup`. Dashboard và thẻ Sơ đồ phòng tiếp tục gọi theo chế độ mặc định.
+- Lưới Sơ đồ phòng gọi `GET /api/rooms?date=YYYY-MM-DD`. `RoomController::index` lấy lượt có ngày đến trước ngày kế tiếp và ngày đi từ ngày đang xem trở đi. Điều kiện này nhận đúng lượt đến, lượt đi và Day Use cùng ngày khi giá trị ngày có phần giờ.
+- Calculation: `RoomOccupancyStatisticsService::calculate`.
+- UI consumer: `frontend/src/pages/reservation/RoomMapPage.vue`; the early-checkout indicator reads `data.early_departures`.
+- Dòng 150 — popup đếm Trả phòng sớm theo từng lượt lưu trú có `CheckoutDate` đúng ngày xem và số đêm thực tế ít hơn số đêm ban đầu. Pax của dòng này cộng người lớn theo `sp_195`.
+- Dòng 501 — popup loại `SP1100.IsDayUse=0` khỏi tổng phòng, phòng có thể bán và dự báo. Danh sách `physical_room_numbers` lọc các dòng Buồng phòng trong popup. Phòng có thể bán bằng tổng phòng trừ OOO. Phòng trống dự kiến theo `sp_195` trừ cả phòng OOO, OOS và phòng dự kiến ở, tối thiểu 0. Một phòng có cả hai loại khóa chỉ bị trừ một lần.
+- Dòng 501 — COMP yêu cầu mã giá `FOC` và giá bằng 0. Khách lẻ/Khách đoàn đếm từng lượt đủ điều kiện đang ở hoặc đặt đến đúng ngày xem, gồm lượt đang ở có lịch trả trong ngày và lượt COMP/HU. Pax cộng người lớn theo `sp_195`. `SP2000.WalkIn=1` là lẻ, `0` là đoàn. Khi cờ là `NULL`, popup dùng công tắc GIT (`bookings.is_master_room_rate`).
+- Dòng 501 — Day Use cần đồng thời cờ `is_day_use` và ngày đến bằng ngày đi. Day Use và Đặt phòng trong ngày đều tính số phòng và số khách theo từng lượt; một phòng vật lý có hai lượt hợp lệ thì đếm hai lượt.
+- Migration chi nhánh `2026_12_14_110000` thêm hai cờ nullable cho import SSMS. Bản ghi hiện có giữ `NULL`; áp dụng migration trước các lần import sử dụng mapping mới. Chi tiết trong `database_mapping/tables/room_classes.md` và `database_mapping/tables/bookings.md`.
+- Khách vãng lai tính từng lượt lưu trú đến trong ngày có nguồn `WI` (legacy) hoặc `WALKIN` (PMS). Một phòng vật lý có hai lượt hợp lệ được đếm hai lượt.
+- Gia hạn lưu trú lấy phòng đang ở có ngày đi ban đầu đúng ngày xem và ngày đi hiện tại sau ngày ban đầu. Popup hiện số phòng từ `extended_stays` và số khách từ `extended_stays_pax`.
+- Ba dòng Buồng phòng chỉ đếm các mã trạng thái sẵn sàng, sạch và dơ. Mã ưu tiên dọn, không làm phiền, turndown và phòng khóa không bị cộng vào các dòng này. Cờ `is_clean` không ghi đè mã trạng thái.
+- Ở chế độ mặc định, `early_departures` đếm theo số phòng thực tế đã trả đúng ngày xem có số đêm thực tế ít hơn số đêm ban đầu.
+- Day Use có ngày đến bằng ngày đi, chưa check-in được tính là `departures_pending`. Sau khi check-in, lượt này hiện Đang ở và vẫn có lịch trả trong ngày, nên được tính vào `occupied_current` và được trừ khi tính `occupied_projected` theo dòng 150. Sau checkout, lượt này chuyển sang Đã đi theo `CheckoutDate`.
+- Room Map gắn đồng thời `has_arrival_today` và `has_departure_today` cho mọi phòng chưa check-in có ngày đến bằng ngày đi, ở cả ngày vận hành và ngày tương lai.
+- Danh sách `Đã trả` của Room Map lọc theo `BookingRoom.CheckoutDate` (ngày trả thực tế); bản ghi legacy không có trường này mới fallback về `departure_date` (ngày đi kế hoạch).
+- Xem Room Map tương lai dùng đúng ngày đang chọn cho lưới, sáu thẻ đầu trang, danh sách chi tiết và popup Thống kê. Phòng đã đặt được phân loại: ngày đến là `Dự kiến đến`, các ngày trong khoảng `[ngày đến, ngày đi)` là `Dự kiến ở`, ngày đi là `Dự kiến đi`.
+- Khi xem tương lai, thẻ đến hiển thị `phòng đã gán / tổng phòng đến`; thẻ đi hiển thị `phòng dự kiến đi / tổng phòng đi`; thẻ ở và công suất dùng số phòng dự kiến cuối ngày. OOO/OOS đọc lịch khóa hiệu lực tại đúng ngày xem.
+- Room Map không gắn gợi ý booking của ngày kế tiếp vào dữ liệu của ngày tương lai. Store bỏ response danh sách phòng cũ khi người dùng đổi ngày liên tiếp.
+- Dòng 150 bổ sung `extended_stays_pax` trong response hiện có. Route, công thức công suất và các trường Dashboard sử dụng giữ nguyên.
+- UI: Các giá trị số trong bốn khối của modal `THỐNG KÊ` được căn giữa; nhãn trạng thái giữ căn trái.
+- Room Map được `KeepAlive`; tooltip phòng dùng `Teleport` vào `body` phải được đóng trong lifecycle `onDeactivated` để không còn xuất hiện trên màn hình menu PMS sau khi rời Sơ đồ phòng.
+- Thanh thống kê phía trên: thẻ Đã đến, Đã đi, Đang ở, Khóa OOO/OOS và Công suất có chiều rộng tối thiểu, nhãn một dòng; khi hẹp chỉ dải thẻ cuộn ngang để không cắt nội dung hoặc ảnh hưởng các điều khiển bên phải.
+- Bảng Danh sách Room Map dùng chiều rộng tối thiểu 2350px; các cột trạng thái, loại/dạng phòng, thêm giường, yêu cầu đặc biệt, nhận phòng trễ và chuyển phòng kế hoạch đủ rộng để header không bị rút gọn. Khi cần, bảng cuộn ngang cục bộ.
+- Dòng 501 (hoàn thiện bổ sung 2026-12-14):
+  - `RoomOccupancyStatisticsService`: `$forecastQuery` loại reservation chưa gán số phòng thuộc loại phòng ngưng dùng (`is_active = false`), giữ nhất quán với phòng vật lý; `$projectedQuery` ở ngày hệ thống/quá khứ chỉ tính `STATUS_BOOKED` đến đúng ngày xem (tránh booking quá hạn chưa check-in đẩy `COMP`/`HU` vượt `occupied_projected`); `$guestStays` popup ở chế độ xem tương lai (`$isFutureView = true`) tính đúng lượt `BOOKED`/`CHECKED_IN` có mặt trên ngày xem (`arrival_date <= date <= departure_date`); `dayRooms` trong chế độ popup nhận diện Day Use theo cả `booking_rooms.is_day_use` và `bookings.is_day_use` (khớp logic hiển thị lưới `RoomController::index`) khi `arrival_date = departure_date = $dateString`.
+  - `RoomMapPage.vue`: gắn listener phím `Escape` ngay trong `onMounted` (`syncRoomMapShortcutListener`) và cho phép nhấn `Esc` đóng modal `THỐNG KÊ` / `Khóa phòng` / `Cài đặt` ngay cả khi lưới phòng nền đang tải xong dữ liệu (`b/g/c/i/1/2/3` vẫn chờ `roomMapReady`).
+  - i18n: đồng bộ `en.json` và `UNACCENTED_LABELS` (`frontend/scripts/extract-i18n.mjs`) cho `"Gia hạn lưu trú"`, `"Không tải được số liệu thống kê."`, `"Đang tải số liệu thống kê…"`, và `"Doanh thu"` → `"Revenue"`.

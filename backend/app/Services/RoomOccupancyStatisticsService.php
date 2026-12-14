@@ -6,6 +6,8 @@ use App\Models\BookingRoom;
 use App\Models\Room;
 use App\Models\RoomLock;
 use Carbon\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Schema;
 
 class RoomOccupancyStatisticsService
 {
@@ -13,16 +15,22 @@ class RoomOccupancyStatisticsService
      * Tính công suất và các chỉ số dịch chuyển phòng theo ngày nghiệp vụ.
      * Chỉ booking có tình trạng đăng ký được tính availability mới tham gia thống kê.
      */
-    public function calculate(Carbon $date): array
+    public function calculate(Carbon $date, bool $forRoomMapPopup = false): array
     {
         $date = $date->copy()->startOfDay();
         $dateString = $date->toDateString();
         $operationDate = app(RoomAvailabilityService::class)->getSystemDate()->copy()->startOfDay();
         $isFutureView = $date->gt($operationDate);
-        // Checklist Công suất: loại phòng ngưng sử dụng (legacy SP1100.IsDayUse = 0 ~ is_active = 0)
-        // không thuộc tổng phòng / phòng có thể bán, giống các ô phòng trên Room map.
+        $hasLegacyRoomClass = $forRoomMapPopup && Schema::hasColumn('room_classes', 'legacy_is_day_use');
+        $hasLegacyWalkIn = $forRoomMapPopup && Schema::hasColumn('bookings', 'legacy_walk_in');
+        // Phòng ngưng sử dụng trong PMS và loại phòng legacy bị loại khỏi công suất.
         $physicalRooms = Room::physical()
-            ->whereHas('roomClass', fn ($query) => $query->where('is_active', true))
+            ->whereHas('roomClass', function ($query) use ($hasLegacyRoomClass) {
+                $query->where('is_active', true);
+                if ($hasLegacyRoomClass) {
+                    $query->where(fn ($legacy) => $legacy->whereNull('legacy_is_day_use')->orWhere('legacy_is_day_use', true));
+                }
+            })
             ->get(['room_number', 'room_status_code']);
         $physicalRoomNumbers = $physicalRooms->pluck('room_number')->values();
 
@@ -63,6 +71,8 @@ class RoomOccupancyStatisticsService
         // và popup Thống kê hệ thống cũ (131 - OOO 2 = 129). Cũng là mẫu số công suất.
         $saleableRooms = max(0, $totalRooms - $ooo);
         $occupancyBaseRooms = $saleableRooms;
+        // sp_195 trừ cả OOO và OOS khi tính Phòng trống của popup.
+        $vacantBaseRooms = $forRoomMapPopup ? $totalRooms - $unavailableRoomNumbers->count() : $saleableRooms;
 
         $availabilityQuery = fn () => BookingRoom::query()
             ->stayOnly()
@@ -75,9 +85,16 @@ class RoomOccupancyStatisticsService
         // Reservation chưa gán số phòng vẫn giữ một phòng trong dự báo cuối ngày.
         // Dòng đã gán chỉ được tính nếu là phòng thật và không bị khóa OOO/OOS.
         $forecastQuery = fn () => $availabilityQuery()
-            ->where(function ($query) use ($physicalRoomNumbers, $unavailableRoomNumbers) {
-                $query->whereNull('room_number')
-                    ->orWhere('room_number', '')
+            ->where(function ($query) use ($physicalRoomNumbers, $unavailableRoomNumbers, $hasLegacyRoomClass) {
+                $query->where(function ($unassigned) use ($hasLegacyRoomClass) {
+                    $unassigned->where(fn ($number) => $number->whereNull('room_number')->orWhere('room_number', ''));
+                    $unassigned->whereDoesntHave('roomClass', function ($class) use ($hasLegacyRoomClass) {
+                        $class->where('is_active', false);
+                        if ($hasLegacyRoomClass) {
+                            $class->orWhere('legacy_is_day_use', false);
+                        }
+                    });
+                })
                     ->orWhere(function ($assigned) use ($physicalRoomNumbers, $unavailableRoomNumbers) {
                         $assigned->whereIn('room_number', $physicalRoomNumbers)
                             ->whereNotIn('room_number', $unavailableRoomNumbers);
@@ -86,10 +103,18 @@ class RoomOccupancyStatisticsService
 
         $projectedQuery = fn () => $forecastQuery()
                 ->whereDate('arrival_date', '<=', $dateString)
-                ->where(function ($query) use ($dateString) {
-                    $query->where(function ($active) use ($dateString) {
-                        $active->whereIn('status', [BookingRoom::STATUS_BOOKED, BookingRoom::STATUS_CHECKED_IN])
-                            ->whereDate('departure_date', '>', $dateString);
+                ->where(function ($query) use ($dateString, $isFutureView) {
+                    $query->where(function ($active) use ($dateString, $isFutureView) {
+                        $active->where(function ($stays) use ($dateString, $isFutureView) {
+                            $stays->where('status', BookingRoom::STATUS_CHECKED_IN)
+                                ->orWhere(function ($booked) use ($dateString, $isFutureView) {
+                                    $booked->where('status', BookingRoom::STATUS_BOOKED);
+                                    if (!$isFutureView) {
+                                        // Ngày hệ thống/quá khứ: phòng đặt quá hạn chưa check-in từ hôm trước không nằm trong Đang ở/Dự kiến đến.
+                                        $booked->whereDate('arrival_date', $dateString);
+                                    }
+                                });
+                        })->whereDate('departure_date', '>', $dateString);
                     })->orWhere(function ($historical) use ($dateString) {
                         $historical->whereIn('status', [BookingRoom::STATUS_CHECKED_OUT, BookingRoom::STATUS_MOVED])
                             ->whereDate('CheckoutDate', '>', $dateString);
@@ -97,10 +122,29 @@ class RoomOccupancyStatisticsService
                 });
         // Tiền từ rpt_room_forecast (nếu có) ghi đè số tạm tính từ giá phòng.
         $forecastBreakdown = array_merge(
-            $this->forecastBreakdown($projectedQuery(), $occupancyBaseRooms),
-            $this->guestTypeBreakdown($forecastQuery(), $dateString),
+            $this->forecastBreakdown($projectedQuery(), $occupancyBaseRooms, $forRoomMapPopup),
             $this->forecastMoney($date, $saleableRooms)
         );
+        if ($forRoomMapPopup) {
+            // sp_195 tính theo lượt đang ở hoặc có lịch đến trong ngày, kể cả lượt sẽ trả hôm nay.
+            $bookingColumns = $hasLegacyWalkIn ? 'id,is_master_room_rate,legacy_walk_in' : 'id,is_master_room_rate';
+            $guestStays = $forecastQuery()
+                ->when(
+                    $isFutureView,
+                    fn ($query) => $query
+                        ->whereIn('status', [BookingRoom::STATUS_BOOKED, BookingRoom::STATUS_CHECKED_IN])
+                        ->whereDate('arrival_date', '<=', $dateString)
+                        ->whereDate('departure_date', '>=', $dateString),
+                    fn ($query) => $query->where(fn ($current) => $current
+                        ->where('status', BookingRoom::STATUS_CHECKED_IN)
+                        ->orWhere(fn ($booked) => $booked
+                            ->where('status', BookingRoom::STATUS_BOOKED)
+                            ->whereDate('arrival_date', $dateString)))
+                )
+                ->with('booking:'.$bookingColumns)
+                ->get(['booking_id', 'adults']);
+            $forecastBreakdown += $this->guestTypeBreakdown($guestStays, fn ($room) => (int) $room->adults, $hasLegacyWalkIn);
+        }
 
         // Xem tương lai (note 30/10): chưa có check-in thực tế ở ngày đó, nên "đang ở" là phòng đã ở từ trước
         // và còn ở qua ngày xem (đặt trước hoặc đang ở hiện tại); phòng đến trong ngày xem thuộc "Đến",
@@ -176,17 +220,19 @@ class RoomOccupancyStatisticsService
             true
         );
 
-        // Link Hotel nhận diện checkout sớm bằng số đêm thực tế nhỏ hơn số đêm đặt ban đầu.
+        // sp_195 đếm từng lượt trả sớm và tổng số người lớn của các lượt đó.
         $earlyDepartures = $this->summarize(
             $assignedPhysicalQuery()
                 ->where('status', BookingRoom::STATUS_CHECKED_OUT)
                 ->whereDate('CheckoutDate', $dateString)
-                ->whereColumn('ActutalNumOfDays', '<', 'NumOfDays')
+                ->whereColumn('ActutalNumOfDays', '<', 'NumOfDays'),
+            perStay: $forRoomMapPopup,
+            adultsOnly: $forRoomMapPopup
         );
         $extendedStays = $this->summarize(
             $assignedPhysicalQuery()
                 ->where('status', BookingRoom::STATUS_CHECKED_IN)
-                ->whereDate('planned_departure_date', '<=', $dateString)
+                ->whereDate('planned_departure_date', $dateString)
                 ->whereColumn('departure_date', '>', 'planned_departure_date')
         );
 
@@ -197,9 +243,18 @@ class RoomOccupancyStatisticsService
                     BookingRoom::STATUS_CHECKED_IN,
                     BookingRoom::STATUS_CHECKED_OUT,
                 ])
-                ->where('is_day_use', true)
+                ->when(
+                    $forRoomMapPopup,
+                    fn ($query) => $query
+                        ->whereDate('departure_date', $dateString)
+                        ->where(fn ($dayUse) => $dayUse
+                            ->where('is_day_use', true)
+                            ->orWhereHas('booking', fn ($booking) => $booking->where('is_day_use', true))),
+                    fn ($query) => $query->where('is_day_use', true)
+                )
                 ->whereDate('arrival_date', $dateString),
-            true
+            includeUnassigned: true,
+            perStay: $forRoomMapPopup
         );
         $sameDayReservations = $this->summarize(
             $forecastQuery()
@@ -210,7 +265,8 @@ class RoomOccupancyStatisticsService
                 ])
                 ->whereDate('arrival_date', $dateString)
                 ->whereHas('booking', fn ($query) => $query->whereDate('booking_date', $dateString)),
-            true
+            includeUnassigned: true,
+            perStay: $forRoomMapPopup
         );
         $walkIns = $this->summarize(
             $forecastQuery()
@@ -220,7 +276,8 @@ class RoomOccupancyStatisticsService
                     BookingRoom::STATUS_CHECKED_OUT,
                 ])
                 ->whereDate('arrival_date', $dateString)
-                ->whereHas('booking.customerSource', fn ($query) => $query->where('code', 'WALKIN')),
+                ->whereHas('booking.customerSource', fn ($query) => $query->whereIn('code', ['WI', 'WALKIN'])),
+            true,
             true
         );
 
@@ -252,7 +309,7 @@ class RoomOccupancyStatisticsService
             'occupied_current_pax' => $occupiedCurrent['pax'],
             'occupied_projected' => $occupiedProjected,
             'occupied_projected_pax' => $occupiedProjectedPax,
-            'vacant_projected' => max(0, $saleableRooms - $occupiedProjected),
+            'vacant_projected' => max(0, $vacantBaseRooms - $occupiedProjected),
             'occupancy_rate' => $occupancyBaseRooms > 0
                 ? round(($occupiedProjected / $occupancyBaseRooms) * 100, 2)
                 : 0,
@@ -273,13 +330,14 @@ class RoomOccupancyStatisticsService
             'early_departures' => $earlyDepartures['rooms'],
             'early_departures_pax' => $earlyDepartures['pax'],
             'extended_stays' => $extendedStays['rooms'],
+            'extended_stays_pax' => $extendedStays['pax'],
             'day_rooms' => $dayRooms['rooms'],
             'day_rooms_pax' => $dayRooms['pax'],
             'same_day_reservations' => $sameDayReservations['rooms'],
             'same_day_reservations_pax' => $sameDayReservations['pax'],
             'walk_in_rooms' => $walkIns['rooms'],
             'walk_in_pax' => $walkIns['pax'],
-        ] + $forecastBreakdown;
+        ] + $forecastBreakdown + ($forRoomMapPopup ? ['physical_room_numbers' => $physicalRoomNumbers->all()] : []);
     }
 
     /**
@@ -287,7 +345,7 @@ class RoomOccupancyStatisticsService
      * $perStay: đếm theo từng lượt ở (booking_room) như legacy sp_178 (count(*) SP2100) — dùng cho Đến/Đi,
      * vì một phòng có thể trả khách rồi bán tiếp lượt trong ngày (ngày đến = ngày đi) trong cùng một ngày.
      */
-    private function summarize($query, bool $includeUnassigned = false, bool $perStay = false): array
+    private function summarize($query, bool $includeUnassigned = false, bool $perStay = false, bool $adultsOnly = false): array
     {
         $rows = $query
             ->get(['id', 'room_number', 'adults', 'children_qty', 'babies'])
@@ -303,28 +361,27 @@ class RoomOccupancyStatisticsService
 
         return [
             'rooms' => $rows->count(),
-            'pax' => (int) $rows->sum(fn ($room) =>
-                (int) $room->adults + (int) $room->children_qty + (int) $room->babies
-            ),
+            'pax' => $adultsOnly ? (int) $rows->sum('adults') : (int) $rows->sum($this->guestCount(...)),
         ];
     }
 
     /**
      * Dự báo cuối ngày tách theo mã giá, tính trên cùng tập phòng dự kiến cuối ngày với "Phòng ở"
-     * (trước đây giao diện tự tính từ ô phòng nên lệch với tổng).
-     * - COMP: giá 0đ và gán mã giá FOC.  - HU: mã giá HU / House Use.  - Nội bộ: mã giá nội bộ / internal.
+     * Popup tính COMP khi mã FOC có giá 0đ. Phòng nội bộ dùng mã HU / House Use.
      */
-    private function forecastBreakdown($query, int $occupancyBaseRooms): array
+    private function forecastBreakdown($query, int $occupancyBaseRooms, bool $forRoomMapPopup): array
     {
         $rows = $query
-            ->get(['id', 'room_number', 'adults', 'children_qty', 'babies', 'rate', 'rate_code'])
+            ->when(!$forRoomMapPopup, fn ($query) => $query->with('booking:id,is_master_room_rate'))
+            ->get(['id', 'booking_id', 'room_number', 'adults', 'children_qty', 'babies', 'rate', 'rate_code'])
             ->unique(fn ($room) => $room->room_number ? 'room:'.$room->room_number : 'booking-room:'.$room->id)
             ->values();
         $code = fn ($room) => strtoupper(trim((string) $room->rate_code));
-        // Dòng 150 (note 27/11): phòng COMP = giá 0đ (hoặc mã giá COMP và giá 0); phòng nội bộ = phòng có mã giá HU.
         $isHu = fn ($room) => (bool) preg_match('/(^|[^A-Z])HU([^A-Z]|$)|HOUSE\s*USE/', $code($room));
-        $isComp = fn ($room) => (float) $room->rate == 0.0 && !$isHu($room);
-        $pax = fn ($list) => (int) $list->sum(fn ($room) => (int) $room->adults + (int) $room->children_qty + (int) $room->babies);
+        // Dòng 501 yêu cầu đồng thời mã FOC và giá 0 cho popup.
+        $isComp = fn ($room) => !$isHu($room) && (float) $room->rate == 0.0
+            && (!$forRoomMapPopup || ($room->rate !== null && $code($room) === 'FOC'));
+        $pax = fn ($list) => (int) $list->sum($this->guestCount(...));
         $rate = fn (int $rooms) => $occupancyBaseRooms > 0 ? round($rooms / $occupancyBaseRooms * 100, 2) : 0;
 
         $comp = $rows->filter($isComp);
@@ -332,8 +389,9 @@ class RoomOccupancyStatisticsService
         $internal = $hu; // Dòng 150: dòng "Phòng nội bộ" = phòng mã giá HU.
         $chargeable = $rows->reject(fn ($room) => $isComp($room) || $isHu($room));
         $revenue = (float) $chargeable->sum(fn ($room) => (float) $room->rate);
+        $guestTypes = $forRoomMapPopup ? [] : $this->guestTypeBreakdown($chargeable, $this->guestCount(...));
 
-        return [
+        return $guestTypes + [
             'forecast_chargeable_rooms' => $chargeable->count(),
             'forecast_chargeable_pax' => $pax($chargeable),
             'forecast_chargeable_rate' => $rate($chargeable->count()),
@@ -351,36 +409,25 @@ class RoomOccupancyStatisticsService
         ];
     }
 
-    /**
-     * Khách lẻ / Khách đoàn (popup Thống kê) như hệ thống web cũ: tính trên các phòng có khách trong ngày
-     * (đang ở, kể cả phòng chưa trả, + phòng đến) — tổng = Đang ở + Phòng đến, không phải "Phòng ở" cuối ngày.
-     * Khách đoàn = booking bật công tắc GIT ("Tiền phòng gửi Master" = bookings.is_master_room_rate);
-     * dòng 19: GIT chính là tiền phòng gửi Master. Không dùng bookings.is_git (luôn = 1).
-     */
-    private function guestTypeBreakdown($query, string $dateString): array
+    private function guestTypeBreakdown(Collection $stays, callable $guestCount, bool $hasLegacyWalkIn = false): array
     {
-        $rows = $query
-            ->whereIn('status', [BookingRoom::STATUS_BOOKED, BookingRoom::STATUS_CHECKED_IN])
-            ->whereDate('arrival_date', '<=', $dateString)
-            ->whereDate('departure_date', '>=', $dateString)
-            ->get(['id', 'booking_id', 'room_number', 'adults', 'children_qty', 'babies'])
-            // Đếm theo từng lượt ở như hệ thống cũ (lẻ + đoàn = Đang ở + Phòng đến): một phòng vừa đi vừa đến
-            // trong ngày là 2 lượt.
-            ->unique('id')
-            ->values();
-        $gitBookings = \App\Models\Booking::whereIn('id', $rows->pluck('booking_id')->unique()->all())
-            ->pluck('is_master_room_rate', 'id');
-        $isGroup = fn ($room) => (bool) ($gitBookings[$room->booking_id] ?? false);
-        $pax = fn ($list) => (int) $list->sum(fn ($room) => (int) $room->adults + (int) $room->children_qty + (int) $room->babies);
-        $group = $rows->filter($isGroup);
-        $retail = $rows->reject($isGroup);
+        [$group, $retail] = $stays->partition(function (BookingRoom $room) use ($hasLegacyWalkIn) {
+            $walkIn = $hasLegacyWalkIn ? $room->booking?->legacy_walk_in : null;
+
+            return $walkIn === null ? (bool) $room->booking?->is_master_room_rate : !(bool) $walkIn;
+        });
 
         return [
             'forecast_group_rooms' => $group->count(),
-            'forecast_group_pax' => $pax($group),
+            'forecast_group_pax' => (int) $group->sum($guestCount),
             'forecast_retail_rooms' => $retail->count(),
-            'forecast_retail_pax' => $pax($retail),
+            'forecast_retail_pax' => (int) $retail->sum($guestCount),
         ];
+    }
+
+    private function guestCount(BookingRoom $room): int
+    {
+        return (int) $room->adults + (int) $room->children_qty + (int) $room->babies;
     }
 
     /**

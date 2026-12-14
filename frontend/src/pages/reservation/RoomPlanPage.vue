@@ -1813,8 +1813,12 @@ async function loadBookings(options) {
           const arrivalStr = br.arrival_date ? toLocalDateStr(br.arrival_date) : (b.arrival_date ? toLocalDateStr(b.arrival_date) : '')
           const departureStr = br.departure_date ? toLocalDateStr(br.departure_date) : (b.departure_date ? toLocalDateStr(b.departure_date) : '')
           const arrivalTime = br.arrival_time || standardCheckInTime.value
-          const departureTime = br.departure_time || standardCheckOutTime.value
           const isDayUse = Boolean(br.is_day_use ?? b.is_day_use)
+          const isCheckedOutSameDay = Number(br.status) === 2 && Boolean(arrivalStr) && arrivalStr === departureStr
+          const isCheckedOutDayUse = isDayUse && isCheckedOutSameDay
+          const departureTime = (isCheckedOutDayUse && br.CheckoutTime)
+            ? br.CheckoutTime
+            : (br.departure_time || standardCheckOutTime.value)
 
           // Dòng 474 (note 26/11): phòng đang ở chỉ liệt kê khách còn ở (bỏ khách đã check out/hủy/đã chuyển).
           const roomGuests = br.guests || []
@@ -1848,9 +1852,9 @@ async function loadBookings(options) {
             registrationStatusId: registrationStatus?.booking_status_id ?? b.registration_status_id ?? null,
             registrationStatusName,
             registrationStatusColor,
-            // The source segment was already replaced by the active target
-            // room. It is display-only history and must not alter OCC/AV.
-            isAvailability: isMoveHistory
+            // The source segment and checked-out Day Use stays are display-only
+            // history on the timeline and must not alter OCC/AV.
+            isAvailability: (isMoveHistory || isCheckedOutDayUse)
               ? false
               : (registrationStatus.is_availability === undefined
                 ? true
@@ -2243,7 +2247,7 @@ function isCellOccupied(roomNo, date) {
     : formatDateStr(date)
 
   return roomBookings.some(bk => {
-    if (bk.isMoveHistory) return false
+    if (bk.isMoveHistory || isCheckedOutDayUseBooking(bk)) return false
     const checkInDateStr = formatDateStr(parseDateTime(bk.checkIn))
     const checkOutDateStr = formatDateStr(parseDateTime(bk.checkOut))
 
@@ -2812,6 +2816,7 @@ const processedBookings = computed(() => {
     const isSameDayStay = !isLockItem && checkInDateStr === checkOutDateStr
     const dayUseLayout = resolveRoomPlanDayUseLayout({
       isDayUse: isSameDayStay,
+      status: isPersistedDayUse ? bk.status : null,
       showNights: showNights.value,
       arrivalTime: bk.arrival_time,
       departureTime: bk.departure_time,
@@ -2852,6 +2857,7 @@ const processedBookings = computed(() => {
     const checkInFull = formatFullDateTime(checkInDate)
     const checkOutFull = formatFullDateTime(checkOutDate)
 
+    const isCheckedOutDayUse = isCheckedOutDayUseBooking(bk)
     const item = {
       ...bk,
       startIndex: startIdx,
@@ -2870,10 +2876,10 @@ const processedBookings = computed(() => {
       showCheckOutIndicator,
       isDayUseLayout: Boolean(dayUseLayout),
       dayUseLayoutFallback: Boolean(dayUseLayout?.isFallback),
-      // Dòng 322: day use đã check out vẫn hiện trên lưới nhưng không đếm OCC.
-      isAvailability: isCheckedOutDayUseBooking(bk) ? false : bk.isAvailability,
+      isCheckedOutDayUse,
+      isAvailability: isCheckedOutDayUse ? false : bk.isAvailability,
       // Dòng 395: giai đoạn giữ phòng để phát hiện trùng số phòng.
-      _range: bk.isMoveHistory || isCheckedOutDayUseBooking(bk) ? null : roomPlanStayRange({
+      _range: (bk.isMoveHistory || isCheckedOutDayUse) ? null : roomPlanStayRange({
         start: checkInDateStr,
         end: checkOutDateStr,
         isLock: isLockItem,
@@ -2936,7 +2942,7 @@ const dynamicStats = computed(() => {
   // Keep them out of the room grid, but subtract them from AV like the legacy availability rule.
   const unassignedOccByDay = Array(numDays).fill(null).map(() => [])
   bookings.value.forEach(item => {
-    if (!item.isVirtual || !item.isAvailability || item.type === 'OOO' || item.type === 'OOS') return
+    if (!item.isVirtual || !item.isAvailability || isCheckedOutDayUseBooking(item) || item.type === 'OOO' || item.type === 'OOS') return
     if (!matchesRoomPlanBookingFilters(item)) return
     if (selectedRoomTypes.value.length > 0 && !selectedRoomTypes.value.includes(item.typeClass)) return
 
@@ -2964,7 +2970,7 @@ const dynamicStats = computed(() => {
       const items = processedBookings.value[roomNo] || []
       
       const hasGuest = items.some(item => {
-        if (!item.isAvailability || item.type === 'OOO' || item.type === 'OOS') return false
+        if (!item.isAvailability || isCheckedOutDayUseBooking(item) || item.type === 'OOO' || item.type === 'OOS') return false
         return item.isDayUse
           ? idx === item.startIndex
           : idx >= item.startIndex && idx < item.endIndex
@@ -3637,7 +3643,7 @@ async function handleResizeMouseUp(event) {
 }
 
 function handleBookingContextMenu(booking, event) {
-  if (booking.isMoveHistory) return
+  if (booking.isMoveHistory || isCheckedOutDayUseBooking(booking)) return
 
   event.preventDefault()
   event.stopPropagation()
@@ -4089,7 +4095,8 @@ function handleDragStart(bk, event) {
 
 function handleBookingPointerDown(bk, event) {
   if (isHousekeepingModule.value) return
-  if (bk.isMoveHistory) return
+  if (bk.isMoveHistory || isCheckedOutDayUseBooking(bk)) return
+  if (event.ctrlKey || event.metaKey) return
   if (event.button !== 0) return
   if (event.target.closest('[data-room-plan-resize-handle], [data-room-plan-split-handle]')) return
   if (splittingBooking.value) return
@@ -4476,7 +4483,7 @@ async function handleDrop(targetRoom, targetDay, event) {
       const roomBookings = processedBookings.value[rKey] || processedBookings.value[targetRoomNumber] || []
 
       const isLockedOrOccupied = roomBookings.some(b => {
-        if (b.isMoveHistory || b.bookingRoomId === bk.bookingRoomId) return false
+        if (b.isMoveHistory || isCheckedOutDayUseBooking(b) || b.bookingRoomId === bk.bookingRoomId) return false
         const startStr = formatDateStr(parseDateTime(b.checkIn))
         const endStr = formatDateStr(parseDateTime(b.checkOut))
         const isLockItem = b.code === 'LOCK' || b.type === 'OOO' || b.type === 'OOS'
@@ -5476,14 +5483,14 @@ function getRoomStatusIconName(item) {
                     @mouseenter="showTooltip(bk, $event)"
                     @mousemove="updateTooltipPosition($event)"
                     @mouseleave="hideTooltip"
-                    @click="!bk.isMoveHistory && $event.stopPropagation()"
+                    @click="(!bk.isMoveHistory && !bk.isCheckedOutDayUse) && $event.stopPropagation()"
                     @dblclick.prevent.stop="handleBookingDblClick(bk)"
                     @contextmenu="handleBookingContextMenu(bk, $event)"
                     draggable="false"
                     @pointerdown="handleBookingPointerDown(bk, $event)"
                     class="absolute top-[2px] h-[33px] border-t border-b flex items-center text-xs font-normal leading-tight select-none shadow-xs hover:brightness-95 hover:shadow-md transition-[filter,box-shadow] duration-150"
                     :class="[
-                      bk.isMoveHistory ? 'z-[1]' : 'z-10',
+                      (bk.isMoveHistory || bk.isCheckedOutDayUse) ? 'z-[1]' : 'z-10',
                       isBookingMatched(bk) ? getBookingClass(bk.type) : 'bg-slate-100 text-slate-400 border-slate-200 opacity-60',
                       splittingBooking?.bookingRoomId === bk.bookingRoomId ? 'z-30 overflow-visible' : 'overflow-hidden',
                       draggedBooking?.bookingRoomId === bk.bookingRoomId ? 'opacity-0' : '',
@@ -5516,7 +5523,7 @@ function getRoomStatusIconName(item) {
                     ></i>
                     <!-- Left resize handle -->
                     <div 
-                      v-if="!isHousekeepingModule && !bk.isMoveHistory && bk.code !== 'LOCK' && bk.isCheckInVisible"
+                      v-if="!isHousekeepingModule && !bk.isMoveHistory && !bk.isCheckedOutDayUse && bk.code !== 'LOCK' && bk.isCheckInVisible"
                       data-room-plan-resize-handle
                       class="absolute top-0 bottom-0 left-0 w-2 z-20 select-none"
                       :style="{ cursor: Number(hotelSettings?.RoomPlan_AllowChangeArrivalDate) === 1 ? 'w-resize' : 'not-allowed' }"
@@ -5525,7 +5532,7 @@ function getRoomStatusIconName(item) {
 
                     <!-- Right resize handle -->
                     <div 
-                      v-if="!isHousekeepingModule && !bk.isMoveHistory && bk.code !== 'LOCK' && bk.isCheckOutVisible"
+                      v-if="!isHousekeepingModule && !bk.isMoveHistory && !bk.isCheckedOutDayUse && bk.code !== 'LOCK' && bk.isCheckOutVisible"
                       data-room-plan-resize-handle
                       class="absolute top-0 bottom-0 right-0 w-2 z-20 select-none"
                       style="cursor: e-resize;"

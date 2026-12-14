@@ -78,6 +78,7 @@ class RoomController extends Controller
             ? \Carbon\Carbon::parse($request->date)
             : $avService->getSystemDate();
         $sysDateStr = $systemDate->toDateString();
+        $tomorrowDate = $systemDate->copy()->addDay()->toDateString();
         $isFutureView = $systemDate->copy()->startOfDay()->gt($avService->getSystemDate()->copy()->startOfDay());
 
         // Tải các phòng đang được đặt/đang ở hôm nay
@@ -88,13 +89,9 @@ class RoomController extends Controller
                 \App\Models\BookingRoom::STATUS_BOOKED,
                 \App\Models\BookingRoom::STATUS_CHECKED_IN
             ])
-            ->where(function($q) use ($sysDateStr) {
-                $q->where(function($sub) use ($sysDateStr) {
-                    $sub->where('arrival_date', '<=', $sysDateStr)
-                        ->where('departure_date', '>', $sysDateStr);
-                })->orWhere('arrival_date', $sysDateStr)
-                  ->orWhere('departure_date', $sysDateStr);
-            })
+            // Lấy cả lượt đến và lượt đi của ngày đang xem, kể cả khi cột ngày có phần giờ.
+            ->where('arrival_date', '<', $tomorrowDate)
+            ->where('departure_date', '>=', $sysDateStr)
             ->with([
                 'booking.company',
                 'booking.customerSource',
@@ -117,7 +114,6 @@ class RoomController extends Controller
             ->pluck('booking_room_id')
             ->flip();
 
-        $tomorrowDate = $systemDate->copy()->addDay()->toDateString();
         $bookingRoomsTomorrow = \App\Models\BookingRoom::whereNotNull('room_number')
             ->stayOnly()
             ->whereHas('booking.registrationStatus', fn ($query) => $query->where('is_availability', 1))
@@ -1042,7 +1038,7 @@ class RoomController extends Controller
             : $avService->getSystemDate();
 
         $occupancyStats = app(\App\Services\RoomOccupancyStatisticsService::class)
-            ->calculate($systemDate);
+            ->calculate($systemDate, forRoomMapPopup: $request->query('view') === 'room_map_popup');
 
         return response()->json([
             'success' => true,

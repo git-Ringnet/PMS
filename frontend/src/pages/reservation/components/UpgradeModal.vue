@@ -257,15 +257,44 @@ const activeRoomRateCodes = computed(() => {
 // Dòng 526: lấy giá theo mã giá như màn đăng ký (mã giá theo ngày lấy theo lịch giá của ngày đến).
 function getRateCodePrice(rateCodeMa, classId) {
   if (!rateCodeMa || !classId) return null
-  const targetClass = props.roomClasses?.find(c => c.id === Number(classId))
-  const targetForm = props.roomForms?.find(f => f.id === Number(upgradeTargetFormId.value))
-  return resolveRateCodePrice(props.roomRateCodes, {
+  const matchedRc = props.roomRateCodes?.find(rc => rc.Ma === rateCodeMa || rc.code === rateCodeMa)
+  if (!matchedRc) return null
+
+  const matchedClass = props.roomClasses?.find(c => Number(c.id) === Number(classId))
+  const matchedForm = props.roomForms?.find(f => Number(f.id) === Number(upgradeTargetFormId.value))?.name
+    || matchedClass?.room_form_name
+    || props.roomForms?.find(f => Number(f.id) === Number(matchedClass?.room_form_id))?.name
+    || ''
+  const targetDate = props.targetRooms?.[0]?.checkIn || props.targetRooms?.[0]?.arrival_date || ''
+  const resolved = resolveRateCodePrice([matchedRc], {
     rateCode: rateCodeMa,
-    roomClassCode: targetClass?.code,
-    roomForm: targetForm?.name || targetClass?.room_form_name,
-    date: props.targetRooms?.[0]?.checkIn,
+    roomClassCode: matchedClass?.code || '',
+    roomForm: matchedForm,
+    date: targetDate,
     roomClassId: classId,
   })
+  if (resolved !== null && resolved > 0) return resolved
+
+  // 1. Fallback theo ratePlans & Period khóa roomClassId (legacy)
+  const plans = matchedRc.rate_plans || matchedRc.ratePlans || []
+  for (const plan of plans) {
+    if (plan.Period) {
+      let periodObj = plan.Period
+      if (typeof periodObj === 'string') {
+        try { periodObj = JSON.parse(periodObj) } catch (e) { periodObj = {} }
+      }
+      if (periodObj[classId]) {
+        const price = Number(periodObj[classId])
+        if (!isNaN(price) && price > 0) return price
+      }
+    }
+  }
+
+  // 2. Tra cứu Value / Gia / price
+  const valPrice = Number(matchedRc.Value || matchedRc.Gia || matchedRc.price || 0)
+  if (!isNaN(valPrice) && valPrice > 0) return valPrice
+
+  return resolved === 0 ? 0 : null
 }
 
 function updateUpgradePrice() {
@@ -423,9 +452,7 @@ async function confirmUpgrade() {
           const data = { room_class_id: classId }
           if (upgradeChangePrice.value) {
             data.rate = Number(upgradeTargetPrice.value)
-            if (upgradeTargetRateCode.value) {
-              data.rate_code = upgradeTargetRateCode.value
-            }
+            data.rate_code = upgradeTargetRateCode.value || null
           }
           const res = await upgradeRoom(props.bookingId, r.bookingRoomId, data)
           if (res.data?.success) {
@@ -437,10 +464,10 @@ async function confirmUpgrade() {
               r.type = matchedClass.name
               r.shape = matchedClass.room_form_name || matchedClass.code
             }
-            // Giá và mã giá hiển thị theo dữ liệu đã lưu (không đổi giá thì giữ giá cũ của phòng).
-            const savedRoom = res.data.data || {}
-            r.price = Number(savedRoom.rate ?? r.price)
-            r.rateCode = savedRoom.rate_code ?? r.rateCode
+            if (upgradeChangePrice.value) {
+              r.price = res.data?.data?.rate !== undefined ? Number(res.data.data.rate) : Number(upgradeTargetPrice.value)
+              r.rateCode = res.data?.data?.rate_code ?? (upgradeTargetRateCode.value || '')
+            }
           } else {
             failCount++
             failMessages.push(res.data?.message || `Phòng ${r.roomNumber || r.id} thất bại.`)

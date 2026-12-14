@@ -4881,13 +4881,36 @@ class BookingController extends Controller
                 ->where('service_code', \App\Models\BookingRoomService::CODE_ROOM)
                 ->get(['service_date', 'rate'])
                 ->mapWithKeys(fn ($service) => [Carbon::parse($service->service_date)->toDateString() => (float) $service->rate]);
+            $existingArr = $existingRoom->arrival_date ? Carbon::parse($existingRoom->arrival_date)->toDateString() : null;
+            $existingDep = $existingRoom->departure_date ? Carbon::parse($existingRoom->departure_date)->toDateString() : null;
+            $existingRate = (float) $existingRoom->rate;
+            $clientDaily = $keepAgreedRate ? $this->clientDailyRoomPrices($detail) : [];
             foreach ($dailyPrices as $date => $price) {
                 if ($storedNightRates->has($date)) {
                     $dailyPrices[$date] = $storedNightRates->get($date);
+                } elseif ($keepAgreedRate && array_key_exists($date, $clientDaily)) {
+                    $dailyPrices[$date] = $clientDaily[$date];
+                } elseif ($existingRate > 0 && ($keepAgreedRate || ($existingArr && $existingDep && $date >= $existingArr && ($date < $existingDep || ($existingRoom->is_day_use && $date === $existingArr))))) {
+                    $dailyPrices[$date] = $existingRate;
                 }
             }
-            if ((float) $existingRoom->rate > 0) {
-                $firstRate = (float) $existingRoom->rate;
+            if ($existingRate > 0) {
+                $firstRate = $existingRate;
+            }
+        } elseif (!$existingRoom && $keepAgreedRate) {
+            $clientDaily = $this->clientDailyRoomPrices($detail);
+            $agreedPrice = isset($detail['price']) && is_numeric($detail['price'])
+                ? max(0.0, (float) $detail['price'])
+                : (isset($detail['basePrice']) && is_numeric($detail['basePrice']) ? max(0.0, (float) $detail['basePrice']) : null);
+            foreach ($dailyPrices as $date => $price) {
+                if (array_key_exists($date, $clientDaily)) {
+                    $dailyPrices[$date] = $clientDaily[$date];
+                } elseif ($agreedPrice !== null) {
+                    $dailyPrices[$date] = $agreedPrice;
+                }
+            }
+            if ($agreedPrice !== null) {
+                $firstRate = $agreedPrice;
             }
         }
 
