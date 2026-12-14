@@ -162,6 +162,7 @@ import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { upgradeRoom } from '@/services/booking-service'
 import { useAuthStore } from '@/stores/auth-store'
 import { useUiStore } from '@/stores/ui-store'
+import { resolveRateCodePrice } from '@/utils/rate-code-pricing'
 
 const props = defineProps({
   show: Boolean,
@@ -258,18 +259,31 @@ function getRateCodePrice(rateCodeMa, classId) {
   const matchedRc = props.roomRateCodes?.find(rc => rc.Ma === rateCodeMa || rc.code === rateCodeMa)
   if (!matchedRc) return null
 
-  // 1. Tra cứu theo ratePlans & Period theo roomClassId
-  if (matchedRc.ratePlans && matchedRc.ratePlans.length > 0) {
-    for (const plan of matchedRc.ratePlans) {
-      if (plan.Period) {
-        let periodObj = plan.Period
-        if (typeof periodObj === 'string') {
-          try { periodObj = JSON.parse(periodObj) } catch (e) { periodObj = {} }
-        }
-        if (periodObj[classId]) {
-          const price = Number(periodObj[classId])
-          if (!isNaN(price) && price > 0) return price
-        }
+  const matchedClass = props.roomClasses?.find(c => Number(c.id) === Number(classId))
+  const matchedForm = matchedClass?.room_form_name
+    || props.roomForms?.find(f => Number(f.id) === Number(matchedClass?.room_form_id))?.name
+    || ''
+  const targetDate = props.targetRooms?.[0]?.checkIn || props.targetRooms?.[0]?.arrival_date || ''
+  const resolved = resolveRateCodePrice([matchedRc], {
+    rateCode: rateCodeMa,
+    roomClassCode: matchedClass?.code || '',
+    roomForm: matchedForm,
+    date: targetDate,
+    roomClassId: classId,
+  })
+  if (resolved !== null && resolved > 0) return resolved
+
+  // 1. Fallback theo ratePlans & Period khóa roomClassId (legacy)
+  const plans = matchedRc.rate_plans || matchedRc.ratePlans || []
+  for (const plan of plans) {
+    if (plan.Period) {
+      let periodObj = plan.Period
+      if (typeof periodObj === 'string') {
+        try { periodObj = JSON.parse(periodObj) } catch (e) { periodObj = {} }
+      }
+      if (periodObj[classId]) {
+        const price = Number(periodObj[classId])
+        if (!isNaN(price) && price > 0) return price
       }
     }
   }
@@ -278,7 +292,7 @@ function getRateCodePrice(rateCodeMa, classId) {
   const valPrice = Number(matchedRc.Value || matchedRc.Gia || matchedRc.price || 0)
   if (!isNaN(valPrice) && valPrice > 0) return valPrice
 
-  return null
+  return resolved === 0 ? 0 : null
 }
 
 function updateUpgradePrice() {
@@ -436,9 +450,7 @@ async function confirmUpgrade() {
           const data = { room_class_id: classId }
           if (upgradeChangePrice.value) {
             data.rate = Number(upgradeTargetPrice.value)
-            if (upgradeTargetRateCode.value) {
-              data.rate_code = upgradeTargetRateCode.value
-            }
+            data.rate_code = upgradeTargetRateCode.value || null
           }
           const res = await upgradeRoom(props.bookingId, r.bookingRoomId, data)
           if (res.data?.success) {
@@ -451,12 +463,8 @@ async function confirmUpgrade() {
               r.shape = matchedClass.room_form_name || matchedClass.code
             }
             if (upgradeChangePrice.value) {
-              r.price = Number(upgradeTargetPrice.value)
-              if (upgradeTargetRateCode.value) {
-                r.rateCode = upgradeTargetRateCode.value
-              }
-            } else if (matchedClass) {
-              r.price = Number(matchedClass.room_price ?? matchedClass.price ?? r.price)
+              r.price = res.data?.data?.rate !== undefined ? Number(res.data.data.rate) : Number(upgradeTargetPrice.value)
+              r.rateCode = res.data?.data?.rate_code ?? (upgradeTargetRateCode.value || '')
             }
           } else {
             failCount++

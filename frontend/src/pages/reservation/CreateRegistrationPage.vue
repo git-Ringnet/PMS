@@ -3342,6 +3342,7 @@ async function loadBookings() {
       // Khởi tạo localStorage với mảng rỗng (không đánh dấu ai là closed)
       localStorage.setItem(CLOSED_TABS_KEY, JSON.stringify([]))
       replaceBookingTab(targetBooking)
+      hydrateLoadedRateCodePrices()
       nextTick(() => {
         loadActiveBookingNotifications()
       })
@@ -3379,6 +3380,7 @@ async function loadBookings() {
 
       if (nextBooking) {
         replaceBookingTab(nextBooking)
+        hydrateLoadedRateCodePrices()
         nextTick(() => {
           loadActiveBookingNotifications()
         })
@@ -4060,6 +4062,8 @@ function serializeRoomAddDraft() {
         discountValue: Number(room.discountValue ?? row.discountValue) || 0,
         discountUnit: room.discountUnit ?? row.discountUnit ?? 'percent',
         dailyRoomPrices: room.dailyRoomPrices || null,
+        manualRateOverride: !!room._manualRate,
+        keepAgreedRate: !!room._preserveAgreedRate,
         dailyExtraBeds: room.dailyExtraBeds || null,
       }))
 
@@ -4646,7 +4650,12 @@ function getRateCodePrice(rateCodeMa, roomClassCode, dateStr, roomClassId, roomF
 function applyRateCodeDailyPricesToRoom(room, { keepSavedRates = false } = {}) {
   if (!room?.rateCode || room.rateCode === 'Vui lòng chọn giá phòng') return false
   const keepSaved = keepSavedRates
+  const preserveAgreed = keepSaved || !!room._preserveAgreedRate
   const savedRoomPrice = Number(room.price) || 0
+  const previousDailyPrices = room.dailyRoomPrices && typeof room.dailyRoomPrices === 'object'
+    ? room.dailyRoomPrices
+    : {}
+  const hasPreviousDailyPrices = Object.keys(previousDailyPrices).length > 0
 
   const roomClass = roomClasses.value.find(item => item.id === Number(room.roomClassId))
   const configuredPrices = buildRateCodeDailyPrices(roomRateCodes.value, {
@@ -4674,8 +4683,18 @@ function applyRateCodeDailyPricesToRoom(room, { keepSavedRates = false } = {}) {
       return
     }
 
-    if (keepSaved && existingRoomCharge) {
+    if (preserveAgreed && existingRoomCharge) {
       dailyPrices[date] = Number(existingRoomCharge.rate) || 0
+      return
+    }
+
+    if (preserveAgreed && previousDailyPrices[date] !== undefined) {
+      dailyPrices[date] = Number(previousDailyPrices[date]) || 0
+      return
+    }
+
+    if ((room._preserveAgreedRate || (keepSaved && room.bookingRoomId && !hasPreviousDailyPrices)) && savedRoomPrice > 0) {
+      dailyPrices[date] = savedRoomPrice
       return
     }
 
@@ -4691,7 +4710,7 @@ function applyRateCodeDailyPricesToRoom(room, { keepSavedRates = false } = {}) {
   // Nạp booking: giữ giá phòng đã lưu (dòng 526). Giá phòng không theo giá sửa tay của một đêm (dòng 397).
   room.price = keepSaved && savedRoomPrice > 0
     ? savedRoomPrice
-    : Number(dailyPrices[representativeDate]) || 0
+    : (preserveAgreed && savedRoomPrice > 0 ? savedRoomPrice : (Number(dailyPrices[representativeDate]) || 0))
   room.basePrice = room.price
   room.total = calculateRoomTotal(room)
   return true
@@ -5280,7 +5299,7 @@ async function handleMainDateChange() {
               return s.service_date < tab.checkOut
             })
           }
-          applyRateCodeDailyPricesToRoom(r)
+          applyRateCodeDailyPricesToRoom(r, { keepSavedRates: !!(r.bookingRoomId || r._preserveAgreedRate) })
         })
       }
     }
@@ -5345,7 +5364,7 @@ async function handleMainNightsChange() {
               return s.service_date < tab.checkOut
             })
           }
-          applyRateCodeDailyPricesToRoom(r)
+          applyRateCodeDailyPricesToRoom(r, { keepSavedRates: !!(r.bookingRoomId || r._preserveAgreedRate) })
         })
       }
     }
@@ -5439,7 +5458,7 @@ async function handleRowDateChangeInline(room) {
       const diffTime = new Date(room.checkOut).getTime() - new Date(room.checkIn).getTime()
       const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
       room.nights = diffDays >= 0 ? diffDays : 0
-      applyRateCodeDailyPricesToRoom(room)
+      applyRateCodeDailyPricesToRoom(room, { keepSavedRates: !!(room.bookingRoomId || room._preserveAgreedRate) })
       room.total = calculateRoomTotal(room)
 
       // Đồng bộ ngược lại allocation của tab hiện tại để khi lưu sẽ update đúng
@@ -5473,7 +5492,7 @@ async function handleRowNightsChangeInline(room) {
         co.setDate(ci.getDate() + requestedNights)
         room.checkOut = co.toISOString().split('T')[0]
       }
-      applyRateCodeDailyPricesToRoom(room)
+      applyRateCodeDailyPricesToRoom(room, { keepSavedRates: !!(room.bookingRoomId || room._preserveAgreedRate) })
       room.total = calculateRoomTotal(room)
 
       // Đồng bộ ngược lại allocation của tab hiện tại
@@ -7554,13 +7573,8 @@ async function openBookingModalByCode(bookingCode, forceReload = false) {
       if (list.length > 0) {
         const bItem = list.find(b => String(b.booking_code) === String(bookingCode) || String(b.id) === String(bookingCode)) || list[0]
         removeClosedTabId(bItem.id)
-        const tabObj = bookingToTab(bItem)
-        tabObj.rooms.forEach(room => {
-          if (room.rateCode && room.rateCode !== 'Vui lòng chọn giá phòng') {
-            applyRateCodeDailyPricesToRoom(room, { keepSavedRates: true })
-          }
-        })
         replaceBookingTab(bItem)
+        hydrateLoadedRateCodePrices()
         await nextTick()
         await loadActiveBookingNotifications(activeTab.value)
       } else {
@@ -7568,13 +7582,8 @@ async function openBookingModalByCode(bookingCode, forceReload = false) {
         const bItem = singleRes.data?.data || singleRes.data
         if (bItem && (bItem.id || bItem.booking_code)) {
           removeClosedTabId(bItem.id)
-          const tabObj = bookingToTab(bItem)
-          tabObj.rooms.forEach(room => {
-            if (room.rateCode && room.rateCode !== 'Vui lòng chọn giá phòng') {
-              applyRateCodeDailyPricesToRoom(room, { keepSavedRates: true })
-            }
-          })
           replaceBookingTab(bItem)
+          hydrateLoadedRateCodePrices()
           await nextTick()
           await loadActiveBookingNotifications(activeTab.value)
         }

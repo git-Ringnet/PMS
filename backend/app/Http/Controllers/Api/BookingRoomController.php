@@ -1587,6 +1587,7 @@ class BookingRoomController extends Controller
         $request->validate([
             'room_class_id' => 'required|exists:room_classes,id',
             'rate'          => 'nullable|numeric|min:0',
+            'rate_code'     => 'nullable|string|max:50',
         ]);
 
         $newClassId = (int) $request->room_class_id;
@@ -1623,11 +1624,31 @@ class BookingRoomController extends Controller
                 'updated_by'    => Auth::user()?->username ?? 'system',
             ];
             if ($request->filled('rate')) {
-                $data['rate'] = $request->rate;
+                $data['rate'] = (float) $request->rate;
+                $data['base_price'] = (float) $request->rate;
+            }
+            if ($request->has('rate_code')) {
+                $data['rate_code'] = $request->filled('rate_code') ? trim((string) $request->input('rate_code')) : null;
             }
 
             // original_room_class_id giữ nguyên — không bao giờ ghi đè
             $bookingRoom->update($data);
+
+            // Dòng 526: chỉ khi người dùng chủ động đổi giá khi nâng hạng mới cập nhật rate_code và các đêm RM chưa post;
+            // nếu giữ nguyên giá cũ thì bảo toàn rate, rate_code và giá từng đêm đã thỏa thuận.
+            if ($request->filled('rate') || $request->has('rate_code')) {
+                $freshRoom = $bookingRoom->fresh();
+                $useDailyRatePlan = filled($freshRoom->rate_code)
+                    && \App\Models\RoomRateCode::where('Ma', (string) $freshRoom->rate_code)
+                        ->where('IsDaily', true)
+                        ->exists();
+                app(\App\Services\BookingRoomStayChargeService::class)->synchronize(
+                    $freshRoom,
+                    $useDailyRatePlan ? null : ($request->filled('rate') ? (float) $request->rate : null),
+                    true,
+                    false
+                );
+            }
 
             return ['av' => $avAfter];
         });

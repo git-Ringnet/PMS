@@ -5,6 +5,7 @@ import { useUiStore } from '@/stores/ui-store'
 import { useAuthStore } from '@/stores/auth-store'
 import SingleDatePicker from '@/components/SingleDatePicker.vue'
 import { normalizeRateMatrix, buildSnapshotMatrices, dailyMappingCellPrice } from '@/utils/rate-matrix'
+import { normalizeRateDate } from '@/utils/rate-code-pricing'
 
 const uiStore = useUiStore()
 const authStore = useAuthStore()
@@ -454,7 +455,7 @@ const saveModalPlan = async () => {
       Period: normalizedPeriod
     });
     if (res.status === 200 || res.status === 201) {
-      uiStore.showToast('Lưu loại giá thành công!', 'success');
+      initialModalStateString.value = JSON.stringify({ form: modalFormState, matrix: modalRateMatrix });
       await fetchRateCodes(); // Refresh to get updated plans
       const updatedCode = rateCodes.value.find(r => r.Ma === selectedRateCode.value.Ma);
       if (updatedCode) {
@@ -463,17 +464,14 @@ const saveModalPlan = async () => {
         // Task 526 (Th note 4/12): nạp lại lịch ngày để thấy giá đã chụp của các ngày trước ngày điều chỉnh.
         selectedRateCode.value.daily_mappings = updatedCode.daily_mappings;
         dailyMappingsList.value = JSON.parse(JSON.stringify(updatedCode.daily_mappings || []));
-        markDailyMappingsPersisted();
         const plans = updatedCode.rate_plans || [];
         modalRatePlans.value = JSON.parse(JSON.stringify(plans.filter(p => p.Code !== 'DEFAULT')));
-        // Lấy lại lịch giá theo ngày: các ngày trước ngày điều chỉnh đã được giữ giá cũ.
-        selectedRateCode.value.daily_mappings = updatedCode.daily_mappings;
-        dailyMappingsList.value = JSON.parse(JSON.stringify(updatedCode.daily_mappings || []));
-        markDailyMappingsPersisted();
 
-        // Update state string after save
+        // Update baseline state snapshots after modal save
+        initialRateStateString.value = JSON.stringify({ form: rateFormState, matrix: rateMatrix, daily: dailyMappingsList.value });
         initialModalStateString.value = JSON.stringify({ form: modalFormState, matrix: modalRateMatrix });
       }
+      uiStore.showToast('Lưu loại giá thành công!', 'success');
     } else {
       uiStore.showToast('Lỗi lưu loại giá', 'error');
     }
@@ -530,6 +528,7 @@ const deletePlanItem = async (plan) => {
         loadRateMatrixFromPlans(selectedRateCode.value.Ma, updatedCode.rate_plans)
         const plans = updatedCode.rate_plans || []
         modalRatePlans.value = JSON.parse(JSON.stringify(plans.filter(p => p.Code !== 'DEFAULT')))
+        initialRateStateString.value = JSON.stringify({ form: rateFormState, matrix: rateMatrix, daily: dailyMappingsList.value })
       }
     }
   } catch (e) {
@@ -595,13 +594,15 @@ const isEditing = computed(() => {
 const setDefaultBatchDates = () => {
   const sysDate = getTodayString()
   const plan = selectedBatchPlan.value
-  if (plan && plan.BeginDate && plan.EndDate) {
-    batchFromDate.value = plan.BeginDate >= sysDate ? plan.BeginDate : sysDate
-    batchToDate.value = plan.EndDate
+  const planBegin = normalizeRateDate(plan?.BeginDate)
+  const planEnd = normalizeRateDate(plan?.EndDate)
+  if (planBegin && planEnd) {
+    batchFromDate.value = planBegin >= sysDate ? planBegin : sysDate
+    batchToDate.value = planEnd
     return
   }
-  const begin = rateFormState.BeginDate
-  const end = rateFormState.EndDate
+  const begin = normalizeRateDate(rateFormState.BeginDate)
+  const end = normalizeRateDate(rateFormState.EndDate)
 
   if (begin && end) {
     batchFromDate.value = begin >= sysDate ? begin : sysDate
@@ -618,14 +619,16 @@ const setDefaultBatchDates = () => {
 watch(batchRateType, (newCode) => {
   if (!newCode) return
   const plan = availableRatePlans.value.find(p => p.Code === newCode)
-  if (plan && plan.BeginDate && plan.EndDate) {
+  const planBegin = normalizeRateDate(plan?.BeginDate)
+  const planEnd = normalizeRateDate(plan?.EndDate)
+  if (planBegin && planEnd) {
     const sysDate = getTodayString()
-    batchFromDate.value = plan.BeginDate >= sysDate ? plan.BeginDate : sysDate
-    batchToDate.value = plan.EndDate
-  } else if (plan && plan.BeginDate) {
+    batchFromDate.value = planBegin >= sysDate ? planBegin : sysDate
+    batchToDate.value = planEnd
+  } else if (planBegin) {
     const sysDate = getTodayString()
-    batchFromDate.value = plan.BeginDate >= sysDate ? plan.BeginDate : sysDate
-    batchToDate.value = rateFormState.EndDate || ''
+    batchFromDate.value = planBegin >= sysDate ? planBegin : sysDate
+    batchToDate.value = normalizeRateDate(rateFormState.EndDate) || ''
   } else {
     setDefaultBatchDates()
   }
@@ -645,26 +648,30 @@ const applyBatchUpdate = async () => {
     return;
   }
 
+  const fromDateNorm = normalizeRateDate(batchFromDate.value);
+  const toDateNorm = normalizeRateDate(batchToDate.value);
   const selectedPlan = selectedBatchPlan.value;
+  const planBegin = normalizeRateDate(selectedPlan?.BeginDate);
+  const planEnd = normalizeRateDate(selectedPlan?.EndDate);
   if (selectedPlan) {
-    if (selectedPlan.BeginDate && batchFromDate.value < selectedPlan.BeginDate) {
-      uiStore.showToast(`Từ ngày áp dụng (${formatDateVN(batchFromDate.value)}) không được nhỏ hơn Ngày bắt đầu của loại giá (${formatDateVN(selectedPlan.BeginDate)})!`, 'warning');
+    if (planBegin && fromDateNorm < planBegin) {
+      uiStore.showToast(`Từ ngày áp dụng (${formatDateVN(fromDateNorm)}) không được nhỏ hơn Ngày bắt đầu của loại giá (${formatDateVN(planBegin)})!`, 'warning');
       return;
     }
-    if (selectedPlan.EndDate && batchToDate.value > selectedPlan.EndDate) {
-      uiStore.showToast(`Đến ngày áp dụng (${formatDateVN(batchToDate.value)}) không được lớn hơn Ngày kết thúc của loại giá (${formatDateVN(selectedPlan.EndDate)})!`, 'warning');
+    if (planEnd && toDateNorm > planEnd) {
+      uiStore.showToast(`Đến ngày áp dụng (${formatDateVN(toDateNorm)}) không được lớn hơn Ngày kết thúc của loại giá (${formatDateVN(planEnd)})!`, 'warning');
       return;
     }
   }
 
   const sysDateStr = getTodayString();
-  if (batchFromDate.value < sysDateStr) {
-    uiStore.showToast(`Ngày áp dụng từ (${formatDateVN(batchFromDate.value)}) không được nhỏ hơn Ngày hệ thống (${formatDateVN(sysDateStr)})!`, 'warning');
+  if (fromDateNorm < sysDateStr) {
+    uiStore.showToast(`Ngày áp dụng từ (${formatDateVN(fromDateNorm)}) không được nhỏ hơn Ngày hệ thống (${formatDateVN(sysDateStr)})!`, 'warning');
     return;
   }
 
-  const from = new Date(batchFromDate.value);
-  const to = new Date(batchToDate.value);
+  const from = new Date(`${fromDateNorm}T00:00:00`);
+  const to = new Date(`${toDateNorm}T00:00:00`);
   if (from > to) {
     uiStore.showToast('Từ ngày không được lớn hơn Đến ngày', 'warning');
     return;
@@ -857,6 +864,11 @@ watch(() => batchFromDate.value, (newVal) => {
 
 const updateSingleMapping = async (dateStr, newCode) => {
   if (isSavingDailyMappings.value) return;
+  const sysDateStr = getTodayString();
+  if (normalizeRateDate(dateStr) < sysDateStr) {
+    uiStore.showToast(`Ngày áp dụng (${formatDateVN(dateStr)}) không được nhỏ hơn Ngày hệ thống (${formatDateVN(sysDateStr)})!`, 'warning');
+    return;
+  }
   const previousMappings = JSON.parse(JSON.stringify(dailyMappingsList.value));
   const existingIdx = dailyMappingsList.value.findIndex(m => m.Date === dateStr);
   if (newCode === '-' || !newCode) {
@@ -1274,7 +1286,7 @@ const deleteServicePackage = async () => {
                   Thêm
                 </button>
                 <!-- Save Button -->
-                <button @click="handleSave"
+                <button v-feature="isEditing ? ['config.rates.edit', 'Cập nhật chính sách giá'] : ['config.rates.create', 'Tạo bảng giá / giá chuẩn']" @click="handleSave"
                   class="btn-pms-primary h-7.5 px-2.5 text-xs flex items-center gap-1.5 cursor-pointer shadow-xs">
                   <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
@@ -1535,8 +1547,8 @@ const deleteServicePackage = async () => {
                     {{ getDayLabel(getDayOfWeekFromDate(mapping.Date)) }}
                   </td>
                   <td class="p-1.5 border border-slate-100 text-center">
-                    <select :key="mapping.Date + '-' + mapping.Code" :value="mapping.Code" :disabled="isSavingDailyMappings" @change="e => updateSingleMapping(mapping.Date, e.target.value)"
-                      class="border px-1 py-0.5 rounded text-xs focus:outline-sky-400 bg-white"
+                    <select :key="mapping.Date + '-' + mapping.Code" :value="mapping.Code" :disabled="isSavingDailyMappings || normalizeRateDate(mapping.Date) < getTodayString()" :title="normalizeRateDate(mapping.Date) < getTodayString() ? 'Ngày trước ngày hệ thống giữ nguyên giá ban đầu' : ''" @change="e => updateSingleMapping(mapping.Date, e.target.value)"
+                      class="border px-1 py-0.5 rounded text-xs focus:outline-sky-400 bg-white disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"
                       :class="[getDayOfWeekFromDate(mapping.Date) === 0 || getDayOfWeekFromDate(mapping.Date) === 6 ? 'text-red-600 font-normal border-red-200' : 'text-[#000000D9] font-normal border-slate-200']">
                       <option value="-">-</option>
                       <option v-for="plan in availableRatePlans" :key="plan.Code" :value="plan.Code">{{ plan.Code }}
@@ -1879,7 +1891,7 @@ const deleteServicePackage = async () => {
                   </svg>
                   <span>Xóa</span>
                 </button>
-                <button @click="saveModalPlan" type="button"
+                <button v-feature="isModalEditing ? ['config.rates.edit', 'Cập nhật chính sách giá'] : ['config.rates.create', 'Tạo bảng giá / giá chuẩn']" @click="saveModalPlan" type="button"
                   class="btn-pms-primary h-8 px-4 text-xs flex items-center gap-1.5 font-medium cursor-pointer">
                   <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
