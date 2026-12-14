@@ -139,8 +139,8 @@ class CompanyDebtTemplateTest extends TestCase
         $detailPosition = strpos($rendered, '<td>B-001</td>');
         $settlementPosition = strpos($rendered, 'Chuyển khoản');
         $this->assertStringContainsString('Hình thức thanh toán', $rendered);
-        $this->assertStringContainsString('<td colspan="2" class="money">100.000</td>', $rendered);
-        $this->assertStringContainsString('<td colspan="3" class="money">25.000</td>', $rendered);
+        $this->assertStringContainsString('<td class="money">100.000</td>', $rendered);
+        $this->assertStringContainsString('<td colspan="6">Số tiền còn nợ</td><td class="money">25.000</td><td colspan="3"></td>', $rendered);
         $this->assertIsInt($detailPosition);
         $this->assertIsInt($settlementPosition);
         $this->assertLessThan($settlementPosition, $detailPosition);

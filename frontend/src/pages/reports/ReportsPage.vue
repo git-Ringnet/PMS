@@ -766,8 +766,18 @@ const printReportForTab = (tab) => {
   reportViewer.value?.printAll()
 }
 
-// Nhấp đúp mã BK trong báo cáo: mở màn hình đăng ký của booking ở tab mới để giữ nguyên kết quả báo cáo.
-const openBookingFromReport = (bookingCode) => {
+// Nhấp đúp mã BK trong báo cáo: mở màn hình đăng ký (hoặc Hóa đơn thanh toán đối với công nợ công ty) ở tab mới để giữ nguyên kết quả báo cáo.
+const openBookingFromReport = (payload) => {
+  const isObject = payload && typeof payload === 'object'
+  const bookingCode = isObject ? String(payload.bookingCode || '').trim() : String(payload || '').trim()
+  if (!bookingCode) return
+  if (isObject && payload.target === 'checkout') {
+    const query = { tab: 'checkout', bookingCode }
+    if (payload.roomId) query.roomId = payload.roomId
+    const checkoutTarget = router.resolve({ path: '/frontdesk', query })
+    window.open(checkoutTarget.href, '_blank', 'noopener')
+    return
+  }
   const path = route.path.startsWith('/frontdesk') ? '/frontdesk' : '/reservation'
   const target = router.resolve({ path, query: { tab: 'create-res', bookingCode } })
   window.open(target.href, '_blank', 'noopener')

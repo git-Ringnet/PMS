@@ -21,6 +21,7 @@ final class CompanyDebtDataAdapter
         $totals = $result['totals'] ?? $this->totals($companySummary);
 
         $technicalFields = ['PaidAmount', 'SettlementItems'];
+        $schemaExcludedFields = array_merge($technicalFields, ['CheckoutRoomId']);
         $assignedSettlementPayments = [];
         $result['rows'] = $this->escapeValue(array_map(function (array $row) use ($technicalFields, &$assignedSettlementPayments): array {
             $paymentKey = trim((string) ($row['PaymentId'] ?? ''));
@@ -41,7 +42,7 @@ final class CompanyDebtDataAdapter
         $result['totals'] = $totals;
         $result['fields'] = array_values(array_filter(
             $result['fields'] ?? [],
-            static fn (mixed $field): bool => ! in_array(is_array($field) ? ($field['name'] ?? '') : $field, $technicalFields, true)
+            static fn (mixed $field): bool => ! in_array(is_array($field) ? ($field['name'] ?? '') : $field, $schemaExcludedFields, true)
         ));
 
         return $result;

@@ -175,7 +175,7 @@ class ReportDefinitionController extends Controller
                 'success' => true,
                 'data' => $data,
                 'template' => $this->templateSummary($template),
-                'html' => $this->renderTemplate($template, $data),
+                'html' => $this->renderTemplate($template, $data, $reportDefinition),
             ]);
         } catch (InvalidArgumentException | RuntimeException | ValidationException $exception) {
             return response()->json([
@@ -211,7 +211,7 @@ class ReportDefinitionController extends Controller
             return response()->json([
                 'success' => true,
                 'template' => $this->templateSummary($template),
-                'html' => $this->renderTemplate($template, $reportData),
+                'html' => $this->renderTemplate($template, $reportData, $reportDefinition),
             ]);
         } catch (ValidationException $exception) {
             return response()->json(['success' => false, 'message' => $exception->getMessage()], 422);
@@ -231,7 +231,7 @@ class ReportDefinitionController extends Controller
         try {
             $template = $this->resolveTemplate($reportDefinition, $validated['template_id'] ?? null);
             $data = $this->prepareReportData($reportDefinition, $validated['parameters'] ?? [], $request);
-            $html = $this->renderTemplate($template, $data);
+            $html = $this->renderTemplate($template, $data, $reportDefinition);
 
             return $this->exporter->download($validated['format'], $template, $data, $html, $reportDefinition->code);
         } catch (InvalidArgumentException | RuntimeException | ValidationException $exception) {
@@ -647,7 +647,7 @@ class ReportDefinitionController extends Controller
         return $template;
     }
 
-    private function renderTemplate(Template $template, array $data): string
+    private function renderTemplate(Template $template, array $data, ?ReportDefinition $reportDefinition = null): string
     {
         $css = $template->css ?? '';
         // Keep the room-type summary aligned with the main report table even
@@ -665,7 +665,7 @@ class ReportDefinitionController extends Controller
         }
 
         return $this->renderer->render(
-            $this->markBookingReferences($template->content_html ?? ''),
+            $this->markBookingReferences($template->content_html ?? '', $reportDefinition),
             $css,
             $data,
             [
@@ -684,12 +684,15 @@ class ReportDefinitionController extends Controller
      * double click. `Booking` is a composite label, so it links by BookingId.
      * Bindings inside tag attributes are left untouched.
      */
-    private function markBookingReferences(string $html): string
+    private function markBookingReferences(string $html, ?ReportDefinition $reportDefinition = null): string
     {
         $fields = ['BookingId', 'BookingCode', 'BookingCode1', 'booking_code', 'CodeBooking', 'MaBooking', 'Booking'];
         $pattern = '/\{\{row\.(' . implode('|', $fields) . ')(?:\|[^}]*)?\}\}/';
+        $extraAttrs = $reportDefinition?->code === 'COMPANY_DEBT'
+            ? ' data-pms-target="checkout" data-pms-room="{{row.CheckoutRoomId}}" data-pms-room-no="{{row.Room}}"'
+            : '';
 
-        return preg_replace_callback($pattern, function (array $matches) use ($html): string {
+        return preg_replace_callback($pattern, function (array $matches) use ($html, $extraAttrs): string {
             [$placeholder, $offset] = $matches[0];
             $before = substr($html, 0, $offset);
             $lastOpen = strrpos($before, '<');
@@ -698,7 +701,7 @@ class ReportDefinitionController extends Controller
             }
             $reference = $matches[1][0] === 'Booking' ? 'BookingId' : $matches[1][0];
 
-            return '<span class="pms-booking-ref" data-pms-booking="{{row.' . $reference . '}}">' . $placeholder . '</span>';
+            return '<span class="pms-booking-ref" data-pms-booking="{{row.' . $reference . '}}"' . $extraAttrs . '>' . $placeholder . '</span>';
         }, $html, -1, $count, PREG_OFFSET_CAPTURE) ?? $html;
     }
 
