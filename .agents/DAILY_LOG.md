@@ -8460,3 +8460,8 @@
 - 613: màn Thêm DV buồng phòng không còn hiện khách đã check out (status 2); phòng đã trả mở từ màn Hóa đơn vẫn lấy được khách.
 - 591: Sơ đồ phòng > Đã đến hiện cả phòng đã check out trong ngày (day use); phòng đã trả không có ô tick Hủy nhận phòng.
 - 586: menu Báo cáo tự giãn theo tên dài, không xuống dòng.
+
+## 14/12 - Task 410 (kiểm tra lại 408/409/410)
+- 410: Tìm kiếm chung tab Phòng thiếu hóa đơn minibar / đền bù / đổ vỡ của phòng. `InvoiceFolioAmountService::roomServiceTotal` cộng mọi bill phòng đang sở hữu như màn Hóa đơn; bill đã chuyển phòng / lên Phiếu Tổng không tính ở phòng cũ.
+- Test: BE GeneralSearch 42/42; UI NV5 (6.215.000), NV6 (2.490.000) khớp màn Hóa đơn.
+- 408, 409: không sửa.

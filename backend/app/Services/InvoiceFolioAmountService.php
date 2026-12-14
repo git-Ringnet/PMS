@@ -15,32 +15,51 @@ use Illuminate\Support\Str;
  */
 class InvoiceFolioAmountService
 {
-    /** Tổng DV của folio phòng: dịch vụ đã post + tiền phòng đã post thuộc phòng. */
+    /**
+     * Tổng DV của folio phòng: mọi bill phòng đang sở hữu (tiền phòng, minibar, đền bù...)
+     * và dịch vụ đã post chưa nằm trong các bill đó.
+     */
     public function roomServiceTotal(BookingRoom $room): float
     {
-        $services = $room->services ?? collect();
-        $extraServices = $services
-            ->filter(fn ($svc) => $this->roomFlag($svc) === 1 && !$this->isRoomCharge($svc->service_code, $svc->service_name) && $this->isPosted($svc))
-            ->sum(fn ($svc) => $this->serviceAmount($svc));
+        $bills = $this->roomBills($room)->keyBy(fn (ServiceBill $bill) => (string) $bill->Ma);
+        $posted = collect($room->services ?? [])->filter(fn ($svc) => $this->roomFlag($svc) === 1 && $this->isPosted($svc));
+        $movedOff = $this->billsMovedOff($room, $posted, $bills);
+        $posted = $posted->reject(fn ($svc) => $svc->service_bill_id && isset($movedOff[(string) $svc->service_bill_id]));
 
-        $processedBillIds = [];
-        $postedRoomCharge = 0.0;
-        foreach ($this->roomBills($room) as $bill) {
-            if ((int) $bill->Edit === 1 || !$this->isRoomCharge($bill->ServiceId, $bill->DescriptionServive)) continue;
+        $extras = $posted->reject(fn ($svc) => $this->isRoomCharge($svc->service_code, $svc->service_name));
+        $total = (float) $extras->sum(fn ($svc) => $this->serviceAmount($svc));
+        // Bill đã được tính qua dịch vụ liên kết thì không cộng lần nữa.
+        $countedBillIds = $extras->pluck('service_bill_id')->filter()->mapWithKeys(fn ($id) => [(string) $id => true])->all();
+
+        $roomChargeBillIds = [];
+        foreach ($bills as $id => $bill) {
+            if ((int) $bill->Edit === 1 || isset($countedBillIds[$id])) continue;
             if ((string) $this->currentRoomId($bill) !== (string) $room->id) continue;
-            $processedBillIds[(string) $bill->Ma] = true;
-            $postedRoomCharge += (float) $bill->Amount;
+            if ($this->isRoomCharge($bill->ServiceId, $bill->DescriptionServive)) $roomChargeBillIds[$id] = true;
+            $total += (float) $bill->Amount;
         }
 
         // Tiền phòng chỉ còn liên kết ở booking_room_services (bill cũ).
-        foreach ($services as $svc) {
-            if ($this->roomFlag($svc) !== 1 || !$this->isRoomCharge($svc->service_code, $svc->service_name) || !$this->isPosted($svc)) continue;
-            if ($svc->service_bill_id && isset($processedBillIds[(string) $svc->service_bill_id])) continue;
-            if (!$svc->service_bill_id && $processedBillIds !== []) continue;
-            $postedRoomCharge += $this->serviceAmount($svc);
+        foreach ($posted as $svc) {
+            if (!$this->isRoomCharge($svc->service_code, $svc->service_name)) continue;
+            if ($svc->service_bill_id && isset($roomChargeBillIds[(string) $svc->service_bill_id])) continue;
+            if (!$svc->service_bill_id && $roomChargeBillIds !== []) continue;
+            $total += $this->serviceAmount($svc);
         }
 
-        return (float) $extraServices + $postedRoomCharge;
+        return $total;
+    }
+
+    /** Mã bill của dịch vụ đã post nhưng bill đó nay thuộc phòng khác / Phiếu Tổng. */
+    private function billsMovedOff(BookingRoom $room, Collection $services, Collection $roomBills): array
+    {
+        $linkedIds = $services->pluck('service_bill_id')->filter()->map(fn ($id) => (string) $id)->unique();
+        $missing = $linkedIds->reject(fn ($id) => $roomBills->has($id));
+        $others = $missing->isEmpty() ? collect() : ServiceBill::query()->whereIn('Ma', $missing->values())->get();
+
+        return $roomBills->only($linkedIds->all())->values()->concat($others)
+            ->filter(fn (ServiceBill $bill) => (string) $this->currentRoomId($bill) !== (string) $room->id)
+            ->mapWithKeys(fn (ServiceBill $bill) => [(string) $bill->Ma => true])->all();
     }
 
     /** Đã TT của folio phòng: mọi khoản thanh toán/cọc còn hiệu lực gắn với phòng. */

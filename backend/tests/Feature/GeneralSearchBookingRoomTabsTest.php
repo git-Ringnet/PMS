@@ -249,6 +249,41 @@ class GeneralSearchBookingRoomTabsTest extends TestCase
         $this->assertEquals(400000, $group['paid_total']);
     }
 
+    public function test_row410_room_total_includes_every_bill_the_room_owns(): void
+    {
+        // Minibar, đền bù, đổ vỡ chỉ có service_bills (không có booking_room_services) vẫn thuộc folio phòng.
+        $booking = $this->booking('BK minibar', '2026-09-01', '2026-09-04', Booking::STATUS_CHECKIN);
+        $room = $this->room($booking, ['room_number' => '209', 'status' => BookingRoom::STATUS_CHECKED_IN]);
+        $this->bill($room, 'MB', '2026-09-02', 70000);
+        $this->bill($room, 'BR', '2026-09-02', 135000, ['Status' => 2]);
+        $this->bill($room, 'BK', '2026-09-02', 600000, ['RentalRoomId2' => $room->id, 'RegisterID2' => $booking->id]);
+        $this->bill($room, 'MB', '2026-09-02', 40000, ['Edit' => 1]); // bill đã xóa
+
+        $group = collect($this->roomTab()['data'])->firstWhere('booking_id', $booking->id);
+
+        $this->assertEquals(805000, $group['rooms'][0]['service_total']);
+        $this->assertEquals(805000, $group['service_total']);
+    }
+
+    public function test_row410_transferred_bill_follows_its_current_owner(): void
+    {
+        $booking = $this->booking('BK chuyển bill', '2026-09-01', '2026-09-04', Booking::STATUS_CHECKIN);
+        $from = $this->room($booking, ['room_number' => '201', 'status' => BookingRoom::STATUS_CHECKED_IN]);
+        $to = $this->room($booking, ['room_number' => '202', 'status' => BookingRoom::STATUS_CHECKED_IN]);
+        $posted = fn (int $billId, float $amount) => BookingRoomService::create(['booking_room_id' => $from->id, 'service_code' => 'MB', 'service_name' => 'Minibar', 'service_date' => '2026-09-02', 'quantity' => 1, 'rate' => $amount, 'total_amount' => $amount, 'is_posted' => 1, 'service_bill_id' => $billId]);
+        // Sang phòng khác
+        $posted($this->bill($from, 'MB', '2026-09-02', 160000, ['RentalRoomId2' => $to->id, 'RegisterID2' => $booking->id]), 160000);
+        // Lên Phiếu Tổng
+        $posted($this->bill($from, 'MB', '2026-09-02', 90000, ['RegisterID2' => $booking->id]), 90000);
+
+        $group = collect($this->roomTab()['data'])->firstWhere('booking_id', $booking->id);
+        $totals = collect($group['rooms'])->pluck('service_total', 'room_number');
+
+        $this->assertEquals(0, $totals['201']);
+        $this->assertEquals(160000, $totals['202']);
+        $this->assertEquals(250000, $group['service_total']);
+    }
+
     public function test_row410_result_counts_bookings_and_rooms(): void
     {
         $first = $this->booking('BK 1', '2026-09-09', '2026-09-17');
