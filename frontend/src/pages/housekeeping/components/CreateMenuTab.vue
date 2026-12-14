@@ -13,6 +13,14 @@
             @click="activeTab = outlet.code"
             class="group flex items-center gap-1.5 cursor-pointer select-none"
           >
+            <img
+              v-if="(outlet.image_url || outlet.image) && !brokenOutletTabImages[outlet.code]"
+              :src="normalizeImageUrl(outlet.image_url || outlet.image)"
+              :alt="outlet.name || outlet.code"
+              class="w-4 h-4 rounded object-cover shrink-0"
+              :data-testid="'create-menu-outlet-image-' + outlet.code"
+              @error="brokenOutletTabImages[outlet.code] = true"
+            />
             <h2 
               class="text-xs font-semibold tracking-wide transition-colors" 
               :class="activeTab === outlet.code ? 'text-[#006bdb] font-bold' : 'text-[#000000D9] hover:text-[#006bdb]'"
@@ -276,10 +284,10 @@
                   <!-- Product Image / Outlet Fallback Image -->
                   <div class="w-8 h-8 rounded-full bg-slate-50 flex items-center justify-center mb-4 group-hover:bg-sky-50 transition-colors overflow-hidden">
                     <img 
-                      v-if="getProductImage(product)" 
+                      v-if="getProductImage(product) && !brokenProductImages[product.id]" 
                       :src="getProductImage(product)" 
                       class="w-full h-full object-cover" 
-                      @error="$event.target.style.display = 'none'"
+                      @error="brokenProductImages[product.id] = true"
                     />
                     <ImageOff v-else class="w-4 h-4 text-slate-300 group-hover:text-[#006bdb]" stroke-width="2" />
                   </div>
@@ -1050,6 +1058,8 @@ const isLoading = ref(true)
 const groups = ref([])
 const units = ref([])
 const inventories = ref([])
+const brokenProductImages = ref({})
+const brokenOutletTabImages = ref({})
 
 const groupSelectOptions = computed(() => {
   return groups.value.map(g => ({
@@ -1092,6 +1102,8 @@ const normalizeImageUrl = storageImageUrl
 
 const fetchGroupsAndProducts = async () => {
   isLoading.value = true
+  brokenProductImages.value = {}
+  brokenOutletTabImages.value = {}
   try {
     const [resOutlets, resCategories, resProducts] = await Promise.all([
       fetchHousekeepingOutlets(),

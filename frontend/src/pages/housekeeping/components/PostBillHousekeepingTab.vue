@@ -789,6 +789,8 @@ const loadingProducts = ref(true)
 
 const loadDbProducts = async () => {
   loadingProducts.value = true
+  if (typeof brokenImages !== 'undefined') brokenImages.value = {}
+  if (typeof brokenOutletImages !== 'undefined') Object.keys(brokenOutletImages).forEach(key => delete brokenOutletImages[key])
   try {
     const [resCats, resProds, resOutlets] = await Promise.all([
       http.get('/product-categories'),

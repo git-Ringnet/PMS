@@ -23,6 +23,8 @@ const definitionTabs = ['Outlet']
 const activeDefinitionTab = ref('Outlet')
 const loading = ref(false)
 const editing = ref(null)
+const brokenTableImages = ref({})
+const brokenFormImage = ref(false)
 const draggedIndex = ref(null)
 const dragOverIndex = ref(null)
 const updatingFlags = ref(new Set())
@@ -58,6 +60,7 @@ const reset = () => {
     image_url: null,
     remove_image: false
   })
+  brokenFormImage.value = false
 }
 
 const onImageSelected = (event) => {
@@ -66,6 +69,7 @@ const onImageSelected = (event) => {
     form.imageFile = file
     form.image_url = URL.createObjectURL(file)
     form.remove_image = false
+    brokenFormImage.value = false
   }
 }
 
@@ -74,10 +78,12 @@ const removeImage = () => {
   form.imageFile = null
   form.image_url = null
   form.remove_image = true
+  brokenFormImage.value = false
 }
 
 const load = async () => {
   loading.value = true
+  brokenTableImages.value = {}
   try { outlets.value = (await fetchHousekeepingOutlets()).data || [] }
   catch (e) { uiStore.showToast(e.response?.data?.message || 'Không tải được cấu hình menu HK', 'error') }
   finally { loading.value = false }
@@ -108,6 +114,7 @@ const edit = (item) => {
   }
   form.imageFile = null
   form.remove_image = false
+  brokenFormImage.value = false
   form.image_url = normalizeImageUrl(item.image_url || item.image)
 }
 
@@ -225,7 +232,7 @@ onMounted(() => { reset(); load(); fetchHotelServices() })
 
     <template v-if="activeDefinitionTab === 'Outlet'">
       <div class="flex items-center justify-between gap-3 shrink-0">
-        <button @click="editing = null; reset()"
+        <button v-feature="['config.housekeeping.create', 'Thêm định nghĩa buồng phòng']" @click="editing = null; reset()"
           class="btn-pms-primary h-8 px-3 text-xs flex items-center gap-1.5 font-medium cursor-pointer shadow-xs">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
@@ -266,7 +273,7 @@ onMounted(() => { reset(); load(); fetchHotelServices() })
                 </td>
                 <td class="p-1.5 text-center border-r border-slate-100">
                   <div class="w-9 h-9 rounded-lg bg-slate-100 border border-slate-200 overflow-hidden flex items-center justify-center mx-auto shadow-2xs">
-                    <img v-if="item.image_url || item.image" :src="normalizeImageUrl(item.image_url || item.image)" class="w-full h-full object-cover" />
+                    <img v-if="(item.image_url || item.image) && !brokenTableImages[item.id]" :src="normalizeImageUrl(item.image_url || item.image)" class="w-full h-full object-cover" @error="brokenTableImages[item.id] = true" />
                     <span v-else class="text-[10px] text-slate-400 font-normal">{{ item.code }}</span>
                   </div>
                 </td>
@@ -321,7 +328,7 @@ onMounted(() => { reset(); load(); fetchHotelServices() })
           <!-- Outlet Image Upload -->
           <div class="flex items-center gap-3 bg-slate-50/60 p-2.5 rounded-lg border border-slate-200">
             <div class="w-14 h-14 rounded-lg border border-slate-200 bg-white overflow-hidden flex items-center justify-center shrink-0 shadow-2xs">
-              <img v-if="form.image_url" :src="form.image_url" class="w-full h-full object-cover" />
+              <img v-if="form.image_url && !brokenFormImage" :src="form.image_url" class="w-full h-full object-cover" @error="brokenFormImage = true" />
               <span v-else class="text-[10px] text-gray-400 font-normal">Chưa có</span>
             </div>
             <div class="flex flex-col gap-1.5">
@@ -408,7 +415,7 @@ onMounted(() => { reset(); load(); fetchHotelServices() })
               class="btn-pms-secondary h-8 px-3 text-xs font-medium cursor-pointer">
               Hủy
             </button>
-            <button @click="save" type="button"
+            <button v-feature="[editing ? 'config.housekeeping.edit' : 'config.housekeeping.create', editing ? 'Sửa định nghĩa buồng phòng' : 'Thêm định nghĩa buồng phòng']" @click="save" type="button"
               class="btn-pms-primary h-8 px-4 text-xs flex items-center justify-center gap-1.5 font-medium cursor-pointer shadow-xs">
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
