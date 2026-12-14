@@ -15,11 +15,15 @@ export function parseRoomPlanTimeToMinutes(value) {
 
 export function resolveRoomPlanDayUseLayout({
   isDayUse = false,
+  status = null,
   showNights = false,
   arrivalTime,
   departureTime,
 } = {}) {
+  // Chỉ thu gọn thành line theo giờ khi phòng Day Use đã checkout (status = 2).
+  // Khi chưa ở (0) hoặc đang ở (1), phòng hiển thị đầy đủ 1 ô như booking thường.
   if (!isDayUse) return null
+  if (status !== undefined && status !== null && Number(status) !== 2) return null
 
   const arrivalMinutes = parseRoomPlanTimeToMinutes(arrivalTime)
   const departureMinutes = parseRoomPlanTimeToMinutes(departureTime)
@@ -33,7 +37,7 @@ export function resolveRoomPlanDayUseLayout({
 
   return {
     // Xem đêm dịch booking về nửa đầu của ô ngày, cùng quy tắc với booking
-    // thường. Day Use vẫn giữ chiều rộng theo khoảng giờ thực tế.
+    // thường. Day Use đã trả phòng vẫn giữ chiều rộng theo khoảng giờ thực tế.
     leftRatio: showNights ? Math.max(0, (arrivalMinutes / 1440) - 0.5) : arrivalMinutes / 1440,
     widthRatio: (departureMinutes - arrivalMinutes) / 1440,
     isFallback: false,

@@ -116,6 +116,35 @@ test('Dòng 322: booking không bật Day Use không nhận layout mới', () =>
   }), null)
 })
 
+test('Day Use chưa ở (0) và đang ở (1) không thu gọn theo giờ mà giữ thanh 1 ô', () => {
+  for (const status of [0, 1]) {
+    assert.equal(resolveRoomPlanDayUseLayout({
+      isDayUse: true,
+      status,
+      showNights: true,
+      arrivalTime: '08:00',
+      departureTime: '12:00',
+    }), null)
+    assert.equal(resolveRoomPlanDayUseLayout({
+      isDayUse: true,
+      status,
+      showNights: false,
+      arrivalTime: '08:00',
+      departureTime: '12:00',
+    }), null)
+  }
+
+  const checkedOut = resolveRoomPlanDayUseLayout({
+    isDayUse: true,
+    status: 2,
+    showNights: false,
+    arrivalTime: '08:00',
+    departureTime: '12:00',
+  })
+  closeTo(checkedOut.leftRatio, 8 / 24)
+  closeTo(checkedOut.widthRatio, 4 / 24)
+})
+
 test('Dòng 322: nhiều lượt Day Use khác giờ cùng phòng không bị coi là trùng', () => {
   const first = {
     bookingRoomId: 1,
