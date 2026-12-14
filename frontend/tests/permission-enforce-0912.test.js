@@ -32,7 +32,12 @@ test('09/12: quyền tự nạp lại (quay lại tab / máy chủ báo không c
 
 test('09/12: Tạo menu, Công ty/đại lý, Xuất lịch sử, Xuất báo cáo buồng phòng xét đúng ô quyền', () => {
   const menu = read('../src/pages/housekeeping/components/CreateMenuTab.vue')
-  assert.equal((menu.match(/v-feature="\['hk\.create_menu\.edit'/g) || []).length, 8)
+  assert.equal((menu.match(/v-feature="\['hk\.create_menu\.create'/g) || []).length, 3)
+  assert.equal((menu.match(/v-feature="\['hk\.create_menu\.create\|hk\.create_menu\.edit'/g) || []).length, 1)
+  assert.equal((menu.match(/v-feature="\['hk\.create_menu\.edit'/g) || []).length, 1)
+  assert.equal((menu.match(/v-feature="\['hk\.create_menu\.delete'/g) || []).length, 2)
+  assert.match(menu, /\[newProduct\.id \? 'hk\.create_menu\.edit' : 'hk\.create_menu\.create'/)
+  assert.match(menu, /hasMenuPermission\('hk\.create_menu\.edit'/)
   const company = read('../src/pages/config/company/CompanyTab.vue')
   assert.match(company, /\[isEditMode \? 'fo\.company\.edit' : 'fo\.company\.create'/)
   assert.match(company, /v-feature="\['fo\.company\.create', 'Nhập công ty/)

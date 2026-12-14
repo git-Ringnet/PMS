@@ -26,7 +26,7 @@ class RequireWritePermission
     ];
 
     /** Màn hình chỉ có một ô "Sửa" gộp cho mọi thao tác ghi (thêm / sửa / xóa) nên không lọc theo loại thao tác. */
-    private const SINGLE_WRITE = ['hk.create_menu.edit'];
+    private const SINGLE_WRITE = [];
 
     public function handle(Request $request, Closure $next, string ...$permissions): Response
     {

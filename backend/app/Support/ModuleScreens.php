@@ -47,7 +47,9 @@ final class ModuleScreens
         'fo.print_breakfast' => ['FO', 'In phiếu ăn sáng', ['view' => ['In phiếu ăn sáng', ['fo.frontdesk.view']]]],
         'hk.create_menu' => ['HK', 'Tạo menu', [
             'view' => ['Xem tạo menu', ['hk.warehouse.manage', 'config.housekeeping.view']],
+            'create' => ['Thêm menu buồng phòng', ['hk.create_menu.edit', 'hk.warehouse.manage'], 'add'],
             'edit' => ['Sửa menu buồng phòng', ['hk.warehouse.manage']],
+            'delete' => ['Xóa menu buồng phòng', ['hk.create_menu.edit', 'hk.warehouse.manage']],
         ]],
     ];
 
@@ -138,9 +140,17 @@ final class ModuleScreens
         $db = DB::connection(config('database_domains.system_connection', 'mysql_system'));
         $order = (int) $db->table('permissions')->max('sort_order');
         $application = $db->table('permissions')->where('code', 'like', strtolower($module) . '.%')->value('application_code') ?: 'PMS';
-        foreach ($actions as $action => [$label, $sources]) {
+        foreach ($actions as $action => $definition) {
+            [$label, $sources] = $definition;
+            $dbAction = $definition[2] ?? $action;
             $code = $screen . '.' . $action;
             if ($existing = $db->table('permissions')->where('code', $code)->value('id')) {
+                $db->table('permissions')->where('id', $existing)->update([
+                    'name' => $label,
+                    'screen_name' => $name,
+                    'action' => $dbAction,
+                    'updated_at' => now(),
+                ]);
                 if ($regrant) {
                     self::grantLike($db, $existing, $sources);
                 }
@@ -148,7 +158,7 @@ final class ModuleScreens
             }
             $id = $db->table('permissions')->insertGetId([
                 'code' => $code, 'name' => $label, 'module' => $module, 'application_code' => $application,
-                'screen_code' => $screen, 'screen_name' => $name, 'action' => $action, 'screen_type' => 'screen',
+                'screen_code' => $screen, 'screen_name' => $name, 'action' => $dbAction, 'screen_type' => 'screen',
                 'is_custom' => false, 'sort_order' => ++$order, 'created_at' => now(), 'updated_at' => now(),
             ]);
             self::grantLike($db, $id, $sources);
