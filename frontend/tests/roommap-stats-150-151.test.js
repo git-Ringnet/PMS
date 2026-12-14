@@ -20,3 +20,24 @@ test('row 150: Phòng đến = phòng còn chờ đến; Phòng đã trả / Tr�
     assert.match(source, new RegExp(`\{\{ roomMapStatistics\.${key} \}\}`))
   }
 })
+
+test('row 150: Gia hạn lưu trú displays both Room and Pax from statistics', () => {
+  assert.match(source, /extendedStayRooms: apiStat\('extended_stays'\)/)
+  assert.match(source, /extendedStayPax: apiStat\('extended_stays_pax'\)/)
+  assert.match(source, /Gia hạn lưu trú[\s\S]*?\{\{ roomMapStatistics\.extendedStayRooms \}\}[\s\S]*?\{\{ roomMapStatistics\.extendedStayPax \}\}/)
+})
+
+test('row 501: popup uses its own statistics and the eligible room list', () => {
+  const statistics = source.match(/const roomMapStatistics = computed\(\(\) => \{[\s\S]*?\n\}\)/)?.[0] || ''
+  assert.match(source, /view: 'room_map_popup'/)
+  assert.match(statistics, /const stats = popupStats\.value/)
+  assert.match(statistics, /physical_room_numbers/)
+  assert.doesNotMatch(statistics, /roomStore\.stats/)
+})
+
+test('row 501: popup binds Room/Pax for day rooms and same-day bookings and closes on Esc with theme header', () => {
+  assert.match(source, /Phòng ở theo giờ[\s\S]*?\{\{ roomMapStatistics\.hourlyRooms \}\}[\s\S]*?\{\{ roomMapStatistics\.hourlyPax \}\}/)
+  assert.match(source, /Đặt phòng trong ngày[\s\S]*?\{\{ roomMapStatistics\.sameDayBookings \}\}[\s\S]*?\{\{ roomMapStatistics\.sameDayPax \}\}/)
+  assert.match(source, /if \(showStatsModal\.value\)\s*\{\s*showStatsModal\.value = false/)
+  assert.match(source, /var\(--pms-custom-theme, #006bdb\)[\s\S]*?>Thống kê<\/h3>/)
+})

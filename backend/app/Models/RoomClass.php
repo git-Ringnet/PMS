@@ -10,6 +10,8 @@ class RoomClass extends Model
 {
     use HasFactory;
 
+    protected $hidden = ['legacy_is_day_use'];
+
     protected $fillable = [
         'name',
         'code',

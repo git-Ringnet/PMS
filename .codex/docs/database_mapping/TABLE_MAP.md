@@ -83,7 +83,7 @@
 | Bảng mới | Bảng legacy | Trạng thái | Ghi chú import |
 |---|---|---|---|
 | `room_class_groups` | `SP1101` | Đã xác minh | Nhóm loại phòng. |
-| `room_classes` | `SP1100` | Đã xác minh | `RoomType` → `name`, `ShortName` → `code`; giữ mã legacy để map booking. |
+| `room_classes` | `SP1100` | Đã xác minh | `RoomType` → `name`, `ShortName` → `code`; `IsDayUse` → `legacy_is_day_use` chỉ dùng cho popup Công suất. Giữ mã legacy để map booking. |
 | `room_forms` | `SP1200` | Đã xác minh | Dạng phòng. |
 | `rooms` | `SP1000` | Đã xác minh | Số phòng và trạng thái; loại trừ phòng ảo theo rule import được duyệt. `SP1000.DoNotDisturb` → `is_do_not_disturb` đã xác minh theo tên/cấu trúc cột. `SP1000.CleanRequest` → `is_housekeeping_service` và nguồn legacy của `is_priority_cleaning` là `Chưa xác minh`; không dùng các cờ này làm import key. Room `is_internal=1` không có BookingRoom đang hoạt động được dùng để tạo folio dịch vụ runtime; không đổi mapping phòng. Seeder test có thể reset `room_status_code` về `vacant_ready`; không áp dụng cho import legacy/production. |
 | `standard_rates` | `SP8038` | Đã xác minh | Giá chuẩn theo loại/dạng phòng. |
@@ -103,7 +103,7 @@
 |---|---|---|---|
 | `booking_statuses` | `SP1309` | Đã xác minh | Các mã `0,1,2,3,4,100` phải được giữ nguyên. |
 | `registration_statuses` | `SP1311` | Đã xác minh | Map `BookingStatusId`, availability và cutoff. |
-| `bookings` | `SP2000` | Đã xác minh | Cần giữ legacy ID để map toàn bộ bảng con; `module` runtime lưu mã `SALE/FO/HK`; `is_service_only` là cờ runtime không map legacy. Migration/API chỉ khởi tạo Booking kỹ thuật cho Room `0%` có `is_internal=1` và chưa có folio; ID/name mới không đại diện bản ghi SP2000 và không thay import key. |
+| `bookings` | `SP2000` | Đã xác minh | Giữ legacy ID để map toàn bộ bảng con. `WalkIn` → `legacy_walk_in` chỉ để phân loại khách trong popup Công suất. `module` lưu mã `SALE/FO/HK`; `is_service_only` là cờ runtime không map legacy. Booking kỹ thuật cho Room `0%` có `is_internal=1` không thay khóa import. |
 | `booking_rooms` | `SP2100` | Đã xác minh | Giữ legacy room-rental ID; map booking/phòng theo dữ liệu legacy; `Username` → `created_by`; migration/API khởi tạo dòng folio runtime cho Room `0%` có `is_internal=1` chưa có liên kết active, không gắn bill legacy; `room_class_id` lấy từ Room và không ghi đè dữ liệu import hiện có. |
 | `guests` | `SP2300` | Đã xác minh | Giữ mã khách legacy; chuẩn hóa danh mục quốc tịch/giấy tờ riêng. |
 | `booking_room_guests` | `SP2200` | Đã xác minh | Map phòng thuê và khách bằng legacy ID. |
