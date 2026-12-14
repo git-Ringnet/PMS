@@ -9,6 +9,14 @@
 - **Ngày ghi**: `YYYY-MM-DD`
 - **Module / Nghiệp vụ**: Tên module (Housekeeping, Booking, Thu ngân, Cài đặt,...)
 
+## [2026-12-14] - Báo cáo: Dự đoán bán phòng và Dự báo công suất phòng (Starlet) báo "Unable to execute the report stored procedure."
+
+- **Dự đoán bán phòng (`rpt_room_forecast`)**: bản tối ưu `2026_12_08_013000` dùng bảng tạm `tmp_rf_posted_room` 2 lần trong cùng một câu lệnh (CTE `eligible_rooms` + JOIN `prs`). MySQL 8 trên server báo "Can't reopen table", MariaDB local thì không lỗi.
+- **Starlet**: ngày mặc định `current_date` không được `ReportsPage.resolveDefault` hiểu (chỉ hiểu `$today`), nên ô ngày hiện chữ "current_date" và gửi chữ đó vào tham số DATE -> 1292 Incorrect date value.
+- **Sửa**: migration `2026_12_14_100000_fix_room_forecast_reports_on_mysql8`: thêm bảng tạm riêng `tmp_rf_posted_room_rm` cho CTE; đổi mặc định ngày Starlet thành `$today`.
+- **Kiểm chứng**: local `pms_hkt1`, giai đoạn 20/08–15/09/2026, 2 tổ hợp tùy chọn: kết quả trước/sau giống hệt; rollback được; Starlet chạy ra số liệu với ngày thật. Chưa chạy được trên MySQL 8 (local là MariaDB).
+- **Tồn đọng**: 5 báo cáo khác cùng dùng `current_date` (D365–D369: quốc tịch, DK13, DK14, nhật ký đặt phòng, thống kê doanh thu quản lý) có cùng lỗi, chưa sửa. `RoomForecastReportTest` lỗi 3 test từ trước (số cột template cũ), không do lần sửa này.
+
 ## [2026-12-11] - Mã giá phòng: task 526 - đổi ngày ở của booking cũ bị nhảy giá mới
 
 - **Nguyên nhân**: 4 chỗ đổi ngày/số đêm ở `CreateRegistrationPage.vue` tính lại mọi đêm theo bảng giá hiện tại; mã giá cố định cho phép đổi giá thì backend ghi đè giá đã chốt.
