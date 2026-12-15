@@ -23,6 +23,8 @@ class ReportDatasetEnricher
     private readonly TotalRevenueDataAdapter $totalRevenue;
     private readonly CompanyOccupancyDataAdapter $companyOccupancy;
 
+    private readonly NationalityStatisticsDataAdapter $nationalityStatistics;
+
     public function __construct(
         private readonly ArrivingRoomsSummaryService $arrivingRoomsSummary,
         private readonly HousekeepingInvoiceDataAdapter $housekeepingInvoices,
@@ -35,6 +37,7 @@ class ReportDatasetEnricher
         ?SalespersonRevenueDataAdapter $salespersonRevenue = null,
         ?TotalRevenueDataAdapter $totalRevenue = null,
         ?CompanyOccupancyDataAdapter $companyOccupancy = null,
+        ?NationalityStatisticsDataAdapter $nationalityStatistics = null,
     ) {
         $this->paidCompanyDebts = $paidCompanyDebts ?? new PaidCompanyDebtsDataAdapter();
         $this->salesInvoices = $salesInvoices ?? new SalesInvoicesDataAdapter();
@@ -44,6 +47,7 @@ class ReportDatasetEnricher
         $this->salespersonRevenue = $salespersonRevenue ?? new SalespersonRevenueDataAdapter();
         $this->totalRevenue = $totalRevenue ?? new TotalRevenueDataAdapter();
         $this->companyOccupancy = $companyOccupancy ?? new CompanyOccupancyDataAdapter();
+        $this->nationalityStatistics = $nationalityStatistics ?? new NationalityStatisticsDataAdapter();
     }
 
     public function enrich(ReportDefinition $reportDefinition, array $data): array
@@ -97,8 +101,14 @@ class ReportDatasetEnricher
         if (in_array($code, ['COMPANY_OCCUPANCY', 'RPT_COMPANY_OCCUPANCY'], true)) {
             return $this->companyOccupancy->adapt($data);
         }
+        if ($code === 'NATIONALITY_STATISTICS') {
+            return $this->nationalityStatistics->adapt($data);
+        }
         if (in_array($code, ['EXPECTED_BREAKFAST', 'EXPECTED_BREAKFAST_1', 'EXPECTED_BREAKFAST_2'], true)) {
             return $this->enrichExpectedBreakfast($data);
+        }
+        if (in_array($code, ['STARLET_ROOM_FORECAST', 'RPT_STARLET_ROOM_FORECAST'], true)) {
+            return $this->enrichStarletTotals($data);
         }
 
         if (isset($data['room_type_summary'])) {
@@ -268,6 +278,36 @@ class ReportDatasetEnricher
         } else {
             $data['parameters']['p_month_label'] = '';
         }
+
+        return $data;
+    }
+
+    private function enrichStarletTotals(array $data): array
+    {
+        $avail = 0.0;
+        $occ = 0.0;
+        $hu = 0.0;
+        $paid = 0.0;
+        $pax = 0.0;
+        $rev = 0.0;
+
+        foreach ($data['rows'] ?? [] as $row) {
+            $avail += (float) ($row['InventoryAvailable'] ?? 0);
+            $occ += (float) ($row['OccRooms'] ?? 0);
+            $hu += (float) ($row['HouseUse'] ?? 0);
+            $paid += (float) ($row['PaidOcc'] ?? 0);
+            $pax += (float) ($row['TotalPax'] ?? 0);
+            $rev += (float) ($row['RMRev'] ?? 0);
+        }
+
+        $paidOccBase = $occ - $hu;
+        $data['starlet_totals'] = [
+            'PercentOcc' => $avail > 0 ? round(($occ * 100.0) / $avail, 2) : 0.0,
+            'PercentOccPaid' => $avail > 0 ? round(($paid * 100.0) / $avail, 2) : 0.0,
+            'AvgRate' => $paidOccBase > 0 ? round($rev / $paidOccBase, 0) : 0.0,
+            'RevPAR' => $avail > 0 ? round($rev / $avail, 0) : 0.0,
+            'ALOS' => $pax > 0 ? round($occ / $pax, 2) : 0.0,
+        ];
 
         return $data;
     }

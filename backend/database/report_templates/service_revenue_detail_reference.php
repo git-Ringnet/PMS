@@ -47,7 +47,7 @@ return new class
             ['field' => 'PaymentId', 'header' => 'Mã TT', 'width' => '4%', 'class' => 'center'],
             ['field' => 'PaymentMode', 'header' => 'HTTT', 'width' => '4%', 'class' => 'center'],
             ['field' => 'Username', 'header' => 'Người dùng', 'width' => '5%', 'class' => 'center'],
-            ['field' => 'OutletName', 'header' => 'Outlet', 'width' => '4.5%', 'class' => 'center'],
+            ['field' => 'OutletName', 'header' => 'Outlet', 'width' => '4%', 'class' => 'center'],
         ];
     }
 

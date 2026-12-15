@@ -68,6 +68,9 @@ const saveWorkspace = (key = workspaceOwnerKey) => {
       dataset: cloneWorkspaceValue(tab.dataset),
       renderedHtml: tab.renderedHtml,
       executionReportCode: tab.executionReportCode,
+      ...(tab.code === 'SERVICE_REVENUE_DETAIL' ? {
+        serviceDetailLookup: tab.report.parameter_ui_schema?.find(field => field.name === 'p_services')?.options_source,
+      } : {}),
     })),
   })
 }
@@ -365,7 +368,7 @@ const resolveDefault = (value) => {
     const offset = date.getTimezoneOffset() * 60000
     return new Date(date.getTime() - offset).toISOString().slice(0, 10)
   }
-  if (value === '$today') return localDate(baseDate)
+  if (value === '$today' || value === 'current_date') return localDate(baseDate)
   if (value === '$yesterday') return localDate(new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() - 1))
   if (value === '$month_start') return localDate(new Date(baseDate.getFullYear(), baseDate.getMonth(), 1))
   if (value === '$month_end') return localDate(new Date(baseDate.getFullYear(), baseDate.getMonth() + 1, 0))
@@ -415,10 +418,13 @@ const handleReportParameterChange = async (tab, parameter) => {
       tab.parameters[to] = defaultTo
     } else {
       try {
-        const { data } = await http.get('/shifts')
-        const shifts = data?.data || []
-        const shift = shifts.find(item => String(item.name) === selectedShift)
-          || shifts.find(item => String(item.id) === selectedShift)
+        const depositOptions = tab.code === 'DEPOSITS_SALE' && parameter.options_source === 'sale-deposit-shifts'
+        const shifts = depositOptions
+          ? tab.parameterOptions[parameter.name] || []
+          : (await http.get('/shifts')).data?.data || []
+        const shift = depositOptions
+          ? shifts.find(item => String(item.value) === selectedShift)
+          : shifts.find(item => String(item.name) === selectedShift) || shifts.find(item => String(item.id) === selectedShift)
         if (shift && String(tab.parameters[parameter.name] ?? '') === selectedShift) {
           tab.parameters[from] = String(shift.start_time || '').slice(0, 5)
           tab.parameters[to] = String(shift.end_time || '').slice(0, 5)
@@ -498,6 +504,10 @@ const defaultParametersForReport = (report) => {
           : legacyDefault || resolved
       )
   }
+  if (report.code === 'DEPOSITS_SALE' && route.path.startsWith('/reservation') && !defaultParams.p_department?.length) {
+    const department = report.parameter_ui_schema?.find(field => field.name === 'p_department')
+    if (department) defaultParams.p_department = department.control === 'multi-select' ? ['MR'] : 'MR'
+  }
   return defaultParams
 }
 
@@ -506,14 +516,29 @@ const defaultParametersForReport = (report) => {
 const snapshotMatchesReport = (report, snapshot) => {
   const saved = snapshot?.parameters
   if (!saved) return false
-  const names = (report.parameter_ui_schema || []).map(item => item.name)
+  const fields = report.parameter_ui_schema || []
+  const names = fields.map(item => item.name)
+  const newServiceLookup = fields.some(field => field.options_source === 'revenue-detail-services')
+  if (report.code === 'SERVICE_REVENUE_DETAIL' && newServiceLookup && snapshot.serviceDetailLookup !== 'revenue-detail-services') return false
   return names.every(name => Object.hasOwn(saved, name)) && Object.keys(saved).every(name => names.includes(name))
+    && !fields.some(field => field.default === '$today' && saved[field.name] === 'current_date')
 }
 
 const restoredParameters = (report, snapshot) => {
   const defaults = defaultParametersForReport(report)
   const saved = snapshot?.parameters || {}
-  return Object.fromEntries(Object.keys(defaults).map(name => [name, Object.hasOwn(saved, name) ? saved[name] : defaults[name]]))
+  const fields = report.parameter_ui_schema || []
+  return Object.fromEntries(fields.map(field => {
+    const { name } = field
+    const needsDateRepair = field.default === '$today' && saved[name] === 'current_date'
+    const outdatedFreeDefault = report.code === 'SERVICE_REVENUE_DETAIL' && name === 'p_view_free'
+      && field.default === true && snapshot?.serviceDetailLookup !== 'revenue-detail-services'
+    const clearedLegacySource = report.code === 'BOOKING_LOG_BY_TIME' && name === 'p_source_code'
+      && field.control === 'select' && String(saved[name] ?? '') === '0'
+    return [name, Object.hasOwn(saved, name) && !needsDateRepair && !outdatedFreeDefault && !clearedLegacySource
+      ? saved[name]
+      : defaults[name]]
+  }))
 }
 
 const createReportTab = (report, snapshot = null) => {
@@ -1087,6 +1112,14 @@ onBeforeUnmount(() => {
                   <span class="ml-2 text-slate-400">▾</span>
                 </summary>
                 <div class="absolute z-30 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white p-2 shadow-lg">
+                  <button
+                    v-if="activeTab.code === 'SERVICE_REVENUE_DETAIL' && parameter.name === 'p_services' && activeTab.parameters.p_services?.length"
+                    type="button"
+                    class="btn-pms-secondary mb-1 h-8 text-xs"
+                    @click="activeTab.parameters.p_services = []"
+                  >
+                    Xóa lựa chọn
+                  </button>
                   <label v-for="option in multiSelectOptions(activeTab, parameter)" :key="option.value ?? option" class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-xs text-[#000000D9] hover:bg-slate-50">
                     <input v-model="activeTab.parameters[parameter.name]" type="checkbox" :value="option.value ?? option" class="h-3.5 w-3.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500" />
                     <span>{{ option.label ?? option }}</span>

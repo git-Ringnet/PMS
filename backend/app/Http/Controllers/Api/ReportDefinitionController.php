@@ -582,7 +582,7 @@ class ReportDefinitionController extends Controller
             'parameter_ui_schema.*.required' => 'nullable|boolean',
             'parameter_ui_schema.*.default' => 'nullable',
             'parameter_ui_schema.*.options' => 'nullable|array',
-            'parameter_ui_schema.*.options_source' => 'nullable|string|in:areas,outlets,companies,markets,bookings,rooms,room-classes,registration-statuses,users,hotel-services,report-shifts,service-departments,rate-codes,branches,sale-deposit-shifts,sale-deposit-departments',
+            'parameter_ui_schema.*.options_source' => 'nullable|string|in:areas,outlets,companies,markets,bookings,rooms,room-classes,registration-statuses,users,hotel-services,report-shifts,service-departments,rate-codes,branches,sale-deposit-shifts,sale-deposit-departments,report-nationalities,report-guest-types,report-customer-sources,revenue-detail-services',
             'parameter_ui_schema.*.range_end_parameter' => 'nullable|string|max:128',
             'parameter_ui_schema.*.empty_label' => 'nullable|string|max:100',
             'parameter_ui_schema.*.placeholder' => 'nullable|string|max:100',
@@ -687,10 +687,15 @@ class ReportDefinitionController extends Controller
     private function markBookingReferences(string $html, ?ReportDefinition $reportDefinition = null): string
     {
         $fields = ['BookingId', 'BookingCode', 'BookingCode1', 'booking_code', 'CodeBooking', 'MaBooking', 'Booking'];
+        if ($reportDefinition?->code === 'BOOKING_LOG_BY_TIME') {
+            $fields[] = 'BookingID';
+        }
         $pattern = '/\{\{row\.(' . implode('|', $fields) . ')(?:\|[^}]*)?\}\}/';
-        $extraAttrs = $reportDefinition?->code === 'COMPANY_DEBT'
-            ? ' data-pms-target="checkout" data-pms-room="{{row.CheckoutRoomId}}" data-pms-room-no="{{row.Room}}"'
-            : '';
+        $extraAttrs = match ($reportDefinition?->code) {
+            'COMPANY_DEBT' => ' data-pms-target="checkout" data-pms-room="{{row.CheckoutRoomId}}" data-pms-room-no="{{row.Room}}"',
+            'SERVICE_REVENUE_DETAIL' => ' data-pms-target="checkout" data-pms-room="{{row.CheckoutRoomId}}"',
+            default => '',
+        };
 
         return preg_replace_callback($pattern, function (array $matches) use ($html, $extraAttrs): string {
             [$placeholder, $offset] = $matches[0];

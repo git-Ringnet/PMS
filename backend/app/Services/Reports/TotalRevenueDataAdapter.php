@@ -109,8 +109,8 @@ final class TotalRevenueDataAdapter
         ];
 
         $presentedSum = $this->presentRow($sum, 'Cộng', $this->drillParameters($context, $context['from_date'], $context['to_date']));
-        $presentedSum['ServiceCharge'] = round($sum['service_charge']);
-        $presentedSum['Tax'] = round($sum['tax']);
+        $presentedSum['ServiceCharge'] = $sum['service_charge'];
+        $presentedSum['Tax'] = $sum['tax'];
         [$chartSvg, $legend] = $this->chart($sum);
 
         $data['revenue'] = [
@@ -118,6 +118,7 @@ final class TotalRevenueDataAdapter
             'sum' => $presentedSum,
             'periods' => $presentedPeriods,
             'chart_svg' => $chartSvg,
+            'chart_image' => '<img class="total-revenue-pie" width="180" height="180" alt="Cơ cấu doanh thu" src="data:image/svg+xml;base64,'.base64_encode($chartSvg).'">',
             'chart_legend' => $legend,
             'from_label' => $this->formatDate($context['from_date'], 'd-m-Y'),
             'to_label' => $this->formatDate($context['to_date'], 'd-m-Y'),
@@ -141,6 +142,7 @@ final class TotalRevenueDataAdapter
 
         $rows = [];
         $outlets = [];
+        $services = [];
         foreach ($data['rows'] ?? [] as $sourceRow) {
             $row = (array) $sourceRow;
             foreach ($row as $key => $value) {
@@ -152,14 +154,20 @@ final class TotalRevenueDataAdapter
 
             $outlet = (string) ($row['OutletName'] ?? '');
             $outlets[$outlet] ??= ['OutletName' => $outlet, 'OriginalRate' => 0.0, 'ServiceChargeAmount' => 0.0, 'TaxAmount' => 0.0, 'Amount' => 0.0];
+            $service = (string) ($row['ServiceName'] ?? '');
+            $services[$service] ??= ['ServiceName' => $service, 'OriginalRate' => 0.0, 'ServiceChargeAmount' => 0.0, 'TaxAmount' => 0.0, 'Amount' => 0.0];
             foreach (['OriginalRate', 'ServiceChargeAmount', 'TaxAmount', 'Amount'] as $field) {
-                $outlets[$outlet][$field] += (float) ($row[$field] ?? 0);
+                $amount = (float) ($row[$field] ?? 0);
+                $outlets[$outlet][$field] += $amount;
+                $services[$service][$field] += $amount;
             }
         }
 
         ksort($outlets);
+        ksort($services);
         $data['rows'] = $rows;
         $data['outlet_summary'] = array_values($outlets);
+        $data['service_summary'] = array_values($services);
 
         return $data;
     }
@@ -232,7 +240,11 @@ final class TotalRevenueDataAdapter
 
     private function emptyCells(): array
     {
-        $cells = ['Total' => 0.0, 'Karaoke' => 0.0, 'service_charge' => 0.0, 'tax' => 0.0, 'codes' => ['Total' => []]];
+        $cells = [
+            'Total' => 0.0, 'Karaoke' => 0.0, 'service_charge' => 0.0, 'tax' => 0.0,
+            'groups' => ['FO' => 0.0, 'HK' => 0.0, 'FB' => 0.0],
+            'codes' => ['Total' => []],
+        ];
         foreach (array_keys(self::COLUMNS) as $column) {
             $cells[$column] = 0.0;
             $cells['codes'][$column] = [];
@@ -247,28 +259,30 @@ final class TotalRevenueDataAdapter
         $cells['service_charge'] += $line['service_charge'];
         $cells['tax'] += $line['tax'];
         $cells['codes']['Total'][$line['drill_code']] = true;
+        $groups = [];
         foreach ($line['columns'] as $column) {
             $cells[$column] += $line['value'];
             if (isset($cells['codes'][$column])) {
                 $cells['codes'][$column][$line['drill_code']] = true;
             }
+            $group = self::COLUMNS[$column]['group'] ?? null;
+            if ($group !== null) {
+                $groups[$group] = true;
+            }
+        }
+        foreach (array_keys($groups) as $group) {
+            $cells['groups'][$group] += $line['value'];
         }
     }
 
     private function presentRow(array $cells, string $label, array $drill): array
     {
-        $row = ['Label' => $label, 'FO' => 0.0, 'HK' => 0.0, 'FB' => 0.0];
-        foreach (self::COLUMNS as $column => $definition) {
-            $row[$column] = round($cells[$column]);
+        $row = ['Label' => $label] + $cells['groups'];
+        foreach (array_keys(self::COLUMNS) as $column) {
+            $row[$column] = $cells[$column];
             $row[$column.'_drill'] = $this->drillAttribute($drill, array_keys($cells['codes'][$column]));
-            if ($definition['group'] !== null) {
-                $row[$definition['group']] += $cells[$column];
-            }
         }
-        foreach (['FO', 'HK', 'FB'] as $group) {
-            $row[$group] = round($row[$group]);
-        }
-        $row['Total'] = round($cells['Total']);
+        $row['Total'] = $cells['Total'];
         // Total drills into every service of the period, not only the listed codes.
         $row['Total_drill'] = $cells['codes']['Total'] === [] ? '' : $this->drillAttribute($drill, ['*']);
 
