@@ -499,7 +499,8 @@ const isNoPostEnabled = value => value === true || value === 1 || ['1', 'true', 
 const bookingGroups = ref([])
 const roomGuestOptions = ref([])
 const selectedOption = ref(null)
-const canSelectRoom = computed(() => !props.isModal)
+// Modal mở từ phòng cụ thể (Lễ tân/Sơ đồ phòng) thì khóa phòng; modal "Thêm bill" ở Tìm kiếm hóa đơn HK không truyền phòng nên phải cho chọn.
+const canSelectRoom = computed(() => !props.isModal || !props.initialRoomId)
 const isPostBlocked = computed(() => Boolean(selectedOption.value?.bookingNoPost || selectedOption.value?.roomNoPost))
 const postBlockMessage = computed(() => selectedOption.value?.bookingNoPost
   ? 'Booking đang bật No Post — không thể thêm hoặc gửi dịch vụ.'
