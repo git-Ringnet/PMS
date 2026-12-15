@@ -8,12 +8,15 @@ class TemplateRendererService
 {
     private bool $legacyCommaNumbers = false;
 
+    private bool $enUsDecimalNumbers = false;
+
     /**
      * Render the template by replacing placeholders in HTML and injecting CSS.
      */
     public function render(string $html, ?string $css, array $data, array $options = []): string
     {
         $this->legacyCommaNumbers = str_contains($css ?? '', 'pms-number-format:legacy-comma');
+        $this->enUsDecimalNumbers = str_contains($css ?? '', 'pms-number-format:en-us-decimal');
         // 0. Dịch nhãn cố định của mẫu theo ngôn ngữ in (trước khi đổ dữ liệu nên dữ liệu thật không bị dịch)
         $html = $this->translateStaticLabels($html, $options);
 
@@ -721,6 +724,10 @@ class TemplateRendererService
     {
         if (! is_numeric($value)) {
             return '';
+        }
+
+        if ($this->enUsDecimalNumbers) {
+            return rtrim(rtrim(number_format((float) $value, 4, '.', ','), '0'), '.');
         }
 
         return number_format((float) $value, 0, $this->legacyCommaNumbers ? '.' : ',', $this->legacyCommaNumbers ? ',' : '.');

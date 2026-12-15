@@ -35,6 +35,7 @@ class SalesInvoice extends Model
         'exchange_rate',
         'outlet',
         'department',
+        'pack1',
         'username',
         'ca',
         'status',

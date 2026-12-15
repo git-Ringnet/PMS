@@ -59,6 +59,8 @@ class ReportSpreadsheetExportService
 
     private bool $numericCellsEnabled = false;
 
+    private bool $enUsDecimalNumbers = false;
+
     public function download(Template $template, string $html, string $fileBase): StreamedResponse
     {
         $spreadsheet = $this->build($template, $html);
@@ -80,8 +82,9 @@ class ReportSpreadsheetExportService
         $this->cellStyleIndexes = [];
         $this->cssRules = $this->parseCss($document);
         $this->occupiedCells = [];
-        $this->numericCellsEnabled = str_contains((string) $template->css, 'pms-number-format:legacy-comma')
-            || str_contains($html, 'pms-number-format:legacy-comma');
+        $numberFormatSource = (string) $template->css.$html;
+        $this->enUsDecimalNumbers = str_contains($numberFormatSource, 'pms-number-format:en-us-decimal');
+        $this->numericCellsEnabled = $this->enUsDecimalNumbers || str_contains($numberFormatSource, 'pms-number-format:legacy-comma');
 
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
@@ -1350,7 +1353,7 @@ class ReportSpreadsheetExportService
         $text = $this->nodeText($node);
         // Older report HTML uses dots for thousands and commas for decimals.
         // The template marker opts these cells into native numeric XLSX values.
-        if (preg_match('/^-?[1-9][0-9]{0,2}(?:\.[0-9]{3})+(?:,[0-9]+)?$/', $text)) {
+        if (! $this->enUsDecimalNumbers && preg_match('/^-?[1-9][0-9]{0,2}(?:\.[0-9]{3})+(?:,[0-9]+)?$/', $text)) {
             $text = str_replace(',', '.', str_replace('.', '', $text));
         }
         if (! preg_match('/^-?(?:0|[1-9][0-9]*|[1-9][0-9]{0,2}(?:,[0-9]{3})+)(?:\.([0-9]+))?$/', $text, $matches)) {

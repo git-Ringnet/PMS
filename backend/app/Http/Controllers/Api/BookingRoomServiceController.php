@@ -688,21 +688,23 @@ class BookingRoomServiceController extends Controller
         ]);
     }
 
-    /**
-     * Hủy bill dịch vụ đã post: giữ audit bằng bill âm, không xóa vật lý bill.
-     */
-    /**
-     * Task 228: dòng âm khi xóa dịch vụ phải mang ngày hệ thống + giờ thao tác hiện tại,
-     * không được sao chép ngày/giờ post bill của dòng dương.
-     */
     private function stampReversalLineAtSystemDate(ServiceBill $negative): void
     {
         $date = Carbon::parse($this->avService->getSystemDate())->startOfDay();
+        $operationTime = now();
+        $operator = Auth::user();
+        $user = $operator?->username ?: 'system';
         $negative->Date = $date->toDateTimeString();
-        $negative->OpenTime = now()->format('H:i');
+        $negative->OpenTime = $operationTime->format('H:i');
         $negative->Year = $date->year;
         $negative->Month = $date->month;
         $negative->Day = $date->day;
+        $negative->Username = $user;
+        $negative->CreatedUser = $user;
+        $negative->CreatedDate = $operationTime;
+        $negative->CreatedHour = $negative->OpenTime;
+        $negative->UpdatedDate = $operationTime;
+        $negative->user_id = $operator?->getAuthIdentifier();
     }
 
     public function cancel(Request $request, $roomId)
@@ -737,7 +739,7 @@ class BookingRoomServiceController extends Controller
                     $negative = $bill->replicate();
                     $negative->Amount = -abs((float) $bill->Amount);
                     $negative->DescriptionServive = $description;
-                    $negative->Edit = 1; $negative->Status = 3; $negative->Pack1 = (string) $bill->Ma; $negative->UpdatedDate = now();
+                    $negative->Edit = 1; $negative->Status = 3; $negative->Pack1 = (string) $bill->Ma;
                     $this->stampReversalLineAtSystemDate($negative);
                     $negative->save();
                     $bill->DescriptionServive = $description;
@@ -844,7 +846,6 @@ class BookingRoomServiceController extends Controller
                 $negative->Edit = 1;
                 $negative->Status = 3;
                 $negative->Pack1 = (string) $bill->Ma;
-                $negative->UpdatedDate = now();
                 $this->stampReversalLineAtSystemDate($negative);
                 $negative->save();
 
@@ -1178,7 +1179,13 @@ class BookingRoomServiceController extends Controller
                 }
                 $positive->Folio = '1'; $positive->DescriptionServive = $rawDesc;
                 $positive->Edit = 0; $positive->Status = 1; $positive->Pack1 = null; $positive->UpdatedDate = now(); $positive->save();
-                $negative = $bill->replicate(); $negative->Amount = -abs((float) $bill->Amount); $negative->Edit = 1; $negative->Status = 4; $negative->Pack1 = (string) $positive->Ma; $negative->UpdatedDate = now(); $negative->save();
+                $negative = $bill->replicate();
+                $negative->Amount = -abs((float) $bill->Amount);
+                $negative->Edit = 1;
+                $negative->Status = 4;
+                $negative->Pack1 = (string) $positive->Ma;
+                $this->stampReversalLineAtSystemDate($negative);
+                $negative->save();
                 $bill->Edit = 1; $bill->Status = 4; $bill->UpdatedDate = now(); $bill->save();
                 $this->relinkHousekeepingBillsAfterTransfer((int) $bill->Ma, (int) $positive->Ma);
                 $details = ServiceBillDetail::where('BillServiceId', $bill->Ma)->get();
@@ -1492,7 +1499,7 @@ class BookingRoomServiceController extends Controller
                 $negative->Edit = 1;
                 $negative->Status = 4;
                 $negative->Pack1 = (string) $positive->Ma;
-                $negative->UpdatedDate = now();
+                $this->stampReversalLineAtSystemDate($negative);
                 $negative->save();
 
                 $bill->Edit = 1;
@@ -1671,7 +1678,7 @@ class BookingRoomServiceController extends Controller
                 $negative->Edit = 1;
                 $negative->Status = 4;
                 $negative->Pack1 = (string) $positive->Ma;
-                $negative->UpdatedDate = now();
+                $this->stampReversalLineAtSystemDate($negative);
                 $negative->save();
 
                 $bill->Edit = 1;
@@ -2565,7 +2572,6 @@ class BookingRoomServiceController extends Controller
             $negativeServiceBill->Edit = 1;
             $negativeServiceBill->Status = 3;
             $negativeServiceBill->Pack1 = (string) $serviceBill->Ma;
-            $negativeServiceBill->UpdatedDate = now();
             $this->stampReversalLineAtSystemDate($negativeServiceBill);
             $negativeServiceBill->save();
 
@@ -2949,7 +2955,7 @@ class BookingRoomServiceController extends Controller
                 $negative = $original->replicate();
                 $negative->Amount = -$oldAmount; $negative->Edit = 1; $negative->Status = 3; $negative->PaymentId = null; $negative->VatId = null;
                 $negative->Pack1 = (string) $original->Ma; $negative->AdjustmentBillId = $original->Ma; $negative->IsAdjustment = true;
-                /* Task 459 (note 09/12): dòng âm là bản đảo của bill gốc nên mang đúng mô tả bill gốc (replicate sau khi đã ghi chú điều chỉnh). */ $negative->CreatedUser = $user; $negative->CreatedDate = now(); $negative->CreatedHour = now()->format('H:i'); $negative->save();
+                /* Task 459 (note 09/12): dòng âm là bản đảo của bill gốc nên mang đúng mô tả bill gốc (replicate sau khi đã ghi chú điều chỉnh). */ $this->stampReversalLineAtSystemDate($negative); $negative->save();
                 ServiceBillDetail::where('BillServiceId', $original->Ma)->delete(); BookingRoomService::where('service_bill_id', $original->Ma)->delete(); RoomNightBill::where('bill_id', $original->Ma)->delete();
             }
             $roomService = HotelService::where('code', 'RM')->first();

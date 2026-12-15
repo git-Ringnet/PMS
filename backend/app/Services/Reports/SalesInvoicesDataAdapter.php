@@ -104,13 +104,44 @@ final class SalesInvoicesDataAdapter
             $dpc = (float) ($row['DPCash'] ?? 0);
             $card = (float) ($row['Card'] ?? 0);
             $dpCard = (float) ($row['DPCard'] ?? 0);
+            $hasExplicitSplit = array_key_exists('BankCard', $row)
+                || array_key_exists('CreditCard', $row)
+                || array_key_exists('DPBankCard', $row)
+                || array_key_exists('DPCreditCard', $row);
 
             // Cash
             $cashCashier += $c;
             $cashDeposit += $dpc;
 
             // Card / Bank Transfer split
-            if (str_contains($method, 'BT') || str_contains($method, 'BANK') || str_contains($method, 'CHUYỂN KHOẢN')) {
+            if ($hasExplicitSplit) {
+                $bankCardVal = (float) ($row['BankCard'] ?? 0);
+                $creditCardVal = (float) ($row['CreditCard'] ?? 0);
+                $dpBankVal = (float) ($row['DPBankCard'] ?? 0);
+                $dpCreditVal = (float) ($row['DPCreditCard'] ?? 0);
+
+                if (abs($bankCardVal) + abs($creditCardVal) > 0.0001) {
+                    $bankCashier += $bankCardVal;
+                    $cardCashier += $creditCardVal;
+                } elseif ($card != 0.0) {
+                    if (str_contains($method, 'BT') || str_contains($method, 'BANK') || str_contains($method, 'CHUYỂN KHOẢN')) {
+                        $bankCashier += $card;
+                    } else {
+                        $cardCashier += $card;
+                    }
+                }
+
+                if (abs($dpBankVal) + abs($dpCreditVal) > 0.0001) {
+                    $bankDeposit += $dpBankVal;
+                    $cardDeposit += $dpCreditVal;
+                } elseif ($dpCard != 0.0) {
+                    if (str_contains($method, 'BT') || str_contains($method, 'BANK') || str_contains($method, 'CHUYỂN KHOẢN')) {
+                        $bankDeposit += $dpCard;
+                    } else {
+                        $cardDeposit += $dpCard;
+                    }
+                }
+            } elseif (str_contains($method, 'BT') || str_contains($method, 'BANK') || str_contains($method, 'CHUYỂN KHOẢN')) {
                 $bankCashier += $card;
                 $bankDeposit += $dpCard;
             } else {

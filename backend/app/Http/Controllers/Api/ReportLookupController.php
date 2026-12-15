@@ -20,12 +20,16 @@ class ReportLookupController extends Controller
             'outlets' => $this->outlets(),
             'companies' => $this->companies($search),
             'markets' => $this->markets($search),
+            'report-nationalities' => $this->reportNationalities(),
+            'report-guest-types' => $this->reportGuestTypes(),
+            'report-customer-sources' => $this->reportCustomerSources(),
             'bookings' => $this->bookings($search),
             'rooms' => $this->rooms($search),
             'room-classes' => $this->roomClasses(),
             'registration-statuses' => $this->registrationStatuses(),
             'users' => $this->users($search),
             'hotel-services' => $this->hotelServices($search),
+            'revenue-detail-services' => $this->hotelServices($search, includeRoom: true),
             'report-shifts' => $this->distinctServiceBillOptions('Ca'),
             'service-departments' => $this->serviceDepartments(),
             'sale-deposit-shifts' => $this->saleDepositShifts(),
@@ -178,11 +182,52 @@ class ReportLookupController extends Controller
             ])->all();
     }
 
-    private function hotelServices(string $search): array
+    private function reportNationalities(): array
     {
-        return DB::table('hotel_services')
+        return DB::table('nationalities')
+            ->whereNotNull('nationality_id')
+            ->where('nationality_id', '<>', '')
+            ->orderBy('nationality_name')
+            ->orderBy('id')
+            ->get(['nationality_id', 'nationality_name', 'nationality_name_en'])
+            ->unique('nationality_id')
+            ->map(fn ($item) => [
+                'value' => $item->nationality_id,
+                'label' => $item->nationality_name ?: ($item->nationality_name_en ?: $item->nationality_id),
+            ])
+            ->values()
+            ->all();
+    }
+
+    private function reportGuestTypes(): array
+    {
+        return DB::table('guest_types')
             ->where('is_active', true)
-            ->where('code', '<>', 'RM')
+            ->orderBy('order_index')
+            ->orderBy('name')
+            ->get(['id', 'name'])
+            ->map(fn ($type) => ['value' => (string) $type->id, 'label' => $type->name])
+            ->all();
+    }
+
+    private function reportCustomerSources(): array
+    {
+        return DB::table('customer_sources')
+            ->orderBy('code')
+            ->orderBy('id')
+            ->get(['id', 'code', 'name'])
+            ->map(fn ($source) => [
+                'value' => $source->id,
+                'label' => trim("{$source->code} - {$source->name}", ' -'),
+            ])
+            ->all();
+    }
+
+    private function hotelServices(string $search, bool $includeRoom = false): array
+    {
+        $options = DB::table('hotel_services')
+            ->where('is_active', true)
+            ->when(! $includeRoom, fn ($query) => $query->where('code', '<>', 'RM'))
             ->when($search !== '', fn ($query) => $query->where(function ($nested) use ($search) {
                 $nested->where('code', 'like', "%{$search}%")
                     ->orWhere('name', 'like', "%{$search}%");
@@ -194,6 +239,15 @@ class ReportLookupController extends Controller
                 'value' => $service->code,
                 'label' => trim("{$service->code} - {$service->name}", ' -'),
             ])->all();
+
+        if ($includeRoom && ! collect($options)->contains('value', 'BS')) {
+            $options[] = [
+                'value' => 'BS',
+                'label' => 'BS - Breakfast (bán lẻ)',
+            ];
+        }
+
+        return $options;
     }
 
     private function saleDepositShifts(): array
@@ -202,9 +256,14 @@ class ReportLookupController extends Controller
             ->whereNotNull('name')
             ->where('name', '<>', '')
             ->orderBy('id')
-            ->pluck('name')
-            ->unique()
-            ->map(fn (string $name) => ['value' => $name, 'label' => $name])
+            ->get(['name', 'start_time', 'end_time'])
+            ->unique('name')
+            ->map(fn ($shift) => [
+                'value' => $shift->name,
+                'label' => $shift->name,
+                'start_time' => $shift->start_time,
+                'end_time' => $shift->end_time,
+            ])
             ->values()
             ->all();
     }
