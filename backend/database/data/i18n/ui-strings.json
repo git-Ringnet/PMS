@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-14T10:39:57.428Z",
+ "generated_at": "2026-12-15T10:08:08.367Z",
  "count": 6503,
  "items": [
   {
@@ -74019,6 +74019,10 @@
     {
      "area": "Buồng phòng › SearchableSelect",
      "route": "/housekeeping"
+    },
+    {
+     "area": "Báo cáo quản lý › ReportsPage",
+     "route": "/reports"
     }
    ]
   },
