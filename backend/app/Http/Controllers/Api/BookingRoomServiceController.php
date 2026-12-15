@@ -3029,8 +3029,11 @@ class BookingRoomServiceController extends Controller
         // Phòng day use = có bật "Ở theo giờ" (phòng hoặc booking) VÀ ngày đến
         // = ngày đi: được post tiền phòng đúng ngày đó. Phòng cùng ngày không bật
         // day use thì không có tiền phòng (Dòng 391/253).
-        $isDayUseStay = function (?BookingRoom $targetRoom, ?Booking $targetBooking = null): bool {
-            if (!($targetRoom?->is_day_use || $targetBooking?->is_day_use)) {
+        // Post tay cho 1 phòng: phòng ngày đến = ngày đi (kể cả không tick Ở theo giờ) vẫn post được tiền phòng
+        // vào đúng ngày ở, khớp với form Thêm dịch vụ. Post từ Master giữ quy tắc Dòng 391.
+        $allowSameDayWithoutDayUse = (bool) $room;
+        $isDayUseStay = function (?BookingRoom $targetRoom, ?Booking $targetBooking = null) use ($allowSameDayWithoutDayUse): bool {
+            if (!$allowSameDayWithoutDayUse && !($targetRoom?->is_day_use || $targetBooking?->is_day_use)) {
                 return false;
             }
             $arr = $targetRoom?->arrival_date ?: $targetBooking?->arrival_date;

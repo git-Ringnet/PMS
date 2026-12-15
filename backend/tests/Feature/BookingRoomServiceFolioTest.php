@@ -2530,6 +2530,36 @@ class BookingRoomServiceFolioTest extends TestCase
         ]);
     }
 
+    /**
+     * Phòng ngày đến = ngày đi nhưng không tick "Ở theo giờ": lễ tân vẫn post tay được tiền phòng vào đúng ngày ở.
+     */
+    public function test_same_day_room_without_day_use_allows_manual_room_charge(): void
+    {
+        $user = $this->createFolioUser();
+        $this->allowRoomRateAdjustment();
+        $booking = Booking::create([
+            'booking_name' => 'Same day room charge test', 'arrival_date' => '2026-08-30', 'departure_date' => '2026-08-30',
+            'num_of_days' => 0, 'booking_date' => '2026-08-30', 'is_day_use' => false, 'created_by' => $user->username,
+        ]);
+        $room = $this->makeRoom($booking, 'GAL1-SD-RN');
+        BookingRoom::withoutEvents(fn () => $room->update([
+            'arrival_date' => '2026-08-30', 'departure_date' => '2026-08-30',
+            'is_day_use' => false, 'rate' => 890000, 'status' => BookingRoom::STATUS_CHECKED_IN,
+        ]));
+
+        $this->actingAs($user)
+            ->postJson('/api/booking-room-services/post-room-charge', [
+                'booking_room_id' => $room->id,
+                'date_from' => '2026-08-30', 'date_to' => '2026-08-30',
+                'mode' => 'update', 'rate' => 890000, 'folio' => 1,
+            ])
+            ->assertSuccessful();
+
+        $this->assertDatabaseHas('service_bills', [
+            'RentalRoomId1' => $room->id, 'ServiceId' => 'RM', 'Amount' => 890000, 'Date' => '2026-08-30 00:00:00',
+        ]);
+    }
+
     public function test_day_use_room_charge_without_room_night_is_not_treated_as_supplemental(): void
     {
         $user = $this->createFolioUser();
