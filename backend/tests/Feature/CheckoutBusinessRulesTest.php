@@ -743,6 +743,70 @@ class CheckoutBusinessRulesTest extends TestCase
         $this->assertSame((string) $this->guest->id, (string) $payment->fresh()->guest_id);
     }
 
+    /** NV18/705: Guest 2 out trước, sau đó mới có bill post vào Guest 2 (khách đã out). */
+    private function billPostedAfterGuestCheckedOut(): array
+    {
+        $this->room->update(['departure_date' => '2026-08-04']);
+        $second = $this->addSecondGuest();
+        $this->postJson("/api/booking-rooms/{$this->room->id}/checkout", ['guest_ids' => [$second->id]])->assertSuccessful();
+        $bill = $this->unpaidBillFor($this->room, $second);
+        $bill->update(['Amount' => 120000]);
+        return [$second, $bill];
+    }
+
+    public function test_room_checkout_ignores_unpaid_bill_of_a_guest_who_already_checked_out(): void
+    {
+        [$second, $bill] = $this->billPostedAfterGuestCheckedOut();
+
+        $preview = $this->postJson("/api/bookings/{$this->booking->id}/checkout-preview", ['room_ids' => [$this->room->id]])->assertSuccessful();
+        $this->assertTrue((bool) $preview->json('data.rooms.0.eligible'));
+        // Không chặn nhưng vẫn cảnh báo để lễ tân không quên bill của khách đã out.
+        $warning = $preview->json('data.rooms.0.checked_out_guest_unpaid_bills');
+        $this->assertCount(1, $warning);
+        $this->assertSame($bill->Ma, $warning[0]['id']);
+        $this->assertSame('Guest 2', $warning[0]['guest_name']);
+        $this->assertEquals(120000, $warning[0]['amount']);
+
+        $this->postJson("/api/booking-rooms/{$this->room->id}/checkout", ['guest_ids' => [$this->guest->id]])->assertSuccessful();
+
+        $this->assertDatabaseHas('booking_rooms', ['id' => $this->room->id, 'status' => BookingRoom::STATUS_CHECKED_OUT]);
+        // Bill vẫn nằm ở khách đã out, không tự chuyển sang khách đang ở, vẫn chưa thanh toán.
+        $fresh = $bill->fresh();
+        $this->assertSame((string) $second->id, (string) $fresh->CustomerId2);
+        $this->assertSame((string) $this->room->id, (string) $fresh->RentalRoomId2);
+        $this->assertNull($fresh->PaymentId);
+    }
+
+    public function test_checkout_preview_has_no_warning_when_checked_out_guest_has_no_unpaid_bill(): void
+    {
+        $this->room->update(['departure_date' => '2026-08-04']);
+        $second = $this->addSecondGuest();
+        $this->postJson("/api/booking-rooms/{$this->room->id}/checkout", ['guest_ids' => [$second->id]])->assertSuccessful();
+        $this->unpaidBillFor($this->room, $this->guest);
+
+        $preview = $this->postJson("/api/bookings/{$this->booking->id}/checkout-preview", ['room_ids' => [$this->room->id]])->assertSuccessful();
+        $this->assertSame([], $preview->json('data.rooms.0.checked_out_guest_unpaid_bills'));
+    }
+
+    public function test_room_checkout_still_blocks_on_unpaid_bill_of_the_current_guest(): void
+    {
+        $this->billPostedAfterGuestCheckedOut();
+        $this->unpaidBillFor($this->room, $this->guest);
+
+        $this->postJson("/api/booking-rooms/{$this->room->id}/checkout", ['guest_ids' => [$this->guest->id]])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'unpaid_bill');
+    }
+
+    public function test_master_checkout_ignores_unpaid_bill_of_a_guest_who_already_checked_out(): void
+    {
+        $this->billPostedAfterGuestCheckedOut();
+
+        $this->postJson("/api/bookings/{$this->booking->id}/checkout")->assertSuccessful();
+
+        $this->assertDatabaseHas('booking_rooms', ['id' => $this->room->id, 'status' => BookingRoom::STATUS_CHECKED_OUT]);
+    }
+
     public function test_row_546_primary_guest_checking_out_keeps_bills_without_guest_on_that_guest(): void
     {
         $second = $this->addSecondGuest();
