@@ -153,7 +153,8 @@ const fetchSystemDate = async () => {
 
 onMounted(async () => {
   window.addEventListener('keydown', handleKeyDown)
-  await Promise.all([fetchRoomData(), fetchSystemDate(), fetchRateCodes(), fetchServicePackages(), fetchHotelServices()])
+  const loadRates = Promise.all([fetchRoomData(), fetchSystemDate()]).then(() => fetchRateCodes())
+  await Promise.all([loadRates, fetchServicePackages(), fetchHotelServices()])
 })
 
 onBeforeUnmount(() => {

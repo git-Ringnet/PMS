@@ -15,6 +15,10 @@ function functionSource(name) {
 const rateCodes = [{
   Ma: 'STANDARD', IsDaily: false, AllowChangeRate: true,
   rate_plans: [{ Code: 'DEFAULT', Period: { DEFAULT_DLX_Twin: 1200000 } }],
+}, {
+  Ma: 'DAILY', IsDaily: true,
+  rate_plans: [{ Code: 'CT', Period: { CT_DLX_Twin: 1200000 } }],
+  daily_mappings: ['2026-09-02', '2026-09-03', '2026-09-04'].map(date => ({ Date: date, Code: 'CT' })),
 }]
 
 function recalculate(room) {
@@ -32,6 +36,7 @@ function recalculate(room) {
 const savedRoom = (extra = {}) => ({
   bookingRoomId: 'G0000001', roomClassId: 1, roomClassCode: 'DLX', rateCode: 'STANDARD', price: 1100000,
   checkIn: '2026-09-02', checkOut: '2026-09-05',
+  savedStay: { checkIn: '2026-09-02', checkOut: '2026-09-04' },
   dailyRoomPrices: { '2026-09-02': 1100000, '2026-09-03': 1100000 },
   services: ['2026-09-02', '2026-09-03'].map(date => ({ service_code: 'RM', service_date: date, rate: 1100000, quantity: 1 })),
   ...extra,
@@ -49,9 +54,49 @@ test('row 526: a night price edited before the date change is kept', () => {
   assert.equal(room.dailyRoomPrices['2026-09-03'], 990000)
 })
 
+for (const rateCode of ['STANDARD', 'DAILY']) {
+  test(`row 526: ${rateCode} keeps the agreed rate for a missing RM inside the original stay`, () => {
+    const room = recalculate(savedRoom({
+      rateCode, dailyRoomPrices: { '2026-09-02': 900000 },
+      services: [{ service_code: 'RM', service_date: '2026-09-02', rate: 900000, quantity: 1 }],
+    }))
+    assert.deepEqual(room.dailyRoomPrices, { '2026-09-02': 900000, '2026-09-03': 1100000, '2026-09-04': 1200000 })
+    assert.equal(room.price, 1100000)
+  })
+
+  test(`row 526: ${rateCode} keeps zero for old nights without RM and prices a new night normally`, () => {
+    const room = recalculate(savedRoom({ rateCode, price: 0, dailyRoomPrices: null, services: [] }))
+    assert.deepEqual(room.dailyRoomPrices, { '2026-09-02': 0, '2026-09-03': 0, '2026-09-04': 1200000 })
+    assert.equal(room.price, 0)
+  })
+}
+
 test('row 526: a room that is not saved yet still follows the current price table', () => {
   const room = recalculate(savedRoom({ bookingRoomId: null, dailyRoomPrices: null, services: [] }))
   assert.deepEqual(room.dailyRoomPrices, { '2026-09-02': 1200000, '2026-09-03': 1200000, '2026-09-04': 1200000 })
+  assert.equal(room.price, 1200000)
+})
+
+test('row 526: explicitly choosing a different rate code clears the previous agreed-rate override', async () => {
+  const room = savedRoom({ rateCode: 'OLD', price: 0, _preserveAgreedRate: true, _manualRate: true })
+  const bindings = {
+    nextRateCodeRequestVersion: () => 1,
+    hasBookingRoomId: () => true,
+    isRoomAllocationCandidate: () => true,
+    refreshRoomRateCodes: async () => {},
+    isLatestRateCodeRequest: () => true,
+    roomRateCodes: { value: rateCodes },
+    modalForm: { value: {} },
+    applyRateCodeDailyPricesToRoom: selectedRoom => {
+      assert.equal(selectedRoom._preserveAgreedRate, false)
+      assert.equal(selectedRoom._manualRate, false)
+      selectedRoom.price = 1200000
+      return true
+    },
+  }
+  const changeRate = new Function(...Object.keys(bindings), `${functionSource('handleRoomRateCodeChange')}
+    return handleRoomRateCodeChange`)(...Object.values(bindings))
+  await changeRate(room, 'STANDARD')
   assert.equal(room.price, 1200000)
 })
 

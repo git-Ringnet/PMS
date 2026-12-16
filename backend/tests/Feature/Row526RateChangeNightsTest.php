@@ -7,7 +7,10 @@ use App\Models\BookingChild;
 use App\Models\BookingChildBreakfastDetail;
 use App\Models\BookingRoom;
 use App\Models\BookingRoomService;
+use App\Models\Company;
+use App\Models\CustomerSource;
 use App\Models\Guest;
+use App\Models\Market;
 use App\Models\Permission;
 use App\Models\BookingRoomGuest;
 use App\Models\Room;
@@ -143,6 +146,73 @@ class Row526RateChangeNightsTest extends TestCase
     {
         return BookingRoomService::where('booking_room_id', $room->id)->where('service_code', 'RM')->orderBy('service_date')
             ->pluck('rate')->map(fn ($rate) => (int) $rate)->all();
+    }
+
+    public static function agreedRateCases(): array
+    {
+        return [
+            'fixed rate, booked, zero without RM' => ['FIX', BookingRoom::STATUS_BOOKED, 0, null, 1200000],
+            'fixed rate, booked, some RM missing' => ['FIX', BookingRoom::STATUS_BOOKED, 800000, 700000, 1200000],
+            'fixed rate, booked, zero with soft-deleted RM' => ['FIX', BookingRoom::STATUS_BOOKED, 0, null, 1200000, true],
+            'fixed rate, checked in, some RM missing' => ['FIX', BookingRoom::STATUS_CHECKED_IN, 800000, 700000, 1200000],
+            'daily rate, booked, zero with some RM missing' => ['ROH', BookingRoom::STATUS_BOOKED, 0, 700000, 750000],
+            'daily rate, checked in, no RM' => ['ROH', BookingRoom::STATUS_CHECKED_IN, 800000, null, 750000],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('agreedRateCases')]
+    public function test_booking_save_keeps_agreed_rates_and_prices_only_new_nights(
+        string $rateCode, int $status, int $agreedRate, ?int $firstNightRate, int $newNightRate, bool $softDeletedNights = false
+    ): void {
+        [$booking, $room] = $this->makeStay($status);
+        RoomRateCode::findOrFail('FIX')->update(['AllowChangeRate' => true]);
+        RoomRatePlan::create(['RateCode' => 'FIX', 'Code' => 'DEFAULT', 'Period' => ['DEFAULT_STD_Standard Form' => 1200000]]);
+        DB::table('room_rate_daily_mappings')->insert(['RateCode' => 'ROH', 'Date' => '2026-07-17', 'Code' => 'CT']);
+
+        $room->update(['rate_code' => $rateCode, 'rate' => $agreedRate, 'base_price' => $agreedRate]);
+        $roomNights = BookingRoomService::where('booking_room_id', $room->id)->where('service_code', 'RM');
+        if ($firstNightRate !== null) {
+            (clone $roomNights)->whereDate('service_date', '2026-07-14')->update(['rate' => $firstNightRate]);
+            $roomNights->whereDate('service_date', '>', '2026-07-14');
+        }
+        if ($softDeletedNights) {
+            $roomNights->delete();
+        } else {
+            $roomNights->forceDelete();
+        }
+
+        $registrationStatus = RegistrationStatus::create(['name' => 'Guaranteed', 'booking_status_id' => 1, 'is_availability' => true]);
+        $company = Company::create(['code' => 'WIC', 'name' => 'Walk-in Company']);
+        $market = Market::create(['code' => 'FIT', 'name' => 'FIT']);
+        $source = CustomerSource::create(['code' => 'WI', 'name' => 'Walk-in']);
+        $booking->update([
+            'registration_status_id' => $registrationStatus->booking_status_id, 'company_id' => $company->id,
+            'market_id' => $market->id, 'customer_source_id' => $source->id,
+        ]);
+
+        $extend = $status === BookingRoom::STATUS_BOOKED;
+        $departure = $extend ? '2026-07-18' : '2026-07-17';
+        $this->putJson("/api/bookings/{$booking->id}", [
+            'registration_status_id' => $registrationStatus->booking_status_id, 'company_id' => $company->id,
+            'market_id' => $market->id, 'customer_source_id' => $source->id,
+            'arrival_date' => '2026-07-14', 'departure_date' => $departure, 'num_of_days' => $extend ? 4 : 3,
+            'room_allocations' => [[
+                'roomClassId' => $this->roomClass->id, 'quantity' => 1,
+                'rooms' => [[
+                    'bookingRoomId' => $room->id, 'roomNumber' => '101', 'rateCode' => $rateCode,
+                    'arrivalDate' => '2026-07-14', 'departureDate' => $departure, 'price' => $newNightRate,
+                ]],
+            ]],
+        ])->assertSuccessful();
+
+        $room->refresh();
+        $this->assertSame($rateCode, $room->rate_code);
+        $this->assertEquals($agreedRate, $room->rate);
+        $this->assertEquals($agreedRate, $room->base_price);
+        $expectedNights = $extend
+            ? [$firstNightRate ?? $agreedRate, $agreedRate, $agreedRate, $newNightRate]
+            : ($firstNightRate === null ? [] : [$firstNightRate]);
+        $this->assertSame($expectedNights, $this->nights($room));
     }
 
     public function test_detail_popup_switching_to_daily_rate_code_prices_each_night(): void

@@ -3535,6 +3535,9 @@ function bookingToTab(b) {
         getBillRecordDateStr,
       )
 
+      const checkIn = parseApiDate(br.arrival_date || b.arrival_date)
+      const checkOut = parseApiDate(br.departure_date || b.departure_date)
+      const hourly = !!br.is_day_use && checkIn === checkOut
       const roomObj = {
         id: idCounter++,
         bookingRoomId: br.id, // lưu lại id để edit nếu cần
@@ -3552,8 +3555,9 @@ function bookingToTab(b) {
           return matched ? (matched.room_form_name || matched.code) : (rc.code || '')
         })(),
         roomNumber: physicalRoom.room_number || '',
-        checkIn: parseApiDate(br.arrival_date || b.arrival_date),
-        checkOut: parseApiDate(br.departure_date || b.departure_date),
+        checkIn,
+        checkOut,
+        savedStay: { checkIn, checkOut, hourly },
         nights: nightsCount,
         price: priceNum,
         rateCode: br.rate_code || 'Vui lòng chọn giá phòng',
@@ -3564,7 +3568,7 @@ function bookingToTab(b) {
         breakfast: br.breakfast !== undefined ? !!br.breakfast : true,
         extraBedPrice: (br.extra_bed_rate !== undefined && br.extra_bed_rate !== null && br.extra_bed_rate !== '') ? Number(br.extra_bed_rate) : (dailyExtraBeds.length ? (dailyExtraBeds.find(d => d.rate !== undefined)?.rate ?? 0) : 0),
         extraBedQty: Number(br.extra_bed_qty) || (dailyExtraBeds.length ? Math.max(...dailyExtraBeds.map(d => d.quantity || 0)) : 0),
-        hourly: !!br.is_day_use && (parseApiDate(br.arrival_date || b.arrival_date) === parseApiDate(br.departure_date || b.departure_date)),
+        hourly,
         arrivalTime: br.arrival_time || standardCheckInTime.value,
         hoursOut: br.departure_time || standardCheckOutTime.value,
         // Dòng 398: phòng đã checkout hiển thị giờ checkout thực tế (chỉ để xem).
@@ -4256,6 +4260,8 @@ async function handleRoomRateCodeChange(room, selectedValue = room?.rateCode) {
       }
       
       room.breakfast = !!rcObj.IncludeBF
+      room._preserveAgreedRate = false
+      room._manualRate = false
       
       const appliedDailyPrices = applyRateCodeDailyPricesToRoom(room)
       if (!appliedDailyPrices) {
@@ -4271,12 +4277,7 @@ async function handleRoomRateCodeChange(room, selectedValue = room?.rateCode) {
           room.price = price
           room.basePrice = price
           room.total = calculateRoomTotal(room)
-          room._preserveAgreedRate = false
-    room._manualRate = false
         }
-      } else {
-        room._preserveAgreedRate = false
-        room._manualRate = false
       }
 
       // Sync back to allocation row
@@ -4666,19 +4667,18 @@ function getRateCodePrice(rateCodeMa, roomClassCode, dateStr, roomClassId, roomF
   })
 }
 
-// keepSavedRates: dùng khi nạp booking từ server, không ghi đè giá đêm đã lưu.
-// Dòng 526 (note 03/12): booking tạo trước khi đổi bảng giá của mã giá giữ nguyên giá đã chốt
-// (giá từng đêm và giá phòng) với mọi loại mã giá; chỉ đêm chưa có giá lưu mới lấy bảng giá hiện tại.
-// Đổi mã giá / loại phòng (không truyền keepSavedRates) vẫn tính lại theo bảng giá.
+// Dòng 526: giá phòng đã chốt bù cho đêm thuộc kỳ lưu trú đã lưu nhưng thiếu dòng RM.
+// Đêm mới thêm lấy bảng giá hiện tại, trừ trường hợp đang giữ giá thỏa thuận khi đổi loại phòng.
 function applyRateCodeDailyPricesToRoom(room, { keepSavedRates = false } = {}) {
   if (!room?.rateCode || room.rateCode === 'Vui lòng chọn giá phòng') return false
   const keepSaved = keepSavedRates
   const preserveAgreed = keepSaved || !!room._preserveAgreedRate
-  const savedRoomPrice = Number(room.price) || 0
+  const roomPrice = Number(room.price)
+  const savedRoomPrice = room.price != null && room.price !== '' && Number.isFinite(roomPrice) ? roomPrice : null
   const previousDailyPrices = room.dailyRoomPrices && typeof room.dailyRoomPrices === 'object'
     ? room.dailyRoomPrices
     : {}
-  const hasPreviousDailyPrices = Object.keys(previousDailyPrices).length > 0
+  const savedStay = keepSaved ? room.savedStay : null
 
   const roomClass = roomClasses.value.find(item => item.id === Number(room.roomClassId))
   const configuredPrices = buildRateCodeDailyPrices(roomRateCodes.value, {
@@ -4716,7 +4716,9 @@ function applyRateCodeDailyPricesToRoom(room, { keepSavedRates = false } = {}) {
       return
     }
 
-    if ((room._preserveAgreedRate || (keepSaved && room.bookingRoomId && !hasPreviousDailyPrices)) && savedRoomPrice > 0) {
+    const isSavedNight = savedStay && date >= savedStay.checkIn
+      && (date < savedStay.checkOut || (savedStay.hourly && date === savedStay.checkIn))
+    if ((room._preserveAgreedRate || isSavedNight) && savedRoomPrice !== null) {
       dailyPrices[date] = savedRoomPrice
       return
     }
@@ -4731,9 +4733,9 @@ function applyRateCodeDailyPricesToRoom(room, { keepSavedRates = false } = {}) {
   room.dailyRoomPrices = dailyPrices
   const representativeDate = dates.find(date => isServiceRateEditable(date)) || dates[0]
   // Nạp booking: giữ giá phòng đã lưu (dòng 526). Giá phòng không theo giá sửa tay của một đêm (dòng 397).
-  room.price = keepSaved && savedRoomPrice > 0
+  room.price = preserveAgreed && savedRoomPrice !== null
     ? savedRoomPrice
-    : (preserveAgreed && savedRoomPrice > 0 ? savedRoomPrice : (Number(dailyPrices[representativeDate]) || 0))
+    : Number(dailyPrices[representativeDate]) || 0
   room.basePrice = room.price
   room.total = calculateRoomTotal(room)
   return true
