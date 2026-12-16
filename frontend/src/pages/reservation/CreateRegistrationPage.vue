@@ -1,4 +1,5 @@
 <script setup>
+import { findStoredRoomCharge } from '../../utils/room-charge-rows'
 import { ref, computed, onMounted, onBeforeUnmount, onActivated, onDeactivated, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUiStore } from '@/stores/ui-store'
@@ -1636,7 +1637,7 @@ function isRoomRateAtRoom() {
 function isRoomChargeService(svc) {
   if (!svc) return false
   const code = String(svc.service_code || svc.ServiceId || '').toUpperCase()
-  return code === 'RM' || code === 'ROOM_CHARGE' || code === 'ER'
+  return code === 'RM' || code === 'ROOM_CHARGE'
 }
 
 function isChildBreakfastService(svc) {
@@ -1900,7 +1901,7 @@ function isRoomChargeBillRecord(sb) {
   if (Number(sb.Edit) === 1 || [3, 4].includes(Number(sb.Status))) return false
   const code = String(sb.ServiceId || sb.service_code || '').toUpperCase()
   const name = String(sb.DescriptionServive || sb.service_name || '')
-  return code === 'RM' || code === 'ER' || name.includes('Tiền phòng') || name.includes('Room Charge')
+  return code === 'RM' || name.includes('Tiền phòng') || name.includes('Room Charge')
 }
 
 function getBillRecordDateStr(sb) {
@@ -1983,9 +1984,7 @@ function getRoomDisplayServices(room) {
         // -> KHÔNG tự động bù dòng tiền phòng 500k; tiền phòng đêm này = 0
       } else {
         // Đêm HÔM NAY HOẶC TƯƠNG LAI: chưa có hóa đơn, lấy theo dịch vụ phòng đã lưu hoặc giá kế hoạch
-        const dbCharge = (room.services || []).find(svc => 
-          isRoomChargeService(svc) && cleanDateStr(svc.service_date) === dStr
-        )
+        const dbCharge = findStoredRoomCharge(room.services, dStr, cleanDateStr)
 
         const customRate = (room.dailyRoomPrices && room.dailyRoomPrices[dStr] !== undefined)
           ? room.dailyRoomPrices[dStr]
@@ -2289,7 +2288,7 @@ function getRoomDisplayServices(room) {
   const isDetailBreakfastMode = normalizeChildBreakfastConfig(childBreakfastConfig.value).detailMode
   const setupServices = (room.services || []).filter(svc => {
     const code = String(svc.service_code || '').toUpperCase()
-    if (['RM', 'ROOM_CHARGE', 'ER', 'EB'].includes(code)) return false
+    if (['RM', 'ROOM_CHARGE', 'EB'].includes(code)) return false
     // Chế độ detail: dòng phụ thu cũ trong booking_room_services chỉ còn hiện ở ngày
     // không có chi tiết ăn sáng (khớp với bill sẽ post), ngày có chi tiết thì bỏ qua.
     if (isChildBreakfastCode(code, childBreakfastConfig.value) || code === 'BD') {

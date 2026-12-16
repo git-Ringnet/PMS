@@ -8590,3 +8590,7 @@
 - Test: `RoomManagementReportTest` (MySQL, 4 test đạt); nghiệm thu Playwright QLP-01..08 trong `.agents/scratch/nghiem_thu/QLP/`; seed cùng kỳ 2025: `.agents/scratch/seed/seed_qlp.sh` (arg `clean` để xóa).
 - i18n: đã quét `ui-strings.json`, thêm bản dịch `en.json`, chạy `i18n:sync`.
 - 16/12 Quản lý phòng - phân quyền: theo màn hình (`fo.room_manage.view`, Sales: `sales.fo.room_manage.view`); một quyền Xem cho cả Thống kê phòng và Doanh thu, không có quyền riêng cho doanh thu. Đổi tên quyền (`RbacMatrixSeeder` + migration `2026_12_16_100000`), thêm `RoomManagementPermissionTest` (4 test; cùng Row574/ModuleScreenPermission: 23 test đạt).
+
+## 16/12 - Đăng ký: dòng tiền phòng từng đêm bị mất khi có phụ thu ER
+- Nguyên nhân: màn đăng ký coi mã ER (Phụ thu tiền phòng) là tiền phòng nên dòng ER thay dòng tiền phòng RM của đêm (lỗi từ 02/10, lộ khi phòng có ER mà chưa có RM).
+- Sửa: `frontend/src/utils/room-charge-rows.js` (chỉ RM/ROOM_CHARGE là tiền phòng), `CreateRegistrationPage.vue` (ER hiện như dịch vụ bổ sung riêng). Test: `tests/room-charge-er-supplement-row.test.js`.
