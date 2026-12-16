@@ -20,6 +20,12 @@ return new class extends Migration
         'COMPANY_OCCUPANCY',
     ];
 
+    // Exact signatures and bodies installed by the 2026-11-26 snapshot migrations.
+    private const OCCUPANCY_SNAPSHOT_SHA256 = [
+        'rpt_company_occupancy' => '9480bd00589d8bfbf4cbf011388b9b429b55e0bcbb30cacc86bd9c92ce2fdf0d',
+        'rpt_company_occupancy_detail' => 'c27393c2fa713099d9178cbded34d31caeffd96f03c3031b7048d2590a27cf90',
+    ];
+
     private const BACKUP_KEY = '_previous_lookup_20261208_0145';
 
     // Bản snapshot Night Audit (migration 2026_11_04/2026_11_23) đã viết lại 2 procedure này;
@@ -31,32 +37,43 @@ return new class extends Migration
 
     public function up(): void
     {
-        (new ReportProcedurePatch)->apply($this->applicablePatches(), false);
+        $this->applyProcedurePatches(false);
         $this->updateUiSchemas(false);
     }
 
     public function down(): void
     {
         $this->updateUiSchemas(true);
-        (new ReportProcedurePatch)->apply($this->applicablePatches(), true);
+        $this->applyProcedurePatches(true);
     }
 
-    private function applicablePatches(): array
+    private function applyProcedurePatches(bool $rollback): void
     {
-        $patches = $this->patches();
         $db = DB::connection();
         if ($db->getDriverName() !== 'mysql') {
-            return $patches;
+            return;
         }
 
-        foreach (self::OCCUPANCY_SNAPSHOT_MARKERS as $procedure => $marker) {
-            $definition = $db->selectOne('SHOW CREATE PROCEDURE `'.$procedure.'`', [], false);
-            if (str_contains((string) ($definition->{'Create Procedure'} ?? ''), $marker)) {
-                unset($patches[$procedure]);
+        $patches = $this->patches();
+        foreach (self::OCCUPANCY_SNAPSHOT_SHA256 as $name => $expectedHash) {
+            $definition = $db->selectOne('SHOW CREATE PROCEDURE `'.$name.'`', [], false);
+            $sql = str_replace("\r\n", "\n", (string) ($definition->{'Create Procedure'} ?? ''));
+            $header = '/\ACREATE\b[^\n]*?\bPROCEDURE[ \t]+`?'.preg_quote($name, '/').'`?[ \t]*(\(.*)\z/is';
+            if (preg_match($header, $sql, $match) !== 1) {
+                continue;
+            }
+
+            // MariaDB indents this routine characteristic in SHOW CREATE.
+            $signatureAndBody = preg_replace('/^[ \t]+(READS SQL DATA\nBEGIN)$/m', '$1', $match[1], 1);
+            $isKnownSnapshot = hash('sha256', rtrim($signatureAndBody, "; \t\n\r")) === $expectedHash;
+            $isLaterSnapshot = str_contains($signatureAndBody, self::OCCUPANCY_SNAPSHOT_MARKERS[$name])
+                && str_contains($signatureAndBody, 'COALESCE(rs.is_availability, rs_legacy.is_availability, 1)');
+            if ($isKnownSnapshot || $isLaterSnapshot) {
+                unset($patches[$name]);
             }
         }
 
-        return $patches;
+        (new ReportProcedurePatch)->apply($patches, $rollback);
     }
 
     private function patches(): array

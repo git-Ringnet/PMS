@@ -108,6 +108,13 @@ class RoomOccupancyStatisticsTest extends TestCase
     {
         $this->actingAs(User::factory()->create());
 
+        SystemDateRoll::create([
+            'system_date' => '2026-10-13',
+            'actual_date' => now(),
+            'shift' => '1',
+            'username' => 'room_stats_test',
+        ]);
+
         DB::table('booking_statuses')->insert([
             ['id' => 0, 'name' => 'Reservation'],
             ['id' => 1, 'name' => 'Checked In'],
@@ -156,12 +163,15 @@ class RoomOccupancyStatisticsTest extends TestCase
             ->assertJsonPath('data.departures_pending', 1)
             ->assertJsonPath('data.departures_total', 1)
             ->assertJsonPath('data.occupied_current', 0)
+            ->assertJsonPath('data.occupied_projected', 0)
             ->assertJsonPath('data.occupied_current_pax', 0);
 
         $roomMapRoom = collect($this->getJson('/api/rooms?date=2026-10-13')
             ->assertSuccessful()
             ->json('data'))
             ->firstWhere('room_number', '101');
+        $this->assertSame('reserved', $roomMapRoom['booking_status']);
+        $this->assertTrue($roomMapRoom['is_day_use']);
         $this->assertTrue($roomMapRoom['has_arrival_today']);
         $this->assertTrue($roomMapRoom['has_departure_today']);
 
@@ -172,13 +182,15 @@ class RoomOccupancyStatisticsTest extends TestCase
         $this->getJson('/api/rooms/stats?date=2026-10-13')
             ->assertSuccessful()
             ->assertJsonPath('data.occupied_current', 1)
-            ->assertJsonPath('data.occupied_projected', 1)
+            ->assertJsonPath('data.occupied_projected', 0)
             ->assertJsonPath('data.departures_pending', 1);
         $checkedInDayUseOnMap = collect($this->getJson('/api/rooms?date=2026-10-13')
             ->assertSuccessful()
             ->json('data'))
             ->firstWhere('room_number', '101');
         $this->assertSame('occupied', $checkedInDayUseOnMap['booking_status']);
+        $this->assertTrue($checkedInDayUseOnMap['is_day_use']);
+        $this->assertTrue($checkedInDayUseOnMap['has_departure_today']);
 
         $dayUseRoom->update([
             'status' => BookingRoom::STATUS_CHECKED_OUT,
@@ -201,7 +213,7 @@ class RoomOccupancyStatisticsTest extends TestCase
             'registration_status_id' => $registrationStatus->booking_status_id,
             'created_by' => 'room_stats_test',
         ]);
-        BookingRoom::create([
+        $checkedOutRoom = BookingRoom::create([
             'booking_id' => $checkedOutBooking->id,
             'room_number' => '101',
             'room_class_id' => $class->id,
@@ -211,14 +223,16 @@ class RoomOccupancyStatisticsTest extends TestCase
             'status' => BookingRoom::STATUS_CHECKED_OUT,
         ]);
 
-        $checkedOutRooms = collect($this->getJson('/api/bookings?arrival_date=2026-10-13&status=0,1,2&list_mode=departures&stay_only=true')
+        $departure = collect($this->getJson('/api/bookings?arrival_date=2026-10-13&status=0,1,2&list_mode=departures&stay_only=true')
             ->assertSuccessful()
             ->json('data'))
             ->pluck('booking_rooms')
-            ->flatten(1);
-        $this->assertTrue($checkedOutRooms->contains(
-            fn (array $room) => substr((string) ($room['CheckoutDate'] ?? ''), 0, 10) === '2026-10-13'
-        ));
+            ->flatten(1)
+            ->firstWhere('id', $checkedOutRoom->id);
+        $this->assertNotNull($departure);
+        $this->assertNotEmpty($departure['CheckoutDate']);
+        $this->assertSame('2026-10-13', \Carbon\Carbon::parse($departure['CheckoutDate'])
+            ->timezone(config('app.timezone'))->toDateString());
     }
 
     public function test_all_room_map_statistics_follow_business_rules(): void
@@ -781,15 +795,15 @@ class RoomOccupancyStatisticsTest extends TestCase
         $this->assertSame(3, $stats['forecast_without_hu_rooms']);  // 4 - HU 1
         $this->assertSame(500000.0, (float) $stats['forecast_revenue']);
 
-        // Khách đoàn / lẻ theo công tắc GIT của booking (is_master_room_rate, mặc định bật theo dòng 19),
-        // trên phòng có khách trong ngày (đang ở + đến): 5 phòng đều thuộc booking bật GIT.
-        $this->assertSame(5, $stats['forecast_group_rooms']);
+        // Khách đoàn / lẻ chỉ đếm các phòng dự kiến ở ngoài COMP và HU. Day Use 105 trả trong ngày.
+        $this->assertSame(1, $stats['forecast_group_rooms']);
+        $this->assertSame(2, $stats['forecast_group_pax']);
         $this->assertSame(0, $stats['forecast_retail_rooms']);
         $booking->forceFill(['is_master_room_rate' => false])->save();
         $stats = app(\App\Services\RoomOccupancyStatisticsService::class)->calculate(\Carbon\Carbon::parse('2026-08-10'));
         $this->assertSame(0, $stats['forecast_group_rooms']);
-        $this->assertSame(5, $stats['forecast_retail_rooms']);
-        $this->assertSame(11, $stats['forecast_retail_pax']);   // 4 phòng x 2 khách + day use 3 khách
+        $this->assertSame(1, $stats['forecast_retail_rooms']);
+        $this->assertSame(2, $stats['forecast_retail_pax']);
 
         // Phòng có thể bán = tổng - OOO, không trừ OOS (legacy sp_136, popup hệ thống cũ).
         Room::create(['room_number' => '106', 'room_form_id' => $form->id, 'room_class_id' => $active->id, 'floor' => 1, 'room_status_code' => 'vacant_ready']);
@@ -817,21 +831,26 @@ class RoomOccupancyStatisticsTest extends TestCase
         foreach (['101', '102', '103', '104', '105', '106', '107'] as $number) {
             Room::create(['room_number' => $number, 'room_form_id' => $form->id, 'room_class_id' => $class->id, 'floor' => 1, 'room_status_code' => 'vacant_ready']);
         }
+        $walkIn = CustomerSource::create(['code' => 'WALKIN', 'name' => 'Khách vãng lai PMS']);
+        $legacyWalkIn = CustomerSource::create(['code' => 'WI', 'name' => 'Khách vãng lai legacy']);
         $booking = Booking::create([
             'booking_name' => 'Row 150', 'booking_date' => '2026-08-09', 'arrival_date' => '2026-08-09', 'departure_date' => '2026-08-12',
             'num_of_days' => 3, 'status' => Booking::STATUS_CHECKIN, 'registration_status_id' => $registrationStatus->booking_status_id, 'created_by' => 'room_stats_test',
+            'customer_source_id' => $walkIn->id, 'is_master_room_rate' => true,
         ]);
+        $retailBooking = $booking->replicate()->fill(['customer_source_id' => $legacyWalkIn->id, 'is_master_room_rate' => false]);
+        $retailBooking->save();
         $stay = fn (string $room, float $rate, ?string $code, array $extra = []) => BookingRoom::create(array_merge([
             'booking_id' => $booking->id, 'room_number' => $room, 'room_class_id' => $class->id,
             'arrival_date' => '2026-08-09', 'departure_date' => '2026-08-12', 'actual_arrival_date' => '2026-08-09',
             'status' => BookingRoom::STATUS_CHECKED_IN, 'rate' => $rate, 'rate_code' => $code, 'adults' => 2,
         ], $extra));
-        $stay('101', 500000, 'BAR');                                     // ở tiếp
+        $stay('101', 500000, 'BAR', ['planned_departure_date' => '2026-08-10']); // gia hạn hôm nay
         $stay('102', 0, 'BAR');                                          // COMP (giá 0đ)
-        $stay('103', 300000, 'HU');                                      // HU = nội bộ
+        $stay('103', 300000, 'HU', ['planned_departure_date' => '2026-08-09']); // HU gia hạn từ hôm trước
         $stay('104', 500000, 'BAR', ['departure_date' => '2026-08-10']); // chưa out
         $stay('105', 400000, 'BAR', ['arrival_date' => '2026-08-10', 'departure_date' => '2026-08-10', 'actual_arrival_date' => '2026-08-10', 'is_day_use' => true]); // day use chưa out
-        $stay('106', 500000, 'BAR', ['arrival_date' => '2026-08-10', 'departure_date' => '2026-08-11', 'actual_arrival_date' => null, 'status' => BookingRoom::STATUS_BOOKED, 'adults' => 3]); // chưa in
+        $stay('106', 500000, 'BAR', ['booking_id' => $retailBooking->id, 'arrival_date' => '2026-08-10', 'departure_date' => '2026-08-11', 'actual_arrival_date' => null, 'status' => BookingRoom::STATUS_BOOKED, 'adults' => 3]); // chưa in
         $stay('107', 500000, 'BAR', ['arrival_date' => '2026-08-08', 'departure_date' => '2026-08-12', 'actual_arrival_date' => '2026-08-08',
             'status' => BookingRoom::STATUS_CHECKED_OUT, 'adults' => 2])
             ->forceFill(['CheckoutDate' => '2026-08-10', 'NumOfDays' => 4, 'ActutalNumOfDays' => 2])->save(); // trả sớm
@@ -849,6 +868,14 @@ class RoomOccupancyStatisticsTest extends TestCase
         $this->assertSame(1, $stats['forecast_internal_rooms']);
         $this->assertSame(2, $stats['forecast_chargeable_rooms']);
         $this->assertSame(3, $stats['forecast_without_hu_rooms']);
+        $this->assertSame(1, $stats['forecast_group_rooms']);
+        $this->assertSame(2, $stats['forecast_group_pax']);
+        $this->assertSame(1, $stats['forecast_retail_rooms']);
+        $this->assertSame(3, $stats['forecast_retail_pax']);
+        $this->assertSame(1, $stats['extended_stays']);
+        $this->assertSame(2, $stats['extended_stays_pax']);
+        $this->assertSame(2, $stats['walk_in_rooms']);
+        $this->assertSame(5, $stats['walk_in_pax']);
         // Trả phòng sớm có số khách.
         $this->assertSame(1, $stats['early_departures']);
         $this->assertSame(2, $stats['early_departures_pax']);

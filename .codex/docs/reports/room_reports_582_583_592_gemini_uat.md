@@ -1,0 +1,10 @@
+# Prompt Gemini nghiệm thu báo cáo 582, 583 và 592
+
+Đối chiếu ba báo cáo Đăng ký/Lễ tân giữa ProVista và PMS mới theo workbook `DANH SÁCH BẢNG TRONG HỆ THỐNG.xlsx`, sheet `THEO DÕI VẤN ĐỀ CẦN ĐIỀU CHỈNH`, dòng 582, 583 và 592. Dùng SSMS đọc SQL Server legacy và giao diện hai hệ thống. Mỗi cặp chạy cùng chi nhánh, khoảng ngày, bộ lọc và tùy chọn khách. Chỉ đọc dữ liệu đang dùng. Nếu cần tái hiện thao tác, dùng môi trường cô lập và bản ghi giả. Không reset, import lại, sửa procedure trên DB đang dùng hoặc xuất dữ liệu cá nhân.
+
+- **582 · Phòng Đến**. Từ `dbo.sp_006` và `SP2100.MoveRoom`, lấy ca chuyển một lần và ca chuyển từ hai lần trở lên ở Army/Navy. So phòng và loại phòng gốc, ngày đến gốc, ngày đi phòng cuối, giá, số người lớn, trẻ em cộng em bé, số đêm, prefix đăng ký và vị trí `BF` trong Yêu Cầu Đặc Biệt. Chạy cả khách chính và tất cả khách.
+- **583 · Phòng Đi**. Dùng `dbo.sp_008` và `SP2100` kiểm tra ca chuyển nhiều lần, ca trả phòng trong ngày có giờ đi dự kiến khác `CheckoutTime`, và phòng có nhiều khách gồm trẻ em hoặc em bé. So ngày giờ đến gốc, giờ trả thực tế, số đêm, tổng trẻ em và tổng số phòng phân biệt.
+- **592 · Phòng Hủy**. Dùng `dbo.sp_261`, `dbo.sp_261_Division`, `dbo.vw_034` và lịch sử `SP8052` tìm đăng ký đã hủy hai phòng và đã khôi phục một phòng. Lọc Ngày hủy và Ngày đến cho cùng đăng ký. Kết quả kỳ vọng là 2 theo Ngày hủy và 1 theo Ngày đến. Bật và tắt nhóm lý do, xem tiêu đề nhóm căn trái, có một tổng cuối bảng và sidebar chỉ hiện cảnh báo nếu kết quả bị giới hạn.
+- Ở PMS mới, xác nhận nhánh kiểm thử đã có hai migration ngày 14/12 cho ba báo cáo trước khi đối chiếu. Kiểm tra màn hình xem trước, in/PDF và Excel. Với Word, ghi riêng dữ liệu chi tiết và khả năng hiển thị nhóm/tổng. Nếu HKT1 thiếu ca, ghi “thiếu dữ liệu đối chiếu” cho ca đó.
+- Trả một dòng theo mẫu `Task | Chi nhánh | Ca | Ngày/bộ lọc | Legacy | PMS | Đạt/Lệch/Thiếu dữ liệu | Truy vấn chỉ đọc hoặc ảnh đã che`. Dùng bí danh như `BOOKING-A`, `PHÒNG-GỐC`, `PHÒNG-CUỐI`. Bỏ tên, liên hệ, thông tin giấy tờ, mã định danh gốc, chuỗi kết nối và thông tin đăng nhập.
+

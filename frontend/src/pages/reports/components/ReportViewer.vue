@@ -109,6 +109,12 @@ const handleDoubleClick = (event) => {
   const bookingCode = target?.getAttribute('data-pms-booking')?.trim()
   if (!bookingCode) return
   event.preventDefault()
+  const bookingTarget = target.getAttribute('data-pms-target')?.trim() || ''
+  if (bookingTarget === 'checkout') {
+    const roomId = target.getAttribute('data-pms-room')?.trim() || ''
+    emit('open-booking', { bookingCode, target: bookingTarget, roomId })
+    return
+  }
   emit('open-booking', bookingCode)
 }
 

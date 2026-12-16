@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-11T10:39:28.301Z",
- "count": 6480,
+ "generated_at": "2026-12-16T04:30:44.050Z",
+ "count": 6509,
  "items": [
   {
    "source": "- Bảo mật nâng cao",
@@ -683,6 +683,16 @@
     {
      "area": "Cấu hình hệ thống › LanguageTab",
      "route": "/system"
+    }
+   ]
+  },
+  {
+   "source": "; còn {0} lỗi khác",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Buồng phòng › CreateMenuTab",
+     "route": "/housekeeping"
     }
    ]
   },
@@ -4955,6 +4965,16 @@
    ]
   },
   {
+   "source": "Bạn không có quyền thực hiện thao tác này.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Buồng phòng › CreateMenuTab",
+     "route": "/housekeeping"
+    }
+   ]
+  },
+  {
    "source": "Bạn không có quyền thực hiện thao tác thanh toán này.",
    "is_pattern": false,
    "locations": [
@@ -5002,6 +5022,10 @@
    "source": "Bạn không có quyền: {0}",
    "is_pattern": true,
    "locations": [
+    {
+     "area": "Buồng phòng › CreateMenuTab",
+     "route": "/housekeeping"
+    },
     {
      "area": "Thông báo hệ thống › screen-features",
      "route": "/frontdesk"
@@ -6278,6 +6302,16 @@
   },
   {
    "source": "Bật / Tắt",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Buồng phòng › CreateMenuTab",
+     "route": "/housekeeping"
+    }
+   ]
+  },
+  {
+   "source": "Bật / tắt sản phẩm",
    "is_pattern": false,
    "locations": [
     {
@@ -7979,6 +8013,16 @@
     {
      "area": "Cấu hình hệ thống › BranchManageTab",
      "route": "/system"
+    }
+   ]
+  },
+  {
+   "source": "Cập nhật chính sách giá",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › RateSetup",
+     "route": "/config"
     }
    ]
   },
@@ -16799,6 +16843,20 @@
    ]
   },
   {
+   "source": "Doanh thu",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Đặt phòng › RoomMapPage",
+     "route": "/reservation"
+    },
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
+    }
+   ]
+  },
+  {
    "source": "Doanh thu phòng",
    "is_pattern": false,
    "locations": [
@@ -16883,6 +16941,16 @@
    ]
   },
   {
+   "source": "Dòng {0}: {1}",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Buồng phòng › CreateMenuTab",
+     "route": "/housekeeping"
+    }
+   ]
+  },
+  {
    "source": "dòng 392: phòng chưa nhận có ngày đến = ngày đi được tính, dù không tick Day Use (807, 205, 405)",
    "is_pattern": false,
    "locations": [
@@ -16963,6 +17031,16 @@
     {
      "area": "Đặt phòng › RoomMapPage",
      "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "DT không gồm thuế",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
     }
    ]
   },
@@ -20851,6 +20929,16 @@
     {
      "area": "Cấu hình hệ thống › RoleManageTab",
      "route": "/system"
+    }
+   ]
+  },
+  {
+   "source": "Đang tải số liệu thống kê…",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Đặt phòng › RoomMapPage",
+     "route": "/reservation"
     }
    ]
   },
@@ -25304,6 +25392,16 @@
    "locations": [
     {
      "area": "Đặt phòng › CreateRegistrationPage",
+     "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Gia hạn lưu trú",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Đặt phòng › RoomMapPage",
      "route": "/reservation"
     }
    ]
@@ -30779,6 +30877,10 @@
    "is_pattern": false,
    "locations": [
     {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
+    },
+    {
      "area": "Cấu hình hệ thống › SecurityTab",
      "route": "/system"
     }
@@ -32797,6 +32899,16 @@
    ]
   },
   {
+   "source": "Không tải được dữ liệu",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
+    }
+   ]
+  },
+  {
    "source": "Không tải được dữ liệu ngôn ngữ.",
    "is_pattern": false,
    "locations": [
@@ -32833,6 +32945,16 @@
     {
      "area": "Lễ tân › GeneralSearchPage",
      "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Không tải được số liệu thống kê.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Đặt phòng › RoomMapPage",
+     "route": "/reservation"
     }
    ]
   },
@@ -35187,6 +35309,16 @@
     {
      "area": "Cấu hình › CompanyTab",
      "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Không thể xuất file",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
     }
    ]
   },
@@ -37885,6 +38017,16 @@
     {
      "area": "Cấu hình › BranchTab",
      "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Lỗi cập nhật tên nhóm",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Buồng phòng › CreateMenuTab",
+     "route": "/housekeeping"
     }
    ]
   },
@@ -43515,6 +43657,16 @@
    ]
   },
   {
+   "source": "Ngày áp dụng ({0}) không được nhỏ hơn Ngày hệ thống ({1})!",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Cấu hình › RateSetup",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Ngày Áp Dụng Trong Tuần",
    "is_pattern": false,
    "locations": [
@@ -44871,6 +45023,16 @@
    ]
   },
   {
+   "source": "Ngày trước ngày hệ thống giữ nguyên giá ban đầu",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › RateSetup",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Ngày Vắng",
    "is_pattern": false,
    "locations": [
@@ -45886,6 +46048,26 @@
   },
   {
    "source": "Nhãn hiển thị",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › ReportDefinitionManagerModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Nhãn khi bật",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › ReportDefinitionManagerModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Nhãn khi tắt",
    "is_pattern": false,
    "locations": [
     {
@@ -48133,6 +48315,16 @@
     {
      "area": "Đặt phòng › ResidenceDeclarationPage",
      "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Nút gạt nhãn",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › ReportDefinitionManagerModal",
+     "route": "/config"
     }
    ]
   },
@@ -54753,16 +54945,6 @@
    ]
   },
   {
-   "source": "Sửa menu buồng phòng",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Buồng phòng › CreateMenuTab",
-     "route": "/housekeeping"
-    }
-   ]
-  },
-  {
    "source": "Sửa mô tả bill",
    "is_pattern": false,
    "locations": [
@@ -54789,6 +54971,16 @@
     {
      "area": "Cấu hình › BookerTab",
      "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Sửa nhóm sản phẩm",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Buồng phòng › CreateMenuTab",
+     "route": "/housekeeping"
     }
    ]
   },
@@ -54833,6 +55025,16 @@
     {
      "area": "Cấu hình › RoomTab",
      "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Sửa sản phẩm",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Buồng phòng › CreateMenuTab",
+     "route": "/housekeeping"
     }
    ]
   },
@@ -55499,6 +55701,10 @@
     {
      "area": "Đặt phòng › CreateRegistrationPage",
      "route": "/reservation"
+    },
+    {
+     "area": "Đặt phòng › RoomMapPage",
+     "route": "/reservation"
     }
    ]
   },
@@ -55652,6 +55858,16 @@
    "locations": [
     {
      "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Tạo bảng giá / giá chuẩn",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › RateSetup",
      "route": "/config"
     }
    ]
@@ -55909,12 +56125,32 @@
    ]
   },
   {
+   "source": "Tạo nhóm sản phẩm",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Buồng phòng › CreateMenuTab",
+     "route": "/housekeeping"
+    }
+   ]
+  },
+  {
    "source": "Tạo phân quyền",
    "is_pattern": false,
    "locations": [
     {
      "area": "Cấu hình hệ thống › RoleManageTab",
      "route": "/system"
+    }
+   ]
+  },
+  {
+   "source": "Tạo sản phẩm",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Buồng phòng › CreateMenuTab",
+     "route": "/housekeeping"
     }
    ]
   },
@@ -60175,6 +60411,16 @@
    ]
   },
   {
+   "source": "Thêm định nghĩa buồng phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › HousekeepingMenuDefinition",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Thêm định nghĩa hệ thống",
    "is_pattern": false,
    "locations": [
@@ -60959,16 +61205,6 @@
    ]
   },
   {
-   "source": "Thêm nhóm / sản phẩm menu",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Buồng phòng › CreateMenuTab",
-     "route": "/housekeeping"
-    }
-   ]
-  },
-  {
    "source": "Thêm nhóm doanh thu",
    "is_pattern": false,
    "locations": [
@@ -61747,6 +61983,16 @@
     {
      "area": "Buồng phòng › InventoryTab",
      "route": "/housekeeping"
+    }
+   ]
+  },
+  {
+   "source": "Thống kê phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
     }
    ]
   },
@@ -65397,6 +65643,10 @@
     {
      "area": "Đặt phòng › RoomPlanPage",
      "route": "/reservation"
+    },
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
     }
    ]
   },
@@ -67933,6 +68183,16 @@
    ]
   },
   {
+   "source": "VD: Hàng bán",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › ReportDefinitionManagerModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "VD: iPhone 15, Ví da nâu...",
    "is_pattern": false,
    "locations": [
@@ -67949,6 +68209,16 @@
     {
      "area": "Buồng phòng › InventoryTab",
      "route": "/housekeeping"
+    }
+   ]
+  },
+  {
+   "source": "VD: Miễn phí",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › ReportDefinitionManagerModal",
+     "route": "/config"
     }
    ]
   },
@@ -68467,6 +68737,16 @@
     {
      "area": "Cấu hình › SystemDefinition",
      "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "vnđ",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Buồng phòng › CreateMenuTab",
+     "route": "/housekeeping"
     }
    ]
   },
@@ -69071,6 +69351,16 @@
     {
      "area": "Lễ tân › SplitOldServicesModal",
      "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Vui lòng chọn khoảng thời gian để so sánh",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
     }
    ]
   },
@@ -72005,6 +72295,10 @@
      "route": "/housekeeping"
     },
     {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
+    },
+    {
      "area": "Cấu hình hệ thống › PermissionMatrix",
      "route": "/system"
     },
@@ -74205,16 +74499,6 @@
    ]
   },
   {
-   "source": "Xóa nhóm / sản phẩm menu",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Buồng phòng › CreateMenuTab",
-     "route": "/housekeeping"
-    }
-   ]
-  },
-  {
    "source": "Xóa nhóm món",
    "is_pattern": false,
    "locations": [
@@ -74240,6 +74524,16 @@
    "locations": [
     {
      "area": "Buồng phòng › PrintTasksTab",
+     "route": "/housekeeping"
+    }
+   ]
+  },
+  {
+   "source": "Xóa nhóm sản phẩm",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Buồng phòng › CreateMenuTab",
      "route": "/housekeeping"
     }
    ]
@@ -74395,6 +74689,16 @@
     {
      "area": "Dùng chung › BookingDetailModal",
      "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Xóa sản phẩm",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Buồng phòng › CreateMenuTab",
+     "route": "/housekeeping"
     }
    ]
   },
@@ -75007,6 +75311,16 @@
     {
      "area": "Đặt phòng › GuestInfoModal",
      "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Xuất file",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
     }
    ]
   },

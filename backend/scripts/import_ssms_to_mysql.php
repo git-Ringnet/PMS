@@ -92,6 +92,15 @@ $str = static function ($v, ?int $maxLen = null, ?string $default = null): ?stri
     return $s;
 };
 
+$legacyStatisticsFlag = static function (mixed $value, string $field, int $id): ?int {
+    return match (is_string($value) ? strtolower(trim($value)) : $value) {
+        null, '' => null,
+        false, 0, '0', 'false' => 0,
+        true, 1, '1', 'true' => 1,
+        default => throw new RuntimeException("Invalid {$field} value at legacy ID {$id}."),
+    };
+};
+
 $dateOnly = static function ($v, ?string $default = null): ?string {
     if ($v === null) {
         return $default;
@@ -284,6 +293,29 @@ foreach ($jobs as $sourceKey => $targetDb) {
     $migCount = (int) $db->table('migrations')->count();
     if ($migCount < 292) {
         throw new RuntimeException("Target {$targetDb} only has {$migCount} migrations; refusing import.");
+    }
+
+    $schema = $db->getSchemaBuilder();
+    if (! $schema->hasColumn('room_classes', 'legacy_is_day_use') || ! $schema->hasColumn('bookings', 'legacy_walk_in')) {
+        fwrite(STDERR, "Target {$targetDb} is missing the room map statistics migration; refusing import.\n");
+        exit(1);
+    }
+
+    // Validate the new mappings before clearing any target tables.
+    try {
+        $sp1100 = $loadJsonTable($sourceDir, 'SP1100');
+        foreach ($sp1100 as &$roomClass) {
+            $roomClass['IsDayUse'] = $legacyStatisticsFlag($roomClass['IsDayUse'] ?? null, 'SP1100.IsDayUse', (int) $roomClass['Ma']);
+        }
+        unset($roomClass);
+        $sp2000 = $loadJsonTable($sourceDir, 'SP2000');
+        foreach ($sp2000 as &$booking) {
+            $booking['WalkIn'] = $legacyStatisticsFlag($booking['WalkIn'] ?? null, 'SP2000.WalkIn', (int) $booking['Ma']);
+        }
+        unset($booking);
+    } catch (RuntimeException | JsonException $error) {
+        fwrite(STDERR, $error->getMessage()."\n");
+        exit(1);
     }
 
     echo "\n============================================================\n";
@@ -518,7 +550,6 @@ foreach ($jobs as $sourceKey => $targetDb) {
         $recordStat('room_class_groups', count($sp1101), $chunkInsert($db, 'room_class_groups', $rcgRows));
 
         // 5. room_classes (SP1100)
-        $sp1100 = $loadJsonTable($sourceDir, 'SP1100');
         $rcSet = [];
         $rcRows = [];
         $seenRcCodes = [];
@@ -538,6 +569,7 @@ foreach ($jobs as $sourceKey => $targetDb) {
                 'code' => $code,
                 'color' => $str($r['Color'] ?? null, 255, '#dbeafe'),
                 'is_active' => 1,
+                'legacy_is_day_use' => $r['IsDayUse'],
                 'orders' => (int) ($r['Orders'] ?? 0),
                 'room_class_group_id' => ($grpId && isset($rcgSet[$grpId])) ? $grpId : null,
                 'notes' => $r['Note'] ?? null,
@@ -1173,7 +1205,6 @@ foreach ($jobs as $sourceKey => $targetDb) {
         $recordStat('products', count($sp6005), $chunkInsert($db, 'products', $prodRows));
 
         // 20. bookings (SP2000)
-        $sp2000 = $loadJsonTable($sourceDir, 'SP2000');
         $bookingSet = [];
         $bkRows = [];
         foreach ($sp2000 as $r) {
@@ -1214,6 +1245,7 @@ foreach ($jobs as $sourceKey => $targetDb) {
                 'is_day_use' => trim((string) ($r['DayUse'] ?? '')) === '1' ? 1 : 0,
                 'breakfast_included' => ((float) ($r['BreakfastIncluded'] ?? 0)) > 0 ? 1 : 0,
                 'is_master_room_rate' => (int) ($r['MasterFolio'] ?? 0),
+                'legacy_walk_in' => $r['WalkIn'],
                 'company_id' => ($rawComp > 0 && isset($compSet[$rawComp])) ? $rawComp : null,
                 'market_id' => ($mktId && isset($mktSet[$mktId])) ? $mktId : null,
                 'customer_source_id' => ($srcId && isset($srcSet[$srcId])) ? $srcId : null,

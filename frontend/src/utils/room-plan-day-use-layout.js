@@ -15,11 +15,15 @@ export function parseRoomPlanTimeToMinutes(value) {
 
 export function resolveRoomPlanDayUseLayout({
   isDayUse = false,
+  status = null,
   showNights = false,
   arrivalTime,
   departureTime,
 } = {}) {
+  // Chỉ thu gọn thành line theo giờ khi phòng Day Use đã checkout (status = 2).
+  // Khi chưa ở (0) hoặc đang ở (1), phòng hiển thị đầy đủ 1 ô như booking thường.
   if (!isDayUse) return null
+  if (status !== undefined && status !== null && Number(status) !== 2) return null
 
   // Dòng 322 (note 28/10): Xem đêm - phòng đến và đi trong ngày luôn hiển thị nửa ô;
   // chỉ Xem ngày mới vẽ line theo số giờ lưu trú.

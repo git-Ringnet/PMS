@@ -1587,7 +1587,7 @@ class BookingRoomController extends Controller
         $request->validate([
             'room_class_id' => 'required|exists:room_classes,id',
             'rate'          => 'nullable|numeric|min:0',
-            'rate_code'     => 'nullable|string|exists:room_rate_codes,Ma',
+            'rate_code'     => 'nullable|string|max:50|exists:room_rate_codes,Ma',
         ]);
 
         $newClassId = (int) $request->room_class_id;
@@ -1624,19 +1624,18 @@ class BookingRoomController extends Controller
                 'updated_by'    => Auth::user()?->username ?? 'system',
             ];
             if ($request->filled('rate')) {
-                $data['rate'] = $request->rate;
-                $data['base_price'] = $request->rate;
-                if ($request->filled('rate_code')) {
-                    $data['rate_code'] = $request->rate_code;
-                }
+                $data['rate'] = (float) $request->rate;
+                $data['base_price'] = (float) $request->rate;
+            }
+            if ($request->has('rate_code')) {
+                $data['rate_code'] = $request->filled('rate_code') ? trim((string) $request->input('rate_code')) : null;
             }
 
             // original_room_class_id giữ nguyên — không bao giờ ghi đè
             $bookingRoom->update($data);
 
-            // Dòng 526: nâng hạng có đổi giá thì các đêm chưa ghi nhận đổi theo giá mới; chọn mã giá theo ngày
-            // thì từng đêm lấy theo lịch giá của mã giá.
-            if ($request->filled('rate')) {
+            // Dòng 526: chỉ cập nhật các đêm chưa ghi nhận khi có thay đổi giá hoặc mã giá.
+            if ($request->filled('rate') || $request->has('rate_code')) {
                 $this->applyChangedRateToNights($bookingRoom, $request);
             }
 
@@ -1987,12 +1986,14 @@ class BookingRoomController extends Controller
      */
     private function applyChangedRateToNights(BookingRoom $room, Request $request): void
     {
-        $isDailyCode = $request->filled('rate_code')
-            && (bool) \App\Models\RoomRateCode::find($request->rate_code)?->IsDaily;
+        $rateCode = $request->input('rate_code');
+        $isDailyCode = filled($rateCode)
+            && (bool) \App\Models\RoomRateCode::find($rateCode)?->IsDaily;
+        $fallbackRate = $request->filled('rate') ? (float) $request->rate : null;
 
         app(\App\Services\BookingRoomStayChargeService::class)->synchronize(
             $room->fresh(),
-            $isDailyCode ? null : (float) $request->rate,
+            $isDailyCode ? null : $fallbackRate,
             true,
             $isDailyCode
         );

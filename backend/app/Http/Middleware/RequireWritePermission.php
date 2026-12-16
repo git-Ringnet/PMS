@@ -40,11 +40,16 @@ class RequireWritePermission
     private static function forScreen(Request $request, array $permissions): array
     {
         $action = self::CREATE_MENU_ACTIONS[$request->route()?->getActionMethod()] ?? null;
-        if ($action === null || trim((string) $request->header('X-Screen')) !== 'create-menu') {
+        $isMenuRoute = collect($permissions)->contains(fn ($permission) => str_starts_with($permission, 'hk.create_menu.'));
+        if ($action === null || ! $isMenuRoute || trim((string) $request->header('X-Screen')) !== 'create-menu') {
             return $permissions;
         }
 
-        return ['admin', 'system.setting', 'hk.create_menu.' . $action];
+        $required = ['admin', 'system.setting', 'hk.create_menu.' . $action];
+        if ($action === 'add') {
+            $required[] = 'hk.create_menu.create';
+        }
+        return $required;
     }
 
     /** Bỏ các quyền Thêm / Sửa / Xóa không đúng thao tác của API resource; quyền khác (admin, *.manage...) giữ nguyên. */

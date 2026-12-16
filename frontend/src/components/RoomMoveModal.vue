@@ -34,6 +34,7 @@ const occupiedRooms = ref([])
 const rateCodes = ref([])
 const standardRates = ref([])
 const roomClasses = ref([])
+const systemDate = ref('')
 
 // State thu gọn/mở rộng bảng bên phải (Phòng đang ở)
 const isRightPanelCollapsed = ref(true)
@@ -232,12 +233,14 @@ async function loadData() {
   if (!props.bookingId || !props.roomId) return
   loading.value = true
   try {
-    const [resTarget, resRateCodes, resStandardRates, resRoomClasses] = await Promise.all([
+    const [resTarget, resRateCodes, resStandardRates, resRoomClasses, resSysDate] = await Promise.all([
       fetchMoveTargetRooms(props.bookingId, props.roomId),
       fetchRoomRateCodes().catch(() => ({ data: [] })),
       http.get('/standard-rates').catch(() => ({ data: { data: [] } })),
-      http.get('/room-classes').catch(() => ({ data: [] }))
+      http.get('/room-classes').catch(() => ({ data: [] })),
+      http.get('/system-date').catch(() => ({ data: {} }))
     ])
+    systemDate.value = resSysDate?.data?.data?.system_date || ''
 
     if (resTarget.data?.success) {
       const data = resTarget.data.data
@@ -323,9 +326,17 @@ function applyRateCodePrice() {
       rateCode: selectedRateCode.value,
       roomClassCode,
       roomForm: roomFormName,
-      date: currentRoom.value?.move_date || currentRoom.value?.arrival_date,
+      date: currentRoom.value?.move_date || systemDate.value || targetRoom.arrival_date || currentRoom.value?.arrival_date,
       roomClassId,
     })
+    if (foundPrice === null || foundPrice === 0) {
+      const legacyPrice = getPriceFromRatePlans(matchedRc, roomClassId, roomClassCode, roomFormName)
+      if (legacyPrice !== null && legacyPrice > 0) {
+        foundPrice = legacyPrice
+      } else if (matchedRc.Value && Number(matchedRc.Value) > 0) {
+        foundPrice = Number(matchedRc.Value)
+      }
+    }
   }
 
   if (foundPrice === null) {

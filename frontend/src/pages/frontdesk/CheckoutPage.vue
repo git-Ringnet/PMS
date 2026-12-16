@@ -3876,15 +3876,43 @@ const openRegistrationFromCheckout = () => {
   })
 }
 
+const matchesRouteBookingKey = (candidate, bookingKey) => {
+  if (!candidate || !bookingKey) return false
+  const cleanNum = (/^[A-Za-z]+(\d+)$/.exec(bookingKey)?.[1]) || (/^\d+$/.test(bookingKey) ? bookingKey : '')
+  return String(candidate.code) === bookingKey
+    || String(candidate.booking_code) === bookingKey
+    || String(candidate.bookingId) === bookingKey
+    || String(candidate.id) === bookingKey
+    || `GAL${candidate.id}` === bookingKey
+    || `B${candidate.id}` === bookingKey
+    || (cleanNum !== '' && String(candidate.rawBooking?.id ?? candidate.id) === cleanNum)
+}
+
+const findCheckoutRoomInBooking = (booking, roomId) => {
+  if (!booking || !roomId) return null
+  return (booking.roomItems || []).find(item => (
+    String(item.roomId) === roomId
+    || String(item.id) === roomId
+    || String(item.id) === `R${roomId}`
+    || String(item.roomNumber) === roomId
+    || String(item.rawRoom?.id) === roomId
+    || String(item.rawRoom?.booking_room_id) === roomId
+  )) || null
+}
+
 const syncCheckoutFilterFromRoute = () => {
   const queryRegister = String(route.query.register || '').trim()
+  const routeBookingKey = String(route.query.bookingCode || route.query.booking_code || route.query.booking_id || route.query.edit_id || '').trim()
   let changed = false
   if (['old', 'current', 'virtual'].includes(queryRegister) && appliedCheckoutFilter.value.register !== queryRegister) {
     registerFilter.value = queryRegister
     appliedCheckoutFilter.value.register = queryRegister
     changed = true
+  } else if (routeBookingKey && appliedCheckoutFilter.value.register === 'virtual') {
+    registerFilter.value = 'current'
+    appliedCheckoutFilter.value.register = 'current'
+    changed = true
   }
-  const routeBookingKey = String(route.query.bookingCode || route.query.booking_code || route.query.booking_id || route.query.edit_id || '').trim()
   if (routeBookingKey && appliedCheckoutFilter.value.departureEnabled) {
     appliedCheckoutFilter.value.departureEnabled = false
     filterDepartureChecked.value = false
@@ -3896,30 +3924,32 @@ const syncCheckoutFilterFromRoute = () => {
 const selectCheckoutBookingFromRoute = async () => {
   const bookingKey = String(route.query.bookingCode || route.query.booking_code || route.query.booking_id || route.query.edit_id || '').trim()
   if (!bookingKey) return
-  let booking = allBookingsList.value.find(item => (
-    String(item.code) === bookingKey || String(item.bookingId) === bookingKey || String(item.id) === bookingKey || String(item.id) === `B${bookingKey}`
-  ))
+  const roomId = String(route.query.roomId || route.query.room_id || route.query.booking_room_id || '').trim()
+  let booking = allBookingsList.value.find(item => matchesRouteBookingKey(item, bookingKey))
+  let room = findCheckoutRoomInBooking(booking, roomId)
 
-  if (!booking) {
+  if (!booking || (roomId && !room)) {
     try {
       const res = await fetchBookings({ search: bookingKey, status: '0,1,2,3,4', with_billing: true, stay_only: true })
       const list = res.data?.data || res.data || []
-      const rawTarget = list.find(b => (
-        String(b.booking_code) === bookingKey ||
-        String(b.id) === bookingKey ||
-        `GAL${b.id}` === bookingKey ||
-        `B${b.id}` === bookingKey
-      )) || list[0]
+      const rawTarget = list.find(b => matchesRouteBookingKey(b, bookingKey)) || list[0]
 
       if (rawTarget) {
-        const isTargetCheckedOut = isCheckedOutRecord(rawTarget) || [2, 3, 4].includes(Number(rawTarget.status))
-        if (isTargetCheckedOut && appliedCheckoutFilter.value.register !== 'old') {
-          registerFilter.value = 'old'
-          appliedCheckoutFilter.value.register = 'old'
+        const rawTargetRoom = roomId
+          ? (rawTarget.booking_rooms || []).find(r => (
+              String(r.id) === roomId || String(r.booking_room_id) === roomId || String(r.room_number) === roomId
+            ))
+          : null
+        const isTargetCheckedOut = isCheckedOutRecord(rawTarget)
+          || [2, 3, 4].includes(Number(rawTarget.status))
+          || Number(rawTargetRoom?.status) === 2
+        const targetRegister = isTargetCheckedOut ? 'old' : 'current'
+        if (appliedCheckoutFilter.value.register !== targetRegister) {
+          registerFilter.value = targetRegister
+          appliedCheckoutFilter.value.register = targetRegister
           await loadCheckoutBookings()
-          booking = allBookingsList.value.find(item => (
-            String(item.code) === bookingKey || String(item.bookingId) === bookingKey || String(item.id) === bookingKey || String(item.id) === `B${bookingKey}`
-          ))
+          booking = allBookingsList.value.find(item => matchesRouteBookingKey(item, bookingKey))
+          room = findCheckoutRoomInBooking(booking, roomId)
         }
       }
     } catch (err) {
@@ -3928,17 +3958,6 @@ const selectCheckoutBookingFromRoute = async () => {
   }
 
   if (booking) {
-    const roomId = String(route.query.roomId || route.query.room_id || route.query.booking_room_id || '').trim()
-    const room = roomId
-      ? booking.roomItems.find(item => (
-          String(item.roomId) === roomId || 
-          String(item.id) === roomId || 
-          String(item.id) === `R${roomId}` || 
-          String(item.roomNumber) === roomId ||
-          String(item.rawRoom?.id) === roomId ||
-          String(item.rawRoom?.booking_room_id) === roomId
-        ))
-      : null
     selectBookingFromSearch(booking, room)
   }
 }

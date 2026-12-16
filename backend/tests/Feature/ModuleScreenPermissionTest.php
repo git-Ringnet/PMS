@@ -174,16 +174,73 @@ class ModuleScreenPermissionTest extends TestCase
 
     public function test_create_menu_and_activity_log_export_cells_are_enforced(): void
     {
-        $viewer = $this->userWith(['hk.view', 'hk.create_menu.view']);
-        $this->assertTrue($this->deniedByPermission($viewer, 'POST', '/api/products', 'housekeeping', 'create-menu'));
-        $this->assertTrue($this->deniedByPermission($viewer, 'POST', '/api/products/bulk-toggle-active', 'housekeeping', 'create-menu'));
-        $this->assertTrue($this->deniedByPermission($viewer, 'POST', '/api/product-categories', 'housekeeping', 'create-menu'));
+        $category = \App\Models\ProductCategory::create(['name' => 'Nhóm Test RBAC', 'outlet' => 'MB']);
+        $product = \App\Models\Product::create([
+            'name' => 'SP Test RBAC',
+            'product_category_id' => $category->id,
+            'product_code' => 'MB-RBAC-01',
+            'currency' => 'VNĐ',
+            'price' => 10000,
+        ]);
 
-        // 10/12 (task 603): Thêm / Sửa / Xóa là ba ô riêng.
-        $editor = $this->userWith(['hk.view', 'hk.create_menu.view', 'hk.create_menu.add', 'hk.create_menu.edit', 'hk.create_menu.delete']);
-        foreach ([['POST', '/api/products'], ['DELETE', '/api/products/999999'], ['POST', '/api/product-categories'], ['POST', '/api/products/bulk-toggle-active']] as [$method, $uri]) {
-            $this->assertFalse($this->deniedByPermission($editor, $method, $uri, 'housekeeping', 'create-menu'), "$method $uri");
+        $viewer = $this->userWith(['hk.view', 'hk.create_menu.view']);
+        foreach ([
+            ['POST', '/api/products'],
+            ['PUT', "/api/products/{$product->id}"],
+            ['DELETE', "/api/products/{$product->id}"],
+            ['POST', '/api/products/bulk-toggle-active'],
+            ['POST', '/api/products/import'],
+            ['POST', '/api/product-categories'],
+            ['PUT', "/api/product-categories/{$category->id}"],
+            ['DELETE', "/api/product-categories/{$category->id}"],
+        ] as [$method, $uri]) {
+            $this->assertTrue($this->deniedByPermission($viewer, $method, $uri, 'housekeeping', 'create-menu'), "viewer $method $uri");
         }
+
+        $creator = $this->userWith(['hk.view', 'hk.create_menu.view', 'hk.create_menu.add']);
+        foreach ([['POST', '/api/products'], ['POST', '/api/product-categories'], ['POST', '/api/products/import']] as [$method, $uri]) {
+            $this->assertFalse($this->deniedByPermission($creator, $method, $uri, 'housekeeping', 'create-menu'), "creator allow $method $uri");
+        }
+        foreach ([['PUT', "/api/products/{$product->id}"], ['DELETE', "/api/products/{$product->id}"], ['POST', '/api/products/bulk-toggle-active'], ['PUT', "/api/product-categories/{$category->id}"], ['DELETE', "/api/product-categories/{$category->id}"]] as [$method, $uri]) {
+            $this->assertTrue($this->deniedByPermission($creator, $method, $uri, 'housekeeping', 'create-menu'), "creator deny $method $uri");
+        }
+
+        $editor = $this->userWith(['hk.view', 'hk.create_menu.view', 'hk.create_menu.edit']);
+        foreach ([['PUT', "/api/products/{$product->id}"], ['PUT', "/api/product-categories/{$category->id}"], ['POST', '/api/products/bulk-toggle-active']] as [$method, $uri]) {
+            $this->assertFalse($this->deniedByPermission($editor, $method, $uri, 'housekeeping', 'create-menu'), "editor allow $method $uri");
+        }
+        foreach ([['POST', '/api/products'], ['POST', '/api/products/import'], ['DELETE', "/api/products/{$product->id}"], ['POST', '/api/product-categories'], ['DELETE', "/api/product-categories/{$category->id}"]] as [$method, $uri]) {
+            $this->assertTrue($this->deniedByPermission($editor, $method, $uri, 'housekeeping', 'create-menu'), "editor deny $method $uri");
+        }
+
+        $deleter = $this->userWith(['hk.view', 'hk.create_menu.view', 'hk.create_menu.delete']);
+        foreach ([['POST', '/api/products'], ['PUT', "/api/products/{$product->id}"], ['POST', '/api/products/bulk-toggle-active'], ['POST', '/api/products/import'], ['POST', '/api/product-categories'], ['PUT', "/api/product-categories/{$category->id}"]] as [$method, $uri]) {
+            $this->assertTrue($this->deniedByPermission($deleter, $method, $uri, 'housekeeping', 'create-menu'), "deleter deny $method $uri");
+        }
+        foreach ([['DELETE', "/api/products/{$product->id}"], ['DELETE', "/api/product-categories/{$category->id}"]] as [$method, $uri]) {
+            $this->assertFalse($this->deniedByPermission($deleter, $method, $uri, 'housekeeping', 'create-menu'), "deleter allow $method $uri");
+        }
+
+        // R603: action column in permissions table must align with RoleManageTab matrix (view/add/edit/delete)
+        ModuleScreens::sync();
+        $this->assertSame('view', Permission::where('code', 'hk.create_menu.view')->value('action'));
+        $this->assertSame('add', Permission::where('code', 'hk.create_menu.add')->value('action'));
+
+        $addPermission = Permission::where('code', 'hk.create_menu.add')->firstOrFail();
+        $legacyPermission = $addPermission->replicate(['code']);
+        $legacyPermission->code = 'hk.create_menu.create';
+        $legacyPermission->save();
+        $role = Role::create(['code' => 'legacy_menu_editor', 'name' => 'Legacy Menu', 'level' => 3, 'is_active' => true]);
+        $role->permissions()->attach($legacyPermission->id);
+        $legacyUser = User::factory()->create();
+        $legacyUser->roles()->attach($role->id);
+        $this->assertFalse($this->deniedByPermission($legacyUser, 'POST', '/api/products', 'housekeeping', 'create-menu'));
+
+        ModuleScreens::sync();
+        $this->assertFalse(Permission::where('code', 'hk.create_menu.create')->exists());
+        $this->assertTrue($role->permissions()->where('permissions.id', $addPermission->id)->exists());
+        $this->assertSame('edit', Permission::where('code', 'hk.create_menu.edit')->value('action'));
+        $this->assertSame('delete', Permission::where('code', 'hk.create_menu.delete')->value('action'));
 
         $logViewer = $this->userWith(['fo.frontdesk.view', 'mgmt.activity_log']);
         $this->assertTrue($this->deniedByPermission($logViewer, 'POST', '/api/activity-logs/export', 'frontdesk', 'history'));

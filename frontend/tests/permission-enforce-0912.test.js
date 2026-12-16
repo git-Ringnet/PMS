@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { PERMISSION_MODULES } from '../src/utils/menu-screens.js'
+import { canOpenScreen } from '../src/utils/screen-permissions.js'
 
 // 09/12: màn chỉ tích Xem thì nút Thêm / Sửa / Xóa tô xám (không bấm được) và quyền tự nạp lại khi admin đổi phân quyền.
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -32,12 +33,17 @@ test('09/12: quyền tự nạp lại (quay lại tab / máy chủ báo không c
 
 test('09/12: Tạo menu, Công ty/đại lý, Xuất lịch sử, Xuất báo cáo buồng phòng xét đúng ô quyền', () => {
   const menu = read('../src/pages/housekeeping/components/CreateMenuTab.vue')
-  // 10/12 (task 603): Thêm / Sửa / Xóa là ba ô riêng
-  assert.match(menu, /v-feature="\['hk\.create_menu\.add'[^"]*" @click="createGroup"/)
+  assert.equal((menu.match(/v-feature="\['hk\.create_menu\.add\|hk\.create_menu\.create'/g) || []).length, 4)
   assert.match(menu, /v-feature="\['hk\.create_menu\.edit'[^"]*" @click="toggleActiveSelected"/)
   assert.match(menu, /v-feature="\['hk\.create_menu\.delete'[^"]*" @click="deleteSelected"/)
   assert.match(menu, /v-feature="\['hk\.create_menu\.delete'[^"]*" @click="deleteGroup/)
-  assert.match(menu, /v-feature="newProduct\.id \? \['hk\.create_menu\.edit'[^"]*'hk\.create_menu\.add'[^"]*" @click="saveProduct"/)
+  assert.match(menu, /\[newProduct\.id \? 'hk\.create_menu\.edit' : 'hk\.create_menu\.add\|hk\.create_menu\.create'/)
+  assert.match(menu, /hasMenuPermission\('hk\.create_menu\.edit'/)
+  const target = { tab: 'create-menu' }
+  for (const code of ['hk.create_menu.add', 'hk.create_menu.create']) {
+    assert.equal(canOpenScreen({ permissions: ['hk.view', code] }, '/housekeeping', target), true)
+  }
+  assert.equal(canOpenScreen({ permissions: ['hk.view'] }, '/housekeeping', target), false)
   const company = read('../src/pages/config/company/CompanyTab.vue')
   assert.match(company, /\[isEditMode \? 'fo\.company\.edit' : 'fo\.company\.create'/)
   assert.match(company, /v-feature="\['fo\.company\.create', 'Nhập công ty/)

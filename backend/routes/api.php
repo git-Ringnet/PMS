@@ -170,6 +170,10 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\EnforceAccessRestriction
         ->middleware(['permission:fo.payment.create', 'permission:fo.bill.create']);
     Route::apiResource('rooms', \App\Http\Controllers\Api\RoomController::class)->middleware($canWrite('config.rooms.*'));
 
+    // Quản lý phòng: Thống kê phòng (sp_065) / Doanh thu (sp_232 + sp_223)
+    Route::get('/room-management/report', [\App\Http\Controllers\Api\RoomManagementController::class, 'report'])->middleware('permission:fo.room_manage.view');
+    Route::get('/room-management/export', [\App\Http\Controllers\Api\RoomManagementController::class, 'export'])->middleware('permission:fo.room_manage.view');
+
     // Room locks management
     Route::get('/room-locks/history/{room_id}', [\App\Http\Controllers\Api\RoomLockController::class, 'history']);
     // 09/12: khóa = Thêm, sửa lệnh khóa = Sửa, mở khóa = Xóa của màn Khóa phòng (đổi mã theo phân hệ: Sales / Buồng phòng có quyền riêng)
@@ -375,7 +379,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\EnforceAccessRestriction
     Route::get('/products/next-code', [\App\Http\Controllers\Api\ProductController::class, 'nextCode']);
     Route::post('/products/bulk-toggle-active', [\App\Http\Controllers\Api\ProductController::class, 'bulkToggleActive'])->middleware($canWrite('config.housekeeping.*', 'hk.warehouse.manage', 'hk.create_menu.*'));
     Route::get('/products/export', [\App\Http\Controllers\Api\ProductController::class, 'exportExcel']);
-    Route::post('/products/import', [\App\Http\Controllers\Api\ProductController::class, 'importExcel'])->middleware($canWrite('config.housekeeping.*', 'hk.warehouse.manage', 'hk.create_menu.*'));
+    Route::post('/products/import', [\App\Http\Controllers\Api\ProductController::class, 'importExcel'])->middleware($canWrite('config.housekeeping.*', 'hk.warehouse.manage', 'hk.create_menu.add', 'hk.create_menu.create'));
     Route::apiResource('products', \App\Http\Controllers\Api\ProductController::class)->middleware($canWrite('config.housekeeping.*', 'hk.warehouse.manage', 'hk.create_menu.*'));
     Route::apiResource('inventories', \App\Http\Controllers\Api\InventoryController::class)->middleware($canWrite('hk.warehouse.*', 'hk.warehouse.import', 'hk.warehouse.manage', 'fb.menu.manage'));
 

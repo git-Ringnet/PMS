@@ -139,10 +139,10 @@ return new class
         // Legacy sp_206 renders Loại first, then optional Ngày inside each type.
         $blocks['detail'][0]['grouping'] = array_reverse($blocks['detail'][0]['grouping']);
         $blocks['detail'][0]['customRows'][] = [
-            'id' => 'minibar_product_date_subtotal', 'scope' => 'group', 'level' => 1,
+            'id' => 'minibar_product_date_subtotal', 'scope' => 'group', 'level' => 1, 'className' => 'product-subtotal-row',
             'cells' => [
-                ['type' => 'text', 'content' => 'Tổng tiền', 'colspan' => 7, 'align' => 'right'],
-                ['type' => 'binding', 'binding' => 'group.sum.Total', 'format' => 'number', 'align' => 'right'],
+                ['id' => 'date_subtotal_label', 'type' => 'text', 'content' => 'Tổng tiền', 'colspan' => 7, 'align' => 'right', 'className' => 'subtotal-label', 'style' => ['fontWeight' => 'bold', 'textAlign' => 'right', 'backgroundColor' => '#f8fafc']],
+                ['id' => 'date_subtotal_value', 'type' => 'binding', 'binding' => 'group.sum.Total', 'colspan' => 1, 'format' => 'number', 'align' => 'right', 'className' => 'subtotal-value', 'style' => ['fontWeight' => 'bold', 'textAlign' => 'right', 'backgroundColor' => '#f8fafc', 'whiteSpace' => 'nowrap']],
             ],
         ];
 
@@ -399,7 +399,8 @@ h1 { margin: 10px 0 6px; text-align: center; font-size: 18px; font-weight: bold;
 .product-report, #minibar_product_table table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .product-report th, .product-report td, #minibar_product_table th, #minibar_product_table td { border: 1px solid #cbd5e1; padding: 5px 4px !important; line-height: 1.2; vertical-align: middle; }
 .product-report th, #minibar_product_table th { background: #e2e8f0; color: #1e293b; font-weight: bold; text-align: center; }
-.type-group td, .type-group-cell, .pms-group-header td { font-weight: bold; text-align: left; color: #dc2626 !important; background: #fff !important; }
+.type-group td, .type-group-cell { font-weight: bold; text-align: left; color: #dc2626 !important; background: #fff !important; }
+.date-group td, .date-group-cell { font-weight: bold; text-align: left; color: #1e293b !important; background: #f1f5f9 !important; }
 .subtotal-label, .grandtotal-label, .product-subtotal-row td, .product-total-row td { font-weight: bold; text-align: right; background: #f8fafc; }
 .subtotal-value, .grandtotal-value, .product-subtotal-row td:last-child, .product-total-row td:last-child { font-weight: bold; text-align: right; background: #f8fafc; white-space: nowrap; }
 .product-report tfoot td, #minibar_product_table tfoot td { font-weight: bold; border-top: 1.5px solid #94a3b8; }
