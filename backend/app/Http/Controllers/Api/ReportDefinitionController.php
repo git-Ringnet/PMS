@@ -677,8 +677,11 @@ class ReportDefinitionController extends Controller
             $css .= '\n.summary-table { width: 100% !important; margin-left: 0 !important; margin-right: 0 !important; }';
         }
 
+        $cashierCheckout = $reportDefinition?->code === 'RECEPTION_CASHIER_SHIFT'
+            && array_key_exists('CheckoutBookingCode', $data['rows'][0] ?? []);
+
         return $this->renderer->render(
-            $this->markBookingReferences($template->content_html ?? '', $reportDefinition),
+            $this->markBookingReferences($template->content_html ?? '', $reportDefinition, $cashierCheckout),
             $css,
             $data,
             [
@@ -697,20 +700,20 @@ class ReportDefinitionController extends Controller
      * double click. `Booking` is a composite label, so it links by BookingId.
      * Bindings inside tag attributes are left untouched.
      */
-    private function markBookingReferences(string $html, ?ReportDefinition $reportDefinition = null): string
+    private function markBookingReferences(string $html, ?ReportDefinition $reportDefinition = null, bool $cashierCheckout = false): string
     {
         $fields = ['BookingId', 'BookingCode', 'BookingCode1', 'booking_code', 'CodeBooking', 'MaBooking', 'Booking'];
         if ($reportDefinition?->code === 'BOOKING_LOG_BY_TIME') {
             $fields[] = 'BookingID';
         }
         $pattern = '/\{\{row\.(' . implode('|', $fields) . ')(?:\|[^}]*)?\}\}/';
-        $extraAttrs = match ($reportDefinition?->code) {
-            'COMPANY_DEBT' => ' data-pms-target="checkout" data-pms-room="{{row.CheckoutRoomId}}" data-pms-room-no="{{row.Room}}"',
-            'SERVICE_REVENUE_DETAIL' => ' data-pms-target="checkout" data-pms-room="{{row.CheckoutRoomId}}"',
+        $extraAttrs = match (true) {
+            $reportDefinition?->code === 'COMPANY_DEBT' => ' data-pms-target="checkout" data-pms-room="{{row.CheckoutRoomId}}" data-pms-room-no="{{row.Room}}"',
+            $cashierCheckout || $reportDefinition?->code === 'SERVICE_REVENUE_DETAIL' => ' data-pms-target="checkout" data-pms-room="{{row.CheckoutRoomId}}"',
             default => '',
         };
 
-        return preg_replace_callback($pattern, function (array $matches) use ($html, $extraAttrs): string {
+        return preg_replace_callback($pattern, function (array $matches) use ($html, $extraAttrs, $cashierCheckout): string {
             [$placeholder, $offset] = $matches[0];
             $before = substr($html, 0, $offset);
             $lastOpen = strrpos($before, '<');
@@ -718,6 +721,9 @@ class ReportDefinitionController extends Controller
                 return $placeholder;
             }
             $reference = $matches[1][0] === 'Booking' ? 'BookingId' : $matches[1][0];
+            if ($cashierCheckout && $reference === 'MaBooking') {
+                $reference = 'CheckoutBookingCode';
+            }
 
             return '<span class="pms-booking-ref" data-pms-booking="{{row.' . $reference . '}}"' . $extraAttrs . '>' . $placeholder . '</span>';
         }, $html, -1, $count, PREG_OFFSET_CAPTURE) ?? $html;
