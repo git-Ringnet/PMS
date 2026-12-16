@@ -18,8 +18,10 @@ class MinibarInvoicesTemplateTest extends TestCase
         $definition = $template->definition();
 
         $this->assertSame('MINIBAR_INVOICES_REFERENCE', $definition['report']);
-        $this->assertCount(13, $definition['content_json']['detail'][0]['columns']);
-        $this->assertSame($laundry->blocks()['detail'], $template->blocks()['detail']);
+        $this->assertCount(14, $definition['content_json']['detail'][0]['columns']);
+        $this->assertCount(7, $definition['content_json']['detail'][1]['columns']);
+        $this->assertSame('Sản phẩm', $definition['content_json']['detail'][1]['columns'][1]['header']);
+        $this->assertSame(array_column($laundry->blocks()['detail'][0]['columns'], 'header'), array_column($template->blocks()['detail'][0]['columns'], 'header'));
         $this->assertStringContainsString('MINIBAR', $template->html());
         $this->assertStringContainsString('MINIBAR', $template->blocks()['header'][2]['content']);
         $this->assertStringContainsString('GIẶT ỦI', $laundry->html());

@@ -79,7 +79,7 @@ const harness = ({ cached = { [armyKey]: workspace() }, query = { report: 'REVEN
   const scope = effectScope()
   const page = scope.run(() => new Function(...Object.keys(environment), `${setup}\nreturn {
     openTabs, activeTabId, reports, loading, snapshotMatchesReport, createReportTab,
-    saveWorkspace, flushWorkspaceSave, loadReports, closeTab,
+    saveWorkspace, flushWorkspaceSave, loadReports, closeTab, isParameterDisabled,
   }`)(...Object.values(environment)))
   const settle = async () => { await Promise.resolve(); await nextTick(); await Promise.resolve(); await nextTick() }
   const mount = () => Promise.all(mounted.map(fn => fn()))
@@ -216,4 +216,21 @@ test('restoration still invalidates datasets for genuinely changed parameter sch
     assert.equal(h.page.createReportTab(changed, snapshot).dataset, null)
     assert.equal(h.page.createReportTab(changed, snapshot).renderedHtml, '')
   }
+})
+
+test('disabled_when evaluates parameter conditions cleanly on time and conditional inputs', t => {
+  const h = harness(); t.after(h.unmount)
+  const tab = h.page.createReportTab({
+    ...report(99, 'TOTAL_REVENUE'),
+    parameter_ui_schema: [
+      { name: 'p_view_by_time', label: 'Theo giờ', control: 'checkbox', default: false },
+      { name: 'p_from_time', label: 'Từ giờ', control: 'time', default: '00:00', disabled_when: { parameter: 'p_view_by_time', truthy: false } },
+      { name: 'p_extra', label: 'Ghi chú', control: 'text', default: '', disabled_when: { parameter: 'p_mode', equals: 'LOCKED' } },
+    ],
+  })
+  assert.equal(h.page.isParameterDisabled(tab, { name: 'p_from_time', disabled_when: { parameter: 'p_view_by_time', truthy: false } }), true)
+  tab.parameters.p_view_by_time = true
+  assert.equal(h.page.isParameterDisabled(tab, { name: 'p_from_time', disabled_when: { parameter: 'p_view_by_time', truthy: false } }), false)
+  tab.parameters.p_mode = 'LOCKED'
+  assert.equal(h.page.isParameterDisabled(tab, { name: 'p_extra', disabled_when: { parameter: 'p_mode', equals: 'LOCKED' } }), true)
 })

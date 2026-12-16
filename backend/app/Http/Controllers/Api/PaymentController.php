@@ -1953,6 +1953,22 @@ class PaymentController extends Controller
 
             $billId = $this->nextInvoiceBillId();
             $openTime = $paymentTime;
+            $pack1Methods = collect($request->input('payments', []))
+                ->filter(fn ($pItem) => abs((float) ($pItem['amount'] ?? 0)) > 0.0001)
+                ->map(fn ($pItem) => strtoupper(trim((string) $this->resolvePaymentMethodCode($pItem['payment_method_id'] ?? 'CA'))))
+                ->filter(fn ($code) => $code !== '')
+                ->unique()
+                ->values()
+                ->all();
+            if ($pack1Methods === [] && $request->boolean('zero_balance_close')) {
+                $pack1Methods = collect($request->input('payments', []))
+                    ->map(fn ($pItem) => strtoupper(trim((string) $this->resolvePaymentMethodCode($pItem['payment_method_id'] ?? 'CA'))))
+                    ->filter(fn ($code) => $code !== '')
+                    ->unique()
+                    ->values()
+                    ->all();
+            }
+            $pack1 = $pack1Methods !== [] ? substr(implode(',', $pack1Methods), 0, 50) : null;
 
             // Tạo hóa đơn bán hàng SalesInvoice
             $salesInvoice = SalesInvoice::create([
@@ -1974,6 +1990,7 @@ class PaymentController extends Controller
                 'ca'                    => $paymentShift,
                 'outlet'                => in_array(strtoupper(trim((string) $departmentId)), ['FO', 'FRONTDESK', 'RECEPTION'], true) ? 'RC' : 'RC',
                 'department'            => $departmentId ?: 'FO',
+                'pack1'                 => $pack1,
                 'status'                => 1,
                 'booking_id'            => $bookingId,
                 'booking_room_id'       => $reqRoomId ? (string) $reqRoomId : null,

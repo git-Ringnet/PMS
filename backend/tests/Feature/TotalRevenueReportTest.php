@@ -90,7 +90,7 @@ class TotalRevenueReportTest extends TestCase
         ]));
 
         $day = $data['revenue']['days'][0];
-        $this->assertSame('20-08-2026', $day['Label']);
+        $this->assertSame('20/08/2026', $day['Label']);
         $this->assertEquals(8483500, $day['Room']);
         $this->assertEquals(1720000, $day['MoneyBreakfastRoom']);
         $this->assertEquals(100000, $day['BF']);
@@ -184,7 +184,7 @@ class TotalRevenueReportTest extends TestCase
         $ctmDrill = $this->drill($data['revenue']['periods'][2]['Room_drill']);
         $this->assertSame(1, $ctmDrill['parameters']['p_unpaid_only']);
         $this->assertSame('2026-08-01', $ctmDrill['parameters']['p_from_date']);
-        $this->assertSame('(14:00 31-07-2026)', '('.$data['revenue']['window_from'].')');
+        $this->assertSame('(14:00 31/07/2026)', '('.$data['revenue']['window_from'].')');
     }
 
     public function test_adapter_is_idempotent_for_template_re_render(): void
@@ -208,11 +208,11 @@ class TotalRevenueReportTest extends TestCase
         $this->assertSame('TOTAL_REVENUE', $definition['code']);
         $this->assertSame('landscape', $definition['page_orientation']);
         $this->assertCount(18, $definition['columns']);
-        foreach (['BÁO CÁO TỔNG DOANH THU', 'FO', 'HK', 'FB', 'Tiền phòng', 'Ăn sáng (tách từ tiền phòng)', 'Showroom', 'M.T.D', 'Y.T.D', 'CTM', 'Phí phục vụ', 'Phí VAT', 'Số tiền đã thanh toán', '20-08-2026', '8.483.500', '8.493.500', '<svg'] as $text) {
+        foreach (['BÁO CÁO TỔNG DOANH THU', 'FO', 'HK', 'FB', 'Tiền Phòng', 'Ăn Sáng (Tách Từ Tiền Phòng)', 'Showroom', 'M.T.D', 'Y.T.D', 'CTM', 'Phí phục vụ', 'Phí VAT', 'Số tiền đã thanh toán', '20/08/2026', '8.483.500', '8.493.500', '<svg'] as $text) {
             $this->assertStringContainsString($text, $html);
         }
         $this->assertStringContainsString('data-pms-drill="{&quot;report&quot;:&quot;SERVICE_REVENUE_DETAIL&quot;', $html);
-        $this->assertStringContainsString('(Doanh thu ghi nhận từ 00:00 20-08-2026 đến 23:59 20-08-2026)', $html);
+        $this->assertStringContainsString('(Doanh thu ghi nhận từ 00:00 20/08/2026 đến 23:59 20/08/2026)', $html);
         $this->assertDoesNotMatchRegularExpression('/\{\{[^}]+\}\}/', $html);
     }
 

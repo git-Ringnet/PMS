@@ -25,6 +25,7 @@ const reports = ref([])
 const activeTabId = ref(null)
 const openTabs = ref([])
 const reportTabs = ref(null)
+const reportWorkspace = ref(null)
 const temporaryReportCode = 'EXPECTED_ROOM_REVENUE_NIGHT_AUDIT'
 const customDatePickerReportCodes = new Set(['REVENUE_ARMY', temporaryReportCode])
 let workspaceSaveTimer = null
@@ -69,6 +70,9 @@ const saveWorkspace = (key = workspaceOwnerKey) => {
       dataset: cloneWorkspaceValue(tab.dataset),
       renderedHtml: tab.renderedHtml,
       executionReportCode: tab.executionReportCode,
+      ...(tab.code === 'SERVICE_REVENUE_DETAIL' ? {
+        serviceDetailLookup: tab.report.parameter_ui_schema?.find(field => field.name === 'p_services')?.options_source,
+      } : {}),
     })),
   })
 }
@@ -102,8 +106,7 @@ const handleReportTabsWheel = (event) => {
 const activeTab = computed(() => openTabs.value.find(t => t.id === activeTabId.value) || null)
 const isWeeklyRoomReport = tab => tab?.code === 'WEEKLY_ROOM_REPORT'
 const isTruthy = value => value === true || value === 1 || value === '1' || value === 'true'
-const parameterMatchesVisibility = (tab, parameter) => {
-  const condition = parameter?.visible_when
+const parameterMatchesCondition = (tab, condition) => {
   if (!condition) return true
   const actual = tab?.parameters?.[condition.parameter]
   if (Array.isArray(condition.equals)) return condition.equals.some(value => String(value) === String(actual))
@@ -112,6 +115,8 @@ const parameterMatchesVisibility = (tab, parameter) => {
   if (condition.truthy === false) return !isTruthy(actual)
   return true
 }
+const parameterMatchesVisibility = (tab, parameter) => parameterMatchesCondition(tab, parameter?.visible_when)
+const isParameterDisabled = (tab, parameter) => Boolean(parameter?.disabled_when && parameterMatchesCondition(tab, parameter.disabled_when))
 const isVisibleReportParameter = (tab, parameter) => (
   parameter.control !== 'hidden'
   && parameterMatchesVisibility(tab, parameter)
@@ -366,7 +371,7 @@ const resolveDefault = (value) => {
     const offset = date.getTimezoneOffset() * 60000
     return new Date(date.getTime() - offset).toISOString().slice(0, 10)
   }
-  if (value === '$today') return localDate(baseDate)
+  if (value === '$today' || value === 'current_date') return localDate(baseDate)
   if (value === '$yesterday') return localDate(new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() - 1))
   if (value === '$month_start') return localDate(new Date(baseDate.getFullYear(), baseDate.getMonth(), 1))
   if (value === '$month_end') return localDate(new Date(baseDate.getFullYear(), baseDate.getMonth() + 1, 0))
@@ -416,10 +421,13 @@ const handleReportParameterChange = async (tab, parameter) => {
       tab.parameters[to] = defaultTo
     } else {
       try {
-        const { data } = await http.get('/shifts')
-        const shifts = data?.data || []
-        const shift = shifts.find(item => String(item.name) === selectedShift)
-          || shifts.find(item => String(item.id) === selectedShift)
+        const depositOptions = tab.code === 'DEPOSITS_SALE' && parameter.options_source === 'sale-deposit-shifts'
+        const shifts = depositOptions
+          ? tab.parameterOptions[parameter.name] || []
+          : (await http.get('/shifts')).data?.data || []
+        const shift = depositOptions
+          ? shifts.find(item => String(item.value) === selectedShift)
+          : shifts.find(item => String(item.name) === selectedShift) || shifts.find(item => String(item.id) === selectedShift)
         if (shift && String(tab.parameters[parameter.name] ?? '') === selectedShift) {
           tab.parameters[from] = String(shift.start_time || '').slice(0, 5)
           tab.parameters[to] = String(shift.end_time || '').slice(0, 5)
@@ -499,6 +507,10 @@ const defaultParametersForReport = (report) => {
           : legacyDefault || resolved
       )
   }
+  if (report.code === 'DEPOSITS_SALE' && route.path.startsWith('/reservation') && !defaultParams.p_department?.length) {
+    const department = report.parameter_ui_schema?.find(field => field.name === 'p_department')
+    if (department) defaultParams.p_department = department.control === 'multi-select' ? ['MR'] : 'MR'
+  }
   return defaultParams
 }
 
@@ -507,14 +519,29 @@ const defaultParametersForReport = (report) => {
 const snapshotMatchesReport = (report, snapshot) => {
   const saved = snapshot?.parameters
   if (!saved) return false
-  const names = (report.parameter_ui_schema || []).map(item => item.name)
+  const fields = report.parameter_ui_schema || []
+  const names = fields.map(item => item.name)
+  const newServiceLookup = fields.some(field => field.options_source === 'revenue-detail-services')
+  if (report.code === 'SERVICE_REVENUE_DETAIL' && newServiceLookup && snapshot.serviceDetailLookup !== 'revenue-detail-services') return false
   return names.every(name => Object.hasOwn(saved, name)) && Object.keys(saved).every(name => names.includes(name))
+    && !fields.some(field => field.default === '$today' && saved[field.name] === 'current_date')
 }
 
 const restoredParameters = (report, snapshot) => {
   const defaults = defaultParametersForReport(report)
   const saved = snapshot?.parameters || {}
-  return Object.fromEntries(Object.keys(defaults).map(name => [name, Object.hasOwn(saved, name) ? saved[name] : defaults[name]]))
+  const fields = report.parameter_ui_schema || []
+  return Object.fromEntries(fields.map(field => {
+    const { name } = field
+    const needsDateRepair = field.default === '$today' && saved[name] === 'current_date'
+    const outdatedFreeDefault = report.code === 'SERVICE_REVENUE_DETAIL' && name === 'p_view_free'
+      && field.default === true && snapshot?.serviceDetailLookup !== 'revenue-detail-services'
+    const clearedLegacySource = report.code === 'BOOKING_LOG_BY_TIME' && name === 'p_source_code'
+      && field.control === 'select' && String(saved[name] ?? '') === '0'
+    return [name, Object.hasOwn(saved, name) && !needsDateRepair && !outdatedFreeDefault && !clearedLegacySource
+      ? saved[name]
+      : defaults[name]]
+  }))
 }
 
 const createReportTab = (report, snapshot = null) => {
@@ -692,8 +719,27 @@ const hasEmptySelectOption = (tab, parameter) => (
 
 const multiSelectOptions = (tab, parameter) => tab.parameterOptions[parameter.name] || parameter.options || []
 
+const isCashierFilter = (tab, parameter) => tab?.code === 'RECEPTION_CASHIER_SHIFT'
+  && ['p_department', 'p_user'].includes(parameter.name)
+
+const cashierFilterValues = (tab, parameter) => multiSelectOptions(tab, parameter)
+  .map(option => option.value ?? option)
+  .filter(value => value !== '' && value != null)
+
+const closeCashierFilters = (event) => {
+  if (activeTab.value?.code !== 'RECEPTION_CASHIER_SHIFT') return
+  if (event.type === 'keydown' && event.key !== 'Escape') return
+
+  for (const details of reportWorkspace.value?.querySelectorAll('details[data-cashier-filter][open]') ?? []) {
+    if (event.type === 'keydown' || !details.contains(event.target)) details.open = false
+  }
+}
+
 const multiSelectLabel = (tab, parameter) => {
   const selected = Array.isArray(tab.parameters[parameter.name]) ? tab.parameters[parameter.name] : []
+  if (!selected.length && isCashierFilter(tab, parameter)) {
+    return parameter.name === 'p_department' ? 'Chọn bộ phận' : 'Chọn người dùng'
+  }
   if (!selected.length) return parameter.empty_label || '-- Chọn dịch vụ --'
   const options = multiSelectOptions(tab, parameter)
   const labels = selected.map(value => options.find(option => (option?.value ?? option) === value)?.label ?? value)
@@ -958,6 +1004,8 @@ watch(pmsWorkspaceKey, async (nextKey, previousKey) => {
 onMounted(async () => {
   window.addEventListener('pms:report-template-saved', handleTemplateSaved)
   window.addEventListener('pagehide', flushWorkspaceSave)
+  window.addEventListener('pointerdown', closeCashierFilters, true)
+  window.addEventListener('keydown', closeCashierFilters)
   await reportStore.hydratePmsWorkspaces()
   if (!pageActive) return
   await fetchSystemDate()
@@ -973,12 +1021,14 @@ onBeforeUnmount(() => {
   workspaceLoadGeneration += 1
   window.removeEventListener('pms:report-template-saved', handleTemplateSaved)
   window.removeEventListener('pagehide', flushWorkspaceSave)
+  window.removeEventListener('pointerdown', closeCashierFilters, true)
+  window.removeEventListener('keydown', closeCashierFilters)
 })
 </script>
 
 <template>
   <RoomManagementPage v-if="route.query.tab === 'manage-rooms'" />
-  <div v-else class="relative flex h-full min-h-0 bg-slate-100 text-[#000000D9]">
+  <div v-else ref="reportWorkspace" class="relative flex h-full min-h-0 bg-slate-100 text-[#000000D9]">
     <LoadingOverlay :show="loading || activeTab?.executing || activeTab?.rendering" />
     <main class="flex min-w-0 flex-1 flex-col">
       <!-- Tabs Bar -->
@@ -1020,8 +1070,10 @@ onBeforeUnmount(() => {
                   </option>
                 </select>
               </label>
-              <button v-feature="route.path.startsWith('/housekeeping') ? ['hk.report.create', 'Xuất báo cáo buồng phòng'] : null" :disabled="!activeTab.dataset || activeTab.exporting" @click="exportReportForTab(activeTab, 'xlsx')" class="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#000000D9] disabled:opacity-40"><Download class="h-4 w-4" /> Excel</button>
-              <button :disabled="!activeTab.renderedHtml" @click="printReportForTab(activeTab)" class="flex items-center gap-1 rounded-lg border-none bg-slate-800 px-3 py-2 text-xs font-bold text-white disabled:opacity-40"><Printer class="h-4 w-4" /> In</button>
+              <button v-feature="route.path.startsWith('/housekeeping') ? ['hk.report.create', 'Xuất báo cáo buồng phòng'] : null" :disabled="!activeTab.dataset || activeTab.exporting" @click="exportReportForTab(activeTab, 'xlsx')" class="btn-pms-secondary h-8"><Download class="h-4 w-4" /> Excel</button>
+              <button v-feature="route.path.startsWith('/housekeeping') ? ['hk.report.create', 'Xuất báo cáo buồng phòng'] : null" :disabled="!activeTab.dataset || activeTab.exporting" @click="exportReportForTab(activeTab, 'pdf')" class="btn-pms-secondary h-8"><FileText class="h-4 w-4" /> PDF</button>
+              <button v-feature="route.path.startsWith('/housekeeping') ? ['hk.report.create', 'Xuất báo cáo buồng phòng'] : null" :disabled="!activeTab.dataset || activeTab.exporting" @click="exportReportForTab(activeTab, 'docx')" class="btn-pms-secondary h-8"><FileText class="h-4 w-4" /> Word</button>
+              <button :disabled="!activeTab.renderedHtml" @click="printReportForTab(activeTab)" class="flex h-8 items-center gap-1 rounded-lg border-none bg-slate-800 px-3 text-xs font-bold text-white disabled:opacity-40"><Printer class="h-4 w-4" /> In</button>
             </div>
           </div>
         </header>
@@ -1053,7 +1105,7 @@ onBeforeUnmount(() => {
               <div v-for="parameter in group.parameters" :key="parameter.name" :class="parameterItemClass(group)" :style="parameterItemStyle(parameter, group)">
               <template v-if="parameter.control === 'checkbox'">
                 <div class="flex h-8 items-center gap-2">
-                  <button @click="toggleCheckboxParameter(activeTab, parameter)" class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1" :class="isTruthy(activeTab.parameters[parameter.name]) ? 'bg-sky-500' : 'bg-slate-300'">
+                  <button type="button" :disabled="isParameterDisabled(activeTab, parameter)" @click="toggleCheckboxParameter(activeTab, parameter)" class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50" :class="isTruthy(activeTab.parameters[parameter.name]) ? 'bg-sky-500' : 'bg-slate-300'">
                     <span class="inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-sm transition-transform" :class="isTruthy(activeTab.parameters[parameter.name]) ? 'translate-x-[18px]' : 'translate-x-1'"></span>
                   </button>
                   <span>{{ parameter.label }} <span v-if="parameter.required" class="text-red-500">*</span></span>
@@ -1063,8 +1115,9 @@ onBeforeUnmount(() => {
               <template v-else-if="parameter.control === 'pill-toggle'">
                 <button
                   type="button"
+                  :disabled="isParameterDisabled(activeTab, parameter)"
                   @click="toggleParameter(activeTab, parameter)"
-                  class="mt-1 inline-flex h-8 min-w-28 items-center justify-center rounded-lg border px-3 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
+                  class="mt-1 inline-flex h-8 min-w-28 items-center justify-center rounded-lg border px-3 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50"
                   :class="isTruthy(activeTab.parameters[parameter.name]) ? 'border-sky-600 bg-sky-600 text-white' : 'border-slate-300 bg-white text-[#000000D9]'"
                 >
                   {{ isTruthy(activeTab.parameters[parameter.name]) ? (parameter.active_label || parameter.label) : (parameter.inactive_label || parameter.label) }}
@@ -1077,18 +1130,48 @@ onBeforeUnmount(() => {
 
               <div v-if="parameter.control === 'radio'" class="mt-1 flex flex-wrap items-center gap-4 text-xs font-normal text-[#000000D9]">
                 <label v-for="option in activeTab.parameterOptions[parameter.name] || parameter.options || []" :key="option.value ?? option" class="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap">
-                  <input v-model="activeTab.parameters[parameter.name]" type="radio" :name="`${activeTab.id}-${parameter.name}`" :value="option.value ?? option" class="h-4 w-4 border-sky-500 text-sky-600 focus:ring-sky-500" />
+                  <input v-model="activeTab.parameters[parameter.name]" type="radio" :disabled="isParameterDisabled(activeTab, parameter)" :name="`${activeTab.id}-${parameter.name}`" :value="option.value ?? option" class="h-4 w-4 border-sky-500 text-sky-600 focus:ring-sky-500 disabled:cursor-not-allowed disabled:opacity-50" />
                   <span>{{ option.label ?? option }}</span>
                   <span v-if="option.tooltip" :title="option.tooltip" class="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 text-xs font-semibold text-slate-500" aria-label="Thông tin">i</span>
                 </label>
               </div>
 
-              <details v-else-if="parameter.control === 'multi-select'" class="relative mt-1 font-normal">
+              <details
+                v-else-if="parameter.control === 'multi-select'"
+                :data-cashier-filter="isCashierFilter(activeTab, parameter) ? parameter.name : null"
+                class="relative mt-1 font-normal"
+              >
                 <summary class="flex min-h-9 cursor-pointer list-none items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-[#000000D9]" :class="parameter.required ? 'input-required' : ''">
                   <span class="truncate">{{ multiSelectLabel(activeTab, parameter) }}</span>
                   <span class="ml-2 text-slate-400">▾</span>
                 </summary>
                 <div class="absolute z-30 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white p-2 shadow-lg">
+                  <div v-if="isCashierFilter(activeTab, parameter)" class="mb-1 flex flex-wrap gap-1">
+                    <button
+                      type="button"
+                      class="btn-pms-secondary h-8"
+                      :disabled="!cashierFilterValues(activeTab, parameter).length"
+                      @click="activeTab.parameters[parameter.name] = cashierFilterValues(activeTab, parameter)"
+                    >
+                      Chọn tất cả
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-pms-secondary h-8"
+                      :disabled="!activeTab.parameters[parameter.name]?.length"
+                      @click="activeTab.parameters[parameter.name] = []"
+                    >
+                      Bỏ chọn tất cả
+                    </button>
+                  </div>
+                  <button
+                    v-if="activeTab.code === 'SERVICE_REVENUE_DETAIL' && parameter.name === 'p_services' && activeTab.parameters.p_services?.length"
+                    type="button"
+                    class="btn-pms-secondary mb-1 h-8 text-xs"
+                    @click="activeTab.parameters.p_services = []"
+                  >
+                    Xóa lựa chọn
+                  </button>
                   <label v-for="option in multiSelectOptions(activeTab, parameter)" :key="option.value ?? option" class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-xs text-[#000000D9] hover:bg-slate-50">
                     <input v-model="activeTab.parameters[parameter.name]" type="checkbox" :value="option.value ?? option" class="h-3.5 w-3.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500" />
                     <span>{{ option.label ?? option }}</span>
@@ -1097,7 +1180,7 @@ onBeforeUnmount(() => {
                 </div>
               </details>
 
-              <select v-else-if="parameter.control === 'select'" v-model="activeTab.parameters[parameter.name]" @change="handleReportParameterChange(activeTab, parameter)" class="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs" :class="parameter.required ? 'input-required' : ''">
+              <select v-else-if="parameter.control === 'select'" v-model="activeTab.parameters[parameter.name]" :disabled="isParameterDisabled(activeTab, parameter)" @change="handleReportParameterChange(activeTab, parameter)" class="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400" :class="parameter.required ? 'input-required' : ''">
                 <option v-if="!hasEmptySelectOption(activeTab, parameter)" value="">-- Chọn --</option>
                 <option v-for="option in activeTab.parameterOptions[parameter.name] || parameter.options || []" :key="option.value ?? option" :value="option.value ?? option">
                   {{ option.label ?? option }}
@@ -1124,7 +1207,7 @@ onBeforeUnmount(() => {
                 placeholder="dd/mm/yyyy"
                 four-digit-year
               />
-              <input v-else-if="!isToggleParameter(parameter)" v-model="activeTab.parameters[parameter.name]" :type="parameter.control || 'text'" class="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs outline-none focus:border-sky-400" :class="parameter.required ? 'input-required' : ''" />
+              <input v-else-if="!isToggleParameter(parameter)" v-model="activeTab.parameters[parameter.name]" :disabled="isParameterDisabled(activeTab, parameter)" :type="parameter.control || 'text'" class="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs outline-none focus:border-sky-400 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400" :class="parameter.required ? 'input-required' : ''" />
               </div>
               </div>
 

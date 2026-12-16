@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { clampPage, nextZoom, pageCountFor, paperMetrics, printStyles } from './reportPagination.js'
+import { DEFAULT_ZOOM_SETTING, clampPage, nextZoom, pageCountFor, paperMetrics, printStyles } from './reportPagination.js'
 
 test('paper metrics follow template size and orientation', () => {
   const portrait = paperMetrics({ page_size: 'A4', page_orientation: 'portrait' })
@@ -21,8 +21,12 @@ test('page count includes the gap between pages', () => {
 test('page and zoom navigation stay in range', () => {
   assert.equal(clampPage('0', 5), 1)
   assert.equal(clampPage(9, 5), 5)
-  assert.equal(nextZoom(125, 1), 150)
-  assert.equal(nextZoom(110, -1), 100)
+  assert.equal(DEFAULT_ZOOM_SETTING, '125')
+  assert.equal(nextZoom(125, 1), 130)
+  assert.equal(nextZoom(125, -1), 120)
+  assert.equal(nextZoom(110, -1), 105)
+  assert.equal(nextZoom(198, 1), 200)
+  assert.equal(nextZoom(52, -1), 50)
   assert.equal(nextZoom(200, 1), 200)
   assert.equal(nextZoom(50, -1), 50)
 })

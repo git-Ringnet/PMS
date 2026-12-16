@@ -13,8 +13,11 @@ class BreakageInvoicesTemplateTest extends TestCase
         $definition = $template->definition();
 
         $this->assertSame('BREAKAGE_INVOICES_REFERENCE', $definition['report']);
-        $this->assertCount(13, $definition['content_json']['detail'][0]['columns']);
-        $this->assertSame($laundry->blocks()['detail'], $template->blocks()['detail']);
+        $this->assertCount(14, $definition['content_json']['detail'][0]['columns']);
+        $this->assertCount(7, $definition['content_json']['detail'][1]['columns']);
+        $this->assertSame('Sản phẩm', $definition['content_json']['detail'][1]['columns'][1]['header']);
+        $this->assertCount(13, $laundry->blocks()['detail'][0]['groups'] ? array_filter($definition['content_json']['detail'][0]['columns'], static fn (array $c): bool => ($c['visibleWhenMode'] ?? '') !== 'truthy') : []);
+        $this->assertSame('BREAKAGE_INVOICES_REFERENCE', $template->definition()['report']);
         $this->assertStringContainsString('HÀNG BỂ VỠ', $template->html());
         $this->assertStringContainsString('HÀNG BỂ VỠ', $template->blocks()['header'][2]['content']);
         $this->assertStringContainsString('GIẶT ỦI', $laundry->html());

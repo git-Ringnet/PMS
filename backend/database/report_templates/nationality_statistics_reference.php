@@ -136,6 +136,102 @@ HTML;
         ];
     }
 
+    public function guestTableBlocks(): array
+    {
+        $guestColumns = [
+            ['Mã ĐK', 'BookingCode', 6], ['Phòng', 'RoomNumber', 6], ['Loại Phòng', 'RoomType', 9],
+            ['Ngày Đến', 'ArrivalDate', 8], ['Ngày Đi', 'DepartureDate', 8], ['Tên Khách', 'GuestName', 12],
+            ['Ngày Sinh', 'Birthday', 8], ['Giới Tính', 'Gender', 6], ['Số Đêm', 'GuestNight', 6, 'number'],
+            ['Quốc Tịch', 'FirstNameNationality', 9], ['Hộ Chiếu', 'Passport', 8], ['CCCD', 'IdentityNumber', 8], ['Visa', 'Visa', 6],
+        ];
+        $quantity = ['Lượt Khách', 'Quantity', 10, 'number'];
+        $nights = ['Số Đêm', 'GuestNight', 10, 'number'];
+        $rooms = ['Số Phòng', 'Room', 10, 'number'];
+        $percentage = ['Tỉ Lệ Đêm (%)', 'PerGuestNight', 16, 'percent'];
+        $genders = [['Nam', 'Male', 9, 'number'], ['Nữ', 'Female', 9, 'number'], ['Khác', 'Other', 9, 'number']];
+        $countryColumns = [['Quốc Tịch', 'FirstNameNationality', 27], $quantity, $nights, $rooms, $percentage, ...$genders];
+        $provinceColumns = [['Quốc Tịch / Tỉnh Thành', 'FirstNameNationality', 37], $quantity, $nights, $percentage, ...$genders];
+        $guestFooter = [
+            ['type' => 'text', 'content' => 'Tổng Cộng', 'colspan' => 7, 'align' => 'right'],
+            ['type' => 'binding', 'binding' => 'aggregate.guest_details.count', 'format' => 'number', 'align' => 'right'],
+            ['type' => 'binding', 'binding' => 'aggregate.guest_details.sum.GuestNight', 'format' => 'number', 'align' => 'right'],
+            ['type' => 'text', 'content' => '', 'colspan' => 4],
+        ];
+
+        return [
+            $this->tableBlock('guest_details', $guestColumns, $guestFooter),
+            $this->tableBlock('nationality_summary', $countryColumns, $this->summaryFooter('nationality_summary', $countryColumns)),
+            $this->tableBlock('vietnam_summary', $provinceColumns, $this->summaryFooter('vietnam_summary', $provinceColumns))
+                + ['visibleWhen' => 'show_vietnam_summary'],
+        ];
+    }
+
+    private function summaryFooter(string $source, array $columns): array
+    {
+        $cells = [['type' => 'text', 'content' => 'Tổng Cộng', 'align' => 'right']];
+        foreach (array_slice($columns, 1) as [, $field, , $format]) {
+            $binding = $field === 'PerGuestNight' ? 'total_night_percent.'.$source : 'aggregate.'.$source.'.sum.'.$field;
+            $cells[] = ['type' => 'binding', 'binding' => $binding, 'format' => $format, 'align' => 'right'];
+        }
+
+        return $cells;
+    }
+
+    private function tableBlock(string $source, array $columns, array $footer): array
+    {
+        $columns = array_map(static fn (array $column) => [
+            'header' => $column[0], 'value' => 'item.'.$column[1], 'width' => $column[2].'%',
+            'align' => isset($column[3]) ? 'right' : 'left', 'format' => $column[3] ?? '',
+            'headerStyle' => ['textAlign' => 'center'],
+        ], $columns);
+
+        return [
+            'id' => 'nat_stat_'.$source, 'type' => 'table', 'dataSource' => $source,
+            'tableType' => 'dynamic', 'tableStyle' => 'grid', 'tableClassName' => 'nationality-table',
+            'columns' => $columns, 'customRows' => [['scope' => 'table', 'cells' => $footer]],
+        ];
+    }
+
+    public function guestTablesHtml(): string
+    {
+        $html = '';
+        foreach ($this->guestTableBlocks() as $table) {
+            $columns = $table['columns'];
+            $condition = $table['visibleWhen'] ?? null;
+            if ($condition !== null) {
+                $html .= '<section class="pms-conditional-block" data-condition-id="'.$table['id'].'" data-visible-by="'.$condition.'">';
+            }
+            $html .= '<table class="nationality-table"><colgroup>';
+            foreach ($columns as $column) {
+                $html .= '<col style="width:'.$column['width'].'">';
+            }
+            $html .= '</colgroup><thead><tr>';
+            foreach ($columns as $column) {
+                $html .= '<th>'.$column['header'].'</th>';
+            }
+            $html .= '</tr></thead><tbody><tr class="pms-detail-row" data-source="'.$table['dataSource'].'">';
+            foreach ($columns as $column) {
+                $modifier = $column['format'] === '' ? '' : '|'.$column['format'];
+                $type = $modifier === '' ? 'text' : 'number';
+                $align = $modifier === '' ? 'left' : 'num';
+                $html .= '<td class="'.$align.'" data-pms-value-type="'.$type.'">{{'.$column['value'].$modifier.'}}</td>';
+            }
+            $html .= '</tr></tbody><tfoot><tr class="report-total-row">';
+            foreach ($table['customRows'][0]['cells'] as $cell) {
+                $format = $cell['format'] ?? null;
+                $value = $cell['type'] === 'binding' ? '{{'.$cell['binding'].'|'.$format.'}}' : $cell['content'];
+                $html .= '<td class="'.($format === null ? 'right' : 'num').'" colspan="'.($cell['colspan'] ?? 1).'"'
+                    .($format === null ? '' : ' data-pms-value-type="number"').'>'.$value.'</td>';
+            }
+            $html .= '</tr></tfoot></table>';
+            if ($condition !== null) {
+                $html .= '</section><!--pms-condition-end:'.$table['id'].'-->';
+            }
+        }
+
+        return $html;
+    }
+
     public function css(): string
     {
         return <<<'CSS'

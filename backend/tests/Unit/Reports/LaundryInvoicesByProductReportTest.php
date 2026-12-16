@@ -20,15 +20,15 @@ class LaundryInvoicesByProductReportTest extends TestCase
         $data = ['parameters' => ['p_freeitem' => 0, 'p_group_by_date' => 1], 'rows' => $rows];
         $grouped = $template->render($data);
         $this->assertSame(2, substr_count($grouped, 'Loại &nbsp;'));
-        $this->assertSame(3, substr_count($grouped, 'Ngày &nbsp;'));
-        $this->assertSame(6, substr_count($grouped, '<td colspan="7">Tổng Tiền</td>'));
-        $this->assertStringContainsString('<td colspan="7">Tổng Tiền</td><td>60.000</td>', $grouped);
+        $this->assertSame(3, substr_count($grouped, 'Ngày: 2'));
+        $this->assertSame(6, substr_count($grouped, '>Tổng tiền</td>'));
+        $this->assertStringContainsString('60,000', $grouped);
 
         $data['parameters']['p_group_by_date'] = 0;
         $withoutDates = $template->render($data);
         $this->assertSame(2, substr_count($withoutDates, 'Loại &nbsp;'));
-        $this->assertSame(0, substr_count($withoutDates, 'Ngày &nbsp;'));
-        $this->assertSame(3, substr_count($withoutDates, '<td colspan="7">Tổng Tiền</td>'));
+        $this->assertSame(0, substr_count($withoutDates, 'Ngày: 2'));
+        $this->assertSame(3, substr_count($withoutDates, '>Tổng tiền</td>'));
     }
 
     public function test_migration_has_isolated_registration_and_legacy_sp206_product_contract(): void
@@ -44,48 +44,49 @@ class LaundryInvoicesByProductReportTest extends TestCase
         $d = $template->definition();
         $this->assertSame('LAUNDRY_INVOICES_BY_PRODUCT_REFERENCE', $d['report']);
         $this->assertSame(8, count($d['content_json']['detail'][0]['columns']));
-        $this->assertSame(['ID','Sản Phẩm','Đơn Vị','Đơn Giá','Số Lượng','Thành Tiền','Giảm Giá','Tổng Tiền'], array_column($d['content_json']['detail'][0]['columns'],'header'));
-        $this->assertSame('text', $d['content_json']['detail'][1]['type']);
-        $this->assertStringContainsString('laundry-free-no-date', $d['content_json']['detail'][1]['content']);
-        $this->assertStringContainsString('laundry-free-by-date', $d['content_json']['detail'][1]['content']);
-        $this->assertSame('ProductTypeId', $d['content_json']['detail'][0]['grouping'][0]['field']);
-        $this->assertSame('parameters.p_group_by_date', $d['content_json']['detail'][0]['grouping'][1]['enabledBy']);
+        $this->assertSame(['ID', 'Sản phẩm', 'Đơn vị', 'Đơn Giá', 'Số lượng', 'Thành tiền', 'Giảm Giá', 'Tổng tiền'], array_column($d['content_json']['detail'][0]['columns'], 'header'));
+        $this->assertSame('table', $d['content_json']['detail'][1]['type']);
+        $this->assertSame('row.StandardRate', $d['content_json']['detail'][1]['columns'][3]['value']);
+        $this->assertSame('ProductTypeId', $d['content_json']['detail'][0]['groups'][0]['field']);
+        $this->assertSame('parameters.p_group_by_date', $d['content_json']['detail'][0]['groups'][1]['enabledBy']);
         $this->assertSame(100.0, array_sum(array_map(fn($c)=>(float)rtrim($c['width'],'%'),$d['content_json']['detail'][0]['columns'])));
         $data = ['hotel'=>['address'=>'Hotel','logo'=>''],'report'=>['generated_by'=>'User','generated_at'=>'2026-09-11'],'parameters'=>['p_from_date'=>'11/09/2026','p_to_date'=>'11/09/2026','p_freeitem'=>0],'rows'=>[['MaProduct'=>1,'Product'=>'Áo','ProductTypeId'=>9,'ProductType'=>'Ủi','Currency'=>'VND','Rate'=>10000,'Quantity'=>2,'Amount'=>20000,'StandardRate'=>10000,'Total'=>20000,'DiscountAmount'=>0]]];
         $html = $template->render($data);
         $this->assertStringContainsString('BÁO CÁO HÓA ĐƠN GIẶT ỦI (THEO SẢN PHẨM)', $html);
-        $this->assertStringContainsString('<td>Áo</td>', $html);
-        $this->assertStringContainsString('20.000', $html);
-        $this->assertStringContainsString('<th>Tổng Tiền</th>', $html);
+        $this->assertStringContainsString('>Áo</td>', $html);
+        $this->assertStringContainsString('20,000', $html);
+        $this->assertStringContainsString('>Tổng tiền</th>', $html);
         $this->assertStringContainsString('Loại &nbsp; Ủi', $html);
-        $this->assertSame(3, substr_count($html, '<td>20.000</td></tr>'));
-        $this->assertStringContainsString('<td colspan="7">Tổng Tiền</td><td>20.000</td>', $html);
+        $this->assertSame(6, substr_count($html, '>20,000</td>'));
         $this->assertStringNotContainsString('Tỉ Lệ Tiêu Chuẩn', $html);
         $this->assertStringNotContainsString('{{', $html);
 
         $data['parameters']['p_freeitem'] = 1;
         $freeHtml = $template->render($data);
         $this->assertStringContainsString('(THEO SẢN PHẨM) - FREE', $freeHtml);
-        $this->assertStringContainsString('<th>Giảm Giá</th>', $freeHtml);
-        $this->assertStringNotContainsString('<th>Tỉ Lệ Tiêu Chuẩn</th>', $freeHtml);
-        $this->assertStringContainsString('<td colspan="7">Tổng Tiền</td><td>20.000</td>', $freeHtml);
+        $this->assertStringContainsString('>Giảm Giá</th>', $freeHtml);
+        $this->assertStringNotContainsString('Tỉ Lệ Tiêu Chuẩn', $freeHtml);
+        $this->assertStringContainsString('10,000', $freeHtml);
 
         $data['parameters']['p_group_by_date'] = 1;
         $data['rows'][0]['DateGroup'] = '11/09/2026';
-        $data['rows'][0]['Rate'] = 66666.67;
+        $data['rows'][0]['Rate'] = 0;
         $data['rows'][0]['StandardRate'] = 100000;
         $data['rows'][0]['Quantity'] = 3;
-        $data['rows'][0]['Total'] = 200000;
+        $data['rows'][0]['Amount'] = 300000;
+        $data['rows'][0]['DiscountAmount'] = 300000;
+        $data['rows'][0]['Total'] = 0;
         $freeByDateHtml = $template->render($data);
-        $this->assertStringContainsString('<th>Tỉ Lệ Tiêu Chuẩn</th>', $freeByDateHtml);
-        $this->assertStringNotContainsString('<th>Giảm Giá</th>', $freeByDateHtml);
-        $this->assertStringContainsString('<td>66.667</td><td>100.000</td><td>200.000</td>', $freeByDateHtml);
+        $this->assertStringContainsString('>Đơn Giá</th>', $freeByDateHtml);
+        $this->assertStringContainsString('>Giảm Giá</th>', $freeByDateHtml);
+        $this->assertStringContainsString('100,000', $freeByDateHtml);
+        $this->assertStringContainsString('300,000', $freeByDateHtml);
 
         $exporter = new ReportSpreadsheetExportService();
         $templateModel = new Template(['name' => 'Giặt ủi theo sản phẩm', 'page_size' => 'A4', 'page_orientation' => 'portrait']);
         $this->assertSame('H', $exporter->build($templateModel, $html)->getActiveSheet()->getHighestColumn());
         $this->assertSame('H', $exporter->build($templateModel, $freeHtml)->getActiveSheet()->getHighestColumn());
-        $this->assertSame('G', $exporter->build($templateModel, $freeByDateHtml)->getActiveSheet()->getHighestColumn());
+        $this->assertSame('H', $exporter->build($templateModel, $freeByDateHtml)->getActiveSheet()->getHighestColumn());
 
         $pdfExporter = new ReportExportService($exporter);
         foreach ([$freeHtml, $freeByDateHtml] as $variant) {

@@ -1,63 +1,47 @@
 <?php
 
 use App\Services\TemplateRendererService;
+use Database\ReportTemplates\HousekeepingInvoiceTemplateBuilder;
 
-/** Presentation only, based on image 2 of the supplied legacy report document. */
+require_once __DIR__.'/HousekeepingInvoiceTemplateBuilder.php';
+
+/**
+ * Designer-backed reference provider for BREAKAGE_INVOICES (sp_202, Outlet='BR').
+ */
 return new class
 {
-    private object $layout;
-
-    public function __construct()
-    {
-        // Read-only reuse: no changes to the LA report or its supplied dataset.
-        $this->layout = require __DIR__.'/laundry_invoices_reference.php';
-    }
-
     public function definition(): array
     {
-        return array_replace($this->layout->definition(), [
-            'report' => 'BREAKAGE_INVOICES_REFERENCE',
-            'name' => 'Báo cáo hóa đơn hàng bể vỡ - Mẫu tham chiếu',
-            'content_html' => $this->html(),
-            'content_json' => $this->blocks(),
-        ]);
+        return HousekeepingInvoiceTemplateBuilder::invoiceDefinition('BR', false);
     }
 
     public function html(): string
     {
-        return str_replace('BÁO CÁO HÓA ĐƠN GIẶT ỦI', 'BÁO CÁO HÓA ĐƠN HÀNG BỂ VỠ', $this->layout->html());
+        return $this->definition()['content_html'];
     }
 
     public function blocks(): array
     {
-        $blocks = $this->layout->blocks();
-        foreach ($blocks['header'] as &$block) {
-            if (($block['id'] ?? '') === 'laundry_invoices_title') {
-                $block['content'] = '<h1>BÁO CÁO HÓA ĐƠN HÀNG BỂ VỠ</h1>';
-            }
-        }
-        unset($block);
+        return $this->definition()['content_json'];
+    }
 
-        return $blocks;
+    public function contentJson(): array
+    {
+        return $this->blocks();
     }
 
     public function css(): string
     {
-        return $this->layout->css();
+        return $this->definition()['css'];
     }
 
     public function prepareData(array $data): array
     {
-        return $this->layout->prepareData($data);
+        return HousekeepingInvoiceTemplateBuilder::prepareInvoiceData('BR', $data);
     }
 
     public function render(array $data, ?TemplateRendererService $renderer = null): string
     {
-        $renderer ??= new TemplateRendererService();
-        $pageOptions = array_intersect_key($this->definition(), array_flip([
-            'page_size', 'page_orientation', 'margin_top', 'margin_bottom', 'margin_left', 'margin_right',
-        ]));
-
-        return $renderer->render($this->html(), $this->css(), $this->prepareData($data), $pageOptions);
+        return HousekeepingInvoiceTemplateBuilder::renderWithAdapter('BR', $this->definition(), $data, $renderer, false);
     }
 };

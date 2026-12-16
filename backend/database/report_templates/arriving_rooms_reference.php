@@ -86,12 +86,7 @@ return new class
                 ],
                 'style' => ['marginTop' => '4px', 'marginBottom' => '4px'],
             ]],
-            'footer' => [[
-                'id' => 'arrival_grand_total',
-                'type' => 'text',
-                'content' => '<div class="grand-total"><b>Tổng số dòng:</b> {{summary.row_count}}</div>',
-                'style' => ['textAlign' => 'right', 'fontWeight' => 'bold', 'marginTop' => '5px'],
-            ]],
+            'footer' => [],
         ];
     }
 
@@ -214,9 +209,6 @@ return new class
       </tbody>
     </table>
   </div>
-</div>
-<div class="report-footer-band">
-  <div class="grand-total"><b>Tổng số dòng:</b> {{summary.row_count}}</div>
 </div>
 HTML;
     }

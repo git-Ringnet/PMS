@@ -19,8 +19,8 @@ class MinibarFreeInvoicesTemplateTest extends TestCase
 
         $this->assertSame('MINIBAR_FREE_INVOICES_REFERENCE', $definition['report']);
         $this->assertSame('Báo cáo hóa đơn minibar miễn phí - Mẫu tham chiếu', $definition['name']);
-        $this->assertSame('columns', $definition['content_json']['header'][0]['type']);
-        $this->assertSame(['30%', '70%'], array_column($definition['content_json']['header'][0]['columns'], 'width'));
+        $this->assertSame('text', $definition['content_json']['header'][0]['type']);
+        $this->assertStringContainsString('class="hotel-header"', $definition['content_json']['header'][0]['content']);
         $this->assertStringContainsString('class="report-header-band"', $template->html());
         $this->assertSame(13, count($detail['columns']));
         $this->assertSame('HTTT', $detail['columns'][12]['header']);

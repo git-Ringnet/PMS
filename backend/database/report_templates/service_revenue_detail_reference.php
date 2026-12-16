@@ -36,18 +36,18 @@ return new class
             ['field' => 'BillDate', 'header' => 'Ngày', 'width' => '6%', 'class' => 'center'],
             ['field' => 'BookingCode', 'header' => 'Mã ĐK', 'width' => '5%', 'class' => 'center'],
             ['field' => 'Room', 'header' => 'Phòng', 'width' => '4%', 'class' => 'center'],
-            ['field' => 'GuestName', 'header' => 'Tên khách', 'width' => '11%', 'class' => 'left'],
-            ['field' => 'ArrivalDate', 'header' => 'Ngày đến', 'width' => '6%', 'class' => 'center'],
-            ['field' => 'DepartureDate', 'header' => 'Ngày đi', 'width' => '6%', 'class' => 'center'],
-            ['field' => 'Description', 'header' => 'Mô tả', 'width' => '14%', 'class' => 'left'],
-            ['field' => 'OriginalRate', 'header' => 'Giá gốc', 'width' => '6.5%', 'class' => 'num'],
-            ['field' => 'ServiceChargeAmount', 'header' => 'Phí dịch vụ', 'width' => '5.5%', 'class' => 'num'],
+            ['field' => 'GuestName', 'header' => 'Tên Khách', 'width' => '11%', 'class' => 'left'],
+            ['field' => 'ArrivalDate', 'header' => 'Ngày Đến', 'width' => '6%', 'class' => 'center'],
+            ['field' => 'DepartureDate', 'header' => 'Ngày Đi', 'width' => '6%', 'class' => 'center'],
+            ['field' => 'Description', 'header' => 'Mô Tả', 'width' => '14%', 'class' => 'left'],
+            ['field' => 'OriginalRate', 'header' => 'Giá Gốc', 'width' => '6.5%', 'class' => 'num'],
+            ['field' => 'ServiceChargeAmount', 'header' => 'Phí Dịch Vụ', 'width' => '5.5%', 'class' => 'num'],
             ['field' => 'TaxAmount', 'header' => 'Thuế', 'width' => '5.5%', 'class' => 'num'],
             ['field' => 'Amount', 'header' => 'Tổng', 'width' => '6.5%', 'class' => 'num'],
             ['field' => 'PaymentId', 'header' => 'Mã TT', 'width' => '4%', 'class' => 'center'],
             ['field' => 'PaymentMode', 'header' => 'HTTT', 'width' => '4%', 'class' => 'center'],
-            ['field' => 'Username', 'header' => 'Người dùng', 'width' => '5%', 'class' => 'center'],
-            ['field' => 'OutletName', 'header' => 'Outlet', 'width' => '4.5%', 'class' => 'center'],
+            ['field' => 'Username', 'header' => 'Người Dùng', 'width' => '5%', 'class' => 'center'],
+            ['field' => 'OutletName', 'header' => 'Outlet', 'width' => '4%', 'class' => 'center'],
         ];
     }
 
@@ -72,7 +72,7 @@ return new class
 
     private function headerHtml(): string
     {
-        return '<div class="srd-header"><div class="hotel-logo">{{hotel.logo}}</div><div class="srd-meta"><div><b>Địa chỉ:</b> {{hotel.address}}</div><div><b>Người dùng:</b> {{report.generated_by}} &nbsp; <b>Ngày:</b> {{report.generated_at}}</div></div></div><hr class="srd-divider"><h1 class="srd-title">BÁO CÁO DOANH THU DỊCH VỤ CHI TIẾT</h1><p class="srd-period"><b>Từ ngày:</b> {{parameters.p_from_date}} &nbsp; <b>Đến ngày:</b> {{parameters.p_to_date}}</p>';
+        return '<div class="srd-header hotel-header"><div class="hotel-logo">{{hotel.logo}}</div><div class="srd-meta hotel-information"><div><b>Địa chỉ:</b> {{hotel.address}}</div><div><b>Người dùng:</b> {{report.generated_by}} &nbsp; <b>Ngày:</b> {{report.generated_at}}</div></div></div><hr class="srd-divider"><h1 class="srd-title">BÁO CÁO DOANH THU DỊCH VỤ CHI TIẾT</h1><p class="srd-period"><b>Từ ngày:</b> {{parameters.p_from_date}} &nbsp; <b>Đến ngày:</b> {{parameters.p_to_date}}</p>';
     }
 
     private function tableHtml(): string
@@ -112,30 +112,30 @@ return new class
 
     private function outletHtml(): string
     {
-        return '<h2 class="srd-subtitle">Tổng doanh thu theo outlet</h2><table class="srd-outlets"><thead><tr><th>Outlet</th><th>Giá gốc</th><th>Phí dịch vụ</th><th>Thuế</th><th>Tổng</th></tr></thead><tbody><tr class="pms-detail-row" data-source="outlet_summary"><td>{{item.OutletName}}</td><td class="num">{{item.OriginalRate|number}}</td><td class="num">{{item.ServiceChargeAmount|number}}</td><td class="num">{{item.TaxAmount|number}}</td><td class="num">{{item.Amount|number}}</td></tr></tbody></table>';
+        return '<h2 class="srd-subtitle">Tổng doanh thu theo outlet</h2><table class="srd-outlets"><thead><tr><th>Outlet</th><th>Giá Gốc</th><th>Phí Dịch Vụ</th><th>Thuế</th><th>Tổng</th></tr></thead><tbody><tr class="pms-detail-row" data-source="outlet_summary"><td>{{item.OutletName}}</td><td class="num">{{item.OriginalRate|number}}</td><td class="num">{{item.ServiceChargeAmount|number}}</td><td class="num">{{item.TaxAmount|number}}</td><td class="num">{{item.Amount|number}}</td></tr></tbody></table>';
     }
 
     public function css(): string
     {
         return <<<'CSS'
-body { font-family: Arial, Helvetica, sans-serif; color: #111827; font-size: 9px; }
+body { font-family: Roboto, Arial, sans-serif; color: #111827; font-size: 12px; }
 .srd-header { display: flex; justify-content: space-between; align-items: flex-end; min-height: 56px; }
 .hotel-logo img { max-width: 130px; max-height: 56px; object-fit: contain; }
-.srd-meta { text-align: right; line-height: 1.6; }
+.srd-meta { text-align: right; line-height: 1.6; font-size: 12px; }
 .srd-divider { border: 0; border-top: 1px solid #374151; margin: 4px 0 6px; }
 .srd-title { text-align: center; font-size: 17px; font-weight: bold; margin: 6px 0 4px; }
-.srd-period { text-align: center; margin: 0 0 8px; font-size: 10px; }
-.srd-table, .srd-outlets { border-collapse: collapse; font-size: 8px; }
+.srd-period { text-align: center; margin: 0 0 8px; font-size: 12px; }
+.srd-table, .srd-outlets { border-collapse: collapse; font-size: 12px; }
 .srd-table { width: 100%; table-layout: fixed; }
 .srd-table th, .srd-table td, .srd-outlets th, .srd-outlets td { border: 1px solid #9ca3af; padding: 3px 2px; vertical-align: middle; overflow-wrap: anywhere; }
-.srd-table th, .srd-outlets th { background: #d9deea; text-align: center; font-weight: bold; }
+.srd-table th, .srd-outlets th { background: #d9deea; text-align: center; vertical-align: middle; font-weight: 600; }
 .srd-table td.num, .srd-outlets td.num { text-align: right; }
 .srd-table td.center { text-align: center; }
 .srd-table td.right { text-align: right; font-weight: bold; }
 .srd-group { background: #eef2f7; font-weight: bold; }
 .srd-table td.subtotal { font-weight: bold; background: #f8fafc; }
 .srd-total td { font-weight: bold; background: #f3f4f6; border-top: 2px solid #374151; }
-.srd-subtitle { font-size: 11px; margin: 12px 0 4px; }
+.srd-subtitle { font-size: 12px; margin: 12px 0 4px; }
 .srd-outlets { width: 50%; }
 @media print { thead { display: table-header-group; } tr { break-inside: avoid; } }
 CSS;

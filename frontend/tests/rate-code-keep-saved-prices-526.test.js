@@ -38,9 +38,20 @@ test('row 526: loading a saved booking keeps saved night rates for every kind of
 })
 
 test('row 526: loading a saved booking keeps the saved room price instead of the new rate table price', () => {
-  assert.match(body, /const savedRoomPrice = Number\(room\.price\) \|\| 0/)
-  assert.match(body, /room\.price = keepSaved && savedRoomPrice > 0\s*\?\s*savedRoomPrice/)
-  assert.doesNotMatch(body, /keepSaved \? configuredPrices : dailyPrices/)
+  const apply = makeApplyRateCodeFn({
+    rateCodes: [{
+      Ma: 'FIX', IsDaily: false,
+      rate_plans: [{ Code: 'DEFAULT', Period: { 'DEFAULT_SUP_Standard Form': 540000 } }],
+    }],
+    classes: [{ id: 2, code: 'SUP' }],
+  })
+  const room = {
+    bookingRoomId: 101, roomClassId: 2, rateCode: 'FIX', checkIn: '2026-08-09', checkOut: '2026-08-10',
+    price: 0, services: [], dailyRoomPrices: { '2026-08-09': 100000 },
+  }
+  apply(room, { keepSavedRates: true })
+  assert.equal(room.price, 0)
+  assert.equal(room.dailyRoomPrices['2026-08-09'], 100000)
 })
 
 test('row 526: changing the room class without picking the rate code again sends keepAgreedRate so the agreed price is kept', () => {
@@ -65,6 +76,7 @@ test('row 526: saved room missing RM rows and room-class swap keep agreed price 
   const savedMissingRm = {
     bookingRoomId: 101, roomClassId: 2, roomClassCode: 'SUP', shape: 'Standard Form',
     rateCode: 'STDNEW', checkIn: '2026-08-09', checkOut: '2026-08-11',
+    savedStay: { checkIn: '2026-08-09', checkOut: '2026-08-11' },
     price: 1200000, services: [], dailyRoomPrices: null,
   }
   apply(savedMissingRm, { keepSavedRates: true })

@@ -37,7 +37,7 @@ return new class
             ],
             'content_html' => $this->html(),
             'content_json' => $this->blocks(),
-            'css' => $this->css(),
+            'css' => $this->css()."\n".$this->paginationCss(),
             'columns' => $this->columns(),
             'data_contract' => [
                 'rows' => [
@@ -158,13 +158,15 @@ return new class
             ],
             'detail' => [
                 ...$this->companyTableVariants($this->mainTableBlock()),
-                [
-                    'id' => 'cashier_shift_currency_title',
-                    'type' => 'text',
-                    'content' => '<h2 class="cashier-shift-section-title">Bảng Phân Bổ Tiền Tệ</h2>',
-                    'style' => ['textAlign' => 'center', 'fontWeight' => 'bold', 'fontSize' => '14px'],
-                ],
-                $this->currencyTableBlock(),
+                $this->allocationGroup([
+                    [
+                        'id' => 'cashier_shift_currency_title',
+                        'type' => 'text',
+                        'content' => '<h2 class="cashier-shift-section-title">Bảng Phân Bổ Tiền Tệ</h2>',
+                        'style' => ['textAlign' => 'center', 'fontWeight' => 'bold', 'fontSize' => '14px'],
+                    ],
+                    $this->currencyTableBlock(),
+                ]),
                 [
                     'id' => 'cashier_shift_city_ledger_title',
                     'type' => 'text',
@@ -192,15 +194,15 @@ return new class
         return $this->columnsFromDefinitions([
             ['MaBooking', 'Mã ĐK', '7%', 'center', 'text'],
             ['Room', 'Phòng', '6.5%', 'center', 'text'],
+            ['Company', 'Công Ty', '17%', 'left', 'text'],
             ['GuestInfo', 'Tên Khách', '13%', 'left', 'text'],
             ['ArrivalDate', 'Ngày Đến', '6.5%', 'center', 'text'],
             ['DepartureDate', 'Ngày Đi', '6.5%', 'center', 'text'],
             ['OpenTime', 'Giờ', '4.5%', 'center', 'text'],
             ['BillID', 'Mã TT', '6%', 'center', 'text'],
             ['Amount', 'Số Tiền', '8%', 'right', 'number'],
-            ['Username', 'Người dùng', '6%', 'center', 'text'],
+            ['Username', 'Người Dùng', '6%', 'center', 'text'],
             ['Description', 'Mô Tả', '19%', 'left', 'text'],
-            ['Company', 'Công ty', '17%', 'left', 'text'],
         ], 'cashier_shift_main');
     }
 
@@ -343,7 +345,10 @@ return new class
             'visibleWhen' => $condition,
             'visibleWhenMode' => 'falsy',
         ]);
-        array_pop($withoutCompany['columns']);
+        $withoutCompany['columns'] = array_values(array_filter(
+            $withoutCompany['columns'],
+            static fn (array $column): bool => $column['field'] !== 'Company'
+        ));
         foreach ($withoutCompany['grouping'] as &$group) {
             $group['headerCells'][0]['colspan']--;
         }
@@ -437,6 +442,24 @@ body { font-family: Arial, Helvetica, sans-serif; color: #111827; font-size: 10p
 CSS;
     }
 
+    public function paginationCss(): string
+    {
+        return <<<'CSS'
+.cashier-shift-section-title { page-break-after: avoid; break-after: avoid-page; }
+.cashier-shift-allocation { display: flex; flex-direction: column; page-break-inside: avoid; break-inside: avoid-page; }
+.cashier-shift-summary-table { page-break-inside: avoid; break-inside: avoid-page; }
+CSS;
+    }
+
+    public function allocationGroup(array $blocks): array
+    {
+        return [
+            'id' => 'cashier_shift_allocation',
+            'type' => 'columns',
+            'columns' => [['width' => '100%', 'blocks' => $blocks]],
+        ];
+    }
+
     public function render(array $data, ?TemplateRendererService $renderer = null): string
     {
         $renderer ??= new TemplateRendererService();
@@ -469,6 +492,11 @@ CSS;
             return ($block['content'] ?? '')."\n";
         }
         if ($type === 'columns') {
+            if (($block['id'] ?? '') === 'cashier_shift_allocation') {
+                return '<section class="cashier-shift-allocation">'
+                    .implode('', array_map($this->compileBlock(...), $block['columns'][0]['blocks']))
+                    .'</section>';
+            }
             $html = '<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:4px;">';
             foreach ($block['columns'] ?? [] as $column) {
                 $html .= '<div style="width:'.htmlspecialchars((string) ($column['width'] ?? 'auto'), ENT_QUOTES, 'UTF-8').';">';
