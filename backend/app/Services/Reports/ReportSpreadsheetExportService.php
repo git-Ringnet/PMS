@@ -18,6 +18,7 @@ use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Color;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\Drawing;
+use PhpOffice\PhpSpreadsheet\Worksheet\MemoryDrawing;
 use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -230,8 +231,13 @@ class ReportSpreadsheetExportService
 
             return;
         }
-        if ($this->hasClass($element, 'hotel-header')) {
+        if ($this->isHotelHeaderContainer($element)) {
             $this->writeHotelHeader($sheet, $element, $row, $columnCount, $containerStyle);
+
+            return;
+        }
+        if ($tag === 'img' || ($tag === 'svg' && str_contains($element->getAttribute('class'), 'total-revenue-pie'))) {
+            $this->writeStandaloneVisual($sheet, $element, $row);
 
             return;
         }
@@ -271,8 +277,30 @@ class ReportSpreadsheetExportService
         }
         $this->writeLogo($sheet, $header, "A{$row}");
 
-        $information = $this->firstByClass($header, 'hotel-information');
-        $lines = $information instanceof DOMElement ? $this->childElements($information, 'div') : [];
+        $information = $this->firstByClass($header, 'hotel-information')
+            ?? $this->firstByClass($header, 'srd-meta')
+            ?? $this->firstByClass($header, 'tr-meta');
+        $lines = [];
+        if ($information instanceof DOMElement) {
+            if (strtolower($information->tagName) === 'table') {
+                foreach ($this->tableRows($information) as $tr) {
+                    $line = $header->ownerDocument->createElement('div');
+                    $parts = [];
+                    foreach ($this->tableCells($tr) as $cell) {
+                        $txt = $this->nodeText($cell);
+                        if ($txt !== '') {
+                            $parts[] = $txt;
+                        }
+                    }
+                    if ($parts !== []) {
+                        $line->appendChild($header->ownerDocument->createTextNode(implode(' ', $parts)));
+                        $lines[] = $line;
+                    }
+                }
+            } else {
+                $lines = $this->childElements($information, 'div');
+            }
+        }
         $lineStyle = static fn (DOMElement $line): array => [];
         if ($lines === [] && $information instanceof DOMElement) {
             // `<b>Tên</b><br>Địa chỉ`: mỗi đoạn giữa các <br> là một dòng, dùng style của khối thông tin.
@@ -283,6 +311,9 @@ class ReportSpreadsheetExportService
         if ($lines === []) {
             $lines = [$header];
         }
+        $rightStyle = $information instanceof DOMElement && strtolower($information->tagName) === 'table'
+            ? ['text-align' => 'right']
+            : [];
         $height = max($height, count($lines));
         foreach ($lines as $index => $line) {
             $current = $row + $index;
@@ -292,7 +323,7 @@ class ReportSpreadsheetExportService
             $cell = "{$infoColumn}{$current}";
             $this->setNodeValue($sheet, $cell, $line);
             $style = $line->parentNode === null ? $lineStyle($line) : $this->computedStyleFor($line);
-            $this->applyStyle($sheet, $cell, array_replace($containerStyle, $style));
+            $this->applyStyle($sheet, $cell, array_replace($rightStyle, $containerStyle, $style));
             $sheet->getRowDimension($current)->setRowHeight(16);
         }
         if ($logoColumns > 1 && $height > 2) {
@@ -362,13 +393,135 @@ class ReportSpreadsheetExportService
 
     private function writeImage(Worksheet $sheet, DOMElement $image, string $cell, array $style = []): void
     {
-        $path = $this->localImagePath($image->getAttribute('src')) ?? $this->configuredLogoPath();
+        $source = (string) $image->getAttribute('src');
+        $height = max(20, $this->pixels((string) ($style['height'] ?? $style['max-height'] ?? $style['min-height'] ?? '52px')) ?: 52);
+
+        $binary = $this->decodeImageBinary($source);
+        if ($binary !== null && $this->addMemoryDrawing($sheet, $binary, $cell, $height)) {
+            return;
+        }
+
+        $path = $this->localImagePath($source) ?? $this->configuredLogoPath();
         if ($path === null) {
             return;
         }
 
-        $height = $this->pixels((string) ($style['height'] ?? $style['max-height'] ?? $style['min-height'] ?? '52px'));
-        $this->addDrawing($sheet, $path, $cell, max(20, $height ?: 52));
+        $this->addDrawing($sheet, $path, $cell, $height);
+    }
+
+    private function writeStandaloneVisual(Worksheet $sheet, DOMElement $element, int &$row): void
+    {
+        $tag = strtolower($element->tagName);
+        $cell = "A{$row}";
+        $height = 180;
+        $drawn = false;
+
+        if ($tag === 'svg') {
+            $svg = $element->ownerDocument?->saveHTML($element) ?: '';
+            $png = $svg !== '' ? TotalRevenuePieRasterizer::renderPieSvgToPng($svg) : null;
+            if ($png !== null) {
+                $drawn = $this->addMemoryDrawing($sheet, $png, $cell, $height);
+            }
+        } else {
+            $source = (string) $element->getAttribute('src');
+            $style = $this->computedStyleFor($element);
+            $defaultHeight = str_contains($element->getAttribute('class'), 'total-revenue-pie') ? 180 : 52;
+            $height = max(20, $this->pixels((string) ($element->getAttribute('height') ?: $style['height'] ?? $style['max-height'] ?? $defaultHeight)) ?: $defaultHeight);
+            $binary = $this->decodeImageBinary($source);
+            if ($binary !== null) {
+                $drawn = $this->addMemoryDrawing($sheet, $binary, $cell, $height);
+            } else {
+                $path = $this->localImagePath($source);
+                if ($path !== null) {
+                    $drawn = $this->addDrawing($sheet, $path, $cell, $height);
+                }
+            }
+        }
+
+        if ($drawn) {
+            $rowsNeeded = max(3, (int) ceil(($height * 0.75) / 15));
+            for ($i = 0; $i < $rowsNeeded; ++$i) {
+                $sheet->getRowDimension($row + $i)->setRowHeight(15);
+            }
+            $row += $rowsNeeded;
+        }
+    }
+
+    private function decodeImageBinary(string $source): ?string
+    {
+        $trimmed = trim($source);
+        if (preg_match('/^data:image\/svg\+xml;base64,([A-Za-z0-9+\/=\s]+)$/i', $trimmed, $matches)) {
+            $svg = base64_decode(preg_replace('/\s+/', '', $matches[1]) ?? '', true);
+
+            return is_string($svg) ? TotalRevenuePieRasterizer::renderPieSvgToPng($svg) : null;
+        }
+        if (preg_match('/^data:image\/(?:png|jpeg|jpg|gif);base64,([A-Za-z0-9+\/=\s]+)$/i', $trimmed, $matches)) {
+            $binary = base64_decode(preg_replace('/\s+/', '', $matches[1]) ?? '', true);
+
+            return is_string($binary) && $binary !== '' ? $binary : null;
+        }
+
+        return null;
+    }
+
+    private function addMemoryDrawing(Worksheet $sheet, string $binary, string $cell, float $height): bool
+    {
+        if (! function_exists('imagecreatefromstring')) {
+            return false;
+        }
+
+        $resource = @imagecreatefromstring($binary);
+        if ($resource === false) {
+            return false;
+        }
+
+        try {
+            @imagealphablending($resource, true);
+            @imagesavealpha($resource, true);
+            $drawing = new MemoryDrawing();
+            $drawing->setImageResource($resource);
+            $drawing->setRenderingFunction(MemoryDrawing::RENDERING_PNG);
+            $drawing->setMimeType(MemoryDrawing::MIMETYPE_PNG);
+            $drawing->setHeight((int) round($height));
+            $drawing->setCoordinates($cell);
+            $drawing->setWorksheet($sheet);
+
+            return true;
+        } catch (\Throwable $exception) {
+            report($exception);
+            @imagedestroy($resource);
+
+            return false;
+        }
+    }
+
+    private function isHotelHeaderContainer(DOMElement $element): bool
+    {
+        if ($this->hasClass($element, 'hotel-header')
+            || $this->hasClass($element, 'report-header-grid')
+            || $this->hasClass($element, 'srd-header')
+            || $this->hasClass($element, 'tr-header')) {
+            return true;
+        }
+
+        if (strtolower($element->tagName) !== 'div') {
+            return false;
+        }
+
+        $children = $this->childElements($element);
+        if (count($children) !== 2) {
+            return false;
+        }
+
+        $hasLogo = $this->hasClass($children[0], 'hotel-logo') || $this->firstByClass($children[0], 'hotel-logo') !== null;
+        $hasInfo = $this->hasClass($children[1], 'hotel-information')
+            || $this->firstByClass($children[1], 'hotel-information') !== null
+            || $this->hasClass($children[1], 'srd-meta')
+            || $this->firstByClass($children[1], 'srd-meta') !== null
+            || $this->hasClass($children[1], 'tr-meta')
+            || $this->firstByClass($children[1], 'tr-meta') !== null;
+
+        return $hasLogo && $hasInfo;
     }
 
     /**

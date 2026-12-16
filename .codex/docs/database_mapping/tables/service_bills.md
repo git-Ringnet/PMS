@@ -58,6 +58,9 @@
 
 - Import bill dương/âm và quan hệ `Pack1` trong cùng batch.
 - Bảo toàn phân biệt owner gốc (`...1`) và owner hiện tại (`...2`).
+
+## Index hiệu năng báo cáo (2026-12-16)
+- `service_bills_date_index` (`Date`) và `service_bills_rental_room_id1_index` (`RentalRoomId1`): tăng tốc các báo cáo tổng hợp/chi tiết doanh thu, công suất hàng ngày và Starlet (`DAILY_FRONTDESK`, `TOTAL_REVENUE`, `MANAGEMENT_REVENUE_STATISTICS`, `STARLET_ROOM_FORECAST`, `SERVICE_REVENUE_DETAIL`) mà không thay đổi khóa hay hành vi import.
 - Timestamp Laravel chỉ ghi thời điểm import nếu không có cột legacy tương ứng; không thay thế audit legacy.
 
 ## Quy tắc đọc TC_BC_LT_01

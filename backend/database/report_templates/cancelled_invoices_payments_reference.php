@@ -58,7 +58,7 @@ return new class
     {
         return <<<'HTML'
 <div class="report-header-band">
-  <div class="report-header-grid">
+  <div class="report-header-grid hotel-header">
     <div class="hotel-logo">{{hotel.logo}}</div>
     <div class="hotel-information">
       <div><b>Địa chỉ:</b> {{hotel.address}}</div>
@@ -187,7 +187,7 @@ HTML;
                                 'id' => 'cancelled_hotel_info',
                                 'type' => 'text',
                                 'content' => '<div class="hotel-information"><div><b>Địa chỉ:</b> {{hotel.address}}</div><div><b>Nhân viên:</b> {{report.generated_by}} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; <b>Ngày:</b> {{report.generated_at}}</div></div>',
-                                'style' => ['textAlign' => 'right', 'fontSize' => '9.5px', 'lineHeight' => '1.5', 'marginTop' => '0px', 'marginBottom' => '0px'],
+                                'style' => ['textAlign' => 'right', 'fontSize' => '12px', 'lineHeight' => '1.5', 'marginTop' => '0px', 'marginBottom' => '0px'],
                             ]],
                         ],
                     ],
@@ -207,8 +207,8 @@ HTML;
                 [
                     'id' => 'cancelled_period',
                     'type' => 'text',
-                    'content' => '<p class="period" style="text-align: center; font-size: 10px; margin: 2px 0 12px; color: #111111;"><b>Ngày:</b> {{parameters.p_from_date}} &nbsp; ~ &nbsp; {{parameters.p_to_date}}</p>',
-                    'style' => ['textAlign' => 'center', 'fontSize' => '10px', 'color' => '#111111', 'marginTop' => '2px', 'marginBottom' => '12px'],
+                    'content' => '<p class="period" style="text-align: center; font-size: 12px; margin: 2px 0 12px; color: #111111;"><b>Ngày:</b> {{parameters.p_from_date}} &nbsp; ~ &nbsp; {{parameters.p_to_date}}</p>',
+                    'style' => ['textAlign' => 'center', 'fontSize' => '12px', 'color' => '#111111', 'marginTop' => '2px', 'marginBottom' => '12px'],
                 ],
             ],
             'detail' => [[
@@ -219,7 +219,7 @@ HTML;
                 'tableClassName' => 'cancelled-invoices-payments-table',
                 'style' => [
                     'width' => '100%',
-                    'fontSize' => '9.5px',
+                    'fontSize' => '12px',
                     'borderCollapse' => 'collapse',
                     'borderColor' => '#aeb5c0',
                     'borderWidth' => '1px',
@@ -395,14 +395,14 @@ HTML;
                     'textAlign' => 'center',
                     'fontWeight' => 'bold',
                     'padding' => '4px 5px',
-                    'fontSize' => '9.5px',
+                    'fontSize' => '12px',
                     'color' => '#111111',
                 ],
                 'cellStyle' => [
                     'border' => '1px solid #aeb5c0',
                     'textAlign' => $numeric ? 'right' : ($center ? 'center' : 'left'),
                     'padding' => '4px 5px',
-                    'fontSize' => '9.5px',
+                    'fontSize' => '12px',
                     'color' => $isCode ? '#2e7d32' : '#111111',
                     'fontWeight' => $isCode ? 'bold' : 'normal',
                 ],
@@ -413,16 +413,16 @@ HTML;
     public function css(): string
     {
         return <<<'CSS'
-body { font-family: Arial, Helvetica, sans-serif; color: #111111; font-size: 9.5px; line-height: 1.3; }
+body { font-family: Roboto, Arial, sans-serif; color: #111111; font-size: 12px; line-height: 1.3; }
 .report-header-grid { display: flex; justify-content: space-between; align-items: flex-start; min-height: 50px; }
 .hotel-logo img { max-height: 50px; max-width: 190px; object-fit: contain; }
-.hotel-information { text-align: right; font-size: 9.5px; line-height: 1.5; }
+.hotel-information { text-align: right; font-size: 12px; line-height: 1.5; }
 .header-divider { border-top: 1px solid #111111; margin: 4px 0 10px; }
 .report-header-band h1 { font-size: 18px; text-align: center; margin: 6px 0 4px; font-weight: bold; color: #111111; }
-.period { text-align: center; font-size: 10px; margin: 2px 0 12px; color: #111111; }
-.cancelled-invoices-payments-table { width: 100%; border-collapse: collapse; font-size: 9.5px; line-height: 1.25; table-layout: fixed; }
+.period { text-align: center; font-size: 12px; margin: 2px 0 12px; color: #111111; }
+.cancelled-invoices-payments-table { width: 100%; border-collapse: collapse; font-size: 12px; line-height: 1.25; table-layout: fixed; }
 .cancelled-invoices-payments-table th, .cancelled-invoices-payments-table td { border: 1px solid #aeb5c0; padding: 4px 5px; vertical-align: middle; }
-.cancelled-invoices-payments-table thead th { background: #d9deea; text-align: center; font-weight: bold; color: #111111; font-size: 9.5px; }
+.cancelled-invoices-payments-table thead th { background: #d9deea; text-align: center; font-weight: bold; color: #111111; font-size: 12px; }
 .cancelled-invoices-payments-table .pms-group-header td { background: #ffffff; font-weight: bold; padding: 4px 6px; }
 .cancelled-invoices-payments-table .group-date { color: #d32f2f; font-weight: bold; }
 .cancelled-invoices-payments-table .pms-subgroup-header td { background: #ffffff; font-weight: bold; padding: 4px 6px; }
@@ -435,7 +435,7 @@ body { font-family: Arial, Helvetica, sans-serif; color: #111111; font-size: 9.5
 .bold { font-weight: bold; }
 .total-label { text-align: right; font-weight: bold; padding-right: 8px; }
 .grand-total-label { text-align: center; font-weight: bold; }
-.signature-grid { display: flex; justify-content: space-around; margin-top: 35px; margin-bottom: 15px; font-size: 10px; text-align: center; }
+.signature-grid { display: flex; justify-content: space-around; margin-top: 35px; margin-bottom: 15px; font-size: 12px; text-align: center; }
 .signature-grid .sig-col { width: 25%; text-align: center; font-weight: bold; }
 @media print { thead { display: table-header-group; } tr { break-inside: avoid; } }
 CSS;

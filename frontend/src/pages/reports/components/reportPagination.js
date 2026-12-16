@@ -1,6 +1,8 @@
 // Phân trang HTML báo cáo trong iframe xem trước để hiển thị/in theo từng trang giấy.
 export const PIXELS_PER_MILLIMETRE = 96 / 25.4
 export const PAGE_GAP = 16
+export const DEFAULT_ZOOM_SETTING = '125'
+export const ZOOM_STEP = 5
 export const ZOOM_LEVELS = [50, 75, 100, 125, 150, 200]
 
 const PAPER_SIZES = {
@@ -41,9 +43,12 @@ export function clampPage(page, pageCount) {
   return Math.min(Math.max(1, Math.round(Number(page) || 1)), Math.max(1, pageCount))
 }
 
-export function nextZoom(current, direction) {
-  const levels = direction > 0 ? ZOOM_LEVELS : [...ZOOM_LEVELS].reverse()
-  return levels.find(level => (direction > 0 ? level > current : level < current)) ?? levels[levels.length - 1]
+export function nextZoom(current, direction, step = ZOOM_STEP) {
+  const minZoom = ZOOM_LEVELS[0]
+  const maxZoom = ZOOM_LEVELS[ZOOM_LEVELS.length - 1]
+  const numeric = Number.isFinite(Number(current)) ? Math.round(Number(current)) : Number(DEFAULT_ZOOM_SETTING)
+  const delta = direction > 0 ? step : direction < 0 ? -step : 0
+  return Math.min(maxZoom, Math.max(minZoom, numeric + delta))
 }
 
 const isHeaderRow = row => row.parentElement?.tagName === 'THEAD'

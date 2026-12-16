@@ -20,20 +20,20 @@ final class TotalRevenueDataAdapter
 
     /** Displayed columns in template order, grouped like the legacy header. */
     public const COLUMNS = [
-        'Room' => ['label' => 'Tiền phòng', 'group' => 'FO'],
-        'EB' => ['label' => 'Thêm giường', 'group' => 'FO'],
-        'EP' => ['label' => 'Phụ thu thêm người', 'group' => 'FO'],
-        'ER' => ['label' => 'Phụ thu tiền phòng', 'group' => 'FO'],
-        'Tour' => ['label' => 'Vé tham quan', 'group' => 'FO'],
-        'Transportation' => ['label' => 'DV đưa đón', 'group' => 'FO'],
-        'Miscell' => ['label' => 'DT khác', 'group' => 'FO'],
-        'Laundry' => ['label' => 'Giặt ủi', 'group' => 'HK'],
+        'Room' => ['label' => 'Tiền Phòng', 'group' => 'FO'],
+        'EB' => ['label' => 'Thêm Giường', 'group' => 'FO'],
+        'EP' => ['label' => 'Phụ Thu Thêm Người', 'group' => 'FO'],
+        'ER' => ['label' => 'Phụ Thu Tiền Phòng', 'group' => 'FO'],
+        'Tour' => ['label' => 'Vé Tham Quan', 'group' => 'FO'],
+        'Transportation' => ['label' => 'DV Đưa Đón', 'group' => 'FO'],
+        'Miscell' => ['label' => 'DT Khác', 'group' => 'FO'],
+        'Laundry' => ['label' => 'Giặt Ủi', 'group' => 'HK'],
         'Minibar' => ['label' => 'Minibar', 'group' => 'HK'],
-        'Broken' => ['label' => 'Hàng đền bù', 'group' => 'HK'],
-        'Food' => ['label' => 'Thức ăn', 'group' => 'FB'],
-        'Beverage' => ['label' => 'Đồ uống', 'group' => 'FB'],
-        'MoneyBreakfastRoom' => ['label' => 'Ăn sáng (tách từ tiền phòng)', 'group' => 'FB'],
-        'BF' => ['label' => 'Ăn sáng', 'group' => 'FB'],
+        'Broken' => ['label' => 'Hàng Đền Bù', 'group' => 'HK'],
+        'Food' => ['label' => 'Thức Ăn', 'group' => 'FB'],
+        'Beverage' => ['label' => 'Đồ Uống', 'group' => 'FB'],
+        'MoneyBreakfastRoom' => ['label' => 'Ăn Sáng (Tách Từ Tiền Phòng)', 'group' => 'FB'],
+        'BF' => ['label' => 'Ăn Sáng', 'group' => 'FB'],
         'Others' => ['label' => 'Khác', 'group' => 'FB'],
         'SPA' => ['label' => 'SPA', 'group' => null],
         'Shop' => ['label' => 'Showroom', 'group' => null],
@@ -52,8 +52,8 @@ final class TotalRevenueDataAdapter
     ];
 
     private const FO_EXCLUDED = [
-        'RM', 'EB', 'TO', 'TS', 'DO', 'PU', 'EI', 'EP', 'ER', 'KC', 'LO', 'UP', 'MB', 'LA', 'BR', 'BK', 'SP', 'S1', 'S2', 'S3',
-        'S4', 'S5', 'S6', 'S7', 'TI', 'FB', 'BD', 'BF', 'RF', 'RB', 'PC',
+        'RM', 'EB', 'TO', 'TS', 'DO', 'PU', 'EI', 'EP', 'ER', 'LO', 'UP', 'MB', 'LA', 'BR', 'BK', 'SP', 'S1', 'S2', 'S3',
+        'S4', 'S5', 'S6', 'S7', 'TI', 'FB', 'BC', 'BD', 'BF', 'RF', 'RB', 'PC',
     ];
 
     private const SPA_CODES = ['SP', 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'TI'];
@@ -98,7 +98,7 @@ final class TotalRevenueDataAdapter
         ksort($byDay);
         $days = [];
         foreach ($byDay as $date => $cells) {
-            $label = $this->formatDate($date, 'd-m-Y');
+            $label = $this->formatDate($date, 'd/m/Y');
             $days[] = $this->presentRow($cells, $label, $this->drillParameters($context, $date, $date));
         }
 
@@ -120,8 +120,8 @@ final class TotalRevenueDataAdapter
             'chart_svg' => $chartSvg,
             'chart_image' => '<img class="total-revenue-pie" width="180" height="180" alt="Cơ cấu doanh thu" src="data:image/svg+xml;base64,'.base64_encode($chartSvg).'">',
             'chart_legend' => $legend,
-            'from_label' => $this->formatDate($context['from_date'], 'd-m-Y'),
-            'to_label' => $this->formatDate($context['to_date'], 'd-m-Y'),
+            'from_label' => $this->formatDate($context['from_date'], 'd/m/Y'),
+            'to_label' => $this->formatDate($context['to_date'], 'd/m/Y'),
             'window_from' => $context['window_from'],
             'window_to' => $context['window_to'],
             'amount_type_label' => $context['not_vat'] ? 'Not VAT' : 'Tổng cộng',
@@ -187,14 +187,14 @@ final class TotalRevenueDataAdapter
             'Room' => in_array($serviceId, $roomCodes, true),
             'EB' => $serviceId === 'EB',
             'EP' => $serviceId === 'EP',
-            'ER' => in_array($serviceId, ['EI', 'ER', 'KC', 'LO', 'UP'], true),
+            'ER' => in_array($serviceId, ['EI', 'ER', 'LO', 'UP'], true),
             'Tour' => $serviceId === 'TO',
             'Transportation' => in_array($serviceId, ['TS', 'DO', 'PU'], true),
             'Miscell' => $departmentId === 'FO' && ! in_array($serviceId, $foExcluded, true),
             'Food' => $serviceId === 'RF',
             'Beverage' => in_array($serviceId, ['RB', 'PC'], true),
             'MoneyBreakfastRoom' => $serviceId === 'BF' && $isRoomBill,
-            'BF' => in_array($serviceId, ['BF', 'BD'], true) && ! $isRoomBill,
+            'BF' => in_array($serviceId, ['BF', 'BC', 'BD'], true) && ! $isRoomBill,
             'Others' => ($departmentId === 'FB' && ! in_array($serviceId, ['RF', 'RB', 'BF', 'PC', 'SR', 'SP'], true))
                 || ($departmentId === 'FO' && $serviceId === 'FB'),
             'Minibar' => $serviceId === 'MB',
@@ -228,8 +228,8 @@ final class TotalRevenueDataAdapter
             'by_time' => $byTime,
             'from_time' => $fromTime,
             'to_time' => $toTime,
-            'window_from' => $fromTime.' '.$windowStart->format('d-m-Y'),
-            'window_to' => $toTime.' '.Carbon::parse($toDate)->format('d-m-Y'),
+            'window_from' => $fromTime.' '.$windowStart->format('d/m/Y'),
+            'window_to' => $toTime.' '.Carbon::parse($toDate)->format('d/m/Y'),
             'not_vat' => in_array(strtoupper((string) ($parameters['p_amount_type'] ?? '')), ['NOT_VAT', '2', '0'], true),
             'view_free' => filter_var($parameters['p_view_free'] ?? false, FILTER_VALIDATE_BOOLEAN),
             'department' => (string) ($parameters['p_department'] ?? ''),
@@ -339,7 +339,7 @@ final class TotalRevenueDataAdapter
             $legend[] = [
                 'Color' => $item['color'],
                 'Label' => $item['label'],
-                'Percent' => number_format($total > 0 ? $item['value'] / $total * 100 : 0, 2, ',', '.').'%',
+                'Percent' => number_format($total > 0 ? $item['value'] / $total * 100 : 0, 2, '.', ',').'%',
             ];
         }
 

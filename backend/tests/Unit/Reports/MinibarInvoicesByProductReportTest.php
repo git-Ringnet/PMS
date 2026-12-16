@@ -37,8 +37,8 @@ class MinibarInvoicesByProductReportTest extends TestCase
         $d = $template->definition();
 
         $this->assertSame('MINIBAR_INVOICES_BY_PRODUCT_REFERENCE', $d['report']);
-        $this->assertSame('columns', $d['content_json']['header'][0]['type']);
-        $this->assertSame(['30%', '70%'], array_column($d['content_json']['header'][0]['columns'], 'width'));
+        $this->assertSame('text', $d['content_json']['header'][0]['type']);
+        $this->assertStringContainsString('class="hotel-header"', $d['content_json']['header'][0]['content']);
         $this->assertSame(8, count($d['content_json']['detail'][0]['columns']));
         $this->assertSame(
             ['ID', 'Sản phẩm', 'Đơn vị', 'Đơn Giá', 'Số lượng', 'Thành tiền', 'Giảm Giá', 'Tổng tiền'],
@@ -81,7 +81,7 @@ class MinibarInvoicesByProductReportTest extends TestCase
             'totals' => ['Total' => 262900],
         ]);
 
-        $this->assertStringContainsString('BÁO CÁO HÓA ĐƠN MINIBAR(THEO SẢN PHẨM)', $html);
+        $this->assertStringContainsString('BÁO CÁO HÓA ĐƠN MINIBAR (THEO SẢN PHẨM)', $html);
         $this->assertStringContainsString('class="report-header-band"', $html);
         $this->assertStringContainsString('class="hotel-logo"', $html);
         $this->assertStringContainsString('Loại', $html);
@@ -89,12 +89,12 @@ class MinibarInvoicesByProductReportTest extends TestCase
         $this->assertStringContainsString('Nước suối Aqua 1,5l', $html);
         $this->assertStringContainsString('Nước suối Aqua 500ml', $html);
         $this->assertStringContainsString('Chai', $html);
-        $this->assertStringContainsString('25.000', $html);
-        $this->assertStringContainsString('15.000', $html);
-        $this->assertStringContainsString('175.000', $html);
-        $this->assertStringContainsString('105.000', $html);
-        $this->assertStringContainsString('87.900', $html);
-        $this->assertStringContainsString('262.900', $html);
+        $this->assertStringContainsString('25,000', $html);
+        $this->assertStringContainsString('15,000', $html);
+        $this->assertStringContainsString('175,000', $html);
+        $this->assertStringContainsString('105,000', $html);
+        $this->assertStringContainsString('87,900', $html);
+        $this->assertStringContainsString('262,900', $html);
         $this->assertStringNotContainsString('Ngày: 15/08/2026', $html);
         $this->assertStringNotContainsString('{{', $html);
 

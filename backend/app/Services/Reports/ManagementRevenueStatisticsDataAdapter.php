@@ -1,0 +1,281 @@
+<?php
+
+namespace App\Services\Reports;
+
+use DateInterval;
+use DatePeriod;
+use DateTimeImmutable;
+use Throwable;
+
+class ManagementRevenueStatisticsDataAdapter
+{
+    public function adapt(array $data): array
+    {
+        $rows = array_values(array_map(
+            static fn ($row): array => (array) $row,
+            is_array($data['rows'] ?? null) ? $data['rows'] : []
+        ));
+
+        $dailyByCode = [];
+        $discoveredDates = [];
+        $cleanedRows = [];
+
+        foreach ($rows as $row) {
+            $itemCode = (string) ($row['ItemCode'] ?? '');
+            $rawJson = $row['DailyValuesJson'] ?? null;
+            $decoded = [];
+            if (is_string($rawJson) && trim($rawJson) !== '') {
+                try {
+                    $parsed = json_decode($rawJson, true, 512, JSON_THROW_ON_ERROR);
+                    if (is_array($parsed)) {
+                        foreach ($parsed as $dateKey => $val) {
+                            $dateStr = $this->normalizeIsoDate((string) $dateKey);
+                            if ($dateStr !== null && is_numeric($val)) {
+                                $decoded[$dateStr] = (float) $val;
+                                $discoveredDates[$dateStr] = true;
+                            }
+                        }
+                    }
+                } catch (Throwable) {
+                    $decoded = [];
+                }
+            } elseif (is_array($rawJson)) {
+                foreach ($rawJson as $dateKey => $val) {
+                    $dateStr = $this->normalizeIsoDate((string) $dateKey);
+                    if ($dateStr !== null && is_numeric($val)) {
+                        $decoded[$dateStr] = (float) $val;
+                        $discoveredDates[$dateStr] = true;
+                    }
+                }
+            }
+
+            if ($itemCode !== '') {
+                $dailyByCode[$itemCode] = $decoded;
+            }
+
+            unset($row['DailyValuesJson']);
+            $cleanedRows[] = $row;
+        }
+
+        $dateColumns = $this->buildDateColumns(
+            $data['parameters']['p_from_date'] ?? null,
+            $data['parameters']['p_to_date'] ?? null,
+            array_keys($discoveredDates)
+        );
+
+        $data['rows'] = $cleanedRows;
+
+        if (is_array($data['fields'] ?? null)) {
+            $data['fields'] = array_values(array_filter(
+                $data['fields'],
+                static fn ($field): bool => $field !== 'DailyValuesJson'
+            ));
+        }
+
+        $summary = is_array($data['summary'] ?? null) ? $data['summary'] : [];
+        $summary['row_count'] = count($cleanedRows);
+        $data['summary'] = $summary;
+        $isNotTax = filter_var($data['parameters']['p_is_not_tax'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $data['tax_mode_label'] = $isNotTax ? 'Chưa gồm thuế & phí' : 'Đã gồm thuế & phí';
+        $data['horizontal_table_html'] = $this->buildHorizontalTableHtml($cleanedRows, $dailyByCode, $dateColumns);
+
+        return $data;
+    }
+
+    /**
+     * @param array<int, string> $discoveredDates
+     * @return array<string, string> Map of 'Y-m-d' => 'd/m/Y'
+     */
+    private function buildDateColumns(mixed $rawFrom, mixed $rawTo, array $discoveredDates): array
+    {
+        $from = $this->parseDate($rawFrom);
+        $to = $this->parseDate($rawTo);
+
+        if ($from !== null && $to !== null) {
+            if ($from > $to) {
+                $to = $from;
+            }
+            $days = (int) $from->diff($to)->format('%a') + 1;
+            if ($days > 0 && $days <= 366) {
+                $result = [];
+                $period = new DatePeriod($from, new DateInterval('P1D'), $to->modify('+1 day'));
+                foreach ($period as $dt) {
+                    $result[$dt->format('Y-m-d')] = $dt->format('d/m/Y');
+                }
+                return $result;
+            }
+        }
+
+        sort($discoveredDates);
+        $result = [];
+        foreach ($discoveredDates as $iso) {
+            $dt = DateTimeImmutable::createFromFormat('Y-m-d', $iso);
+            $result[$iso] = $dt ? $dt->format('d/m/Y') : $iso;
+        }
+
+        return $result;
+    }
+
+    private function parseDate(mixed $value): ?DateTimeImmutable
+    {
+        $str = trim((string) ($value ?? ''));
+        if ($str === '') {
+            return null;
+        }
+
+        $str = substr($str, 0, 10);
+        foreach (['Y-m-d', 'd/m/Y', 'd-m-Y'] as $format) {
+            $dt = DateTimeImmutable::createFromFormat('!' . $format, $str);
+            if ($dt instanceof DateTimeImmutable && $dt->format($format) === $str) {
+                return $dt;
+            }
+        }
+
+        return null;
+    }
+
+    private function normalizeIsoDate(string $value): ?string
+    {
+        $dt = $this->parseDate($value);
+        return $dt ? $dt->format('Y-m-d') : null;
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $rows
+     * @param array<string, array<string, float>> $dailyByCode
+     * @param array<string, string> $dateColumns
+     */
+    private function buildHorizontalTableHtml(array $rows, array $dailyByCode, array $dateColumns): string
+    {
+        $dateCount = count($dateColumns);
+        $showSelectedSeparately = $dateCount > 1;
+        $hasDailyColumns = $dateCount >= 1;
+
+        $numericColCount = ($hasDailyColumns ? $dateCount : 1)
+            + ($showSelectedSeparately ? 1 : 0)
+            + 2; // MTD + YTD
+        $totalColCount = 1 + $numericColCount;
+
+        $itemWidth = $numericColCount <= 3
+            ? 46.0
+            : ($numericColCount <= 6 ? 34.0 : 26.0);
+        $remaining = 100.0 - $itemWidth;
+        $singleNumWidth = round($remaining / max(1, $numericColCount), 2);
+        $lastNumWidth = round($remaining - ($singleNumWidth * ($numericColCount - 1)), 2);
+
+        $tableLayout = $totalColCount > 10 ? 'auto' : 'fixed';
+        $thStyle = 'border: 1px solid #cbd5e1; background: #e2e8f0; color: #000000D9; font-weight: 600; font-size: 12px; text-align: center; vertical-align: middle; padding: 6px 5px;';
+
+        $colgroup = '<colgroup><col style="width:' . $itemWidth . '%">';
+        for ($i = 0; $i < $numericColCount; $i++) {
+            $w = ($i === $numericColCount - 1) ? $lastNumWidth : $singleNumWidth;
+            $colgroup .= '<col style="width:' . $w . '%">';
+        }
+        $colgroup .= '</colgroup>';
+
+        $thead = '<thead><tr>';
+        $thead .= '<th style="' . $thStyle . ' text-align: center;">Khoản Mục / Chỉ Tiêu</th>';
+        if ($dateCount === 1) {
+            $singleLabel = reset($dateColumns);
+            $thead .= '<th style="' . $thStyle . '">' . $this->escape((string) $singleLabel) . '</th>';
+        } elseif ($dateCount > 1) {
+            foreach ($dateColumns as $label) {
+                $thead .= '<th style="' . $thStyle . '">' . $this->escape($label) . '</th>';
+            }
+            $thead .= '<th style="' . $thStyle . '">Trong Kỳ</th>';
+        } else {
+            $thead .= '<th style="' . $thStyle . '">Trong Kỳ</th>';
+        }
+        $thead .= '<th style="' . $thStyle . '">Lũy Kế Tháng (MTD)</th>';
+        $thead .= '<th style="' . $thStyle . '">Lũy Kế Năm (YTD)</th>';
+        $thead .= '</tr></thead>';
+
+        $tbody = '<tbody>';
+        if ($rows === []) {
+            $tbody .= '<tr class="report-empty-row"><td colspan="' . $totalColCount . '" style="border: 1px solid #cbd5e1; text-align: center; padding: 10px; font-size: 12px; color: #000000D9;">Không có dữ liệu trong kỳ đã chọn.</td></tr>';
+        } else {
+            $currentSection = null;
+            foreach ($rows as $row) {
+                $section = trim((string) ($row['SectionGroup'] ?? ''));
+                if ($section !== '' && $section !== $currentSection) {
+                    $currentSection = $section;
+                    $tbody .= '<tr class="pms-group-header">'
+                        . '<td colspan="' . $totalColCount . '" style="border: 1px solid #cbd5e1; background: #eef2f7; font-weight: 600; font-size: 12px; color: #000000D9; text-align: left; padding: 5px 6px;">'
+                        . $this->escape($section)
+                        . '</td></tr>';
+                }
+
+                $itemCode = (string) ($row['ItemCode'] ?? '');
+                $itemName = (string) ($row['ItemName'] ?? '');
+                $isTotal = str_ends_with($itemCode, '-SUM') || $itemCode === 'TOT-01';
+
+                $rowClass = $isTotal ? ' class="report-total-row"' : '';
+                $rowBg = $isTotal ? 'background: #f8fafc; font-weight: 600;' : 'font-weight: 400;';
+                $tdBase = 'border: 1px solid #cbd5e1; font-size: 12px; color: #000000D9; vertical-align: middle; padding: 4px 5px; ' . $rowBg;
+
+                $tbody .= '<tr' . $rowClass . '>';
+                $tbody .= '<td class="left" style="' . $tdBase . ' text-align: left;">' . $this->escape($itemName) . '</td>';
+
+                if ($dateCount === 1) {
+                    $iso = (string) array_key_first($dateColumns);
+                    $dayVal = $dailyByCode[$itemCode][$iso] ?? ($row['SelectedAmount'] ?? 0);
+                    $tbody .= '<td class="num" data-pms-value-type="number" style="' . $tdBase . ' text-align: right; white-space: nowrap;">'
+                        . $this->formatNumeric($dayVal, $itemCode)
+                        . '</td>';
+                } elseif ($dateCount > 1) {
+                    foreach ($dateColumns as $iso => $label) {
+                        $dayVal = $dailyByCode[$itemCode][$iso] ?? 0;
+                        $tbody .= '<td class="num" data-pms-value-type="number" style="' . $tdBase . ' text-align: right; white-space: nowrap;">'
+                            . $this->formatNumeric($dayVal, $itemCode)
+                            . '</td>';
+                    }
+                    $tbody .= '<td class="num" data-pms-value-type="number" style="' . $tdBase . ' text-align: right; white-space: nowrap;">'
+                        . $this->formatNumeric($row['SelectedAmount'] ?? 0, $itemCode)
+                        . '</td>';
+                } else {
+                    $tbody .= '<td class="num" data-pms-value-type="number" style="' . $tdBase . ' text-align: right; white-space: nowrap;">'
+                        . $this->formatNumeric($row['SelectedAmount'] ?? 0, $itemCode)
+                        . '</td>';
+                }
+
+                $tbody .= '<td class="num" data-pms-value-type="number" style="' . $tdBase . ' text-align: right; white-space: nowrap;">'
+                    . $this->formatNumeric($row['MtdAmount'] ?? 0, $itemCode)
+                    . '</td>';
+                $tbody .= '<td class="num" data-pms-value-type="number" style="' . $tdBase . ' text-align: right; white-space: nowrap;">'
+                    . $this->formatNumeric($row['YtdAmount'] ?? 0, $itemCode)
+                    . '</td>';
+                $tbody .= '</tr>';
+            }
+        }
+        $tbody .= '</tbody>';
+
+        return '<table class="mgmt-table" style="width: 100%; border-collapse: collapse; table-layout: ' . $tableLayout . '; font-family: Roboto, &quot;DejaVu Sans&quot;, sans-serif; font-size: 12px;">'
+            . $colgroup
+            . $thead
+            . $tbody
+            . '</table>';
+    }
+
+    private function formatNumeric(mixed $value, string $itemCode): string
+    {
+        if ($value === null || $value === '' || ! is_numeric($value)) {
+            return '0';
+        }
+
+        $num = (float) $value;
+        if ($itemCode === 'KPI-08') {
+            return number_format($num, 2, '.', ',');
+        }
+
+        if (abs($num - round($num)) < 0.005) {
+            return number_format(round($num), 0, '.', ',');
+        }
+
+        return rtrim(rtrim(number_format($num, 2, '.', ','), '0'), '.');
+    }
+
+    private function escape(string $value): string
+    {
+        return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+}

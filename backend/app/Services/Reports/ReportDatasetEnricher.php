@@ -4,6 +4,8 @@ namespace App\Services\Reports;
 
 use App\Models\ReportDefinition;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Throwable;
 
 /**
  * Optional presentation data derived after a Store returns its rows.
@@ -24,6 +26,7 @@ class ReportDatasetEnricher
     private readonly CompanyOccupancyDataAdapter $companyOccupancy;
 
     private readonly NationalityStatisticsDataAdapter $nationalityStatistics;
+    private readonly ManagementRevenueStatisticsDataAdapter $managementRevenueStatistics;
 
     public function __construct(
         private readonly ArrivingRoomsSummaryService $arrivingRoomsSummary,
@@ -38,6 +41,7 @@ class ReportDatasetEnricher
         ?TotalRevenueDataAdapter $totalRevenue = null,
         ?CompanyOccupancyDataAdapter $companyOccupancy = null,
         ?NationalityStatisticsDataAdapter $nationalityStatistics = null,
+        ?ManagementRevenueStatisticsDataAdapter $managementRevenueStatistics = null,
     ) {
         $this->paidCompanyDebts = $paidCompanyDebts ?? new PaidCompanyDebtsDataAdapter();
         $this->salesInvoices = $salesInvoices ?? new SalesInvoicesDataAdapter();
@@ -48,6 +52,7 @@ class ReportDatasetEnricher
         $this->totalRevenue = $totalRevenue ?? new TotalRevenueDataAdapter();
         $this->companyOccupancy = $companyOccupancy ?? new CompanyOccupancyDataAdapter();
         $this->nationalityStatistics = $nationalityStatistics ?? new NationalityStatisticsDataAdapter();
+        $this->managementRevenueStatistics = $managementRevenueStatistics ?? new ManagementRevenueStatisticsDataAdapter();
     }
 
     public function enrich(ReportDefinition $reportDefinition, array $data): array
@@ -103,6 +108,9 @@ class ReportDatasetEnricher
         }
         if ($code === 'NATIONALITY_STATISTICS') {
             return $this->nationalityStatistics->adapt($data);
+        }
+        if (in_array($code, ['MANAGEMENT_REVENUE_STATISTICS', 'RPT_MANAGEMENT_REVENUE_STATISTICS'], true)) {
+            return $this->managementRevenueStatistics->adapt($data);
         }
         if (in_array($code, ['EXPECTED_BREAKFAST', 'EXPECTED_BREAKFAST_1', 'EXPECTED_BREAKFAST_2'], true)) {
             return $this->enrichExpectedBreakfast($data);
@@ -289,7 +297,8 @@ class ReportDatasetEnricher
         $hu = 0.0;
         $paid = 0.0;
         $pax = 0.0;
-        $rev = 0.0;
+        $rmRev = 0.0;
+        $roomRev = 0.0;
 
         foreach ($data['rows'] ?? [] as $row) {
             $avail += (float) ($row['InventoryAvailable'] ?? 0);
@@ -297,15 +306,30 @@ class ReportDatasetEnricher
             $hu += (float) ($row['HouseUse'] ?? 0);
             $paid += (float) ($row['PaidOcc'] ?? 0);
             $pax += (float) ($row['TotalPax'] ?? 0);
-            $rev += (float) ($row['RMRev'] ?? 0);
+            $rowRmRev = (float) ($row['RMRev'] ?? 0);
+            $rmRev += $rowRmRev;
+            $roomRev += (float) ($row['RoomRev'] ?? $rowRmRev);
+        }
+
+        $arrIncludesOther = false;
+        try {
+            if (Schema::hasTable('hotel_configs')) {
+                $val = DB::table('hotel_configs')
+                    ->where('name', 'AverageRoomRateIncludedOthersRoomRevenue')
+                    ->value('value');
+                $arrIncludesOther = str_starts_with(trim((string) $val), '1');
+            }
+        } catch (Throwable) {
+            $arrIncludesOther = false;
         }
 
         $paidOccBase = $occ - $hu;
+        $avgRev = $arrIncludesOther ? $roomRev : $rmRev;
         $data['starlet_totals'] = [
             'PercentOcc' => $avail > 0 ? round(($occ * 100.0) / $avail, 2) : 0.0,
             'PercentOccPaid' => $avail > 0 ? round(($paid * 100.0) / $avail, 2) : 0.0,
-            'AvgRate' => $paidOccBase > 0 ? round($rev / $paidOccBase, 0) : 0.0,
-            'RevPAR' => $avail > 0 ? round($rev / $avail, 0) : 0.0,
+            'AvgRate' => $paidOccBase > 0 ? round($avgRev / $paidOccBase, 0) : 0.0,
+            'RevPAR' => $avail > 0 ? round($roomRev / $avail, 0) : 0.0,
             'ALOS' => $pax > 0 ? round($occ / $pax, 2) : 0.0,
         ];
 

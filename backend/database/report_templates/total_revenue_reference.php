@@ -91,7 +91,7 @@ return new class
 
     private function headerHtml(): string
     {
-        return '<div class="tr-header"><div class="hotel-logo">{{hotel.logo}}</div><table class="tr-meta"><tr><td class="tr-meta-label">Địa chỉ:</td><td colspan="3">{{hotel.address}}</td></tr><tr><td class="tr-meta-label">Người dùng:</td><td>{{report.generated_by}}</td><td class="tr-meta-label">Ngày:</td><td>{{report.generated_at}}</td></tr></table></div><hr class="tr-divider">';
+        return '<div class="tr-header hotel-header"><div class="hotel-logo">{{hotel.logo}}</div><table class="tr-meta"><tr><td class="tr-meta-label">Địa chỉ:</td><td colspan="3">{{hotel.address}}</td></tr><tr><td class="tr-meta-label">Người dùng:</td><td>{{report.generated_by}}</td><td class="tr-meta-label">Ngày:</td><td>{{report.generated_at}}</td></tr></table></div><hr class="tr-divider">';
     }
 
     private function titleHtml(): string
@@ -159,20 +159,20 @@ return new class
     public function css(): string
     {
         return <<<'CSS'
-body { font-family: Arial, Helvetica, sans-serif; color: #111827; font-size: 9px; }
+body { font-family: Roboto, Arial, sans-serif; color: #111827; font-size: 12px; }
 .tr-header { display: flex; justify-content: space-between; align-items: flex-end; min-height: 60px; }
 .hotel-logo img { max-width: 130px; max-height: 60px; object-fit: contain; }
-.tr-meta { width: auto !important; margin-left: auto; border-collapse: collapse; font-size: 9px; }
+.tr-meta { width: auto !important; margin-left: auto; border-collapse: collapse; font-size: 12px; }
 .tr-meta td { border: 0 !important; }
 .tr-meta td { padding: 1px 6px; }
 .tr-meta-label { font-weight: bold; }
 .tr-divider { border: 0; border-top: 1px solid #374151; margin: 4px 0 6px; }
 .tr-title { text-align: center; font-size: 18px; font-weight: bold; margin: 6px 0 4px; }
-.tr-period, .tr-window { text-align: center; margin: 0 0 3px; font-size: 10px; }
+.tr-period, .tr-window { text-align: center; margin: 0 0 3px; font-size: 12px; }
 .tr-window { font-weight: bold; margin-bottom: 8px; }
-.tr-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 8px; }
+.tr-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12px; }
 .tr-table th, .tr-table td { border: 1px solid #9ca3af; padding: 3px 2px; vertical-align: middle; overflow-wrap: anywhere; }
-.tr-table th { background: #d9deea; text-align: center; font-weight: bold; }
+.tr-table th { background: #d9deea; text-align: center; font-weight: 600; }
 .tr-table td.num { text-align: right; }
 .tr-table td.center { text-align: center; }
 .tr-table tbody tr:nth-last-child(-n+5) td { font-weight: bold; height: 22px; }
@@ -180,12 +180,12 @@ body { font-family: Arial, Helvetica, sans-serif; color: #111827; font-size: 9px
 .tr-table td[data-pms-drill]:not([data-pms-drill=""]):hover { background: #e0f2fe; }
 .tr-summary { display: flex; justify-content: space-between; align-items: flex-start; margin-top: 10px; gap: 16px; }
 .tr-notes { line-height: 1.5; }
-.tr-fees { border-collapse: collapse; width: 22%; font-size: 9px; }
+.tr-fees { border-collapse: collapse; width: 22%; font-size: 12px; }
 .tr-fees td { border: 1px solid #9ca3af; padding: 3px 4px; }
 .tr-fee-label { background: #d9deea; font-weight: bold; }
 .tr-fees td.num { text-align: right; font-weight: bold; }
 .tr-chart { display: flex; justify-content: center; align-items: center; gap: 28px; margin-top: 14px; break-inside: avoid; }
-.tr-legend { width: auto !important; border: 1px solid #d1d5db; border-collapse: collapse; font-size: 8px; }
+.tr-legend { width: auto !important; border: 1px solid #d1d5db; border-collapse: collapse; font-size: 12px; }
 .tr-legend td { border: 0 !important; }
 .tr-legend tbody { display: grid; grid-template-columns: repeat(2, auto); column-gap: 18px; padding: 6px 8px; }
 .tr-legend td { padding: 1px 0; white-space: nowrap; }
