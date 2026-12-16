@@ -9,6 +9,13 @@
 - **Ngày ghi**: `YYYY-MM-DD`
 - **Module / Nghiệp vụ**: Tên module (Housekeeping, Booking, Thu ngân, Cài đặt,...)
 
+## [2026-12-16] - Báo cáo: Dự đoán bán phòng tính 2 lần tiền phòng Day Use đã post (khách phản hồi)
+
+- **Hiện tượng**: hôm nay phòng Day Use 602 đã post RM 650k vẫn cộng thêm 650k dự kiến; trước Sang ngày tổng 8,950,000, sau Sang ngày 8,300,000 (đúng).
+- **Nguyên nhân**: bill RM Day Use có thể `room_night_bills.is_room_night = 0` (cấu hình IsRoomNightRoomDayUse = 0); điều kiện "đã post RM trong ngày" chỉ nhận bill `is_room_night = 1`. Cùng lỗi ở phần hôm nay/tương lai của Công suất công ty và Chi tiết.
+- **Sửa**: migration `2026_12_16_100000_fix_day_use_posted_room_counted_twice` (patch `rpt_room_forecast`, `rpt_company_occupancy`, `rpt_company_occupancy_detail`): phòng Day Use có bill RM trong ngày = đã post tiền phòng (giống `ServiceBill::supplementalRoomChargeConstraint`). Câu truy vấn đối chiếu gửi khách sửa theo.
+- **Kiểm chứng** (local hkt1, bill thử Day Use 540k `is_room_night = 0` trong transaction rồi rollback): RMDay 03/09 trước sửa 1,620,000, sau sửa 1,080,000; dữ liệu hiện có ra giống hệt trước sửa ở cả 3 báo cáo; câu truy vấn khớp store; rollback/chạy lại migration được; đã `migrate:all` 4 chi nhánh.
+
 ## [2026-12-14] - Local: `migrate:all` lỗi "PROCEDURE rpt_weekly_room_report does not exist"
 
 - **Nguyên nhân**: DB local `pms_hkt1..4` thiếu 29 store báo cáo (bảng migrations ghi đã tạo), các store còn lại (tạo 09/12 10:30 ngoài migration) không khớp chuỗi patch → migration 12/03–12/08 đang chờ lỗi. Chỉ là dữ liệu local, không phải lỗi code.
