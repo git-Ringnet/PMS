@@ -8535,3 +8535,12 @@
 - Test: BE GeneralSearch 42/42; UI NV5 (6.215.000), NV6 (2.490.000) khớp màn Hóa đơn.
 - 408, 409: không sửa.
 
+
+
+### 16/12/2026 – Quản lý phòng: Thống kê phòng (sp_065) / Doanh thu (sp_232 + sp_223)
+- Tab `manage-rooms` trước đây không có màn hình (rơi về Sơ đồ phòng); nay mở `RoomManagementPage.vue` ở Lễ tân, Đặt phòng và Báo cáo (`FrontDeskPage`, `RoomMapPage`, `ReportsPage` chỉ thêm nhánh `manage-rooms`).
+- Backend: `RoomManagementReportService` (`statistics`, `revenue`), `RoomManagementController` (`GET /api/room-management/report|export`, quyền `fo.room_manage.view`, xuất Excel PhpSpreadsheet). Không tạo stored procedure mới; báo cáo `MANAGEMENT_REVENUE_STATISTICS` giữ nguyên.
+- Thống kê: 31 chỉ tiêu theo từng ngày + cột Tổng cộng (số đếm cộng dồn; %, giá TB tính lại từ tổng). Doanh thu: từng ngày + Total + MTD + YTD + cột so sánh (checkbox "Khoảng thời gian", tiêu đề `dd/MM/yyyy ~ dd/MM/yyyy`, mặc định cùng kỳ năm trước). Tối đa 62 ngày mỗi lần xem.
+- Test: `RoomManagementReportTest` (MySQL, 4 test đạt); nghiệm thu Playwright QLP-01..08 trong `.agents/scratch/nghiem_thu/QLP/`; seed cùng kỳ 2025: `.agents/scratch/seed/seed_qlp.sh` (arg `clean` để xóa).
+- i18n: đã quét `ui-strings.json`, thêm bản dịch `en.json`, chạy `i18n:sync`.
+- 16/12 Quản lý phòng - phân quyền: theo màn hình (`fo.room_manage.view`, Sales: `sales.fo.room_manage.view`); một quyền Xem cho cả Thống kê phòng và Doanh thu, không có quyền riêng cho doanh thu. Đổi tên quyền (`RbacMatrixSeeder` + migration `2026_12_16_100000`), thêm `RoomManagementPermissionTest` (4 test; cùng Row574/ModuleScreenPermission: 23 test đạt).
