@@ -18,7 +18,9 @@ final class HousekeepingInvoiceDataAdapter
     public const ROW_FIELDS = [
         'STT', 'BookingId', 'Room', 'Guest', 'DescriptionServive', 'Product',
         'TotalAmount', 'DiscountAmount', 'NetAmount', 'PaymentID', 'BillNote',
-        'Username', 'Ca', 'DateGroup',
+        'Username', 'Ca', 'HTTT', 'DateGroup', 'Status',
+        'BillGroupKey', 'OpenTime', 'CorrectReason',
+        'DetailSTT', 'ItemName', 'ItemQuantity', 'ItemRate', 'ItemAmount', 'ItemDiscount', 'ItemTotal',
     ];
 
     public function adapt(string $outlet, array $result): array
@@ -34,32 +36,59 @@ final class HousekeepingInvoiceDataAdapter
             }
         }
 
+        $parameters = is_array($result['parameters'] ?? null) ? $result['parameters'] : [];
+        $viewType = strtolower(trim((string) ($parameters['p_view_type'] ?? '')));
+        $isDetailMode = ! empty($parameters['p_show_details'])
+            && ! in_array(strtolower(trim((string) $parameters['p_show_details'])), ['0', 'false', 'off', 'no'], true);
+
         $rows = array_values($result['rows'] ?? []);
         $totals = $result['totals'] ?? [];
         if ($rows !== [] && $totals === []) {
-            $totals = [
-                'TotalAmount' => $rows[0]['ReportTotalAmount'] ?? 0,
-                'DiscountAmount' => $rows[0]['ReportDiscountAmount'] ?? 0,
-                'NetAmount' => $rows[0]['ReportNetAmount'] ?? 0,
-            ];
+            if ($isDetailMode && ! array_key_exists('ReportTotalAmount', $rows[0])) {
+                $totals = [
+                    'TotalAmount' => array_sum(array_map(static fn (array $r): float => (float) ($r['ItemAmount'] ?? 0), $rows)),
+                    'DiscountAmount' => array_sum(array_map(static fn (array $r): float => (float) ($r['ItemDiscount'] ?? 0), $rows)),
+                    'NetAmount' => array_sum(array_map(static fn (array $r): float => (float) ($r['ItemTotal'] ?? 0), $rows)),
+                ];
+            } else {
+                $totals = [
+                    'TotalAmount' => $rows[0]['ReportTotalAmount'] ?? 0,
+                    'DiscountAmount' => $rows[0]['ReportDiscountAmount'] ?? 0,
+                    'NetAmount' => $rows[0]['ReportNetAmount'] ?? 0,
+                ];
+            }
         }
 
         $productSummary = array_values($result['product_summary'] ?? []);
         if ($productSummary === []) {
-            $productSummary = $this->productSummary($rows);
+            $productSummary = $this->productSummary($rows, $isDetailMode);
         }
 
-        $technicalFields = ['ProductItems', 'ReportTotalAmount', 'ReportDiscountAmount', 'ReportNetAmount'];
+        $technicalFields = ['ProductItems', 'BillMa', 'ReportTotalAmount', 'ReportDiscountAmount', 'ReportNetAmount'];
         $rows = array_map(static function (array $row) use ($technicalFields): array {
             foreach ($technicalFields as $field) {
                 unset($row[$field]);
+            }
+            if (is_string($row['Product'] ?? null) && $row['Product'] !== '') {
+                $normalizedProduct = preg_replace('/\s*\*\s*/', "\n", trim($row['Product']));
+                $row['Product'] = ltrim((string) $normalizedProduct, "\n");
             }
 
             return $row;
         }, $rows);
 
+        if ($isDetailMode || array_key_exists('p_show_details', $parameters)) {
+            $parameters['p_show_details'] = $isDetailMode ? 1 : 0;
+        }
+        if ($viewType === 'all' || array_key_exists('p_group_by_status', $parameters)) {
+            $parameters['p_group_by_status'] = $viewType === 'all' ? 1 : 0;
+        }
+        if ($viewType === 'free' || array_key_exists('p_is_free_view', $parameters)) {
+            $parameters['p_is_free_view'] = $viewType === 'free' ? 1 : 0;
+        }
+
         $result['outlet'] = $outlet;
-        $result['parameters'] = is_array($result['parameters'] ?? null) ? $result['parameters'] : [];
+        $result['parameters'] = $parameters;
         $result['rows'] = $this->escapeValue($rows);
         $result['product_summary'] = $this->escapeValue($productSummary);
         $result['totals'] = $totals;
@@ -82,10 +111,30 @@ final class HousekeepingInvoiceDataAdapter
         ]);
     }
 
-    private function productSummary(array $rows): array
+    private function productSummary(array $rows, bool $isDetailMode): array
     {
         $products = [];
+        $seenBills = [];
+
         foreach ($rows as $row) {
+            if ($isDetailMode) {
+                $billKey = (string) ($row['BillGroupKey'] ?? $row['BillMa'] ?? '');
+                if ($billKey !== '' && isset($row['ProductItems'])) {
+                    if (isset($seenBills[$billKey])) {
+                        continue;
+                    }
+                    $seenBills[$billKey] = true;
+                } elseif (! isset($row['ProductItems']) && isset($row['ItemName'])) {
+                    $name = trim((string) ($row['ItemName'] ?? ''));
+                    if ($name !== '') {
+                        $products[$name] ??= ['Product' => $name, 'Quantity' => 0.0, 'TotalAmount' => 0.0];
+                        $products[$name]['Quantity'] += (float) ($row['ItemQuantity'] ?? 0);
+                        $products[$name]['TotalAmount'] += (float) ($row['ItemTotal'] ?? 0);
+                    }
+                    continue;
+                }
+            }
+
             $items = $row['ProductItems'] ?? [];
             if (is_string($items)) {
                 $items = json_decode($items, true);
