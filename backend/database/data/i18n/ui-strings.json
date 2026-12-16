@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-16T09:42:50.185Z",
- "count": 6509,
+ "generated_at": "2026-12-16T10:21:27.362Z",
+ "count": 6516,
  "items": [
   {
    "source": "- Bảo mật nâng cao",
@@ -9479,6 +9479,16 @@
    ]
   },
   {
+   "source": "Chỉ dùng khi xem Doanh thu",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
+    }
+   ]
+  },
+  {
    "source": "Chỉ được thay đổi giai đoạn cùng lúc cho các phòng thuộc cùng một đăng ký.",
    "is_pattern": false,
    "locations": [
@@ -16899,6 +16909,10 @@
     {
      "area": "Đặt phòng › RoomMapPage",
      "route": "/reservation"
+    },
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
     }
    ]
   },
@@ -17077,6 +17091,16 @@
     {
      "area": "Đặt phòng › RoomMapPage",
      "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "DT không gồm thuế",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
     }
    ]
   },
@@ -30927,6 +30951,10 @@
    "is_pattern": false,
    "locations": [
     {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
+    },
+    {
      "area": "Cấu hình hệ thống › SecurityTab",
      "route": "/system"
     }
@@ -32941,6 +32969,16 @@
     {
      "area": "Cấu hình › HotelConfigTab",
      "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Không tải được dữ liệu",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
     }
    ]
   },
@@ -35345,6 +35383,16 @@
     {
      "area": "Cấu hình › CompanyTab",
      "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Không thể xuất file",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
     }
    ]
   },
@@ -62045,6 +62093,16 @@
    ]
   },
   {
+   "source": "Thống kê phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
+    }
+   ]
+  },
+  {
    "source": "Thống kê phòng {0} ({1} phòng): {2}",
    "is_pattern": true,
    "locations": [
@@ -65691,6 +65749,10 @@
     {
      "area": "Đặt phòng › RoomPlanPage",
      "route": "/reservation"
+    },
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
     }
    ]
   },
@@ -69403,6 +69465,16 @@
    ]
   },
   {
+   "source": "Vui lòng chọn khoảng thời gian để so sánh",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
+    }
+   ]
+  },
+  {
    "source": "Vui lòng chọn Loại giá",
    "is_pattern": false,
    "locations": [
@@ -72331,6 +72403,10 @@
     {
      "area": "Buồng phòng › SearchInvoiceTab",
      "route": "/housekeeping"
+    },
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
     },
     {
      "area": "Cấu hình hệ thống › PermissionMatrix",
@@ -75357,6 +75433,16 @@
     {
      "area": "Đặt phòng › GuestInfoModal",
      "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Xuất file",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
     }
    ]
   },

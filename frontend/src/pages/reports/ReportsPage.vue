@@ -12,6 +12,7 @@ import LoadingOverlay from '@/components/LoadingOverlay.vue'
 import HousekeepingInvoiceFilters from '@/pages/reports/components/HousekeepingInvoiceFilters.vue'
 import ReportViewer from '@/pages/reports/components/ReportViewer.vue'
 import DashboardOverview from '@/pages/reports/components/DashboardOverview.vue'
+import RoomManagementPage from '@/pages/room-management/RoomManagementPage.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -1026,7 +1027,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="reportWorkspace" class="relative flex h-full min-h-0 bg-slate-100 text-[#000000D9]">
+  <RoomManagementPage v-if="route.query.tab === 'manage-rooms'" />
+  <div v-else ref="reportWorkspace" class="relative flex h-full min-h-0 bg-slate-100 text-[#000000D9]">
     <LoadingOverlay :show="loading || activeTab?.executing || activeTab?.rendering" />
     <main class="flex min-w-0 flex-1 flex-col">
       <!-- Tabs Bar -->

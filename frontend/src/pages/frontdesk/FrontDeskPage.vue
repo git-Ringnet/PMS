@@ -7,6 +7,7 @@ import RoomMapPage from '@/pages/reservation/RoomMapPage.vue'
 import ActivityLogTab from '@/pages/system/components/ActivityLogTab.vue'
 import ReportsPage from '@/pages/reports/ReportsPage.vue'
 import GeneralSearchPage from './GeneralSearchPage.vue'
+import RoomManagementPage from '@/pages/room-management/RoomManagementPage.vue'
 import SplitOldServicesModal from './components/SplitOldServicesModal.vue'
 const route = useRoute()
 const currentTab = computed(() => route.query.tab || 'room-map')
@@ -16,6 +17,7 @@ const activeContentComponent = computed(() => {
   if (currentTab.value === 'reports') return ReportsPage
   if (currentTab.value === 'history') return ActivityLogTab
   if (currentTab.value === 'search') return GeneralSearchPage
+  if (currentTab.value === 'manage-rooms') return RoomManagementPage
   return RoomMapPage
 })
 
