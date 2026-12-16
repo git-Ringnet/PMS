@@ -18,6 +18,10 @@ final class DepositsSaleDataAdapter
     public function adapt(array $data): array
     {
         $groups = [];
+        $showCompany = filter_var(
+            $data['parameters']['p_show_company'] ?? false,
+            FILTER_VALIDATE_BOOLEAN
+        );
 
         $rows = [];
         foreach ($data['rows'] ?? [] as $sourceRow) {
@@ -28,6 +32,15 @@ final class DepositsSaleDataAdapter
                 $withoutCode = preg_replace('/^'.preg_quote($bookingCode, '/').'(?:\s|[-–—:;,.\/])+\s*/iu', '', $guest, 1);
                 if ($withoutCode !== null && $withoutCode !== '') {
                     $row['GuestInfo'] = $withoutCode;
+                }
+            }
+            if ($showCompany) {
+                $company = trim((string) ($row['CompanyName'] ?? ''));
+                $currentGuest = trim((string) ($row['GuestInfo'] ?? ''));
+                if ($company !== '') {
+                    $row['GuestInfo'] = $currentGuest !== ''
+                        ? $currentGuest . ' — ' . $company
+                        : $company;
                 }
             }
             $rows[] = $row;

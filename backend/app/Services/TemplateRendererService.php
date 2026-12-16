@@ -68,6 +68,10 @@ class TemplateRendererService
      */
     private function translateStaticLabels(string $html, array $options): string
     {
+        if (! \Illuminate\Support\Facades\Facade::getFacadeApplication()?->bound('log')) {
+            return $html;
+        }
+
         try {
             $request = request();
             $lang = $options['lang']
@@ -76,7 +80,11 @@ class TemplateRendererService
 
             return app(TranslationService::class)->translateTemplateHtml($html, $lang ? (string) $lang : null);
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning('Translate template failed: ' . $e->getMessage());
+            try {
+                \Illuminate\Support\Facades\Log::warning('Translate template failed: ' . $e->getMessage());
+            } catch (\Throwable) {
+                // Skip logging when container logger is unavailable.
+            }
 
             return $html;
         }
@@ -145,11 +153,17 @@ class TemplateRendererService
 
         return preg_replace_callback($pattern, function (array $matches) use ($data): string {
             $enabledBy = $this->attributeValue($matches[1], 'data-visible-by');
-            if ($enabledBy && ! $this->isTruthy($this->getValueByPath($data, $enabledBy))) {
-                return '';
+            if ($enabledBy) {
+                $visible = $this->isTruthy($this->getValueByPath($data, $enabledBy));
+                if ($this->attributeValue($matches[1], 'data-visible-when') === 'falsy') {
+                    $visible = ! $visible;
+                }
+                if (! $visible) {
+                    return '';
+                }
             }
 
-            $attributes = preg_replace('/\sdata-visible-by="[^"]*"/i', '', $matches[1]);
+            $attributes = preg_replace('/\sdata-visible-(?:by|when)="[^"]*"/i', '', $matches[1]);
             return '<tr'.$attributes.'>'.$matches[2].'</tr>';
         }, $html);
     }
@@ -263,8 +277,8 @@ class TemplateRendererService
             $subsubgroupFooter = $this->groupedRowTemplate($body, 'pms-subsubgroup-footer');
             $subgroupFooter = $this->groupedRowTemplate($body, 'pms-subgroup-footer');
             $groupFooter = $this->groupedRowTemplate($body, 'pms-group-footer');
-            $groupCustomRows = $this->groupedRowTemplates($body, 'pms-group-custom-row');
-            $detailCustomRows = $this->groupedRowTemplates($body, 'pms-detail-custom-row');
+            $groupCustomRows = $this->groupedRowTemplates($body, 'pms-group-custom-row', $data);
+            $detailCustomRows = $this->groupedRowTemplates($body, 'pms-detail-custom-row', $data);
             $detailListRows = $this->groupedDetailListRowTemplates($body);
             $output = '';
 
@@ -275,7 +289,7 @@ class TemplateRendererService
                         if (is_array($row)) {
                             $output .= $this->renderGroupedTemplate($detail, $row, [$row]);
                             foreach ($detailCustomRows as $customRow) {
-                                $output .= $this->renderGroupedTemplate($customRow['template'], $row, [$row]);
+                                $output .= $this->renderGroupedTemplate($customRow['template'], $row, [$row], $customRow['tr_attributes'] ?? '');
                             }
                             $output .= $this->renderDetailListRows($detailListRows, $row);
                         }
@@ -356,6 +370,7 @@ class TemplateRendererService
     {
         preg_match_all('/<tr\b([^>]*)>(.*?)<\/tr>/is', $body, $matches, PREG_SET_ORDER);
         $groups = [];
+        $fallbackIndex = 0;
 
         foreach ($matches as $match) {
             $attributes = $match[1];
@@ -363,6 +378,10 @@ class TemplateRendererService
             if (! preg_match('/\bpms-group-header\b/', $classes)) {
                 continue;
             }
+
+            $originalLevel = $this->attributeValue($attributes, 'data-group-level');
+            $level = $originalLevel !== null ? max(0, (int) $originalLevel) : $fallbackIndex;
+            $fallbackIndex++;
 
             $field = $this->attributeValue($attributes, 'data-group-field');
             if (! $field) {
@@ -380,9 +399,11 @@ class TemplateRendererService
                 default => 'ASC',
             };
             $groups[] = [
+                'level' => $level,
                 'field' => $field,
                 'sort' => $sort,
                 'template' => $match[2],
+                'tr_attributes' => $this->preserveRowPresentationAttributes($attributes),
             ];
         }
 
@@ -397,7 +418,7 @@ class TemplateRendererService
                 if (is_array($row)) {
                     $output .= $this->renderGroupedTemplate($detail, $row, [$row]);
                     foreach ($detailCustomRows as $customRow) {
-                        $output .= $this->renderGroupedTemplate($customRow['template'], $row, [$row]);
+                        $output .= $this->renderGroupedTemplate($customRow['template'], $row, [$row], $customRow['tr_attributes'] ?? '');
                     }
                     $output .= $this->renderDetailListRows($detailListRows, $row);
                 }
@@ -407,20 +428,21 @@ class TemplateRendererService
         }
 
         $definition = $groups[$level];
+        $groupLevel = $definition['level'] ?? $level;
         $grouped = $this->groupItemsWithKeys($items, $definition['field'], $definition['sort']);
         $output = '';
 
         foreach ($grouped as $groupRows) {
             $first = $groupRows[0] ?? [];
-            $output .= $this->renderGroupedTemplate($definition['template'], $first, $groupRows);
+            $output .= $this->renderGroupedTemplate($definition['template'], $first, $groupRows, $definition['tr_attributes'] ?? '');
             $output .= $this->renderConfiguredGroupLevel($groupRows, $groups, $level + 1, $detail, $groupFooter, $groupCustomRows, $detailCustomRows, $detailListRows);
             foreach ($groupCustomRows as $customRow) {
-                if ($customRow['level'] === $level) {
-                    $output .= $this->renderGroupedTemplate($customRow['template'], $first, $groupRows);
+                if ($customRow['level'] === $groupLevel) {
+                    $output .= $this->renderGroupedTemplate($customRow['template'], $first, $groupRows, $customRow['tr_attributes'] ?? '');
                 }
             }
-            $hasOuterGroupCustomRow = $level === 0 && collect($groupCustomRows)->contains(fn (array $customRow): bool => $customRow['level'] === 0);
-            if ($level === 0 && $groupFooter !== null && ! $hasOuterGroupCustomRow) {
+            $hasOuterGroupCustomRow = $groupLevel === 0 && collect($groupCustomRows)->contains(fn (array $customRow): bool => $customRow['level'] === 0);
+            if ($groupLevel === 0 && $groupFooter !== null && ! $hasOuterGroupCustomRow) {
                 $output .= $this->renderGroupedTemplate($groupFooter, $first, $groupRows);
             }
         }
@@ -451,7 +473,7 @@ class TemplateRendererService
         return preg_match($pattern, $body, $matches) ? $matches[1] : null;
     }
 
-    private function groupedRowTemplates(string $body, string $class): array
+    private function groupedRowTemplates(string $body, string $class, array $data = []): array
     {
         preg_match_all('/<tr\b([^>]*)>(.*?)<\/tr>/is', $body, $matches, PREG_SET_ORDER);
         $rows = [];
@@ -462,9 +484,21 @@ class TemplateRendererService
                 continue;
             }
 
+            $visibleBy = $this->attributeValue($match[1], 'data-visible-by');
+            if ($visibleBy) {
+                $visible = $this->isTruthy($this->getValueByPath($data, $visibleBy));
+                if ($this->attributeValue($match[1], 'data-visible-when') === 'falsy') {
+                    $visible = ! $visible;
+                }
+                if (! $visible) {
+                    continue;
+                }
+            }
+
             $rows[] = [
                 'level' => max(0, (int) ($this->attributeValue($match[1], 'data-group-level') ?? 0)),
                 'template' => $match[2],
+                'tr_attributes' => $this->preserveRowPresentationAttributes($match[1]),
             ];
         }
 
@@ -495,6 +529,7 @@ class TemplateRendererService
                 'field' => $field,
                 'mode' => $this->attributeValue($match[1], 'data-list-mode') ?? 'item',
                 'template' => $match[2],
+                'tr_attributes' => $this->preserveRowPresentationAttributes($match[1]),
             ];
         }
 
@@ -514,9 +549,10 @@ class TemplateRendererService
             }
 
             $mode = $definition['mode'];
+            $trAttrs = $definition['tr_attributes'] ?? '';
             if ($mode === 'header') {
                 if (! isset($renderedHeaders[$definition['field']])) {
-                    $output .= $this->renderGroupedTemplate($definition['template'], $row, [$row]);
+                    $output .= $this->renderGroupedTemplate($definition['template'], $row, [$row], $trAttrs);
                     $renderedHeaders[$definition['field']] = true;
                 }
                 continue;
@@ -529,21 +565,21 @@ class TemplateRendererService
 
             foreach ($items as $item) {
                 if (is_array($item)) {
-                    $output .= $this->renderDetailListTemplate($definition['template'], $row, $item);
+                    $output .= $this->renderDetailListTemplate($definition['template'], $row, $item, $trAttrs);
                 }
             }
         }
 
         foreach ($renderedFooters as $definition) {
-            $output .= $this->renderGroupedTemplate($definition['template'], $row, [$row]);
+            $output .= $this->renderGroupedTemplate($definition['template'], $row, [$row], $definition['tr_attributes'] ?? '');
         }
 
         return $output;
     }
 
-    private function renderDetailListTemplate(string $template, array $row, array $item): string
+    private function renderDetailListTemplate(string $template, array $row, array $item, string $trAttributes = ''): string
     {
-        $rendered = $this->renderGroupedTemplate($template, $row, [$row]);
+        $rendered = $this->renderGroupedTemplate($template, $row, [$row], $trAttributes);
 
         return preg_replace_callback('/\{\{item\.([A-Za-z0-9_]+)(?:\|([^}]+))?\}\}/', function ($matches) use ($item) {
             $value = $item[$matches[1]] ?? null;
@@ -573,7 +609,7 @@ class TemplateRendererService
         return array_values($groups);
     }
 
-    private function renderGroupedTemplate(?string $template, array $row, array $groupRows): string
+    private function renderGroupedTemplate(?string $template, array $row, array $groupRows, string $trAttributes = ''): string
     {
         if ($template === null) {
             return '';
@@ -608,7 +644,35 @@ class TemplateRendererService
             return (string) $sum;
         }, $rendered);
 
-        return '<tr>'.$rendered."</tr>\n";
+        return '<tr'.$trAttributes.'>'.$rendered."</tr>\n";
+    }
+
+    private function preserveRowPresentationAttributes(string $attributes): string
+    {
+        $preserved = [];
+        $rawClasses = trim((string) ($this->attributeValue($attributes, 'class') ?? ''));
+        if ($rawClasses !== '') {
+            $markerClasses = [
+                'pms-group-header', 'pms-subgroup-header', 'pms-subsubgroup-header',
+                'pms-subsubgroup-note', 'pms-detail-row', 'pms-subsubgroup-footer',
+                'pms-subgroup-footer', 'pms-group-footer', 'pms-group-custom-row',
+                'pms-detail-custom-row', 'pms-detail-list-row', 'pms-custom-row',
+            ];
+            $kept = array_values(array_filter(
+                preg_split('/\s+/', $rawClasses) ?: [],
+                static fn (string $cls): bool => $cls !== '' && ! in_array($cls, $markerClasses, true)
+            ));
+            if ($kept !== []) {
+                $preserved[] = 'class="'.implode(' ', $kept).'"';
+            }
+        }
+
+        $style = trim((string) ($this->attributeValue($attributes, 'style') ?? ''));
+        if ($style !== '') {
+            $preserved[] = 'style="'.$style.'"';
+        }
+
+        return $preserved === [] ? '' : ' '.implode(' ', $preserved);
     }
 
     /**

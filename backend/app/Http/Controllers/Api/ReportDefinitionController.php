@@ -578,7 +578,7 @@ class ReportDefinitionController extends Controller
             'parameter_ui_schema' => [$presence, 'array'],
             'parameter_ui_schema.*.name' => 'required|string|max:128',
             'parameter_ui_schema.*.label' => 'nullable|string|max:255',
-            'parameter_ui_schema.*.control' => 'nullable|in:text,number,date,date-range,datetime-local,select,multi-select,radio,checkbox,pill-toggle,hidden',
+            'parameter_ui_schema.*.control' => 'nullable|in:text,number,date,time,date-range,datetime-local,select,multi-select,radio,checkbox,pill-toggle,hidden',
             'parameter_ui_schema.*.required' => 'nullable|boolean',
             'parameter_ui_schema.*.default' => 'nullable',
             'parameter_ui_schema.*.options' => 'nullable|array',
@@ -586,9 +586,22 @@ class ReportDefinitionController extends Controller
             'parameter_ui_schema.*.range_end_parameter' => 'nullable|string|max:128',
             'parameter_ui_schema.*.empty_label' => 'nullable|string|max:100',
             'parameter_ui_schema.*.placeholder' => 'nullable|string|max:100',
-            'parameter_ui_schema.*.layout' => 'nullable|string|max:32',
+            'parameter_ui_schema.*.layout' => ['nullable', function (string $attribute, mixed $value, \Closure $fail): void {
+                if (! is_string($value) && ! is_array($value)) {
+                    $fail('Cấu hình layout tham số phải là chuỗi hoặc đối tượng.');
+                }
+            }],
             'parameter_ui_schema.*.active_label' => 'nullable|string|max:100',
             'parameter_ui_schema.*.inactive_label' => 'nullable|string|max:100',
+            'parameter_ui_schema.*.visible_when' => 'nullable|array',
+            'parameter_ui_schema.*.disabled_when' => 'nullable|array',
+            'parameter_ui_schema.*.ui_only' => 'nullable|boolean',
+            'parameter_ui_schema.*.requires_multiple_branches' => 'nullable|boolean',
+            'parameter_ui_schema.*.linked_report_code' => 'nullable|string|max:128',
+            'parameter_ui_schema.*.view_mode' => 'nullable|boolean',
+            'parameter_ui_schema.*.view_mode_when' => 'nullable|array',
+            'parameter_ui_schema.*.maps_to' => 'nullable|array',
+            'parameter_ui_schema.*.cascade_default_times' => 'nullable|array',
             'parameter_ui_schema.*.cascade_shift_times' => 'nullable|array',
             'parameter_ui_schema.*.cascade_shift_times.from' => 'required_with:parameter_ui_schema.*.cascade_shift_times|string|max:128',
             'parameter_ui_schema.*.cascade_shift_times.to' => 'required_with:parameter_ui_schema.*.cascade_shift_times|string|max:128',
@@ -768,6 +781,7 @@ class ReportDefinitionController extends Controller
                 'required' => $ui['required'] ?? ($parameter['required'] ?? false),
                 'ui_only' => (bool) ($ui['ui_only'] ?? ! $sourceSchema->has($name)),
                 'visible_when' => $ui['visible_when'] ?? null,
+                'disabled_when' => $ui['disabled_when'] ?? null,
                 'maps_to' => $ui['maps_to'] ?? null,
                 'selection_group' => $ui['selection_group'] ?? null,
                 'linked_report_code' => $ui['linked_report_code'] ?? null,
@@ -775,7 +789,7 @@ class ReportDefinitionController extends Controller
                 'view_mode_when' => $ui['view_mode_when'] ?? null,
                 'configured' => $configured->has($name),
             ];
-            foreach (['empty_label', 'cascade_shift_times', 'active_label', 'inactive_label'] as $optionalKey) {
+            foreach (['empty_label', 'cascade_shift_times', 'cascade_default_times', 'active_label', 'inactive_label'] as $optionalKey) {
                 if (array_key_exists($optionalKey, $ui)) {
                     $serialized[$optionalKey] = $ui[$optionalKey];
                 }
