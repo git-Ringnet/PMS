@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, File, Files, LoaderCircle, Printer, ZoomIn, ZoomOut } from '@lucide/vue'
 import {
+  DEFAULT_ZOOM_SETTING,
   PAGE_GAP,
   ZOOM_LEVELS,
   clampPage,
@@ -25,7 +26,7 @@ const stage = ref(null)
 const pageCount = ref(1)
 const currentPage = ref(1)
 const viewMode = ref('continuous')
-const zoomSetting = ref('width')
+const zoomSetting = ref(DEFAULT_ZOOM_SETTING)
 const paginating = ref(false)
 const printing = ref(false)
 const viewportSize = ref({ width: 0, height: 0 })
@@ -43,6 +44,11 @@ const zoom = computed(() => {
   return Number(zoomSetting.value) / 100
 })
 const zoomPercent = computed(() => Math.round(zoom.value * 100))
+const zoomOptions = computed(() => {
+  const custom = Number(zoomSetting.value)
+  if (!Number.isFinite(custom) || ZOOM_LEVELS.includes(custom)) return ZOOM_LEVELS
+  return [...ZOOM_LEVELS, custom].sort((a, b) => a - b)
+})
 const pageOptions = computed(() => Array.from({ length: pageCount.value }, (_, index) => index + 1))
 
 const stageStyle = computed(() => ({
@@ -246,7 +252,7 @@ defineExpose({ printAll, printCurrentPage })
       <span class="mx-2 h-5 w-px bg-slate-200" />
       <button type="button" class="report-viewer-icon" :disabled="zoomPercent <= ZOOM_LEVELS[0]" title="Thu nhỏ" @click="changeZoom(-1)"><ZoomOut class="h-4 w-4" /></button>
       <select v-model="zoomSetting" class="h-8 w-32 rounded-lg border border-slate-200 bg-white px-2 text-xs" title="Tỷ lệ hiển thị">
-        <option v-for="level in ZOOM_LEVELS" :key="level" :value="String(level)">{{ `${level}%` }}</option>
+        <option v-for="level in zoomOptions" :key="level" :value="String(level)">{{ `${level}%` }}</option>
         <option value="width">Vừa chiều rộng</option>
         <option value="page">Vừa trang</option>
       </select>
