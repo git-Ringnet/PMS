@@ -167,6 +167,8 @@ export function viewerStyles(paper, gap = PAGE_GAP) {
     body { background: transparent !important; box-sizing: border-box !important; margin: 0 !important; }
     .pms-booking-ref[data-pms-booking]:not([data-pms-booking=""]) { cursor: pointer; }
     .pms-booking-ref[data-pms-booking]:not([data-pms-booking=""]):hover { color: #0369a1; text-decoration: underline; }
+    .pms-drill-ref[data-pms-drill]:not([data-pms-drill=""]) { cursor: pointer; }
+    .pms-drill-ref[data-pms-drill]:not([data-pms-drill=""]):hover { color: #0369a1; text-decoration: underline; }
   `
 }
 

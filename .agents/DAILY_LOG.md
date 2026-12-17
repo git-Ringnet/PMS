@@ -9,6 +9,15 @@
 - **Ngày ghi**: `YYYY-MM-DD`
 - **Module / Nghiệp vụ**: Tên module (Housekeeping, Booking, Thu ngân, Cài đặt,...)
 
+## [2026-12-17] - Báo cáo: Công suất công ty nhấp đúp mã công ty mở Chi tiết công suất công ty (ghi chú khách)
+
+- **Yêu cầu**: "Truyền báo cáo => double click vào mã công ty, truyền vào báo cáo chi tiết công suất công ty theo công ty đang chọn".
+- **Sửa** (dùng cơ chế `data-pms-drill` có sẵn của Báo cáo tổng doanh thu, không sửa mẫu trong DB):
+  - `CompanyOccupancyDataAdapter`: thêm trường `CompanyDrill` mỗi dòng, gồm cùng kỳ, khu vực, thị trường, người bán, nguồn khách, công ty (id). Dòng nhóm theo ngày / thị trường / nguồn khách truyền thêm ngày / thị trường / nguồn của nhóm. Khách lẻ (WALKIN) không truyền.
+  - `ReportDefinitionController::markCompanyDrill`: báo cáo `COMPANY_OCCUPANCY` bọc `{{row.CompanyCode}}` bằng `span.pms-drill-ref`, áp dụng cho cả mẫu do người dùng sửa.
+  - `reportPagination.js`: con trỏ tay và gạch chân khi rê chuột vào mã.
+- **Kiểm chứng** trên hkt1, 01–07/09, nhóm theo thị trường: tham số truyền sang chạy Chi tiết ra đúng số đêm / tổng của dòng CSCT (CTY0002 26 / 24,127,500; CTY0003 19 / 12,020,000; CTY0001 5 / 2,700,000; CTY0004 4 / 2,160,000). Test `CompanyOccupancyDataAdapterTest` đạt.
+
 ## [2026-12-17] - Báo cáo: đổi thị trường đăng ký sau Sang ngày, báo cáo không đổi (khách phản hồi booking 2)
 
 - **Nguyên nhân**: ngày đã Sang ngày lấy từ số chụp `night_audit_company_occupancy_snapshots`, mà số chụp lưu luôn công ty / thị trường / nguồn khách / người bán lúc chụp. Hệ thống cũ (`func_054` join `SP2000`) luôn lấy thông tin hiện tại của đăng ký.
