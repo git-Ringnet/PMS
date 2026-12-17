@@ -82,6 +82,22 @@ export function matchesHkFilter(room, filterKey) {
 }
 
 /**
+ * Dòng 544: cột lọc "TT Phòng" ở danh sách Sơ đồ phòng.
+ * - Sẵn sàng: phòng không có icon tình trạng (vacant_ready / occupied_ready).
+ * - Lau dọn: phòng icon ngôi sao (sạch / lau dọn), không lấy phòng bẩn của khách trả hôm nay.
+ * - Bẩn: phòng bẩn (icon chổi).
+ * Giá trị cũ "clean" và "checkout" (lưu ở bộ lọc đã chọn) được hiểu là Lau dọn.
+ * Trả về null khi giá trị không thuộc 3 nhóm trên để nơi gọi dùng logic riêng (OOO, OOS, Ưu tiên, DND).
+ */
+export function matchesRoomStatusFilter(room, value) {
+  const key = value === 'clean' || value === 'checkout' ? 'cleaning' : value
+  if (key === 'cleaning') return isCleaningRoom(room)
+  if (key === 'dirty') return matchesHkFilter(room, 'dirty')
+  if (key === 'ready') return matchesHkFilter(room, 'ready')
+  return null
+}
+
+/**
  * Ký hiệu tình trạng phòng.
  * - Phòng back-to-back (khách trả và khách đến cùng ngày): CI, <tình trạng buồng>, CO.
  * - Phòng có kê giường phụ: thêm EB (kèm số lượng nếu > 1).

@@ -95,7 +95,7 @@ class GeneralSearchController extends Controller
             'company_id' => 'nullable|integer', 'market_id' => 'nullable|integer', 'registration_status_id' => 'nullable|integer',
             'booker_id' => 'nullable|integer', 'customer_source_id' => 'nullable|integer', 'booking_date' => 'nullable|date',
             'sales_person' => 'nullable|string|max:100',
-            'stay_status' => 'nullable|in:' . implode(',', StayStatusFilter::CATEGORIES),
+            'stay_status' => ['nullable', 'string', 'max:100', fn ($attr, $value, $fail) => collect(explode(',', (string) $value))->every(fn ($v) => in_array(trim($v), StayStatusFilter::CATEGORIES, true)) || $fail('Tình trạng lưu trú không hợp lệ.')],
             'per_page' => 'nullable|integer|min:10|max:200', 'page' => 'nullable|integer|min:1',
         ]);
 
@@ -314,7 +314,7 @@ class GeneralSearchController extends Controller
      */
     private function excludeCancelledRoomsOfActiveBookings(Builder $rooms, array $data): void
     {
-        if (($data['stay_status'] ?? '') === 'cancel') return;
+        if ($this->staysInclude($data, 'cancel')) return;
         $rooms->where(fn (Builder $where) => $where->where('booking_rooms.status', '!=', BookingRoom::STATUS_CANCELLED)
             ->orWhereHas('booking', fn (Builder $booking) => $booking->where('status', Booking::STATUS_DELETED)));
     }
@@ -331,6 +331,12 @@ class GeneralSearchController extends Controller
         } elseif (($data['use_date'] ?? false) && ($data['from_date'] ?? null) && ($data['to_date'] ?? null)) {
             $query->whereDate('arrival_date', '<=', $data['to_date'])->whereDate('departure_date', '>=', $data['from_date']);
         }
+    }
+
+    /** Tình trạng lưu trú đã chọn có gồm $category. */
+    private function staysInclude(array $data, string $category): bool
+    {
+        return in_array($category, StayStatusFilter::parse($data['stay_status'] ?? ''), true);
     }
 
     private function applyStayStatus(Builder $rooms, array $data): void
@@ -412,7 +418,7 @@ class GeneralSearchController extends Controller
     {
         if ((int) $room->status === BookingRoom::STATUS_MOVED) return false;
         if ((int) $room->status === BookingRoom::STATUS_CANCELLED && (int) $room->booking?->status !== Booking::STATUS_DELETED
-            && ($data['stay_status'] ?? '') !== 'cancel') return false;
+            && !$this->staysInclude($data, 'cancel')) return false;
         if (($data['status'] ?? '') !== '' && !in_array((int) $room->status, array_map('intval', explode(',', $data['status'])), true)) return false;
         if (($data['rate_code_id'] ?? null) && $room->rate_code !== $data['rate_code_id']) return false;
         if (($data['room_class_id'] ?? null) && (int) $room->room_class_id !== (int) $data['room_class_id']) return false;

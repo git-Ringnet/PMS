@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-16T10:21:27.362Z",
- "count": 6519,
+ "generated_at": "2026-12-17T10:24:50.689Z",
+ "count": 6523,
  "items": [
   {
    "source": "- Bảo mật nâng cao",
@@ -6568,6 +6568,10 @@
    "source": "Bỏ chọn",
    "is_pattern": false,
    "locations": [
+    {
+     "area": "Dùng chung › MultiCheckSelect",
+     "route": "/frontdesk"
+    },
     {
      "area": "Cấu hình › HotelConfigTab",
      "route": "/config"
@@ -18073,7 +18077,27 @@
    ]
   },
   {
+   "source": "Đã đến",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Lễ tân › GeneralSearchPage",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Đã đến (Checked in)",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Lễ tân › GeneralSearchPage",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Đã đi",
    "is_pattern": false,
    "locations": [
     {
@@ -22327,6 +22351,10 @@
      "route": "/frontdesk"
     },
     {
+     "area": "Lễ tân › GeneralSearchPage",
+     "route": "/frontdesk"
+    },
+    {
      "area": "Buồng phòng › CreateMenuTab",
      "route": "/housekeeping"
     }
@@ -22473,6 +22501,16 @@
     {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Đi",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Lễ tân › GeneralSearchPage",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -49607,6 +49645,16 @@
    ]
   },
   {
+   "source": "Phòng {0} đã được đặt bởi đăng ký khác hoặc đang bị khóa, không thể cập nhật thông tin",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › room-map-tomorrow",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Phòng {0} đang bị khóa (OOO/OOS) hoặc đã có khách trong khoảng thời gian này. Không thể kéo chuyển phòng!",
    "is_pattern": true,
    "locations": [
@@ -52296,10 +52344,6 @@
    "locations": [
     {
      "area": "Đặt phòng › CreateRegistrationPage",
-     "route": "/reservation"
-    },
-    {
-     "area": "Đặt phòng › RoomMapPage",
      "route": "/reservation"
     }
    ]
@@ -56646,6 +56690,10 @@
    "source": "Tất cả",
    "is_pattern": false,
    "locations": [
+    {
+     "area": "Dùng chung › MultiCheckSelect",
+     "route": "/frontdesk"
+    },
     {
      "area": "F&B › MenuDefinition",
      "route": "/fnb"

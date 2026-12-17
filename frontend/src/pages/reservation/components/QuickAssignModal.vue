@@ -328,7 +328,8 @@ import { formatThousands, parseMoneyInput, defaultBreakfastOn } from '@/utils/mo
 import { useRoomStore } from '@/stores/room-store'
 import { useAuthStore } from '@/stores/auth-store'
 import http from '@/services/http'
-import { fetchBookingInitDropdowns, createBooking, checkInRoomWithConfirmations, syncBookingRoomSpecialRequests, checkAvailability } from '@/services/booking-service'
+import { quickAssignConflictMessage, roomConflictMessage } from '@/utils/room-map-tomorrow'
+import { fetchBookingInitDropdowns, createBooking, checkInRoomWithConfirmations, syncBookingRoomSpecialRequests, checkAvailability, checkRoomConflict } from '@/services/booking-service'
 import SpecialRequestsModal from './SpecialRequestsModal.vue'
 import SingleDatePicker from '@/components/SingleDatePicker.vue'
 
@@ -745,6 +746,18 @@ async function handleSave() {
   isSubmitting.value = true
 
   try {
+    // 0. Dòng 615: giai đoạn giao phòng không được trùng đăng ký khác (kể cả khách đến ngày mai) hoặc phòng đang bị khóa
+    const conflictRes = await checkRoomConflict({
+      room_number: selectedRoomNumber.value,
+      arrival_date: arrivalDate.value,
+      departure_date: departureDate.value
+    })
+    if (conflictRes.data?.conflict) {
+      uiStore.showToast(roomConflictMessage(selectedRoomNumber.value), 'error')
+      isSubmitting.value = false
+      return
+    }
+
     // 1. Kiểm tra trạng thái phòng vật lý TRƯỚC KHI tạo booking hoặc gán phòng
     const targetRoom = roomStore.rooms.find(r => String(r.room_number) === String(selectedRoomNumber.value)) || props.room
     const statusCode = targetRoom?.room_status_code || ''
@@ -960,7 +973,7 @@ async function handleSave() {
       uiStore.showToast(msg, 'error')
     }
   } catch (err) {
-    const msg = err.response?.data?.message || 'Lỗi khi lưu nhận phòng nhanh.'
+    const msg = quickAssignConflictMessage(selectedRoomNumber.value, err.response?.data?.message || 'Lỗi khi lưu nhận phòng nhanh.')
     uiStore.showToast(msg, 'error')
   } finally {
     isSubmitting.value = false
