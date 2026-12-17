@@ -158,29 +158,29 @@ return new class
                         [
                             'id' => 'company_debt_date_group', 'field' => 'DateGroup', 'label' => 'Ngày: {{row.DateGroup}}', 'className' => 'date-group', 'sort' => 'ASC', 'enabledBy' => 'parameters.p_group_by_date',
                             'headerCells' => [
-                                ['id' => 'company_debt_date_group_label', 'type' => 'text', 'content' => 'Ngày: {{row.DateGroup}}', 'colspan' => 10, 'align' => 'left', 'className' => 'date-group'],
+                                ['id' => 'company_debt_date_group_label', 'type' => 'text', 'content' => 'Ngày: {{row.DateGroup}}', 'colspan' => 10, 'align' => 'left', 'className' => 'date-group', 'style' => ['backgroundColor' => '#f1f5f9', 'fontWeight' => 'bold', 'color' => '#334155', 'textAlign' => 'left']],
                             ],
                         ],
                         [
-                            'id' => 'company_debt_company_group', 'field' => 'CompanyId', 'label' => 'Công ty: {{row.CompanyName}}', 'className' => 'company-group', 'sort' => 'ASC',
+                            'id' => 'company_debt_company_group', 'field' => 'CompanyId', 'label' => 'Công ty: {{row.CompanyName}} | Công nợ tối đa: {{row.MaxDebt|number}}', 'className' => 'company-group', 'sort' => 'ASC',
                             'headerCells' => [
-                                ['id' => 'company_debt_company_group_label', 'type' => 'text', 'content' => 'Công ty: {{row.CompanyName}}', 'colspan' => 5, 'align' => 'left', 'className' => 'company-group'],
-                                ['id' => 'company_debt_company_group_max_debt', 'type' => 'text', 'content' => 'Công nợ tối đa: {{row.MaxDebt|number}}', 'colspan' => 5, 'align' => 'right', 'className' => 'max-debt'],
+                                ['id' => 'company_debt_company_group_label', 'type' => 'text', 'content' => 'Công ty: {{row.CompanyName}}', 'colspan' => 5, 'align' => 'left', 'className' => 'company-group', 'style' => ['backgroundColor' => '#f8fafc', 'fontWeight' => 'bold', 'textAlign' => 'left']],
+                                ['id' => 'company_debt_company_group_max_debt', 'type' => 'text', 'content' => 'Công nợ tối đa: {{row.MaxDebt|number}}', 'colspan' => 5, 'align' => 'right', 'className' => 'max-debt', 'style' => ['backgroundColor' => '#f8fafc', 'fontWeight' => 'bold', 'textAlign' => 'right']],
                             ],
                         ],
                     ],
                     'columns' => $this->columns(),
                     'customRows' => [
                         [
-                            'id' => 'company_debt_company_total',
-                            'scope' => 'group',
-                            'level' => 1,
+                            'id' => 'company_debt_grand_total',
+                            'scope' => 'table',
+                            'level' => 0,
                             'className' => 'company-total-row',
                             'cells' => [
-                                ['id' => 'company_debt_total_label', 'type' => 'text', 'content' => 'Tổng', 'colspan' => 3, 'align' => 'left', 'className' => 'total-label'],
-                                ['id' => 'company_debt_total_amount', 'type' => 'text', 'content' => '{{group.sum.TotalAmount|number}}', 'colspan' => 2, 'align' => 'right', 'className' => 'money company-group-total-value'],
-                                ['id' => 'company_debt_remaining_label', 'type' => 'text', 'content' => 'Số tiền còn nợ', 'colspan' => 2, 'align' => 'left', 'className' => 'remaining-label'],
-                                ['id' => 'company_debt_remaining_value', 'type' => 'text', 'content' => '{{group.sum.RemainingAmount|number}}', 'colspan' => 3, 'align' => 'right', 'className' => 'money company-group-total-value'],
+                                ['id' => 'company_debt_total_label', 'type' => 'text', 'content' => 'Tổng', 'colspan' => 3, 'align' => 'left', 'className' => 'total-label', 'style' => ['backgroundColor' => '#e2e8f0', 'fontWeight' => 'bold', 'textAlign' => 'left']],
+                                ['id' => 'company_debt_total_amount', 'type' => 'binding', 'binding' => 'totals.TotalAmount', 'colspan' => 2, 'align' => 'right', 'format' => 'number', 'className' => 'money', 'style' => ['backgroundColor' => '#e2e8f0', 'fontWeight' => 'bold', 'textAlign' => 'right']],
+                                ['id' => 'company_debt_remaining_label', 'type' => 'text', 'content' => 'Số tiền còn nợ', 'colspan' => 2, 'align' => 'left', 'className' => 'remaining-label', 'style' => ['backgroundColor' => '#e2e8f0', 'fontWeight' => 'bold', 'textAlign' => 'left']],
+                                ['id' => 'company_debt_remaining_value', 'type' => 'binding', 'binding' => 'totals.RemainingAmount', 'colspan' => 3, 'align' => 'right', 'format' => 'number', 'className' => 'money', 'style' => ['backgroundColor' => '#e2e8f0', 'fontWeight' => 'bold', 'textAlign' => 'right']],
                             ],
                         ],
                         [
@@ -245,10 +245,10 @@ return new class
                             'id' => 'company_debt_summary_total',
                             'scope' => 'table',
                             'cells' => [
-                                ['id' => 'company_debt_summary_total_label', 'type' => 'text', 'content' => 'Tổng', 'colspan' => 1, 'align' => 'left', 'className' => 'total-label'],
-                                ['id' => 'company_debt_summary_total_amount', 'type' => 'binding', 'binding' => 'totals.TotalAmount', 'colspan' => 1, 'align' => 'right', 'format' => 'number', 'className' => 'money'],
-                                ['id' => 'company_debt_summary_paid_amount', 'type' => 'binding', 'binding' => 'totals.PaidAmount', 'colspan' => 1, 'align' => 'right', 'format' => 'number', 'className' => 'money'],
-                                ['id' => 'company_debt_summary_remaining_amount', 'type' => 'binding', 'binding' => 'totals.RemainingAmount', 'colspan' => 1, 'align' => 'right', 'format' => 'number', 'className' => 'money'],
+                                ['id' => 'company_debt_summary_total_label', 'type' => 'text', 'content' => 'Tổng', 'colspan' => 1, 'align' => 'left', 'className' => 'total-label', 'style' => ['backgroundColor' => '#e2e8f0', 'fontWeight' => 'bold']],
+                                ['id' => 'company_debt_summary_total_amount', 'type' => 'binding', 'binding' => 'totals.TotalAmount', 'colspan' => 1, 'align' => 'right', 'format' => 'number', 'className' => 'money', 'style' => ['backgroundColor' => '#e2e8f0', 'fontWeight' => 'bold', 'textAlign' => 'right']],
+                                ['id' => 'company_debt_summary_paid_amount', 'type' => 'binding', 'binding' => 'totals.PaidAmount', 'colspan' => 1, 'align' => 'right', 'format' => 'number', 'className' => 'money', 'style' => ['backgroundColor' => '#e2e8f0', 'fontWeight' => 'bold', 'textAlign' => 'right']],
+                                ['id' => 'company_debt_summary_remaining_amount', 'type' => 'binding', 'binding' => 'totals.RemainingAmount', 'colspan' => 1, 'align' => 'right', 'format' => 'number', 'className' => 'money', 'style' => ['backgroundColor' => '#e2e8f0', 'fontWeight' => 'bold', 'textAlign' => 'right']],
                             ],
                         ],
                     ],
@@ -282,8 +282,10 @@ return new class
       <tr class="pms-detail-list-row settlement-header-row" data-list-field="SettlementDetails" data-list-mode="header"><td colspan="2">Ngày</td><td colspan="2">Hình thức thanh toán</td><td colspan="2">Ghi chú</td><td>Tổng tiền</td><td colspan="3">NV thanh toán</td></tr>
       <tr class="pms-detail-list-row settlement-item-row" data-list-field="SettlementDetails"><td colspan="2">{{item.Date}}</td><td colspan="2">{{item.PaymentMethod}}</td><td colspan="2">{{item.Reference}}</td><td class="money">{{item.Amount|number}}</td><td colspan="3">{{item.Username}}</td></tr>
       <tr class="pms-detail-list-row settlement-balance-row" data-list-field="SettlementDetails" data-list-mode="footer"><td colspan="6">Số tiền còn nợ</td><td class="money">{{row.RemainingAmount|number}}</td><td colspan="3"></td></tr>
-      <tr class="pms-group-custom-row company-total-row" data-group-level="1"><td colspan="3" class="total-label">Tổng</td><td colspan="2" class="money company-group-total-value">{{group.sum.TotalAmount|number}}</td><td colspan="2" class="remaining-label">Số tiền còn nợ</td><td colspan="3" class="money company-group-total-value">{{group.sum.RemainingAmount|number}}</td></tr>
     </tbody>
+    <tfoot>
+      <tr class="company-total-row"><td colspan="3" class="total-label">Tổng</td><td colspan="2" class="money">{{totals.TotalAmount|number}}</td><td colspan="2" class="remaining-label">Số tiền còn nợ</td><td colspan="3" class="money">{{totals.RemainingAmount|number}}</td></tr>
+    </tfoot>
   </table>
 </div>
 <div class="report-summary-band">
@@ -302,11 +304,11 @@ HTML;
     public function css(): string
     {
         return <<<'CSS'
-body { color: #0f172a; font-family: Roboto, Arial, Helvetica, sans-serif; font-size: 9px; }
-.hotel-header { display: grid; grid-template-columns: 38% 62%; align-items: center; min-height: 66px; }
-.hotel-logo { display: flex; align-items: center; min-height: 58px; }
+body { color: #0f172a; font-family: Roboto, "DejaVu Sans", Arial, Helvetica, sans-serif; font-size: 9px; }
+.hotel-header, .report-header-band .hotel-header { display: table !important; width: 100% !important; table-layout: fixed !important; min-height: 66px; }
+.hotel-logo, .report-header-band .hotel-logo { display: table-cell !important; width: 165px !important; vertical-align: middle !important; }
 .hotel-logo img, .hotel-logo-image { display: block; max-width: 120px; max-height: 60px; object-fit: contain; }
-.hotel-information { line-height: 1.8; }
+.hotel-information, .report-header-band .hotel-information { display: table-cell !important; width: auto !important; vertical-align: middle !important; line-height: 1.8; text-align: right !important; }
 .hotel-information .generated-date { float: right; margin-left: 12px; }
 .header-divider { margin: 0 0 22px; border: 0; border-top: 1px solid #cbd5e1; }
 h1 { margin: 0; text-align: center; font-size: 20px; line-height: 1.25; }
@@ -318,12 +320,13 @@ h1 { margin: 0; text-align: center; font-size: 20px; line-height: 1.25; }
 .company-debt-table td:nth-child(3), .company-debt-table td:nth-child(6), #company_debt_detail_table td:nth-child(3), #company_debt_detail_table td:nth-child(6), .company-debt-summary td:first-child, #company_debt_summary_table td:first-child { text-align: left; }
 .money, .company-debt-table td.money, #company_debt_detail_table td.money, .company-debt-summary td.money, #company_debt_summary_table td.money { text-align: right !important; }
 .paid-marker { text-align: center !important; }
-.date-group { color: #334155; background: #f8fafc; font-weight: 700; text-align: left !important; }
-.company-group { background: #fff; font-weight: 700; text-align: left !important; }
-.max-debt { background: #f8fafc; font-weight: 700; text-align: right !important; }
+.date-group, tr.date-group td { color: #334155; background: #f1f5f9 !important; font-weight: 700 !important; text-align: left !important; }
+.company-group, tr.company-group td { background: #f8fafc !important; font-weight: 700 !important; text-align: left !important; }
+.max-debt { background: #f8fafc !important; font-weight: 700 !important; text-align: right !important; }
 .max-debt-label { float: right; }
-.pms-group-footer td { font-weight: 700; background: #f8fafc; }
-.pms-group-custom-row td { font-weight: 700; background: #f8fafc; }
+.pms-group-footer td { font-weight: 700; background: #e2e8f0; }
+.pms-group-custom-row td { font-weight: 700; background: #e2e8f0; }
+.company-total-row td, .company-debt-table tfoot td, #company_debt_detail_table tfoot td { background: #e2e8f0 !important; font-weight: 700 !important; border-top: 1.5px solid #94a3b8; }
 .settlement-header-row td { background: #e2e8f0 !important; font-weight: 700 !important; text-align: center !important; padding: 2px 3px; line-height: 1.05; }
 .settlement-item-row td { background: #fff; font-size: 8px; padding: 2px 3px; line-height: 1.05; }
 .settlement-balance-row td { background: #fff; border-top: 0 !important; font-weight: 700; text-align: right !important; padding: 2px 3px; line-height: 1.05; }
@@ -334,8 +337,9 @@ h1 { margin: 0; text-align: center; font-size: 20px; line-height: 1.25; }
 h2 { margin: 0 0 12px; text-align: center; font-size: 18px; }
 .company-debt-summary, #company_debt_summary_table table { width: 72%; margin: 0 auto; }
 .company-debt-summary td, #company_debt_summary_table td { text-align: center; }
-.company-debt-summary tfoot td, #company_debt_summary_table tfoot td { background: #f1f5f9; font-weight: 700; }
-.signature-labels { display: flex; justify-content: space-between; margin: 32px 8% 0; font-weight: 700; }
+.company-debt-summary tfoot td, #company_debt_summary_table tfoot td { background: #e2e8f0 !important; font-weight: 700 !important; }
+.signature-labels { display: table !important; width: 84% !important; table-layout: fixed !important; margin: 28px auto 0 !important; font-weight: 700 !important; }
+.signature-labels span { display: table-cell !important; width: 25% !important; text-align: center !important; }
 @media print { thead { display: table-header-group; } tr { break-inside: avoid; } }
 CSS;
     }

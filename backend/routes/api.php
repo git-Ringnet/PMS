@@ -170,6 +170,10 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\EnforceAccessRestriction
         ->middleware(['permission:fo.payment.create', 'permission:fo.bill.create']);
     Route::apiResource('rooms', \App\Http\Controllers\Api\RoomController::class)->middleware($canWrite('config.rooms.*'));
 
+    // Quản lý phòng: Thống kê phòng (sp_065) / Doanh thu (sp_232 + sp_223)
+    Route::get('/room-management/report', [\App\Http\Controllers\Api\RoomManagementController::class, 'report'])->middleware('permission:fo.room_manage.view');
+    Route::get('/room-management/export', [\App\Http\Controllers\Api\RoomManagementController::class, 'export'])->middleware('permission:fo.room_manage.view');
+
     // Room locks management
     Route::get('/room-locks/history/{room_id}', [\App\Http\Controllers\Api\RoomLockController::class, 'history']);
     // 09/12: khóa = Thêm, sửa lệnh khóa = Sửa, mở khóa = Xóa của màn Khóa phòng (đổi mã theo phân hệ: Sales / Buồng phòng có quyền riêng)

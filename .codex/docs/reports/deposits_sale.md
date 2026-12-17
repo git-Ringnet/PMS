@@ -19,7 +19,7 @@
 - `p_user`: lọc theo mã người thực hiện, ưu tiên `payments.created_by`, dự phòng `payments.username`.
 - `p_show_deposit`: mặc định bật; khi tắt loại các dòng `pack2 = DPR`.
 - `p_show_amount_zero`: mặc định tắt.
-- Quy tắc hiện tại theo yêu cầu nghiệp vụ: loại mọi payment có `payment_method_id = AC` khỏi dữ liệu báo cáo trước khi tính tổng và render chi tiết/bảng phân bổ.
+- Quy tắc hiện tại: `AC` (City Ledger) **được bao gồm** theo `sp_039` khi không bị loại bởi bộ lọc bộ phận/phương thức thanh toán (`CA,AC,BT,CL,CD`).
 
 ## Quy tắc đã triển khai
 
@@ -27,7 +27,7 @@
 - CSS không dùng vị trí đầu/cuối của dòng để tô nền dữ liệu; đây là nguyên nhân khiến dòng phương thức đầu và cuối từng có màu xám khác các dòng giữa.
 - Designer cho phép cấu hình định dạng riêng từng hàng/từng ô của `static-table`; style ô ưu tiên hơn style hàng.
 - Chỉ lấy payment chưa soft-delete và `edit_flag = 0`.
-- `PaymentMethod = AC` bị loại khỏi nguồn của `DEPOSITS_SALE`; không xuất hiện ở chi tiết, tổng đặt cọc, tổng chung hoặc bảng phân bổ.
+- Phương thức `AC` (City Ledger) được giữ trong nguồn của `DEPOSITS_SALE` theo `sp_039`.
 - Mã người thực hiện giao dịch dùng `COALESCE(NULLIF(payments.created_by, ''), NULLIF(payments.username, ''), '')`; đây là nguồn cho cột `Người Dùng`, bộ lọc người dùng và `Mã Thu Ngân`.
 - Migration `2026_09_21_120000` đồng bộ procedure/template và mã thu ngân; migration `2026_09_21_130000` cập nhật màu hàng phân bổ; migration `2026_09_21_140000` đồng bộ cấu hình Design, HTML biên dịch và CSS; migration `2026_09_21_150000` cập nhật riêng hai block header theo ID, biên dịch lại header từ cấu hình đang lưu và giữ nguyên detail/footer/CSS trên `mysql` và `mysql_hkt1` đến `mysql_hkt4`.
 - `amount < 0` hiển thị là `Hoàn Trả`.
@@ -68,4 +68,4 @@
 
 - `Bảng Phân Bổ Tiền Tệ` dùng dynamic table nhận `currency_allocations` từ `DepositsSaleDataAdapter`.
 - Các cặp phương thức/mã thu ngân được sắp xếp theo mã phương thức rồi mã thu ngân.
-- Hàng tổng cộng cộng từng cột tiền từ các dòng phân bổ; AC đã bị procedure loại trước bước tổng hợp.
+- Hàng tổng cộng cộng từng cột tiền từ các dòng phân bổ theo cặp `PaymentMethod` (bỏ tách theo thu ngân theo `2026_12_15_121000`).

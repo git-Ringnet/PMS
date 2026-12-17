@@ -48,7 +48,7 @@ return new class
     {
         return <<<'HTML'
 <div class="report-header-band">
-  <div class="report-header-grid">
+  <div class="report-header-grid hotel-header">
     <div class="hotel-logo">{{hotel.logo}}</div>
     <div class="hotel-information">
       <div><b>Địa chỉ:</b> {{hotel.address}}</div>
@@ -74,14 +74,14 @@ return new class
   <thead>
     <tr>
       <th>Khách</th>
-      <th>Số phòng<br>check in</th>
-      <th>Số phòng<br>check out</th>
-      <th>Số phòng<br>inhouse</th>
-      <th>Tổng số<br>phòng ở<br>trong ngày</th>
-      <th>Số lượng<br>khách ăn<br>sáng ngày<br>hôm sau</th>
-      <th>Số lượng<br>khách<br>không ăn<br>sáng ngày<br>hôm sau</th>
-      <th>Ghi chú</th>
-      <th>Ý kiến phản hồi<br>khách hàng</th>
+      <th>Số Phòng Check-in</th>
+      <th>Số Phòng Check-out</th>
+      <th>Số Phòng In-house</th>
+      <th>Tổng Số Phòng Ở Trong Ngày</th>
+      <th>Số Khách Ăn Sáng Ngày Hôm Sau</th>
+      <th>Số Khách Không Ăn Sáng Ngày Hôm Sau</th>
+      <th>Ghi Chú</th>
+      <th>Ý Kiến Phản Hồi Khách Hàng</th>
     </tr>
   </thead>
   <tbody class="pms-grouped-rows" data-source="rows" data-group-by="DateFormatted">
@@ -384,14 +384,14 @@ HTML;
     {
         $headers = [
             'Khách',
-            'Số phòng<br>check in',
-            'Số phòng<br>check out',
-            'Số phòng<br>inhouse',
-            'Tổng số<br>phòng ở<br>trong ngày',
-            'Số lượng<br>khách ăn<br>sáng ngày<br>hôm sau',
-            'Số lượng<br>khách<br>không ăn<br>sáng ngày<br>hôm sau',
-            'Ghi chú',
-            'Ý kiến phản hồi<br>khách hàng',
+            'Số Phòng Check-in',
+            'Số Phòng Check-out',
+            'Số Phòng In-house',
+            'Tổng Số Phòng Ở Trong Ngày',
+            'Số Khách Ăn Sáng Ngày Hôm Sau',
+            'Số Khách Không Ăn Sáng Ngày Hôm Sau',
+            'Ghi Chú',
+            'Ý Kiến Phản Hồi Khách Hàng',
         ];
         $values = [
             'row.Segment',
@@ -419,14 +419,14 @@ HTML;
                     'textAlign' => 'center',
                     'fontWeight' => 'bold',
                     'padding' => '4px 6px',
-                    'fontSize' => '9.5px',
+                    'fontSize' => '12px',
                     'color' => '#111111',
                 ],
                 'cellStyle' => [
                     'border' => '1px solid #aeb5c0',
                     'textAlign' => $numeric ? 'center' : 'left',
                     'padding' => '4px 6px',
-                    'fontSize' => '9.5px',
+                    'fontSize' => '12px',
                     'color' => '#111111',
                 ],
             ];
@@ -436,16 +436,16 @@ HTML;
     public function css(): string
     {
         return <<<'CSS'
-body { font-family: Arial, Helvetica, sans-serif; color: #111111; font-size: 9.5px; line-height: 1.3; }
+body { font-family: Roboto, Arial, sans-serif; color: #111111; font-size: 12px; line-height: 1.3; }
 .report-header-grid { display: flex; justify-content: space-between; align-items: flex-start; min-height: 50px; }
 .hotel-logo img { max-height: 50px; max-width: 190px; object-fit: contain; }
-.hotel-information { text-align: right; font-size: 9.5px; line-height: 1.5; }
+.hotel-information { text-align: right; font-size: 12px; line-height: 1.5; }
 .header-divider { border-top: 1px solid #111111; margin: 4px 0 10px; }
 .report-header-band h1 { font-size: 18px; text-align: center; margin: 6px 0 4px; font-weight: bold; color: #111111; }
-.period { text-align: center; font-size: 10px; margin: 2px 0 12px; color: #111111; font-weight: bold; }
-.daily-frontdesk-table { width: 100%; border-collapse: collapse; font-size: 9.5px; line-height: 1.25; table-layout: fixed; }
+.period { text-align: center; font-size: 12px; margin: 2px 0 12px; color: #111111; font-weight: bold; }
+.daily-frontdesk-table { width: 100%; border-collapse: collapse; font-size: 12px; line-height: 1.25; table-layout: fixed; }
 .daily-frontdesk-table th, .daily-frontdesk-table td { border: 1px solid #aeb5c0; padding: 4px 6px; vertical-align: middle; }
-.daily-frontdesk-table thead th { background: #d9deea; text-align: center; font-weight: bold; color: #111111; font-size: 9.5px; }
+.daily-frontdesk-table thead th { background: #d9deea; text-align: center; font-weight: bold; color: #111111; font-size: 12px; }
 .daily-frontdesk-table .pms-group-header td { background: #ffffff; font-weight: bold; }
 .daily-frontdesk-table .group-date { color: #d32f2f; font-weight: bold; }
 .daily-frontdesk-table .segment { font-weight: normal; }

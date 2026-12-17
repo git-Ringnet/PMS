@@ -3,7 +3,7 @@
 namespace App\Services\Reports;
 
 /**
- * Builds the DEPOSITS_SALE currency allocation by payment method and cashier.
+ * Builds the DEPOSITS_SALE currency allocation by payment method.
  */
 final class DepositsSaleDataAdapter
 {
@@ -18,19 +18,40 @@ final class DepositsSaleDataAdapter
     public function adapt(array $data): array
     {
         $groups = [];
+        $showCompany = filter_var(
+            $data['parameters']['p_show_company'] ?? false,
+            FILTER_VALIDATE_BOOLEAN
+        );
 
+        $rows = [];
         foreach ($data['rows'] ?? [] as $sourceRow) {
             $row = (array) $sourceRow;
+            $bookingCode = trim((string) ($row['BookingCode'] ?? ''));
+            $guest = trim((string) ($row['GuestInfo'] ?? ''));
+            if ($bookingCode !== '' && preg_match('/\p{L}/u', $bookingCode) && isset($row['GuestInfo'])) {
+                $withoutCode = preg_replace('/^'.preg_quote($bookingCode, '/').'(?:\s|[-–—:;,.\/])+\s*/iu', '', $guest, 1);
+                if ($withoutCode !== null && $withoutCode !== '') {
+                    $row['GuestInfo'] = $withoutCode;
+                }
+            }
+            if ($showCompany) {
+                $company = trim((string) ($row['CompanyName'] ?? ''));
+                $currentGuest = trim((string) ($row['GuestInfo'] ?? ''));
+                if ($company !== '') {
+                    $row['GuestInfo'] = $currentGuest !== ''
+                        ? $currentGuest . ' — ' . $company
+                        : $company;
+                }
+            }
+            $rows[] = $row;
             $methodCode = strtoupper(trim((string) ($row['PaymentMethod'] ?? '')));
-            $cashierCode = trim((string) ($row['Username'] ?? ''));
-            $key = serialize([$methodCode, $cashierCode]);
+            $key = $methodCode;
 
             if (! isset($groups[$key])) {
                 $methodName = trim((string) ($row['PaymentMethodName'] ?? ''));
                 $groups[$key] = [
                     'PaymentMethod' => $methodCode,
                     'PaymentMethodName' => $methodName !== '' ? $methodName : ($methodCode !== '' ? $methodCode : 'Không xác định'),
-                    'CashierCode' => $cashierCode,
                     ...array_fill_keys(self::AMOUNT_FIELDS, 0.0),
                 ];
             }
@@ -42,9 +63,10 @@ final class DepositsSaleDataAdapter
 
         $allocations = array_values($groups);
         usort($allocations, static fn (array $left, array $right): int =>
-            [$left['PaymentMethod'], $left['CashierCode']] <=> [$right['PaymentMethod'], $right['CashierCode']]
+            $left['PaymentMethod'] <=> $right['PaymentMethod']
         );
 
+        $data['rows'] = $rows;
         $data['currency_allocations'] = $this->escapeValue($allocations);
 
         return $data;

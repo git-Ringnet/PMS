@@ -30,3 +30,27 @@ test('row 526 note 04/12: rate setup grid reads the kept price of each date', ()
   assert.match(source, /dailyMappingCellPrice\(mapping, rateMatrix, dailySnapshotMatrices, rt\.code, occ\)/)
   assert.match(source, /dailyMappingsList\.value = JSON\.parse\(JSON\.stringify\(updatedCode\.daily_mappings/)
 })
+
+test('row 526: rate setup waits for the business date and room data before loading rate codes', async () => {
+  const source = readFileSync(new URL('../src/pages/config/components/RateSetup.vue', import.meta.url), 'utf8')
+  const body = source.match(/onMounted\(async \(\) => \{([\s\S]*?)\n\}\)/)?.[1]
+  assert.ok(body)
+  const mount = new Function(
+    'window', 'handleKeyDown', 'fetchRoomData', 'fetchSystemDate', 'fetchRateCodes', 'fetchServicePackages', 'fetchHotelServices',
+    `return (async () => {${body}})()`,
+  )
+  let roomDataReady
+  let systemDateReady
+  const roomData = new Promise(resolve => { roomDataReady = resolve })
+  const systemDate = new Promise(resolve => { systemDateReady = resolve })
+  let rateLoads = 0
+  const pending = mount({ addEventListener() {} }, () => {}, () => roomData, () => systemDate,
+    () => { rateLoads++ }, () => {}, () => {})
+
+  roomDataReady()
+  await roomData
+  assert.equal(rateLoads, 0)
+  systemDateReady()
+  await pending
+  assert.equal(rateLoads, 1)
+})

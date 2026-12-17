@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-15T09:52:36.542Z",
- "count": 6506,
+ "generated_at": "2026-12-16T10:21:27.362Z",
+ "count": 6519,
  "items": [
   {
    "source": "- Bảo mật nâng cao",
@@ -6607,6 +6607,10 @@
    "is_pattern": false,
    "locations": [
     {
+     "area": "Báo cáo quản lý › ReportsPage",
+     "route": "/reports"
+    },
+    {
      "area": "Đặt phòng › PrintServiceSelectModal",
      "route": "/reservation"
     },
@@ -7079,6 +7083,16 @@
    ]
   },
   {
+   "source": "Bộ phận (Đặt cọc)",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › ReportDefinitionManagerModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Bộ Phận *",
    "is_pattern": false,
    "locations": [
@@ -7266,6 +7280,16 @@
    "locations": [
     {
      "area": "Cấu hình › HotelDefinition",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Ca làm việc (Đặt cọc)",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › ReportDefinitionManagerModal",
      "route": "/config"
     }
    ]
@@ -9465,6 +9489,16 @@
    ]
   },
   {
+   "source": "Chỉ dùng khi xem Doanh thu",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
+    }
+   ]
+  },
+  {
    "source": "Chỉ được thay đổi giai đoạn cùng lúc cho các phòng thuộc cùng một đăng ký.",
    "is_pattern": false,
    "locations": [
@@ -10647,6 +10681,10 @@
     {
      "area": "Báo cáo quản lý › HousekeepingInvoiceFilters",
      "route": "/reports"
+    },
+    {
+     "area": "Báo cáo quản lý › ReportsPage",
+     "route": "/reports"
     }
    ]
   },
@@ -11339,6 +11377,10 @@
    "is_pattern": false,
    "locations": [
     {
+     "area": "Dùng chung › ReportDateRangePicker",
+     "route": "/frontdesk"
+    },
+    {
      "area": "Đặt phòng › GuestInfoModal",
      "route": "/reservation"
     },
@@ -11368,6 +11410,10 @@
     },
     {
      "area": "Báo cáo quản lý › HousekeepingInvoiceFilters",
+     "route": "/reports"
+    },
+    {
+     "area": "Báo cáo quản lý › ReportsPage",
      "route": "/reports"
     }
    ]
@@ -11611,6 +11657,10 @@
     {
      "area": "Buồng phòng › PrintTasksTab",
      "route": "/housekeeping"
+    },
+    {
+     "area": "Báo cáo quản lý › ReportsPage",
+     "route": "/reports"
     },
     {
      "area": "Đặt phòng › PrintServiceSelectModal",
@@ -16663,6 +16713,16 @@
    ]
   },
   {
+   "source": "Dịch vụ doanh thu (kèm RM)",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › ReportDefinitionManagerModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Dịch vụ dọn phòng",
    "is_pattern": false,
    "locations": [
@@ -16859,6 +16919,10 @@
     {
      "area": "Đặt phòng › RoomMapPage",
      "route": "/reservation"
+    },
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
     }
    ]
   },
@@ -17037,6 +17101,16 @@
     {
      "area": "Đặt phòng › RoomMapPage",
      "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "DT không gồm thuế",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
     }
    ]
   },
@@ -24869,6 +24943,10 @@
      "route": "/reports"
     },
     {
+     "area": "Báo cáo quản lý › ReportsPageWorkspace.test",
+     "route": "/reports"
+    },
+    {
      "area": "Đặt phòng › LockRoomPage",
      "route": "/reservation"
     },
@@ -26197,6 +26275,16 @@
     {
      "area": "Dùng chung › TimePicker24h",
      "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Giờ (HH:mm)",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › ReportDefinitionManagerModal",
+     "route": "/config"
     }
    ]
   },
@@ -30883,6 +30971,10 @@
    "is_pattern": false,
    "locations": [
     {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
+    },
+    {
      "area": "Cấu hình hệ thống › SecurityTab",
      "route": "/system"
     }
@@ -32897,6 +32989,16 @@
     {
      "area": "Cấu hình › HotelConfigTab",
      "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Không tải được dữ liệu",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
     }
    ]
   },
@@ -35305,6 +35407,16 @@
    ]
   },
   {
+   "source": "Không thể xuất file",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
+    }
+   ]
+  },
+  {
    "source": "Không thể xuất file mẫu in.",
    "is_pattern": false,
    "locations": [
@@ -37284,6 +37396,10 @@
    "source": "Loại khách",
    "is_pattern": false,
    "locations": [
+    {
+     "area": "Cấu hình › ReportDefinitionManagerModal",
+     "route": "/config"
+    },
     {
      "area": "Lễ tân › GeneralSearchPage",
      "route": "/frontdesk"
@@ -45295,6 +45411,10 @@
    "is_pattern": false,
    "locations": [
     {
+     "area": "Cấu hình › ReportDefinitionManagerModal",
+     "route": "/config"
+    },
+    {
      "area": "F&B › CompanyDefinition",
      "route": "/fnb"
     },
@@ -48881,6 +49001,16 @@
    ]
   },
   {
+   "source": "Phân khúc thị trường",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › ReportDefinitionManagerModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Phân Quyền",
    "is_pattern": false,
    "locations": [
@@ -51805,6 +51935,10 @@
     {
      "area": "Dùng chung › BookingDetailModal",
      "route": "/frontdesk"
+    },
+    {
+     "area": "Cấu hình › ReportDefinitionManagerModal",
+     "route": "/config"
     },
     {
      "area": "F&B › BreakfastTab",
@@ -55865,7 +55999,7 @@
    ]
   },
   {
-   "source": "TẠO BÁO CÁO MỚI",
+   "source": "Tạo báo cáo mới",
    "is_pattern": false,
    "locations": [
     {
@@ -59499,6 +59633,16 @@
    ]
   },
   {
+   "source": "Theo giờ",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › ReportsPageWorkspace.test",
+     "route": "/reports"
+    }
+   ]
+  },
+  {
    "source": "Theo mẫu đã chọn: {0}",
    "is_pattern": true,
    "locations": [
@@ -61975,6 +62119,16 @@
     {
      "area": "Buồng phòng › InventoryTab",
      "route": "/housekeeping"
+    }
+   ]
+  },
+  {
+   "source": "Thống kê phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
     }
    ]
   },
@@ -65625,6 +65779,10 @@
     {
      "area": "Đặt phòng › RoomPlanPage",
      "route": "/reservation"
+    },
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
     }
    ]
   },
@@ -67809,6 +67967,10 @@
     {
      "area": "F&B › AddPromotionModal",
      "route": "/fnb"
+    },
+    {
+     "area": "Báo cáo quản lý › ReportsPageWorkspace.test",
+     "route": "/reports"
     }
    ]
   },
@@ -69329,6 +69491,16 @@
     {
      "area": "Lễ tân › SplitOldServicesModal",
      "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Vui lòng chọn khoảng thời gian để so sánh",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
     }
    ]
   },
@@ -72263,6 +72435,10 @@
      "route": "/housekeeping"
     },
     {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
+    },
+    {
      "area": "Cấu hình hệ thống › PermissionMatrix",
      "route": "/system"
     },
@@ -74049,6 +74225,10 @@
     {
      "area": "Buồng phòng › SearchableSelect",
      "route": "/housekeeping"
+    },
+    {
+     "area": "Báo cáo quản lý › ReportsPage",
+     "route": "/reports"
     }
    ]
   },
@@ -74263,6 +74443,10 @@
    "is_pattern": false,
    "locations": [
     {
+     "area": "Dùng chung › ReportDateRangePicker",
+     "route": "/frontdesk"
+    },
+    {
      "area": "Đặt phòng › ShiftWorkPage",
      "route": "/reservation"
     }
@@ -74272,6 +74456,10 @@
    "source": "Xóa ngày kết thúc",
    "is_pattern": false,
    "locations": [
+    {
+     "area": "Dùng chung › ReportDateRangePicker",
+     "route": "/frontdesk"
+    },
     {
      "area": "Đặt phòng › ShiftWorkPage",
      "route": "/reservation"
@@ -75275,6 +75463,16 @@
     {
      "area": "Đặt phòng › GuestInfoModal",
      "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Xuất file",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
     }
    ]
   },

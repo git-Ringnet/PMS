@@ -3,32 +3,57 @@
 namespace App\Services\Reports;
 
 use App\Models\Template;
+use DOMDocument;
+use DOMElement;
+use DOMXPath;
 use Dompdf\Dompdf;
 use Dompdf\Options;
 use Illuminate\Http\Response;
 use Illuminate\Support\Str;
 use PhpOffice\PhpWord\PhpWord;
+use PhpOffice\PhpWord\Element\Section;
 use PhpOffice\PhpWord\Shared\Converter;
 use PhpOffice\PhpWord\Writer\Word2007;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportExportService
 {
+    private const TC_BC_LT_11_CODES = [
+        'DEPOSITS_SALE',
+        'SALES_INVOICES',
+        'TOTAL_REVENUE',
+        'CANCELLED_INVOICES_PAYMENTS',
+        'DAILY_FRONTDESK',
+        'MANAGEMENT_REVENUE_STATISTICS',
+        'NATIONALITY_STATISTICS',
+        'ACCOMMODATION_REGISTER_DK14',
+        'ACCOMMODATION_REPORT_DK13',
+        'BOOKING_LOG_BY_TIME',
+        'STARLET_ROOM_FORECAST',
+        'SERVICE_REVENUE_DETAIL',
+    ];
+
     public function __construct(private readonly ReportSpreadsheetExportService $spreadsheetExporter) {}
 
     public function download(string $format, Template $template, array $data, string $html, string $reportCode): Response|StreamedResponse
     {
         $fileBase = Str::lower($reportCode).'_'.now()->format('Ymd_His');
+        $normalizedCode = strtoupper(trim($reportCode));
+        $wordHtml = in_array($normalizedCode, self::TC_BC_LT_11_CODES, true) ? $html : '';
 
         return match ($format) {
-            'pdf' => $this->pdf($template, $html, $fileBase),
+            'pdf' => $this->pdf($template, $html, $fileBase, $normalizedCode),
             'xlsx' => $this->spreadsheet($template, $data, $html, $fileBase),
-            'docx' => $this->word($template, $data, $fileBase),
+            'docx' => $this->word($template, $data, $fileBase, $wordHtml, $normalizedCode),
         };
     }
 
-    private function pdf(Template $template, string $html, string $fileBase): Response
+    private function pdf(Template $template, string $html, string $fileBase, string $reportCode = ''): Response
     {
+        if (in_array($reportCode, self::TC_BC_LT_11_CODES, true)) {
+            $html = $this->preparePdfHtmlForTcBcLt11($html, $reportCode);
+        }
+
         if (substr_count($html, '<tr') > 400) {
             @ini_set('memory_limit', '1024M');
             @set_time_limit(120);
@@ -47,6 +72,78 @@ class ReportExportService
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'attachment; filename="'.$fileBase.'.pdf"',
         ]);
+    }
+
+    private function preparePdfHtmlForTcBcLt11(string $html, string $reportCode = ''): string
+    {
+        $normalized = preg_replace(
+            '/font-family\s*:\s*[^;}"]*(?:Arial|Helvetica|Roboto)[^;}"]*/i',
+            'font-family: "DejaVu Sans", sans-serif',
+            $html
+        ) ?? $html;
+
+        if ($reportCode === 'TOTAL_REVENUE') {
+            $normalized = $this->rasterizeSvgDataImagesForTotalRevenue($normalized);
+        }
+
+        $pdfCss = <<<'CSS'
+<style id="tc-bc-lt-11-pdf-override">
+body, body *, table, th, td, div, span, p, h1, h2, h3, b, strong {
+    font-family: "DejaVu Sans", sans-serif !important;
+}
+.hotel-header, .report-header-grid {
+    display: table !important;
+    width: 100% !important;
+    table-layout: fixed !important;
+}
+.hotel-header > div, .report-header-grid > div {
+    display: table-cell !important;
+    vertical-align: top !important;
+}
+.tr-meta, .tr-fees, .tr-legend {
+    display: table !important;
+}
+.tr-legend tbody {
+    display: table-row-group !important;
+}
+.tr-chart {
+    display: block !important;
+    text-align: center !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+}
+.tr-chart-image {
+    display: inline-block !important;
+    vertical-align: middle !important;
+    margin-right: 16px !important;
+}
+.tr-legend {
+    display: inline-table !important;
+    vertical-align: middle !important;
+}
+table {
+    display: table !important;
+    border-collapse: collapse !important;
+}
+thead {
+    display: table-header-group;
+}
+tr {
+    page-break-inside: avoid;
+    break-inside: avoid;
+}
+.pms-group-header, .pms-subgroup-header {
+    page-break-after: avoid;
+    break-after: avoid;
+}
+</style>
+CSS;
+
+        if (str_contains($normalized, '</head>')) {
+            return str_replace('</head>', $pdfCss."\n</head>", $normalized);
+        }
+
+        return $pdfCss.$normalized;
     }
 
     /**
@@ -139,7 +236,7 @@ class ReportExportService
         }, $fileBase.'.xlsx', ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
     }
 
-    private function word(Template $template, array $data, string $fileBase): StreamedResponse
+    private function word(Template $template, array $data, string $fileBase, string $wordHtml, string $reportCode = ''): StreamedResponse
     {
         // Keep XML 1.0 text valid without pre-escaping or altering data keys.
         $xmlText = static fn ($value): string => preg_replace(
@@ -152,19 +249,29 @@ class ReportExportService
         $section->addText($xmlText($data['report']['name'] ?? $template->name), ['bold' => true, 'size' => 14], ['alignment' => 'center']);
         $section->addText($xmlText('Ngày xuất: '.($data['report']['generated_at'] ?? '')), ['size' => 9], ['alignment' => 'right']);
 
-        $fields = $this->fields($data);
-        $table = $section->addTable(['borderSize' => 4, 'borderColor' => '94A3B8', 'cellMargin' => 60]);
-        $table->addRow();
-        $labels = [];
-        foreach ($data['fields'] ?? [] as $field) {
-            if (is_array($field) && isset($field['name'])) {
-                $labels[$field['name']] = $field['label'] ?? $field['name'];
-            }
-        }
-        foreach ($fields as $field) $table->addCell()->addText($xmlText($labels[$field] ?? $field), ['bold' => true, 'size' => 8]);
-        foreach ($data['rows'] ?? [] as $row) {
+        $renderedHtml = $reportCode === 'NATIONALITY_STATISTICS'
+            ? $this->appendNationalityWordTables($section, $wordHtml, $xmlText)
+            : $this->appendTcBcLt11WordDocument($section, $wordHtml, $xmlText);
+
+        if (! $renderedHtml) {
+            $fields = $this->fields($data);
+            $table = $section->addTable(['borderSize' => 4, 'borderColor' => '94A3B8', 'cellMargin' => 60]);
             $table->addRow();
-            foreach ($fields as $field) $table->addCell()->addText($xmlText($row[$field] ?? ''), ['size' => 8]);
+            $labels = [];
+            foreach ($data['fields'] ?? [] as $field) {
+                if (is_array($field) && isset($field['name'])) {
+                    $labels[$field['name']] = $field['label'] ?? $field['name'];
+                }
+            }
+            foreach ($fields as $field) {
+                $table->addCell()->addText($xmlText($labels[$field] ?? $field), ['bold' => true, 'size' => 8]);
+            }
+            foreach ($data['rows'] ?? [] as $row) {
+                $table->addRow();
+                foreach ($fields as $field) {
+                    $table->addCell()->addText($xmlText($row[$field] ?? ''), ['size' => 8]);
+                }
+            }
         }
 
         return response()->streamDownload(function () use ($word) {
@@ -176,6 +283,232 @@ class ReportExportService
                 \PhpOffice\PhpWord\Settings::setOutputEscapingEnabled($previousEscaping);
             }
         }, $fileBase.'.docx', ['Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document']);
+    }
+
+    private function appendTcBcLt11WordDocument(Section $section, string $html, callable $xmlText): bool
+    {
+        if (trim($html) === '') {
+            return false;
+        }
+
+        $document = new DOMDocument();
+        if (! $document->loadHTML('<?xml encoding="UTF-8">'.$html, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) {
+            return false;
+        }
+
+        $xpath = new DOMXPath($document);
+        foreach ($xpath->query('//*[contains(concat(" ", normalize-space(@class), " "), " period ") or contains(concat(" ", normalize-space(@class), " "), " tr-period ") or contains(concat(" ", normalize-space(@class), " "), " tr-window ") or contains(concat(" ", normalize-space(@class), " "), " srd-period ") or @id="deposits_sale_period"]') as $periodNode) {
+            $periodText = trim(preg_replace('/\s+/u', ' ', $periodNode->textContent) ?? '');
+            if ($periodText !== '') {
+                $section->addText($xmlText($periodText), ['size' => 9], ['alignment' => 'center']);
+            }
+        }
+
+        $tablesRendered = 0;
+        $nodes = $xpath->query('//h2 | //*[@id="deposits_sale_allocation_title"] | //div[contains(concat(" ", normalize-space(@class), " "), " starlet-notes ")] | //div[contains(concat(" ", normalize-space(@class), " "), " tr-notes ")] | //div[contains(concat(" ", normalize-space(@class), " "), " tr-chart-image ")] | //table');
+        foreach ($nodes as $node) {
+            if (! $node instanceof DOMElement) {
+                continue;
+            }
+            $tag = strtolower($node->tagName);
+            $classes = ' '.$node->getAttribute('class').' ';
+            if (str_contains($classes, ' tr-chart-image ')) {
+                $pngBinary = $this->extractTotalRevenuePiePngBinary($document->saveHTML($node) ?: '');
+                if ($pngBinary !== null) {
+                    $section->addTextBreak();
+                    $section->addImage($pngBinary, ['width' => 135, 'height' => 135, 'alignment' => 'center']);
+                }
+                continue;
+            }
+            if ($tag === 'h2' || $node->getAttribute('id') === 'deposits_sale_allocation_title') {
+                $heading = trim(preg_replace('/\s+/u', ' ', $node->textContent) ?? '');
+                if ($heading !== '') {
+                    $section->addTextBreak();
+                    $section->addText($xmlText($heading), ['bold' => true, 'size' => 11], ['alignment' => 'center']);
+                }
+                continue;
+            }
+            if (str_contains($classes, ' starlet-notes ') || str_contains($classes, ' tr-notes ')) {
+                foreach ($xpath->query('./div | ./p', $node) as $lineNode) {
+                    $lineText = trim(preg_replace('/\s+/u', ' ', $lineNode->textContent) ?? '');
+                    if ($lineText !== '') {
+                        $section->addText($xmlText($lineText), ['size' => 8]);
+                    }
+                }
+                continue;
+            }
+            if (str_contains($classes, ' tr-meta ')
+                || $xpath->query('ancestor::*[@id="deposits_sale_hotel_header"]', $node)->length > 0) {
+                continue;
+            }
+
+            $rows = $xpath->query('./thead/tr | ./tbody/tr | ./tfoot/tr | ./tr', $node);
+            if ($rows->length === 0) {
+                continue;
+            }
+
+            if ($tablesRendered > 0) {
+                $section->addTextBreak();
+            }
+            $tablesRendered++;
+
+            $isSignatureTable = str_contains($classes, ' signature-grid ')
+                || $xpath->query('ancestor::*[@id="deposits_sale_signatures"]', $node)->length > 0;
+            $tableStyle = $isSignatureTable
+                ? ['borderSize' => 0, 'borderColor' => 'FFFFFF', 'cellMargin' => 45]
+                : ['borderSize' => 4, 'borderColor' => '94A3B8', 'cellMargin' => 45];
+            $table = $section->addTable($tableStyle);
+            $activeRowSpans = [];
+
+            foreach ($rows as $rowNode) {
+                if (! $rowNode instanceof DOMElement) {
+                    continue;
+                }
+                $parentName = strtolower((string) $rowNode->parentNode?->nodeName);
+                $rowClasses = ' '.$rowNode->getAttribute('class').' ';
+                $isHeader = $parentName === 'thead';
+                $isTotalOrGroup = $parentName === 'tfoot'
+                    || str_contains($rowClasses, ' pms-group-header ')
+                    || str_contains($rowClasses, ' pms-subgroup-header ')
+                    || str_contains($rowClasses, ' pms-group-footer ')
+                    || str_contains($rowClasses, ' pms-subgroup-footer ')
+                    || str_contains($rowClasses, ' report-total-row ')
+                    || str_contains($rowClasses, ' report-grand-total-row ')
+                    || str_contains($rowClasses, ' tr-sum-row ')
+                    || str_contains($rowClasses, ' tr-group-row ')
+                    || str_contains($rowClasses, ' srd-total ')
+                    || str_contains($rowClasses, ' deposit-total-row ')
+                    || str_contains($rowClasses, ' allocation-total ')
+                    || str_contains($rowClasses, ' allocation-total-row ')
+                    || str_contains($rowClasses, ' day-subtotal-row ');
+
+                $table->addRow(null, ['tblHeader' => $isHeader, 'cantSplit' => true]);
+                $colIdx = 0;
+
+                $consumeSpans = static function () use (&$colIdx, &$activeRowSpans, $table, $isHeader, $isTotalOrGroup, $isSignatureTable): void {
+                    while (isset($activeRowSpans[$colIdx]) && $activeRowSpans[$colIdx]['left'] > 0) {
+                        $spanWidth = $activeRowSpans[$colIdx]['span'];
+                        $spanStyle = ['vMerge' => 'continue', 'gridSpan' => $spanWidth, 'valign' => 'center'];
+                        if (! $isSignatureTable && ($isHeader || $isTotalOrGroup)) {
+                            $spanStyle['bgColor'] = $isHeader ? 'D9DEEA' : 'F8FAFC';
+                        }
+                        $table->addCell(null, $spanStyle)->addText('');
+                        $activeRowSpans[$colIdx]['left']--;
+                        if ($activeRowSpans[$colIdx]['left'] === 0) {
+                            unset($activeRowSpans[$colIdx]);
+                        }
+                        $colIdx += $spanWidth;
+                    }
+                };
+
+                foreach ($rowNode->childNodes as $cell) {
+                    if (! $cell instanceof DOMElement || ! in_array(strtolower($cell->tagName), ['td', 'th'], true)) {
+                        continue;
+                    }
+                    $consumeSpans();
+
+                    $colSpan = max(1, (int) $cell->getAttribute('colspan'));
+                    $rowSpan = max(1, (int) $cell->getAttribute('rowspan'));
+                    $cellClasses = ' '.$cell->getAttribute('class').' ';
+                    $cellStyleAttr = strtolower($cell->getAttribute('style'));
+                    $text = $xmlText(trim(preg_replace('/\s+/u', ' ', $cell->textContent) ?? ''));
+                    $isNumber = $cell->getAttribute('data-pms-value-type') === 'number'
+                        || str_contains($cellClasses, ' num ')
+                        || str_contains($cellClasses, ' number ');
+
+                    $cellStyle = ['gridSpan' => $colSpan, 'valign' => 'center'];
+                    if ($rowSpan > 1) {
+                        $cellStyle['vMerge'] = 'restart';
+                        $activeRowSpans[$colIdx] = ['left' => $rowSpan - 1, 'span' => $colSpan];
+                    }
+                    if (! $isSignatureTable && ($isHeader || $isTotalOrGroup || str_contains($cellClasses, ' srd-group '))) {
+                        $cellStyle['bgColor'] = $isHeader ? 'D9DEEA' : 'F8FAFC';
+                    }
+
+                    $alignment = 'left';
+                    if ($isHeader || $isSignatureTable || str_contains($cellClasses, ' center ') || str_contains($cellStyleAttr, 'text-align: center')) {
+                        $alignment = 'center';
+                    } elseif ($isNumber || str_contains($cellClasses, ' right ') || str_contains($cellStyleAttr, 'text-align: right')) {
+                        $alignment = 'right';
+                    }
+
+                    $bold = $isHeader || $isTotalOrGroup || $isSignatureTable
+                        || str_contains($cellClasses, ' bold ')
+                        || str_contains($cellClasses, ' subtotal ')
+                        || str_contains($cellClasses, ' srd-group ');
+
+                    $table->addCell(null, $cellStyle)->addText(
+                        $text,
+                        ['name' => 'Arial', 'size' => 8, 'bold' => $bold],
+                        ['alignment' => $alignment]
+                    );
+                    $colIdx += $colSpan;
+                }
+                $consumeSpans();
+            }
+        }
+
+        return $tablesRendered > 0;
+    }
+
+    private function appendNationalityWordTables(Section $section, string $html, callable $xmlText): bool
+    {
+        if ($html === '') {
+            return false;
+        }
+
+        $document = new DOMDocument();
+        if (! $document->loadHTML('<?xml encoding="UTF-8">'.$html, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) {
+            return false;
+        }
+
+        $xpath = new DOMXPath($document);
+        $tables = $xpath->query('//table[contains(concat(" ", normalize-space(@class), " "), " nationality-table ")]');
+        foreach ($tables as $index => $element) {
+            if ($index > 0) {
+                $section->addTextBreak();
+            }
+            $table = $section->addTable(['borderSize' => 4, 'borderColor' => '94A3B8', 'cellMargin' => 45]);
+            foreach ($xpath->query('./thead/tr | ./tbody/tr | ./tfoot/tr | ./tr', $element) as $row) {
+                $header = $row->parentNode->nodeName === 'thead';
+                $total = $row->parentNode->nodeName === 'tfoot';
+                $table->addRow(null, ['tblHeader' => $header, 'cantSplit' => true]);
+                foreach ($row->childNodes as $cell) {
+                    if (! $cell instanceof DOMElement || ! in_array($cell->tagName, ['td', 'th'], true)) {
+                        continue;
+                    }
+                    $span = max(1, (int) $cell->getAttribute('colspan'));
+                    $text = $xmlText(trim($cell->textContent));
+                    $number = $cell->getAttribute('data-pms-value-type') === 'number';
+                    $style = ['gridSpan' => $span, 'valign' => 'center'];
+                    if ($header || $total) {
+                        $style['bgColor'] = $header ? 'E2E8F0' : 'F8FAFC';
+                    }
+                    $alignment = $header ? 'center' : ($number ? 'right' : 'left');
+                    $table->addCell(null, $style)->addText($text, ['name' => 'Arial', 'size' => 8, 'bold' => $header || $total], ['alignment' => $alignment]);
+                }
+            }
+        }
+
+        return $tables->length > 0;
+    }
+
+    /**
+     * DomPDF ignores SVGs (both inline <svg> and data:image/svg+xml); convert TOTAL_REVENUE pies to GD PNGs.
+     */
+    private function rasterizeSvgDataImagesForTotalRevenue(string $html): string
+    {
+        return TotalRevenuePieRasterizer::rasterizeSvgDataImages($html);
+    }
+
+    private function extractTotalRevenuePiePngBinary(string $fragment): ?string
+    {
+        return TotalRevenuePieRasterizer::pngFromHtmlFragment($fragment);
+    }
+
+    private function renderPieSvgToPng(string $svg): ?string
+    {
+        return TotalRevenuePieRasterizer::renderPieSvgToPng($svg);
     }
 
     private function fields(array $data): array

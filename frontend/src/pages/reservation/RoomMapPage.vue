@@ -18,6 +18,7 @@ import RoomIcon from '@/components/RoomIcon.vue'
 import SingleDatePicker from '@/components/SingleDatePicker.vue'
 import DepositModal from './components/DepositModal.vue'
 import AvailableRoomsPage from './AvailableRoomsPage.vue'
+import RoomManagementPage from '@/pages/room-management/RoomManagementPage.vue'
 import RoomPlanPage from './RoomPlanPage.vue'
 import ShiftWorkPage from './ShiftWorkPage.vue'
 import LockRoomPage from './LockRoomPage.vue'
@@ -3384,6 +3385,11 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
               <!-- Tab 6: Quản Lý Đồ Thất Lạc LostAndFound -->
               <div v-else-if="currentTab === 'lost-found'" class="h-full overflow-hidden">
                 <LostAndFound />
+              </div>
+
+              <!-- Quản lý phòng: Thống kê phòng / Doanh thu -->
+              <div v-else-if="currentTab === 'manage-rooms'" class="h-full overflow-hidden">
+                <RoomManagementPage />
               </div>
 
               <!-- Tab 7: Tạo Đăng Ký CreateRegistrationPage -->

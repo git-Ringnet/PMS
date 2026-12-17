@@ -7,6 +7,7 @@ use App\Models\SystemBranch;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class ReportLookupController extends Controller
 {
@@ -20,12 +21,16 @@ class ReportLookupController extends Controller
             'outlets' => $this->outlets(),
             'companies' => $this->companies($search),
             'markets' => $this->markets($search),
+            'report-nationalities' => $this->reportNationalities(),
+            'report-guest-types' => $this->reportGuestTypes(),
+            'report-customer-sources' => $this->reportCustomerSources(),
             'bookings' => $this->bookings($search),
             'rooms' => $this->rooms($search),
             'room-classes' => $this->roomClasses(),
             'registration-statuses' => $this->registrationStatuses(),
             'users' => $this->users($search),
             'hotel-services' => $this->hotelServices($search),
+            'revenue-detail-services' => $this->hotelServices($search, includeRoom: true),
             'report-shifts' => $this->distinctServiceBillOptions('Ca'),
             'service-departments' => $this->serviceDepartments(),
             'sale-deposit-shifts' => $this->saleDepositShifts(),
@@ -75,7 +80,7 @@ class ReportLookupController extends Controller
                     ->orWhere('name', 'like', "%{$search}%");
             }))
             ->orderBy('name')
-            ->limit(200)
+            ->limit($search === '' ? 2000 : 500)
             ->get(['id', 'code', 'name'])
             ->map(fn ($company) => [
                 'value' => $company->id,
@@ -162,27 +167,137 @@ class ReportLookupController extends Controller
 
     private function users(string $search): array
     {
-        return User::query()
+        $optionsByKey = [];
+        $systemUsers = User::query()
             ->where('is_active_user', true)
-            ->when($search !== '', fn ($query) => $query->where(function ($nested) use ($search) {
-                $nested->where('username', 'like', "%{$search}%")
-                    ->orWhere('name', 'like', "%{$search}%")
-                    ->orWhere('employee_code', 'like', "%{$search}%");
-            }))
             ->orderBy('username')
-            ->limit(200)
-            ->get(['username', 'name'])
-            ->map(fn ($user) => [
-                'value' => $user->username,
-                'label' => trim("{$user->username} - {$user->name}", ' -'),
-            ])->all();
+            ->limit(500)
+            ->get(['username', 'name']);
+
+        foreach ($systemUsers as $user) {
+            $username = trim((string) ($user->username ?? ''));
+            if ($username === '') {
+                continue;
+            }
+            $optionsByKey[strtolower($username)] = [
+                'value' => $username,
+                'label' => trim("{$username} - {$user->name}", ' -'),
+            ];
+        }
+
+        // Include branch-level historical usernames (e.g. legacy SSMS staff / channels)
+        // missing from mysql_system so filters match sp_039/sp_094/sp_246/sp_134/sp_068.
+        $branchUsernames = [];
+        $collectColumn = static function (string $table, string $column) use (&$branchUsernames): void {
+            if (! Schema::hasTable($table) || ! Schema::hasColumn($table, $column)) {
+                return;
+            }
+            $values = DB::table($table)
+                ->whereNotNull($column)
+                ->where($column, '<>', '')
+                ->distinct()
+                ->limit(250)
+                ->pluck($column);
+            foreach ($values as $value) {
+                $trimmed = trim((string) $value);
+                if ($trimmed !== '') {
+                    $branchUsernames[strtolower($trimmed)] = $trimmed;
+                }
+            }
+        };
+
+        try {
+            $collectColumn('service_bills', 'Username');
+            $collectColumn('service_bills', 'CreatedUser');
+            $collectColumn('payments', 'created_by');
+            $collectColumn('payments', 'username');
+            $collectColumn('bookings', 'created_by');
+            $collectColumn('booking_rooms', 'updated_by');
+        } catch (\Throwable) {
+            // Keep lookup resilient when called against minimal test schemas.
+        }
+
+        $missingKeys = array_diff(array_keys($branchUsernames), array_keys($optionsByKey));
+        if ($missingKeys !== []) {
+            $inactiveNames = User::query()
+                ->whereIn('username', array_values(array_intersect_key($branchUsernames, array_flip($missingKeys))))
+                ->pluck('name', 'username')
+                ->all();
+            $inactiveByLower = [];
+            foreach ($inactiveNames as $uName => $displayName) {
+                $inactiveByLower[strtolower((string) $uName)] = (string) $displayName;
+            }
+
+            foreach ($missingKeys as $lowerKey) {
+                $rawUsername = $branchUsernames[$lowerKey];
+                $display = trim((string) ($inactiveByLower[$lowerKey] ?? ''));
+                $optionsByKey[$lowerKey] = [
+                    'value' => $rawUsername,
+                    'label' => $display !== '' ? trim("{$rawUsername} - {$display}", ' -') : $rawUsername,
+                ];
+            }
+        }
+
+        $options = array_values($optionsByKey);
+        if ($search !== '') {
+            $needle = mb_strtolower($search, 'UTF-8');
+            $options = array_values(array_filter($options, static function (array $item) use ($needle): bool {
+                return str_contains(mb_strtolower($item['value'], 'UTF-8'), $needle)
+                    || str_contains(mb_strtolower($item['label'], 'UTF-8'), $needle);
+            }));
+        }
+
+        usort($options, static fn (array $left, array $right): int => strcasecmp($left['value'], $right['value']));
+
+        return array_slice($options, 0, 500);
     }
 
-    private function hotelServices(string $search): array
+    private function reportNationalities(): array
     {
-        return DB::table('hotel_services')
+        return DB::table('nationalities')
+            ->whereNotNull('nationality_id')
+            ->where('nationality_id', '<>', '')
+            ->orderBy('nationality_name')
+            ->orderBy('id')
+            ->get(['nationality_id', 'nationality_name', 'nationality_name_en'])
+            ->unique('nationality_id')
+            ->map(fn ($item) => [
+                'value' => $item->nationality_id,
+                'label' => $item->nationality_name ?: ($item->nationality_name_en ?: $item->nationality_id),
+            ])
+            ->values()
+            ->all();
+    }
+
+    private function reportGuestTypes(): array
+    {
+        return DB::table('guest_types')
             ->where('is_active', true)
-            ->where('code', '<>', 'RM')
+            ->orderBy('order_index')
+            ->orderBy('name')
+            ->get(['id', 'name'])
+            ->map(fn ($type) => ['value' => (string) $type->id, 'label' => $type->name])
+            ->all();
+    }
+
+    private function reportCustomerSources(): array
+    {
+        return DB::table('customer_sources')
+            ->orderBy('code')
+            ->orderBy('id')
+            ->get(['id', 'code', 'name'])
+            ->map(fn ($source) => [
+                'value' => $source->id,
+                'label' => trim("{$source->code} - {$source->name}", ' -'),
+            ])
+            ->all();
+    }
+
+    private function hotelServices(string $search, bool $includeRoom = false): array
+    {
+        $options = DB::table('hotel_services')
+            ->where('is_active', true)
+            ->when(! $includeRoom, fn ($query) => $query->where('code', '<>', 'RM'))
             ->when($search !== '', fn ($query) => $query->where(function ($nested) use ($search) {
                 $nested->where('code', 'like', "%{$search}%")
                     ->orWhere('name', 'like', "%{$search}%");
@@ -194,6 +309,15 @@ class ReportLookupController extends Controller
                 'value' => $service->code,
                 'label' => trim("{$service->code} - {$service->name}", ' -'),
             ])->all();
+
+        if ($includeRoom && ! collect($options)->contains('value', 'BS')) {
+            $options[] = [
+                'value' => 'BS',
+                'label' => 'BS - Breakfast (bán lẻ)',
+            ];
+        }
+
+        return $options;
     }
 
     private function saleDepositShifts(): array
@@ -202,9 +326,14 @@ class ReportLookupController extends Controller
             ->whereNotNull('name')
             ->where('name', '<>', '')
             ->orderBy('id')
-            ->pluck('name')
-            ->unique()
-            ->map(fn (string $name) => ['value' => $name, 'label' => $name])
+            ->get(['name', 'start_time', 'end_time'])
+            ->unique('name')
+            ->map(fn ($shift) => [
+                'value' => $shift->name,
+                'label' => $shift->name,
+                'start_time' => $shift->start_time,
+                'end_time' => $shift->end_time,
+            ])
             ->values()
             ->all();
     }

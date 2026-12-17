@@ -4710,12 +4710,31 @@ class BookingController extends Controller
                 continue;
             }
 
-            $existing = \App\Models\BookingRoomService::where('booking_room_id', $room->id)
+            // Match the calendar date without rewriting a legacy service timestamp.
+            $existing = \App\Models\BookingRoomService::withTrashed()
+                ->whereDate('service_date', $dateStr)
+                ->where('booking_room_id', $room->id)
                 ->where('service_code', \App\Models\BookingRoomService::CODE_ROOM)
-                ->where('service_date', $dateStr)
+                ->orderByRaw('CASE WHEN deleted_at IS NULL THEN 0 ELSE 1 END')
+                ->orderBy('id')
                 ->first();
 
             if ($existing && $existing->is_posted == 1) {
+                continue;
+            }
+
+            $values = [
+                'service_name' => \App\Models\BookingRoomService::catalogName(\App\Models\BookingRoomService::CODE_ROOM, 'Dịch vụ phòng nghỉ'),
+                'quantity'     => 1,
+                'rate'         => $rate,
+                'department'   => 'FO',
+                'is_room'      => $existing && !$existing->trashed() ? (int) $existing->is_room : ($room->booking?->is_master_room_rate ? 0 : 1),
+                'is_posted'    => 0,
+                'deleted_at'   => null,
+                'created_by'   => Auth::user()?->username ?? 'system',
+            ];
+            if ($existing) {
+                $existing->update($values);
                 continue;
             }
 
@@ -4725,16 +4744,7 @@ class BookingController extends Controller
                     'service_code'    => \App\Models\BookingRoomService::CODE_ROOM,
                     'service_date'    => $dateStr,
                 ],
-                [
-                    'service_name' => \App\Models\BookingRoomService::catalogName(\App\Models\BookingRoomService::CODE_ROOM, 'Dịch vụ phòng nghỉ'),
-                    'quantity'     => 1,
-                    'rate'         => $rate,
-                    'department'   => 'FO',
-                    'is_room'      => $existing ? (int) $existing->is_room : ($room->booking?->is_master_room_rate ? 0 : 1),
-                    'is_posted'    => 0,
-                    'deleted_at'   => null,
-                    'created_by'   => Auth::user()?->username ?? 'system',
-                ]
+                $values
             );
         }
     }
@@ -4883,18 +4893,20 @@ class BookingController extends Controller
                 ->mapWithKeys(fn ($service) => [Carbon::parse($service->service_date)->toDateString() => (float) $service->rate]);
             $existingArr = $existingRoom->arrival_date ? Carbon::parse($existingRoom->arrival_date)->toDateString() : null;
             $existingDep = $existingRoom->departure_date ? Carbon::parse($existingRoom->departure_date)->toDateString() : null;
-            $existingRate = (float) $existingRoom->rate;
+            $existingRate = is_numeric($existingRoom->rate) ? (float) $existingRoom->rate : null;
             $clientDaily = $keepAgreedRate ? $this->clientDailyRoomPrices($detail) : [];
             foreach ($dailyPrices as $date => $price) {
+                $isSavedNight = $existingArr && $existingDep && $date >= $existingArr
+                    && ($date < $existingDep || ($existingRoom->is_day_use && $date === $existingArr));
                 if ($storedNightRates->has($date)) {
                     $dailyPrices[$date] = $storedNightRates->get($date);
                 } elseif ($keepAgreedRate && array_key_exists($date, $clientDaily)) {
                     $dailyPrices[$date] = $clientDaily[$date];
-                } elseif ($existingRate > 0 && ($keepAgreedRate || ($existingArr && $existingDep && $date >= $existingArr && ($date < $existingDep || ($existingRoom->is_day_use && $date === $existingArr))))) {
+                } elseif ($existingRate !== null && ($keepAgreedRate || $isSavedNight)) {
                     $dailyPrices[$date] = $existingRate;
                 }
             }
-            if ($existingRate > 0) {
+            if ($existingRate !== null) {
                 $firstRate = $existingRate;
             }
         } elseif (!$existingRoom && $keepAgreedRate) {

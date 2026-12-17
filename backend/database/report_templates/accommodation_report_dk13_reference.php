@@ -114,6 +114,81 @@ HTML;
         ];
     }
 
+    public function comparisonTableHtml(): string
+    {
+        return <<<'HTML'
+<table class="dk13-table">
+  <colgroup>
+    <col style="width:34%"><col style="width:21%"><col style="width:14%"><col style="width:14%"><col style="width:17%">
+  </colgroup>
+  <thead>
+    <tr>
+      <th rowspan="2">Quốc Tịch</th>
+      <th rowspan="2">Số Lượt Khách Lưu Trú</th>
+      <th colspan="2">So Với Kỳ Đối Chiếu</th>
+      <th rowspan="2">Ghi Chú</th>
+    </tr>
+    <tr><th>Tăng</th><th>Giảm</th></tr>
+  </thead>
+  <tbody>
+    <tr class="pms-detail-row" data-source="rows">
+      <td class="left" data-pms-value-type="string">{{row.Nationality}}</td>
+      <td class="num" data-pms-value-type="number">{{row.NumGuestCurrent|number}}</td>
+      <td class="num" data-pms-value-type="number">{{row.IncreaseCount|number}}</td>
+      <td class="num" data-pms-value-type="number">{{row.DecreaseCount|number}}</td>
+      <td></td>
+    </tr>
+  </tbody>
+  <tfoot>
+    <tr class="report-total-row">
+      <td class="left">Tổng Số</td>
+      <td class="num" data-pms-value-type="number">{{aggregate.rows.sum.NumGuestCurrent|number}}</td>
+      <td class="num" data-pms-value-type="number">{{aggregate.rows.sum.IncreaseCount|number}}</td>
+      <td class="num" data-pms-value-type="number">{{aggregate.rows.sum.DecreaseCount|number}}</td>
+      <td></td>
+    </tr>
+  </tfoot>
+</table>
+HTML;
+    }
+
+    public function comparisonTableBlock(): array
+    {
+        $counts = [
+            ['header' => 'Số Lượt Khách Lưu Trú', 'value' => 'row.NumGuestCurrent', 'width' => '21%'],
+            ['header' => 'Tăng', 'value' => 'row.IncreaseCount', 'width' => '14%'],
+            ['header' => 'Giảm', 'value' => 'row.DecreaseCount', 'width' => '14%'],
+        ];
+        $countColumns = array_map(static fn ($column) => $column + ['align' => 'right', 'format' => 'number', 'headerStyle' => ['textAlign' => 'center']], $counts);
+        $totals = array_map(static fn ($column) => [
+            'type' => 'binding', 'binding' => 'aggregate.rows.sum.'.substr($column['value'], 4),
+            'format' => 'number', 'align' => 'right',
+        ], $counts);
+
+        return [
+            'id' => 'dk13_table', 'type' => 'table', 'dataSource' => 'rows', 'tableType' => 'dynamic', 'tableStyle' => 'grid',
+            'tableClassName' => 'dk13-table', 'hasTwoTierHeader' => true,
+            'topHeader' => [
+                ['label' => '', 'colspan' => 2, 'align' => 'center'],
+                ['label' => 'So Với Kỳ Đối Chiếu', 'colspan' => 2, 'align' => 'center'],
+                ['label' => '', 'colspan' => 1, 'align' => 'center'],
+            ],
+            'columns' => [
+                ['header' => 'Quốc Tịch', 'value' => 'row.Nationality', 'width' => '34%', 'align' => 'left', 'headerStyle' => ['textAlign' => 'center']],
+                ...$countColumns,
+                ['header' => 'Ghi Chú', 'value' => 'row.Remarks', 'width' => '17%', 'align' => 'left', 'headerStyle' => ['textAlign' => 'center']],
+            ],
+            'customRows' => [[
+                'id' => 'dk13_total', 'scope' => 'table',
+                'cells' => [
+                    ['type' => 'text', 'content' => 'Tổng Số', 'align' => 'left'],
+                    ...$totals,
+                    ['type' => 'text', 'content' => ''],
+                ],
+            ]],
+        ];
+    }
+
     public function css(): string
     {
         return <<<'CSS'

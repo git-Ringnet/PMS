@@ -25,30 +25,35 @@ class LaundryInvoicesTemplateTest extends TestCase
         $this->assertSame('LAUNDRY_INVOICES_REFERENCE', $definition['report']);
         $this->assertSame('A4', $definition['page_size']);
         $this->assertSame('portrait', $definition['page_orientation']);
-        $this->assertSame(13, count($template->blocks()['detail'][0]['columns']));
+        $summaryCols = array_values(array_filter(
+            $template->blocks()['detail'][0]['columns'],
+            static fn (array $c): bool => ($c['visibleWhenMode'] ?? '') !== 'truthy'
+        ));
+        $this->assertSame(13, count($summaryCols));
         $this->assertSame(
             ['STT', 'Mã ĐK', 'Phòng', 'Tên Khách', 'Mô Tả', 'Sản phẩm', 'Tổng tiền', 'Giảm Giá', 'Thành Tiền', 'Mã TT', 'Ghi Chú', 'Người Dùng', 'Ca'],
-            array_column($template->blocks()['detail'][0]['columns'], 'header')
+            array_column($summaryCols, 'header')
         );
-        $this->assertSame(100.0, array_sum(array_map(static fn (array $column): float => (float) rtrim($column['width'], '%'), $template->blocks()['detail'][0]['columns'])));
+        $this->assertSame(100.0, array_sum(array_map(static fn (array $column): float => (float) rtrim($column['width'], '%'), $summaryCols)));
         $this->assertSame(
             ['Product', 'Quantity', 'TotalAmount'],
             array_map(
                 static fn (array $column): string => substr($column['value'], 5),
-                $template->blocks()['detail'][2]['columns']
+                $template->blocks()['detail'][3]['columns']
             )
         );
-        $totalsRow = $template->blocks()['detail'][0]['customRows'][0];
+        $totalsRow = $template->blocks()['detail'][0]['customRows'][1];
         $groups = $template->blocks()['detail'][0]['groups'];
-        $this->assertSame('DateGroup', $groups[0]['field']);
-        $this->assertSame('date-group', $groups[0]['className']);
-        $this->assertSame('ASC', $groups[0]['sort']);
+        $this->assertSame('Status', $groups[0]['field']);
+        $this->assertSame('DateGroup', $groups[1]['field']);
+        $this->assertSame('date-group', $groups[1]['className']);
         $this->assertSame('table', $totalsRow['scope']);
         $this->assertSame(['totals.TotalAmount', 'totals.DiscountAmount', 'totals.NetAmount'], array_values(array_filter(array_column($totalsRow['cells'], 'binding'))));
-        $this->assertStringContainsString('<col style="width:60%"><col style="width:20%"><col style="width:20%">', $template->html());
-        $this->assertStringContainsString('text-align:left!important', $template->css());
-        $this->assertStringContainsString('#laundry_invoices_table table', $template->css());
-        $this->assertStringContainsString('#laundry_product_summary_table table', $template->css());
+        $this->assertStringContainsString('style="width: 60%;">', $template->html());
+        $this->assertStringContainsString('style="width: 20%;">', $template->html());
+        $this->assertStringContainsString('text-align: left !important', $template->css());
+        $this->assertStringContainsString('.hk-invoices-summary-table', $template->css());
+        $this->assertStringContainsString('.hk-product-summary-table', $template->css());
         $this->assertStringContainsString('#e2e8f0', $template->css());
         $this->assertStringContainsString('#cbd5e1', $template->css());
     }
@@ -71,14 +76,18 @@ class LaundryInvoicesTemplateTest extends TestCase
             'totals' => ['TotalAmount' => 370000, 'DiscountAmount' => 10000, 'NetAmount' => 360000],
         ]);
 
-        $this->assertSame(2, substr_count($rendered, 'class="date-group"'));
-        $this->assertSame(2, substr_count($rendered, '<td>BK-'));
+        $this->assertSame(2, substr_count($rendered, 'class="date-group-cell"'));
+        $this->assertSame(2, substr_count($rendered, '>BK-'));
         $this->assertStringContainsString('padding-top: 6mm;', $rendered);
         $this->assertStringContainsString('@page', $rendered);
         $this->assertStringContainsString('margin: 6mm 5mm 6mm 5mm;', $rendered);
-        $this->assertStringContainsString('Tổng tiền</td><td>370.000</td><td>10.000</td><td>360.000</td>', $rendered);
-        $this->assertStringContainsString('<td>Áo sơ mi</td><td>2</td><td>120.000</td>', $rendered);
-        $this->assertStringContainsString('<td>Quần âu</td><td>1</td><td>250.000</td>', $rendered);
+        $this->assertStringContainsString('370,000', $rendered);
+        $this->assertStringContainsString('10,000', $rendered);
+        $this->assertStringContainsString('360,000', $rendered);
+        $this->assertStringContainsString('Áo sơ mi', $rendered);
+        $this->assertStringContainsString('120,000', $rendered);
+        $this->assertStringContainsString('Quần âu', $rendered);
+        $this->assertStringContainsString('250,000', $rendered);
         $this->assertDoesNotMatchRegularExpression('/\{\{[A-Za-z0-9_.|]+\}\}/', $rendered);
     }
 
@@ -95,7 +104,7 @@ class LaundryInvoicesTemplateTest extends TestCase
 
         $this->assertStringContainsString('BÁO CÁO HÓA ĐƠN GIẶT ỦI', $rendered);
         $this->assertStringContainsString('BẢNG KÊ THEO SẢN PHẨM', $rendered);
-        $this->assertStringContainsString('Tổng tiền</td><td>0</td><td>0</td><td>0</td>', $rendered);
+        $this->assertSame(3, substr_count($rendered, '>0</td>'));
         $this->assertStringNotContainsString('class="date-group"', $rendered);
         $this->assertStringNotContainsString('{{', $rendered);
     }

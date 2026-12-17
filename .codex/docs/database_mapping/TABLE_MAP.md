@@ -103,9 +103,10 @@
 |---|---|---|---|
 | `booking_statuses` | `SP1309` | Đã xác minh | Các mã `0,1,2,3,4,100` phải được giữ nguyên. |
 | `registration_statuses` | `SP1311` | Đã xác minh | Map `BookingStatusId`, availability và cutoff. |
-| `bookings` | `SP2000` | Đã xác minh | Giữ legacy ID để map toàn bộ bảng con. `WalkIn` → `legacy_walk_in` chỉ để phân loại khách trong popup Công suất. `module` lưu mã `SALE/FO/HK`; `is_service_only` là cờ runtime không map legacy. Booking kỹ thuật cho Room `0%` có `is_internal=1` không thay khóa import. |
-| `booking_rooms` | `SP2100` | Đã xác minh | Giữ legacy room-rental ID; map booking/phòng theo dữ liệu legacy; `Username` → `created_by`; migration/API khởi tạo dòng folio runtime cho Room `0%` có `is_internal=1` chưa có liên kết active, không gắn bill legacy; `room_class_id` lấy từ Room và không ghi đè dữ liệu import hiện có. |
-| `guests` | `SP2300` | Đã xác minh | Giữ mã khách legacy; chuẩn hóa danh mục quốc tịch/giấy tờ riêng. |
+| `bookings` | `SP2000` | Đã xác minh | Giữ legacy ID để map toàn bộ bảng con. `WalkIn` → `legacy_walk_in` chỉ để phân loại khách trong popup Công suất; `Provide2` (`'1'`/`1`) → `has_vat` dùng cho lọc hóa đơn có VAT/hóa đơn gốc (`sp_094`). `module` lưu mã `SALE/FO/HK`; `is_service_only` là cờ runtime không map legacy. Booking kỹ thuật cho Room `0%` có `is_internal=1` không thay khóa import. |
+| `booking_rooms` | `SP2100` | Đã xác minh | Giữ legacy room-rental ID; map booking/phòng theo dữ liệu legacy; `Username` → `created_by`; `CreatedDate`+`CreatedHour` → `created_at`, `UpdatedDate`+`UpdatedHour` → `updated_at` phục vụ nhật ký đặt/hủy `sp_246`; `Pack4` → `original_room_class_id` (lấy phần `<RoomClassId>-<RoomFormId>` trước dấu `,` và kiểm tra tồn tại trong `room_classes`); migration/API khởi tạo dòng folio runtime cho Room `0%` có `is_internal=1` chưa có liên kết active, không gắn bill legacy; `room_class_id` lấy từ Room và không ghi đè dữ liệu import hiện có. |
+| `guests` | `SP2300` | Đã xác minh | Giữ mã khách legacy; chuẩn hóa danh mục quốc tịch/giấy tờ riêng; `province` ưu tiên `SP2300.Province` và fallback `SP2300.AsmProvince` (`asmprovince.fullName` / `provinces.id` 1..63). |
+| `guest_types` | `SP8042` | Đã xác minh | Danh mục loại khách (`Ma` 1..8: VIP 1..4, HoneyMoon, RegularGuest, FirstVisit, Birthday); upsert theo `Ma` khi file `SP8042` tồn tại trong gói import. |
 | `booking_room_guests` | `SP2200` | Đã xác minh | Map phòng thuê và khách bằng legacy ID. |
 | `booking_children` | `SP2400` | Một phần | Hồ sơ trẻ em; giữ mã trẻ legacy để liên kết dữ liệu phòng và ăn sáng. |
 | `booking_room_children` | `SP2500` | Một phần | Liên kết trẻ em-phòng thuê và lịch sử đến/đi; các cột original/breakfast/infant chưa xác minh đầy đủ. |
@@ -134,9 +135,9 @@
 
 | Bảng mới | Bảng legacy | Trạng thái | Ghi chú import |
 |---|---|---|---|
-| `service_bills` | `SP3000` | Đã xác minh | Giữ `Ma`, ngày dịch vụ, mã bộ phận `DepartmentId`, thuế/phí snapshot, chủ sở hữu gốc/hiện tại, status và audit chuyển/hủy; `employee_code` là runtime nullable, không suy diễn khi import. |
+| `service_bills` | `SP3000` | Đã xác minh | Giữ `Ma`, ngày dịch vụ (`Date` + index `service_bills_date_index`, `service_bills_rental_room_id1_index`), mã bộ phận `DepartmentId`, thuế/phí snapshot, chủ sở hữu gốc/hiện tại, status và audit chuyển/hủy; `employee_code` là runtime nullable, không suy diễn khi import. |
 | `service_bill_details` | `SP3001` | Đã xác minh | Giữ khóa kép `BillServiceId + Ma` và chi tiết thuế/phí. |
-| `payments` | `SP3002` | Đã xác minh | `SP3002.Ma` lưu tại `legacy_id`; giữ DPR/AP, owner hiện tại, payment/reversal, VAT và snapshot AC cần cho `sp_212`. `sp_294` dùng `legacy_pack5` chỉ làm cờ Đã trả, không tính số dư. |
+| `payments` | `SP3002` | Đã xác minh | `SP3002.Ma` lưu tại `legacy_id` (thêm index `payments_payment_id_index`, `payments_date_index`); giữ DPR/AP, owner hiện tại, `CreatedDate`/`UpdatedDate` → `created_at`/`updated_at`, payment/reversal, VAT và snapshot AC cần cho `sp_212`. `sp_294` dùng `legacy_pack5` chỉ làm cờ Đã trả, không tính số dư. |
 | `sales_invoices` | `SP3003` | Một phần | Lưu tập cột header đã xác minh cần cho `sp_212`; các owner/key legacy là scalar nullable, chưa tạo FK runtime. |
 | `room_night_bills` | `SP3004` | Đã xác minh | `BillId` → `bill_id`; `IsRoomNight` → `is_room_night`. |
 | `payment_debt_settlements` | `SP3007` | Một phần | `SP3007.Ma` lưu tại `legacy_id`, `PaymentTableID` giữ tại `legacy_payment_table_id`; liên kết runtime cần đối chiếu khi import. `sp_294` giữ số dư âm khi thanh toán vượt nợ. |

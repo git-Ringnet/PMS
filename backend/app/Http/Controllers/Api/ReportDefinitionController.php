@@ -578,17 +578,30 @@ class ReportDefinitionController extends Controller
             'parameter_ui_schema' => [$presence, 'array'],
             'parameter_ui_schema.*.name' => 'required|string|max:128',
             'parameter_ui_schema.*.label' => 'nullable|string|max:255',
-            'parameter_ui_schema.*.control' => 'nullable|in:text,number,date,date-range,datetime-local,select,multi-select,radio,checkbox,pill-toggle,hidden',
+            'parameter_ui_schema.*.control' => 'nullable|in:text,number,date,time,date-range,datetime-local,select,multi-select,radio,checkbox,pill-toggle,hidden',
             'parameter_ui_schema.*.required' => 'nullable|boolean',
             'parameter_ui_schema.*.default' => 'nullable',
             'parameter_ui_schema.*.options' => 'nullable|array',
-            'parameter_ui_schema.*.options_source' => 'nullable|string|in:areas,outlets,companies,markets,bookings,rooms,room-classes,registration-statuses,users,hotel-services,report-shifts,service-departments,rate-codes,branches,sale-deposit-shifts,sale-deposit-departments',
+            'parameter_ui_schema.*.options_source' => 'nullable|string|in:areas,outlets,companies,markets,bookings,rooms,room-classes,registration-statuses,users,hotel-services,report-shifts,service-departments,rate-codes,branches,sale-deposit-shifts,sale-deposit-departments,report-nationalities,report-guest-types,report-customer-sources,revenue-detail-services',
             'parameter_ui_schema.*.range_end_parameter' => 'nullable|string|max:128',
             'parameter_ui_schema.*.empty_label' => 'nullable|string|max:100',
             'parameter_ui_schema.*.placeholder' => 'nullable|string|max:100',
-            'parameter_ui_schema.*.layout' => 'nullable|string|max:32',
+            'parameter_ui_schema.*.layout' => ['nullable', function (string $attribute, mixed $value, \Closure $fail): void {
+                if (! is_string($value) && ! is_array($value)) {
+                    $fail('Cấu hình layout tham số phải là chuỗi hoặc đối tượng.');
+                }
+            }],
             'parameter_ui_schema.*.active_label' => 'nullable|string|max:100',
             'parameter_ui_schema.*.inactive_label' => 'nullable|string|max:100',
+            'parameter_ui_schema.*.visible_when' => 'nullable|array',
+            'parameter_ui_schema.*.disabled_when' => 'nullable|array',
+            'parameter_ui_schema.*.ui_only' => 'nullable|boolean',
+            'parameter_ui_schema.*.requires_multiple_branches' => 'nullable|boolean',
+            'parameter_ui_schema.*.linked_report_code' => 'nullable|string|max:128',
+            'parameter_ui_schema.*.view_mode' => 'nullable|boolean',
+            'parameter_ui_schema.*.view_mode_when' => 'nullable|array',
+            'parameter_ui_schema.*.maps_to' => 'nullable|array',
+            'parameter_ui_schema.*.cascade_default_times' => 'nullable|array',
             'parameter_ui_schema.*.cascade_shift_times' => 'nullable|array',
             'parameter_ui_schema.*.cascade_shift_times.from' => 'required_with:parameter_ui_schema.*.cascade_shift_times|string|max:128',
             'parameter_ui_schema.*.cascade_shift_times.to' => 'required_with:parameter_ui_schema.*.cascade_shift_times|string|max:128',
@@ -664,8 +677,11 @@ class ReportDefinitionController extends Controller
             $css .= '\n.summary-table { width: 100% !important; margin-left: 0 !important; margin-right: 0 !important; }';
         }
 
+        $cashierCheckout = $reportDefinition?->code === 'RECEPTION_CASHIER_SHIFT'
+            && array_key_exists('CheckoutBookingCode', $data['rows'][0] ?? []);
+
         return $this->renderer->render(
-            $this->markBookingReferences($template->content_html ?? '', $reportDefinition),
+            $this->markBookingReferences($template->content_html ?? '', $reportDefinition, $cashierCheckout),
             $css,
             $data,
             [
@@ -684,15 +700,20 @@ class ReportDefinitionController extends Controller
      * double click. `Booking` is a composite label, so it links by BookingId.
      * Bindings inside tag attributes are left untouched.
      */
-    private function markBookingReferences(string $html, ?ReportDefinition $reportDefinition = null): string
+    private function markBookingReferences(string $html, ?ReportDefinition $reportDefinition = null, bool $cashierCheckout = false): string
     {
         $fields = ['BookingId', 'BookingCode', 'BookingCode1', 'booking_code', 'CodeBooking', 'MaBooking', 'Booking'];
+        if ($reportDefinition?->code === 'BOOKING_LOG_BY_TIME') {
+            $fields[] = 'BookingID';
+        }
         $pattern = '/\{\{row\.(' . implode('|', $fields) . ')(?:\|[^}]*)?\}\}/';
-        $extraAttrs = $reportDefinition?->code === 'COMPANY_DEBT'
-            ? ' data-pms-target="checkout" data-pms-room="{{row.CheckoutRoomId}}" data-pms-room-no="{{row.Room}}"'
-            : '';
+        $extraAttrs = match (true) {
+            $reportDefinition?->code === 'COMPANY_DEBT' => ' data-pms-target="checkout" data-pms-room="{{row.CheckoutRoomId}}" data-pms-room-no="{{row.Room}}"',
+            $cashierCheckout || $reportDefinition?->code === 'SERVICE_REVENUE_DETAIL' => ' data-pms-target="checkout" data-pms-room="{{row.CheckoutRoomId}}"',
+            default => '',
+        };
 
-        return preg_replace_callback($pattern, function (array $matches) use ($html, $extraAttrs): string {
+        return preg_replace_callback($pattern, function (array $matches) use ($html, $extraAttrs, $cashierCheckout): string {
             [$placeholder, $offset] = $matches[0];
             $before = substr($html, 0, $offset);
             $lastOpen = strrpos($before, '<');
@@ -700,6 +721,9 @@ class ReportDefinitionController extends Controller
                 return $placeholder;
             }
             $reference = $matches[1][0] === 'Booking' ? 'BookingId' : $matches[1][0];
+            if ($cashierCheckout && $reference === 'MaBooking') {
+                $reference = 'CheckoutBookingCode';
+            }
 
             return '<span class="pms-booking-ref" data-pms-booking="{{row.' . $reference . '}}"' . $extraAttrs . '>' . $placeholder . '</span>';
         }, $html, -1, $count, PREG_OFFSET_CAPTURE) ?? $html;
@@ -763,6 +787,7 @@ class ReportDefinitionController extends Controller
                 'required' => $ui['required'] ?? ($parameter['required'] ?? false),
                 'ui_only' => (bool) ($ui['ui_only'] ?? ! $sourceSchema->has($name)),
                 'visible_when' => $ui['visible_when'] ?? null,
+                'disabled_when' => $ui['disabled_when'] ?? null,
                 'maps_to' => $ui['maps_to'] ?? null,
                 'selection_group' => $ui['selection_group'] ?? null,
                 'linked_report_code' => $ui['linked_report_code'] ?? null,
@@ -770,7 +795,7 @@ class ReportDefinitionController extends Controller
                 'view_mode_when' => $ui['view_mode_when'] ?? null,
                 'configured' => $configured->has($name),
             ];
-            foreach (['empty_label', 'cascade_shift_times', 'active_label', 'inactive_label'] as $optionalKey) {
+            foreach (['empty_label', 'cascade_shift_times', 'cascade_default_times', 'active_label', 'inactive_label'] as $optionalKey) {
                 if (array_key_exists($optionalKey, $ui)) {
                     $serialized[$optionalKey] = $ui[$optionalKey];
                 }

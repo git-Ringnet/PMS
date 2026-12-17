@@ -53,9 +53,8 @@ class CompanyDebtTemplateTest extends TestCase
         $this->assertStringContainsString('<img src="/trusted/logo.png" alt="Logo">', $rendered);
         $this->assertStringContainsString('BÁO CÁO CÔNG NỢ CÔNG TY', $rendered);
         $this->assertStringContainsString('Công nợ tối đa: 5.000.000', $rendered);
-        $this->assertStringContainsString('<td colspan="2" class="money company-group-total-value">200.000</td>', $rendered);
-        $this->assertStringContainsString('<td colspan="2" class="money company-group-total-value">100.000</td>', $rendered);
-        $this->assertStringContainsString('<td class="money">300.000</td><td class="money">100.000</td><td class="money">200.000</td>', $rendered);
+        $this->assertStringNotContainsString('company-group-total-value', $rendered);
+        $this->assertStringContainsString('<tr class="company-total-row"><td colspan="3" class="total-label">Tổng</td><td colspan="2" class="money">300.000</td><td colspan="2" class="remaining-label">Số tiền còn nợ</td><td colspan="3" class="money">200.000</td></tr>', $rendered);
         $this->assertStringContainsString('<td class="total-label">Tổng</td><td class="money">300.000</td><td class="money">100.000</td><td class="money">200.000</td>', $rendered);
 
         $this->assertStringContainsString('&lt;script&gt;alert(&apos;x&apos;)&lt;/script&gt;', $rendered);

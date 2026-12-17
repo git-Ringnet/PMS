@@ -110,13 +110,13 @@ return new class
                         'blocks' => [[
                             'id' => 'sales_invoices_hotel_info',
                             'type' => 'text',
-                            'content' => '<div class="hotel-information" style="text-align: right; font-size: 10px; line-height: 1.5;">'
+                            'content' => '<div class="hotel-information" style="text-align: right; font-size: 12px; line-height: 1.5;">'
                                 .'<div><b>Địa chỉ:</b> {{hotel.address}}</div>'
                                 .'<div><b>Nhân viên:</b> {{report.generated_by}}</div>'
                                 .'</div>',
                             'style' => [
                                 'textAlign' => 'right',
-                                'fontSize' => '10px',
+                                'fontSize' => '12px',
                                 'marginTop' => '0px',
                                 'marginBottom' => '0px',
                                 'marginLeft' => '0px',
@@ -166,10 +166,10 @@ return new class
             [
                 'id' => 'sales_invoices_period',
                 'type' => 'text',
-                'content' => '<p class="period" style="text-align: center; font-size: 10px; margin: 2px 0 10px 0;"><b>Ngày:</b> {{parameters.p_from_date}} &nbsp; ~ &nbsp; {{parameters.p_to_date}}</p>',
+                'content' => '<p class="period" style="text-align: center; font-size: 12px; margin: 2px 0 10px 0;"><b>Ngày:</b> {{parameters.p_from_date}} &nbsp; ~ &nbsp; {{parameters.p_to_date}}</p>',
                 'style' => [
                     'textAlign' => 'center',
-                    'fontSize' => '10px',
+                    'fontSize' => '12px',
                     'marginTop' => '2px',
                     'marginBottom' => '10px',
                     'marginLeft' => '0px',
@@ -194,7 +194,7 @@ return new class
                     'tableClassName' => 'sales-invoices-table',
                     'style' => [
                         'width' => '100%',
-                        'fontSize' => '9.5px',
+                        'fontSize' => '12px',
                         'borderCollapse' => 'collapse',
                         'marginTop' => '4px',
                         'marginBottom' => '0px',
@@ -240,7 +240,7 @@ return new class
                                     'backgroundColor' => '#ffffff',
                                     'color' => '#2e7d32',
                                     'borderColor' => '#aeb5c0',
-                                    'fontSize' => '9.5px',
+                                    'fontSize' => '12px',
                                     'fontWeight' => 'bold',
                                     'style' => [
                                         'backgroundColor' => '#ffffff',
@@ -248,7 +248,7 @@ return new class
                                         'border' => '1px solid #aeb5c0',
                                         'padding' => '4px 6px',
                                         'fontWeight' => 'bold',
-                                        'fontSize' => '9.5px',
+                                        'fontSize' => '12px',
                                     ],
                                 ],
                             ],
@@ -272,7 +272,7 @@ return new class
                                     'backgroundColor' => '#ffffff',
                                     'color' => '#2e7d32',
                                     'borderColor' => '#aeb5c0',
-                                    'fontSize' => '9.5px',
+                                    'fontSize' => '12px',
                                     'fontWeight' => 'bold',
                                     'style' => [
                                         'backgroundColor' => '#ffffff',
@@ -280,7 +280,7 @@ return new class
                                         'border' => '1px solid #aeb5c0',
                                         'padding' => '4px 6px',
                                         'fontWeight' => 'bold',
-                                        'fontSize' => '9.5px',
+                                        'fontSize' => '12px',
                                     ],
                                 ],
                             ],
@@ -296,35 +296,35 @@ return new class
                             'className' => 'day-subtotal-row',
                             'cells' => [
                                 ['id' => 'sub_blank', 'type' => 'text', 'content' => '', 'colspan' => 3, 'align' => 'center',
-                                 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '9.5px',
-                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'padding' => '3px 4px', 'fontSize' => '9.5px']],
+                                 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '12px',
+                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'padding' => '3px 4px', 'fontSize' => '12px']],
                                 ['id' => 'sub_qty', 'type' => 'text', 'content' => 'Số lượng:', 'colspan' => 1, 'align' => 'center',
-                                 'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '9.5px',
-                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'textAlign' => 'center']],
+                                 'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '12px',
+                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '12px', 'textAlign' => 'center']],
                                 ['id' => 'sub_label', 'type' => 'text', 'content' => 'Tổng của Ngày', 'colspan' => 3, 'align' => 'right',
-                                 'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '9.5px',
-                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'textAlign' => 'right']],
+                                 'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '12px',
+                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '12px', 'textAlign' => 'right']],
                                 ['id' => 'sub_amount', 'type' => 'text', 'content' => '{{group.sum.Amount|number}}', 'colspan' => 1, 'align' => 'right',
-                                 'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '9.5px',
-                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'textAlign' => 'right']],
+                                 'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '12px',
+                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '12px', 'textAlign' => 'right']],
                                 ['id' => 'sub_cash', 'type' => 'text', 'content' => '{{group.sum.Cash|number}}', 'colspan' => 1, 'align' => 'right',
-                                 'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '9.5px',
-                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'textAlign' => 'right']],
+                                 'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '12px',
+                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '12px', 'textAlign' => 'right']],
                                 ['id' => 'sub_card', 'type' => 'text', 'content' => '{{group.sum.Card|number}}', 'colspan' => 1, 'align' => 'right',
-                                 'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '9.5px',
-                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'textAlign' => 'right']],
+                                 'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '12px',
+                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '12px', 'textAlign' => 'right']],
                                 ['id' => 'sub_voucher', 'type' => 'text', 'content' => '{{group.sum.Voucher|number}}', 'colspan' => 1, 'align' => 'right',
-                                 'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '9.5px',
-                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'textAlign' => 'right']],
+                                 'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '12px',
+                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '12px', 'textAlign' => 'right']],
                                 ['id' => 'sub_city', 'type' => 'text', 'content' => '{{group.sum.City|number}}', 'colspan' => 1, 'align' => 'right',
-                                 'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '9.5px',
-                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'textAlign' => 'right']],
+                                 'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '12px',
+                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '12px', 'textAlign' => 'right']],
                                 ['id' => 'sub_dpcash', 'type' => 'text', 'content' => '{{group.sum.DPCash|number}}', 'colspan' => 1, 'align' => 'right',
-                                 'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '9.5px',
-                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'textAlign' => 'right']],
+                                 'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '12px',
+                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '12px', 'textAlign' => 'right']],
                                 ['id' => 'sub_dpcard', 'type' => 'text', 'content' => '{{group.sum.DPCard|number}}', 'colspan' => 1, 'align' => 'right',
-                                 'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '9.5px',
-                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'textAlign' => 'right']],
+                                 'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '12px',
+                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '12px', 'textAlign' => 'right']],
                             ],
                         ],
                         [
@@ -335,29 +335,29 @@ return new class
                             'className' => 'report-grand-total-row',
                             'cells' => [
                                 ['id' => 'gt_label', 'type' => 'text', 'content' => 'Tổng:', 'colspan' => 7, 'align' => 'right',
-                                 'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '9.5px',
-                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'textAlign' => 'right']],
+                                 'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '12px',
+                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '12px', 'textAlign' => 'right']],
                                 ['id' => 'gt_amount', 'type' => 'binding', 'binding' => 'aggregate.rows.sum.Amount', 'colspan' => 1, 'align' => 'right', 'format' => 'number',
-                                 'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '9.5px',
-                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'textAlign' => 'right']],
+                                 'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '12px',
+                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '12px', 'textAlign' => 'right']],
                                 ['id' => 'gt_cash', 'type' => 'binding', 'binding' => 'aggregate.rows.sum.Cash', 'colspan' => 1, 'align' => 'right', 'format' => 'number',
-                                 'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '9.5px',
-                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'textAlign' => 'right']],
+                                 'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '12px',
+                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '12px', 'textAlign' => 'right']],
                                 ['id' => 'gt_card', 'type' => 'binding', 'binding' => 'aggregate.rows.sum.Card', 'colspan' => 1, 'align' => 'right', 'format' => 'number',
-                                 'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '9.5px',
-                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'textAlign' => 'right']],
+                                 'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '12px',
+                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '12px', 'textAlign' => 'right']],
                                 ['id' => 'gt_voucher', 'type' => 'binding', 'binding' => 'aggregate.rows.sum.Voucher', 'colspan' => 1, 'align' => 'right', 'format' => 'number',
-                                 'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '9.5px',
-                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'textAlign' => 'right']],
+                                 'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '12px',
+                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '12px', 'textAlign' => 'right']],
                                 ['id' => 'gt_city', 'type' => 'binding', 'binding' => 'aggregate.rows.sum.City', 'colspan' => 1, 'align' => 'right', 'format' => 'number',
-                                 'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '9.5px',
-                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'textAlign' => 'right']],
+                                 'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '12px',
+                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '12px', 'textAlign' => 'right']],
                                 ['id' => 'gt_dpcash', 'type' => 'binding', 'binding' => 'aggregate.rows.sum.DPCash', 'colspan' => 1, 'align' => 'right', 'format' => 'number',
-                                 'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '9.5px',
-                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'textAlign' => 'right']],
+                                 'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '12px',
+                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '12px', 'textAlign' => 'right']],
                                 ['id' => 'gt_dpcard', 'type' => 'binding', 'binding' => 'aggregate.rows.sum.DPCard', 'colspan' => 1, 'align' => 'right', 'format' => 'number',
-                                 'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '9.5px',
-                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'textAlign' => 'right']],
+                                 'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '12px',
+                                 'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '12px', 'textAlign' => 'right']],
                             ],
                         ],
                     ],
@@ -389,7 +389,7 @@ return new class
                     'tableClassName' => 'sales-invoices-allocation-table',
                     'style' => [
                         'width' => '100%',
-                        'fontSize' => '9.5px',
+                        'fontSize' => '12px',
                         'borderCollapse' => 'collapse',
                         'marginTop' => '0px',
                         'marginBottom' => '14px',
@@ -411,8 +411,8 @@ return new class
                             'value' => 'item.Method',
                             'width' => '34%',
                             'align' => 'left',
-                            'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '4px 6px', 'fontSize' => '9.5px', 'color' => '#111111'],
-                            'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'left', 'padding' => '4px 6px', 'fontSize' => '9.5px', 'color' => '#111111'],
+                            'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '4px 6px', 'fontSize' => '12px', 'color' => '#111111'],
+                            'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'left', 'padding' => '4px 6px', 'fontSize' => '12px', 'color' => '#111111'],
                         ],
                         [
                             'header' => 'Thu Ngân',
@@ -420,8 +420,8 @@ return new class
                             'width' => '22%',
                             'align' => 'right',
                             'format' => 'number',
-                            'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '4px 6px', 'fontSize' => '9.5px', 'color' => '#111111'],
-                            'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'right', 'padding' => '4px 6px', 'fontSize' => '9.5px', 'color' => '#111111'],
+                            'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '4px 6px', 'fontSize' => '12px', 'color' => '#111111'],
+                            'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'right', 'padding' => '4px 6px', 'fontSize' => '12px', 'color' => '#111111'],
                         ],
                         [
                             'header' => 'Đặt Cọc',
@@ -429,8 +429,8 @@ return new class
                             'width' => '22%',
                             'align' => 'right',
                             'format' => 'number',
-                            'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '4px 6px', 'fontSize' => '9.5px', 'color' => '#111111'],
-                            'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'right', 'padding' => '4px 6px', 'fontSize' => '9.5px', 'color' => '#111111'],
+                            'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '4px 6px', 'fontSize' => '12px', 'color' => '#111111'],
+                            'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'right', 'padding' => '4px 6px', 'fontSize' => '12px', 'color' => '#111111'],
                         ],
                         [
                             'header' => 'Tổng Theo C.ty',
@@ -438,8 +438,8 @@ return new class
                             'width' => '22%',
                             'align' => 'right',
                             'format' => 'number',
-                            'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '4px 6px', 'fontSize' => '9.5px', 'color' => '#111111'],
-                            'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'right', 'padding' => '4px 6px', 'fontSize' => '9.5px', 'color' => '#111111'],
+                            'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '4px 6px', 'fontSize' => '12px', 'color' => '#111111'],
+                            'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'right', 'padding' => '4px 6px', 'fontSize' => '12px', 'color' => '#111111'],
                         ],
                     ],
                     'customRows' => [
@@ -451,14 +451,14 @@ return new class
                             'className' => 'allocation-total-row',
                             'cells' => [
                                 ['id' => 'alloc_spacer', 'type' => 'text', 'content' => '', 'colspan' => 2, 'align' => 'center',
-                                 'backgroundColor' => '#d9deea', 'borderColor' => '#aeb5c0', 'fontSize' => '9.5px',
-                                 'style' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'padding' => '4px 6px', 'fontSize' => '9.5px']],
+                                 'backgroundColor' => '#d9deea', 'borderColor' => '#aeb5c0', 'fontSize' => '12px',
+                                 'style' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'padding' => '4px 6px', 'fontSize' => '12px']],
                                 ['id' => 'alloc_total_label', 'type' => 'text', 'content' => 'Tổng Theo C.ty', 'colspan' => 1, 'align' => 'right',
-                                 'fontWeight' => 'bold', 'backgroundColor' => '#d9deea', 'borderColor' => '#aeb5c0', 'fontSize' => '9.5px',
-                                 'style' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '4px 6px', 'fontSize' => '9.5px', 'textAlign' => 'right']],
+                                 'fontWeight' => 'bold', 'backgroundColor' => '#d9deea', 'borderColor' => '#aeb5c0', 'fontSize' => '12px',
+                                 'style' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '4px 6px', 'fontSize' => '12px', 'textAlign' => 'right']],
                                 ['id' => 'alloc_total_val', 'type' => 'binding', 'binding' => 'aggregate.currency_allocations.sum.TotalAmount', 'colspan' => 1, 'align' => 'right', 'format' => 'number',
-                                 'fontWeight' => 'bold', 'backgroundColor' => '#d9deea', 'borderColor' => '#aeb5c0', 'fontSize' => '9.5px',
-                                 'style' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '4px 6px', 'fontSize' => '9.5px', 'textAlign' => 'right']],
+                                 'fontWeight' => 'bold', 'backgroundColor' => '#d9deea', 'borderColor' => '#aeb5c0', 'fontSize' => '12px',
+                                 'style' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '4px 6px', 'fontSize' => '12px', 'textAlign' => 'right']],
                             ],
                         ],
                     ],
@@ -476,56 +476,56 @@ return new class
                 'value' => 'row.BillID',
                 'width' => '5%',
                 'align' => 'center',
-                'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'color' => '#111111'],
-                'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'color' => '#2e7d32', 'fontWeight' => '500'],
+                'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '12px', 'color' => '#111111'],
+                'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'padding' => '3px 4px', 'fontSize' => '12px', 'color' => '#2e7d32', 'fontWeight' => '500'],
             ],
             [
                 'header' => 'Mã TT',
                 'value' => 'row.PaymentID',
                 'width' => '5%',
                 'align' => 'center',
-                'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'color' => '#111111'],
-                'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'color' => '#111111'],
+                'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '12px', 'color' => '#111111'],
+                'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'padding' => '3px 4px', 'fontSize' => '12px', 'color' => '#111111'],
             ],
             [
                 'header' => 'Ngày',
                 'value' => 'row.InvoiceDateFormatted',
                 'width' => '7%',
                 'align' => 'center',
-                'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'color' => '#111111'],
-                'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'color' => '#111111'],
+                'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '12px', 'color' => '#111111'],
+                'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'padding' => '3px 4px', 'fontSize' => '12px', 'color' => '#111111'],
             ],
             [
                 'header' => 'Phòng',
                 'value' => 'row.Room',
                 'width' => '5%',
                 'align' => 'center',
-                'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'color' => '#111111'],
-                'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'color' => '#111111'],
+                'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '12px', 'color' => '#111111'],
+                'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'padding' => '3px 4px', 'fontSize' => '12px', 'color' => '#111111'],
             ],
             [
                 'header' => 'MÃ VAT',
                 'value' => 'row.VATNo',
                 'width' => '9%',
                 'align' => 'center',
-                'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'color' => '#111111'],
-                'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'color' => '#111111'],
+                'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '12px', 'color' => '#111111'],
+                'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'padding' => '3px 4px', 'fontSize' => '12px', 'color' => '#111111'],
             ],
             [
                 'header' => 'Khách',
                 'value' => 'row.GuestName',
                 'width' => '16%',
                 'align' => 'left',
-                'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'color' => '#111111'],
-                'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'left', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'color' => '#111111'],
+                'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '12px', 'color' => '#111111'],
+                'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'left', 'padding' => '3px 4px', 'fontSize' => '12px', 'color' => '#111111'],
             ],
             [
                 'header' => 'Công Ty',
                 'value' => 'row.CompanyName',
                 'width' => '10%',
                 'align' => 'left',
-                'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'color' => '#111111'],
-                'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'left', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'color' => '#111111'],
+                'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '12px', 'color' => '#111111'],
+                'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'left', 'padding' => '3px 4px', 'fontSize' => '12px', 'color' => '#111111'],
             ],
             [
                 'header' => 'Doanh Thu',
@@ -533,8 +533,8 @@ return new class
                 'width' => '7%',
                 'align' => 'right',
                 'format' => 'number',
-                'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'color' => '#111111'],
-                'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'right', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'color' => '#111111'],
+                'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '12px', 'color' => '#111111'],
+                'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'right', 'padding' => '3px 4px', 'fontSize' => '12px', 'color' => '#111111'],
             ],
             [
                 'header' => 'Tiền Mặt',
@@ -542,8 +542,8 @@ return new class
                 'width' => '6%',
                 'align' => 'right',
                 'format' => 'number',
-                'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'color' => '#111111'],
-                'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'right', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'color' => '#111111'],
+                'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '12px', 'color' => '#111111'],
+                'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'right', 'padding' => '3px 4px', 'fontSize' => '12px', 'color' => '#111111'],
             ],
             [
                 'header' => 'CK/Thẻ',
@@ -551,8 +551,8 @@ return new class
                 'width' => '6%',
                 'align' => 'right',
                 'format' => 'number',
-                'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'color' => '#111111'],
-                'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'right', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'color' => '#111111'],
+                'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '12px', 'color' => '#111111'],
+                'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'right', 'padding' => '3px 4px', 'fontSize' => '12px', 'color' => '#111111'],
             ],
             [
                 'header' => 'Voucher Miễn Phí',
@@ -560,8 +560,8 @@ return new class
                 'width' => '6%',
                 'align' => 'right',
                 'format' => 'number',
-                'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'color' => '#111111'],
-                'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'right', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'color' => '#111111'],
+                'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '12px', 'color' => '#111111'],
+                'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'right', 'padding' => '3px 4px', 'fontSize' => '12px', 'color' => '#111111'],
             ],
             [
                 'header' => 'City Ledger',
@@ -569,8 +569,8 @@ return new class
                 'width' => '6%',
                 'align' => 'right',
                 'format' => 'number',
-                'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'color' => '#111111'],
-                'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'right', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'color' => '#111111'],
+                'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '12px', 'color' => '#111111'],
+                'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'right', 'padding' => '3px 4px', 'fontSize' => '12px', 'color' => '#111111'],
             ],
             [
                 'header' => 'Đặt Cọc Tiền Mặt',
@@ -578,8 +578,8 @@ return new class
                 'width' => '6%',
                 'align' => 'right',
                 'format' => 'number',
-                'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'color' => '#111111'],
-                'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'right', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'color' => '#111111'],
+                'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '12px', 'color' => '#111111'],
+                'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'right', 'padding' => '3px 4px', 'fontSize' => '12px', 'color' => '#111111'],
             ],
             [
                 'header' => 'Đặt Cọc Bằng Thẻ',
@@ -587,8 +587,8 @@ return new class
                 'width' => '6%',
                 'align' => 'right',
                 'format' => 'number',
-                'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'color' => '#111111'],
-                'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'right', 'padding' => '3px 4px', 'fontSize' => '9.5px', 'color' => '#111111'],
+                'headerStyle' => ['backgroundColor' => '#d9deea', 'border' => '1px solid #aeb5c0', 'textAlign' => 'center', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '12px', 'color' => '#111111'],
+                'cellStyle' => ['border' => '1px solid #aeb5c0', 'textAlign' => 'right', 'padding' => '3px 4px', 'fontSize' => '12px', 'color' => '#111111'],
             ],
         ];
     }
@@ -597,14 +597,14 @@ return new class
     {
         return <<<'CSS'
 body {
-    font-family: Arial, Helvetica, sans-serif;
+    font-family: Roboto, Arial, Helvetica, sans-serif;
     color: #111;
-    font-size: 9.5px;
+    font-size: 12px;
 }
 .sales-invoices-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 9.5px;
+    font-size: 12px;
     line-height: 1.25;
     margin-top: 4px;
 }
@@ -636,7 +636,7 @@ body {
     width: 55%;
     margin: 0 auto;
     border-collapse: collapse;
-    font-size: 9.5px;
+    font-size: 12px;
 }
 .sales-invoices-allocation-table th,
 .sales-invoices-allocation-table td {
@@ -764,13 +764,13 @@ CSS;
             $html .= "    <tr>\n";
             $subColumns = array_slice($columns, 8); // Columns 8..13 (Tiền Mặt, CK/Thẻ, Voucher, City, DPCash, DPCard)
             foreach ($subColumns as $col) {
-                $html .= '      <th style="text-align: '.($col['align'] ?? 'center').';">'.($col['header'] ?? '').'</th>'."\n";
+                $html .= '      <th style="text-align: center;">'.($col['header'] ?? '').'</th>'."\n";
             }
             $html .= "    </tr>\n";
         } else {
             $html .= "    <tr>\n";
             foreach ($columns as $col) {
-                $html .= '      <th style="text-align: '.($col['align'] ?? 'center').';">'.($col['header'] ?? '').'</th>'."\n";
+                $html .= '      <th style="text-align: center;">'.($col['header'] ?? '').'</th>'."\n";
             }
             $html .= "    </tr>\n";
         }

@@ -122,6 +122,79 @@ HTML;
         ];
     }
 
+    public function registrationTableHtml(): string
+    {
+        $columns = $this->registrationTableBlock()['columns'];
+        $html = '<table class="dk14-table"><colgroup>';
+        foreach ($columns as $column) {
+            $html .= '<col style="width:'.$column['width'].'">';
+        }
+        $html .= <<<'HTML'
+</colgroup><thead>
+<tr>
+  <th rowspan="2">STT</th><th rowspan="2">Họ Và Tên Khách Lưu Trú</th>
+  <th colspan="2">Ngày, Tháng, Năm Sinh</th><th rowspan="2">Quốc Tịch</th>
+  <th rowspan="2">CC/CCCD/HC<br>Số, Ngày Cấp, Nơi Cấp</th><th rowspan="2">Nơi Thường Trú</th>
+  <th colspan="2">Thời Gian Lưu Trú</th><th rowspan="2">Số Buồng/Phòng</th>
+  <th rowspan="2">Người Thông Báo Và Thời Gian</th><th rowspan="2">Cán Bộ Tiếp Nhận</th><th rowspan="2">Ghi Chú</th>
+</tr>
+<tr><th>Nam</th><th>Nữ</th><th>Đến</th><th>Đi</th></tr>
+</thead><tbody><tr class="pms-detail-row" data-source="rows">
+HTML;
+        foreach ($columns as $column) {
+            $type = $column['value'] === 'row.STT' ? 'number' : 'string';
+            $html .= '<td class="'.$column['align'].'" data-pms-value-type="'.$type.'">{{'.$column['value'].'}}</td>';
+        }
+
+        return $html.'</tr></tbody><tfoot><tr class="report-total-row">'
+            .'<td colspan="12" class="right">Tổng Số Khách Đăng Ký</td>'
+            .'<td class="num" data-pms-value-type="number">{{summary.row_count}}</td>'
+            .'</tr></tfoot></table>';
+    }
+
+    public function registrationTableBlock(): array
+    {
+        $fields = [
+            ['STT', 'STT', '3%', 'center'],
+            ['Họ Và Tên Khách Lưu Trú', 'FullName', '12%', 'left'],
+            ['Nam', 'MaleBirthday', '7%', 'center'],
+            ['Nữ', 'FemaleBirthday', '7%', 'center'],
+            ['Quốc Tịch', 'FirstNameNationality', '7%', 'left'],
+            ['CC/CCCD/HC', 'IdentityDocument', '9%', 'left'],
+            ['Nơi Thường Trú', 'Address', '9%', 'left'],
+            ['Đến', 'ArrivalStamp', '8%', 'center'],
+            ['Đi', 'DepartureStamp', '8%', 'center'],
+            ['Số Buồng/Phòng', 'NumOfRoom', '6%', 'center'],
+            ['Người Thông Báo Và Thời Gian', 'NotificationContact', '10%', 'left'],
+            ['Cán Bộ Tiếp Nhận', 'NotificationRecipient', '9%', 'left'],
+            ['Ghi Chú', 'RegistrationRemarks', '5%', 'left'],
+        ];
+        $columns = array_map(static fn ($field) => [
+            'header' => $field[0], 'value' => 'row.'.$field[1], 'width' => $field[2], 'align' => $field[3],
+            'headerStyle' => ['textAlign' => 'center'],
+        ], $fields);
+
+        return [
+            'id' => 'dk14_table', 'type' => 'table', 'dataSource' => 'rows', 'tableType' => 'dynamic', 'tableStyle' => 'grid',
+            'tableClassName' => 'dk14-table', 'hasTwoTierHeader' => true,
+            'topHeader' => [
+                ['label' => '', 'colspan' => 2, 'align' => 'center'],
+                ['label' => 'Ngày, Tháng, Năm Sinh', 'colspan' => 2, 'align' => 'center'],
+                ['label' => '', 'colspan' => 3, 'align' => 'center'],
+                ['label' => 'Thời Gian Lưu Trú', 'colspan' => 2, 'align' => 'center'],
+                ['label' => '', 'colspan' => 4, 'align' => 'center'],
+            ],
+            'columns' => $columns,
+            'customRows' => [[
+                'id' => 'dk14_total', 'scope' => 'table',
+                'cells' => [
+                    ['type' => 'text', 'content' => 'Tổng Số Khách Đăng Ký', 'colspan' => 12, 'align' => 'right'],
+                    ['type' => 'binding', 'binding' => 'summary.row_count', 'format' => 'number', 'align' => 'right'],
+                ],
+            ]],
+        ];
+    }
+
     public function css(): string
     {
         return <<<'CSS'

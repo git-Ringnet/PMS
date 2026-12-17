@@ -1244,6 +1244,7 @@ foreach ($jobs as $sourceKey => $targetDb) {
                 'is_git' => 0,
                 'is_day_use' => trim((string) ($r['DayUse'] ?? '')) === '1' ? 1 : 0,
                 'breakfast_included' => ((float) ($r['BreakfastIncluded'] ?? 0)) > 0 ? 1 : 0,
+                'has_vat' => trim((string) ($r['Provide2'] ?? '')) === '1' ? 1 : 0,
                 'is_master_room_rate' => (int) ($r['MasterFolio'] ?? 0),
                 'legacy_walk_in' => $r['WalkIn'],
                 'company_id' => ($rawComp > 0 && isset($compSet[$rawComp])) ? $rawComp : null,
@@ -1308,6 +1309,13 @@ foreach ($jobs as $sourceKey => $targetDb) {
                 'booking_id' => $bkId,
                 'room_number' => $validRoomNo,
                 'room_class_id' => ($rcId && isset($rcSet[$rcId])) ? $rcId : null,
+                'original_room_class_id' => (static function ($raw, array $rcSet): ?string {
+                    $clean = explode(',', trim((string) ($raw ?? '')), 2)[0];
+                    if ($clean === '' || ! preg_match('/^([0-9]+)(?:-[0-9]+)?$/', $clean, $m)) {
+                        return null;
+                    }
+                    return isset($rcSet[(int) $m[1]]) ? $clean : null;
+                })($r['Pack4'] ?? null, $rcSet),
                 'RoomKind' => $r['RoomKind'] !== null ? (int) $r['RoomKind'] : null,
                 'arrival_date' => $arr,
                 'departure_date' => $dep,
@@ -1336,11 +1344,59 @@ foreach ($jobs as $sourceKey => $targetDb) {
                 'updated_by' => $str($r['UpdatedUser'] ?? null, 255),
                 'check_in_user' => $str($r['UsernameCheckIn'] ?? null, 100),
                 'check_out_user' => $str($r['UsernameCheckout'] ?? null, 100),
-                'created_at' => $now,
-                'updated_at' => $now,
+                'created_at' => $combineDateAndTime($r['CreatedDate'] ?? null, $r['CreatedHour'] ?? null) ?? $now,
+                'updated_at' => $combineDateAndTime($r['UpdatedDate'] ?? null, $r['UpdatedHour'] ?? null) ?? $now,
             ];
         }
         $recordStat('booking_rooms', count($sp2100), $chunkInsert($db, 'booking_rooms', $brRows));
+
+        // 22a. guest_types (optional SP8042 upsert) & province lookup (provinces + optional asmprovince)
+        $sp8042 = $loadJsonTable($sourceDir, 'SP8042');
+        if ($sp8042 !== []) {
+            $gtUpserted = 0;
+            foreach ($sp8042 as $r) {
+                $gtId = (int) ($r['Ma'] ?? 0);
+                $gtName = $str($r['GuestType'] ?? null, 100);
+                if ($gtId <= 0 || $gtName === null) {
+                    continue;
+                }
+                $gtCode = preg_replace('/\s+/', '', $gtName) ?: ('GT' . $gtId);
+                $existingGt = $db->table('guest_types')->where('id', $gtId)->first();
+                if ($existingGt) {
+                    $db->table('guest_types')->where('id', $gtId)->update([
+                        'name' => $gtName,
+                        'order_index' => $gtId,
+                        'is_active' => 1,
+                        'updated_at' => $now,
+                    ]);
+                } else {
+                    $db->table('guest_types')->insert([
+                        'id' => $gtId,
+                        'code' => mb_substr($gtCode, 0, 20, 'UTF-8'),
+                        'name' => $gtName,
+                        'description' => $gtName,
+                        'order_index' => $gtId,
+                        'is_active' => 1,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ]);
+                }
+                $gtUpserted++;
+            }
+            $recordStat('guest_types', count($sp8042), $gtUpserted);
+        }
+
+        $provinceById = [];
+        foreach ($db->table('provinces')->get(['id', 'name']) as $provRow) {
+            $provinceById[(int) $provRow->id] = $str($provRow->name ?? null, 100);
+        }
+        foreach ($loadJsonTable($sourceDir, 'asmprovince') as $asmRow) {
+            $asmId = (int) ($asmRow['id'] ?? 0);
+            $asmName = $str($asmRow['fullName'] ?? ($asmRow['name'] ?? null), 100);
+            if ($asmId > 0 && $asmName !== null) {
+                $provinceById[$asmId] = $asmName;
+            }
+        }
 
         // 22. guests (SP2300)
         $sp2300 = $loadJsonTable($sourceDir, 'SP2300');
@@ -1375,7 +1431,8 @@ foreach ($jobs as $sourceKey => $targetDb) {
                 'email' => $str($r['Email'] ?? null, 150),
                 'address' => $str($r['Address'] ?? null, 500),
                 'guest_type' => $str($r['GuestType'] ?? null, 50),
-                'province' => $str($r['Province'] ?? null, 100),
+                'province' => $str($r['Province'] ?? null, 100)
+                    ?? (($asmId = is_numeric($r['AsmProvince'] ?? null) ? (int) $r['AsmProvince'] : 0) > 0 ? ($provinceById[$asmId] ?? null) : null),
                 'district' => $str($r['District'] ?? null, 100),
                 'ward' => $str($r['Ward'] ?? null, 100),
                 'visa_no' => $str($r['Visa'] ?? null, 50),
@@ -1483,7 +1540,8 @@ foreach ($jobs as $sourceKey => $targetDb) {
                 'gender' => $r['Gender'] !== null ? max(0, min(255, (int) $r['Gender'])) : null,
                 'phone' => $str($r['Phone'] ?? null, 20),
                 'email' => $str($r['Email'] ?? null, 150),
-                'province' => $str($r['Province'] ?? null, 100),
+                'province' => $str($r['Province'] ?? null, 100)
+                    ?? (($asmId = is_numeric($r['AsmProvince'] ?? null) ? (int) $r['AsmProvince'] : 0) > 0 ? ($provinceById[$asmId] ?? null) : null),
                 'district' => $str($r['District'] ?? null, 100),
                 'ward' => $str($r['Ward'] ?? null, 100),
                 'visa_no' => $str($r['Visa'] ?? null, 50),
@@ -2022,8 +2080,8 @@ foreach ($jobs as $sourceKey => $targetDb) {
                 'legacy_payment_total_amount0' => $r['PaymentTotalAmount0'] !== null ? (float) $r['PaymentTotalAmount0'] : null,
                 'legacy_payment_currency0' => $str($r['PaymentCurrency0'] ?? null, 3),
                 'legacy_pack5' => $str($r['Pack5'] ?? null, 50),
-                'created_at' => $now,
-                'updated_at' => $now,
+                'created_at' => $combineDateAndTime($r['CreatedDate'] ?? null, $r['CreatedHour'] ?? null) ?? $now,
+                'updated_at' => $combineDateAndTime($r['UpdatedDate'] ?? null, $r['UpdatedHour'] ?? null) ?? $now,
             ];
         }
         $recordStat('payments', count($sp3002), $chunkInsert($db, 'payments', $payRows));
