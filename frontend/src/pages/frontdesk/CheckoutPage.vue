@@ -4,6 +4,7 @@ import { checkoutStayStatusLabel } from '@/utils/checkout-stay-status'
 import { checkoutServiceDescription } from '@/utils/checkout-service-description'
 import { ref, computed, onMounted, onUnmounted, onActivated, onDeactivated, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { frontdeskModulePath } from '@/utils/module-route'
 import {
   Plus,
   PlusSquare,
@@ -57,6 +58,10 @@ const isSaleInvoiceReadOnly = computed(() => (
   || String(route.path || '').replace(/\/$/u, '') === '/reservation'
   || String(route.query.module || '').toLowerCase() === 'sale'
   || ['1', 'true'].includes(String(route.query.readOnly || '').toLowerCase())
+))
+// Dòng 448: module Quản lý cho chọn bộ phận thanh toán FO hoặc AC (mặc định FO); Lễ tân chỉ có FO.
+const paymentDepartmentOptions = computed(() => (
+  String(route.path || '').startsWith('/reports') ? ['FO', 'AC'] : ['FO']
 ))
 const loadCheckoutInvoiceCapability = async () => {
   checkoutInvoiceMutationAllowed.value = false
@@ -3875,7 +3880,7 @@ const openRegistrationFromCheckout = () => {
   const isSaleContext = String(route.path || '').startsWith('/reservation')
     || String(route.query.module || '').toLowerCase() === 'sale'
   router.push({
-    path: isSaleContext ? '/reservation' : '/frontdesk',
+    path: isSaleContext ? '/reservation' : frontdeskModulePath(route.path),
     query: { tab: 'create-res', bookingCode: selectedBooking.value.code }
   })
 }
@@ -5237,6 +5242,7 @@ onUnmounted(() => {
       :totalDepositAmount="currentFolioDepositTotal"
       :serviceBillIds="currentFolioUnpaidServiceBillIds"
       :systemDate="systemDate"
+      :departmentOptions="paymentDepartmentOptions"
       @close="showPaymentModal = false" 
       @success="handlePaymentSuccess"
     />

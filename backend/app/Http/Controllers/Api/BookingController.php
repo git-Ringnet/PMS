@@ -831,7 +831,7 @@ class BookingController extends Controller
 
                 // 3. Tạo bản ghi cọc trong bảng payments nếu có
                 if ($request->has('deposit_details') && is_array($request->deposit_details)) {
-                    $depositDepartmentId = ModuleCode::normalize($validated['module'] ?? null) === ModuleCode::FRONTDESK
+                    $depositDepartmentId = ModuleCode::rule($validated['module'] ?? null) === ModuleCode::FRONTDESK
                         ? ModuleCode::FRONTDESK
                         : 'MR';
                     foreach ($request->deposit_details as $dep) {
@@ -2226,8 +2226,8 @@ class BookingController extends Controller
             ->value('value');
 
         if ($checkModuleConfig === '1' || $checkModuleConfig === 1) {
-            $currentModule = ModuleCode::normalize($request->input('current_module', ModuleCode::RESERVATION));
-            $bookingModule = ModuleCode::normalize($booking->module, ModuleCode::RESERVATION);
+            $currentModule = ModuleCode::rule($request->input('current_module', ModuleCode::RESERVATION));
+            $bookingModule = ModuleCode::rule($booking->module, ModuleCode::RESERVATION);
 
             if ($bookingModule === ModuleCode::RESERVATION && $currentModule === ModuleCode::FRONTDESK) {
                 return response()->json([

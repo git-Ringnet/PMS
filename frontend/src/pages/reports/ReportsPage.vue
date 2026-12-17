@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { frontdeskModulePath } from '@/utils/module-route'
 import { useAuthStore } from '@/stores/auth-store'
 import { useReportStore } from '@/stores/report-store'
 import http from '@/services/http'
@@ -822,11 +823,12 @@ const openBookingFromReport = (payload) => {
   if (isObject && payload.target === 'checkout') {
     const query = { tab: 'checkout', bookingCode }
     if (payload.roomId) query.roomId = payload.roomId
-    const checkoutTarget = router.resolve({ path: '/frontdesk', query })
+    const checkoutTarget = router.resolve({ path: frontdeskModulePath(route.path), query })
     window.open(checkoutTarget.href, '_blank', 'noopener')
     return
   }
-  const path = route.path.startsWith('/frontdesk') ? '/frontdesk' : '/reservation'
+  // Dòng 448: đang ở module Quản lý thì mở Tạo đăng ký của chính module Quản lý
+  const path = route.path.startsWith('/frontdesk') || route.path.startsWith('/reports') ? frontdeskModulePath(route.path) : '/reservation'
   const target = router.resolve({ path, query: { tab: 'create-res', bookingCode } })
   window.open(target.href, '_blank', 'noopener')
 }

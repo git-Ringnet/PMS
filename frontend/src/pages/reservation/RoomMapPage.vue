@@ -36,7 +36,7 @@ import ReportsPage from '@/pages/reports/ReportsPage.vue'
 import GeneralSearchPage from '@/pages/frontdesk/GeneralSearchPage.vue'
 import CheckoutPage from '@/pages/frontdesk/CheckoutPage.vue'
 import ActivityLogTab from '@/pages/system/components/ActivityLogTab.vue'
-import { isRoomMapRouteOwned, moduleContextFromPath, resolveModulePath } from '@/utils/module-route'
+import { frontdeskModulePath, isRoomMapRouteOwned, moduleContextFromPath, resolveModulePath } from '@/utils/module-route'
 import { useHkStore } from '@/stores/hk-store'
 import { compareRooms } from '@/utils/hk-room-status'
 import { EXACT_POSITION_VERSION, resolveExactPosition, useExactLayout } from '@/utils/room-map-exact'
@@ -65,7 +65,12 @@ const getQueryParam = (name) => {
 // và sơ đồ phòng nhận nhầm module, bấm menu không đổi màn (phải F5).
 const props = defineProps({ modulePath: { type: String, default: '' } })
 const ownerModulePath = props.modulePath || resolveModulePath(route.path)
-const routeTab = () => route.query.tab || getQueryParam('tab') || 'room-map'
+// Dòng 448: ở module Quản lý (/reports) trang này chỉ dùng cho Tạo đăng ký; không có tab = Tổng quan.
+const routeTab = () => {
+  const tab = route.query.tab || getQueryParam('tab')
+  if (ownerModulePath === '/reports') return tab || 'overview'
+  return tab || 'room-map'
+}
 const currentTab = ref(routeTab())
 // Dòng 404: các tab giữ lại khi chuyển tab (KeepAlive), quay lại không tải lại
 const KEPT_TABS = { history: ActivityLogTab, search: GeneralSearchPage, 'lock-room': LockRoomPage }
@@ -1551,7 +1556,7 @@ function handleRoomDoubleClick(room) {
   closeContextMenu()
 
   router.push({
-    path: moduleContext.value === 'frontdesk' ? '/frontdesk' : '/reservation',
+    path: moduleContext.value === 'frontdesk' ? frontdeskModulePath(ownerModulePath) : '/reservation',
     query: {
       ...route.query,
       tab: 'create-res',
@@ -2324,7 +2329,7 @@ function triggerMenuItem(actionName) {
       return
     }
     router.push({
-      path: '/frontdesk',
+      path: frontdeskModulePath(ownerModulePath),
       query: { tab: 'create-res', bookingCode: room.booking_code, notification: 'true' }
     })
     closeContextMenu()
@@ -2354,7 +2359,7 @@ function triggerMenuItem(actionName) {
     const room = contextMenu.value.room
     if (room && room.booking_code) {
       router.push({
-        path: '/frontdesk',
+        path: frontdeskModulePath(ownerModulePath),
         query: {
           tab: 'checkout',
           bookingCode: room.booking_code,
@@ -2375,7 +2380,7 @@ function triggerMenuItem(actionName) {
     const room = contextMenu.value.room
     if (room && room.booking_code) {
       router.push({
-        path: '/frontdesk',
+        path: frontdeskModulePath(ownerModulePath),
         query: {
           tab: 'checkout',
           bookingCode: room.booking_code

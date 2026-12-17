@@ -7,6 +7,8 @@ final class ModuleCode
     public const RESERVATION = 'SALE';
     public const FRONTDESK = 'FO';
     public const HOUSEKEEPING = 'HK';
+    // Dòng 448: module Báo cáo quản lý (/reports). Lưu riêng vào bookings.module, nghiệp vụ chạy như Lễ tân.
+    public const MANAGE = 'MANAGE';
 
     public static function normalize(?string $value, string $default = self::RESERVATION): string
     {
@@ -14,8 +16,20 @@ final class ModuleCode
             'sale', 'reservation' => self::RESERVATION,
             'fo', 'frontdesk', 'reception' => self::FRONTDESK,
             'hk', 'housekeeping' => self::HOUSEKEEPING,
+            'manage', 'reports', 'mgmt' => self::MANAGE,
             default => $default,
         };
+    }
+
+    /**
+     * Module dùng để áp luật nghiệp vụ: module Quản lý thao tác giống hệt Lễ tân (dòng 448),
+     * chỉ khác giá trị lưu ở bookings.module.
+     */
+    public static function rule(?string $value, string $default = self::RESERVATION): string
+    {
+        $module = self::normalize($value, $default);
+
+        return $module === self::MANAGE ? self::FRONTDESK : $module;
     }
 
     /**
@@ -35,6 +49,6 @@ final class ModuleCode
 
     public static function allowed(): array
     {
-        return [self::RESERVATION, self::FRONTDESK, self::HOUSEKEEPING];
+        return [self::RESERVATION, self::FRONTDESK, self::HOUSEKEEPING, self::MANAGE];
     }
 }

@@ -42,7 +42,8 @@ const routes = [
   {
     path: '/reports',
     name: 'Reports',
-    component: () => import('@/pages/reports/ReportsPage.vue'),
+    // Dòng 448: module Quản lý có đủ màn hình của thanh menu (Tổng quan, Quản lý phòng, Tạo đăng ký, Trả phòng, Báo cáo, Lịch sử)
+    component: () => import('@/pages/reports/ManagementPage.vue'),
     meta: { title: 'Báo cáo quản lý - PMS', permission: 'mgmt.report.view' },
   },
   {
