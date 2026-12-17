@@ -517,6 +517,29 @@ class AvailabilityController extends Controller
     }
 
     /**
+     * Dòng 615: số phòng đã có đăng ký khác hoặc đang bị khóa trong giai đoạn [đến, đi)?
+     * GET /availability/room-conflict?room_number=304&arrival_date=Y-m-d&departure_date=Y-m-d
+     */
+    public function roomConflict(Request $request)
+    {
+        $data = $request->validate([
+            'room_number'    => 'required|string|max:20',
+            'arrival_date'   => 'required|date',
+            'departure_date' => 'required|date|after_or_equal:arrival_date',
+        ]);
+
+        $conflict = $this->avService->findRoomNumberConflict($data['room_number'], $data['arrival_date'], $data['departure_date']);
+        $locked = !$conflict && $this->avService->hasBlockingLock($data['room_number'], $data['arrival_date'], $data['departure_date']);
+
+        return response()->json([
+            'success'      => true,
+            'conflict'     => (bool) $conflict || $locked,
+            'locked'       => $locked,
+            'booking_code' => $conflict?->booking?->booking_code,
+        ]);
+    }
+
+    /**
      * Chi tiết dữ liệu của một ô trong lưới availability.
      * GET /availability/details?date=YYYY-MM-DD&metric=AV&room_class_id=1
      */

@@ -297,4 +297,62 @@ class GeneralSearchBookingRoomTabsTest extends TestCase
         $this->assertSame(2, $data['total']);
         $this->assertSame(3, $data['room_total']);
     }
+
+    public function test_row410_moved_room_shows_root_room_info_with_final_departure(): void
+    {
+        // 201 (ở 04->06) chuyển sang 202 ngày 06, rồi 202 chuyển sang 301 ngày 08. Khách trả phòng 10.
+        $booking = $this->booking('chuyen phong', '2026-09-04', '2026-09-10', Booking::STATUS_CHECKIN);
+        DB::table('booking_statuses')->insertOrIgnore(['id' => 100, 'name' => 'Moved']);
+        $a = $this->room($booking, ['room_number' => '201', 'arrival_date' => '2026-09-04', 'departure_date' => '2026-09-06', 'rate' => 700000, 'adults' => 2, 'status' => BookingRoom::STATUS_MOVED]);
+        $b = $this->room($booking, ['room_number' => '202', 'arrival_date' => '2026-09-06', 'departure_date' => '2026-09-08', 'rate' => 800000, 'adults' => 1, 'status' => BookingRoom::STATUS_MOVED]);
+        $c = $this->room($booking, ['room_number' => '301', 'arrival_date' => '2026-09-08', 'departure_date' => '2026-09-10', 'rate' => 900000, 'adults' => 1, 'status' => BookingRoom::STATUS_CHECKED_IN]);
+        $a->forceFill(['move_room' => $b->id])->saveQuietly();
+        $b->forceFill(['move_room' => $c->id])->saveQuietly();
+
+        $rooms = $this->bookingRows()[$booking->booking_code]['rooms'];
+
+        $this->assertCount(1, $rooms);
+        $this->assertSame('201', $rooms[0]['room_number']);
+        $this->assertSame('2026-09-04', $rooms[0]['arrival_date']);
+        $this->assertSame('2026-09-10', $rooms[0]['departure_date']);
+        $this->assertSame(6, (int) $rooms[0]['nights']);
+        $this->assertSame(2, (int) $rooms[0]['adults']);
+        $this->assertEquals(700000, $rooms[0]['rate']);
+        $this->assertSame(BookingRoom::STATUS_CHECKED_IN, (int) $rooms[0]['room_status']);
+    }
+
+    public function test_row410_rate_code_master_room_charges_are_not_counted_twice(): void
+    {
+        // Phòng gán rate code: tiền phòng nằm ở Phiếu Tổng (is_room = 0). Đêm đã post bill RM thì dòng
+        // tiền phòng kế hoạch chưa post cùng đêm không được cộng thêm (GAL16: 24,460,000 thay vì 12,150,000).
+        $booking = $this->booking('BK rate code', '2026-09-01', '2026-09-04', Booking::STATUS_CHECKIN);
+        $room = $this->room($booking, ['room_number' => '209', 'rate_code' => 'ROH', 'status' => BookingRoom::STATUS_CHECKED_IN]);
+        foreach (['2026-09-01', '2026-09-02', '2026-09-03'] as $date) {
+            $bill = $this->bill($room, 'RM', $date, 600000, ['RegisterID2' => $booking->id]);
+            BookingRoomService::create(['booking_room_id' => $room->id, 'service_code' => 'RM', 'service_name' => 'Tiền phòng', 'service_date' => $date, 'quantity' => 1, 'rate' => 600000, 'total_amount' => 600000, 'is_room' => 0, 'is_posted' => 0]);
+        }
+
+        $group = collect($this->roomTab()['data'])->firstWhere('booking_id', $booking->id);
+
+        $this->assertEquals(1800000, $group['service_total']);
+        $this->assertEquals(0, $group['rooms'][0]['service_total']);
+    }
+
+    public function test_row410_room_moved_on_arrival_day_keeps_root_room_and_counts_nights_from_root_arrival(): void
+    {
+        // Chuyển ngay ngày đến: phòng gốc 0 đêm (04->04), phòng mới 04->06 -> hiển thị phòng gốc, 2 đêm.
+        $booking = $this->booking('chuyen cung ngay', '2026-09-04', '2026-09-06', Booking::STATUS_CHECKIN);
+        DB::table('booking_statuses')->insertOrIgnore(['id' => 100, 'name' => 'Moved']);
+        $a = $this->room($booking, ['room_number' => '201', 'arrival_date' => '2026-09-04', 'departure_date' => '2026-09-04', 'status' => BookingRoom::STATUS_MOVED, 'adults' => 2]);
+        $b = $this->room($booking, ['room_number' => '202', 'arrival_date' => '2026-09-04', 'departure_date' => '2026-09-06', 'status' => BookingRoom::STATUS_CHECKED_IN, 'adults' => 1]);
+        $a->forceFill(['move_room' => $b->id])->saveQuietly();
+
+        $rooms = $this->bookingRows()[$booking->booking_code]['rooms'];
+
+        $this->assertCount(1, $rooms);
+        $this->assertSame('201', $rooms[0]['room_number']);
+        $this->assertSame(2, (int) $rooms[0]['nights']);
+        $this->assertSame(2, (int) $rooms[0]['adults']);
+        $this->assertSame('2026-09-06', $rooms[0]['departure_date']);
+    }
 }
