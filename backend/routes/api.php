@@ -673,6 +673,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\EnforceAccessRestriction
     Route::delete('/hk/assignments/groups/{groupId}/rooms/{roomId}', [\App\Http\Controllers\Api\HkAssignmentController::class, 'removeRoom'])->middleware('permission:hk.assign');
     Route::get('/availability/details', [\App\Http\Controllers\Api\AvailabilityController::class, 'details']);
     Route::get('/availability/check', [\App\Http\Controllers\Api\AvailabilityController::class, 'check']);
+    Route::get('/availability/room-conflict', [\App\Http\Controllers\Api\AvailabilityController::class, 'roomConflict']);
 
     // =====================================================================
     // IN PHIẾU ĂN SÁNG (Breakfast Coupon - sp_035)

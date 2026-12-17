@@ -11,6 +11,7 @@ import http from '@/services/http'
 import GuestInfoModal from '@/pages/reservation/components/GuestInfoModal.vue'
 import CopyModal from '@/pages/reservation/components/CopyModal.vue'
 import SingleDatePicker from '@/components/SingleDatePicker.vue'
+import MultiCheckSelect from '@/components/MultiCheckSelect.vue'
 import LoadingOverlay from '@/components/LoadingOverlay.vue'
 import { useKeepAliveScroll } from '@/composables/useKeepAliveScroll'
 import { getBookingRoomGroups, getSubtableTotals } from '@/utils/general-search-groups'
@@ -280,12 +281,12 @@ const statusOptions = [
 // không phải theo tình trạng phòng. Danh sách statusOptions ở trên chỉ dùng để hiển thị.
 const stayStatusOptions = [
   { value: '', label: 'Tất cả' },
-  { value: 'arrival', label: 'Đến (Arrival) - chưa check in' },
-  { value: 'checkin', label: 'Đã đến (Checked in)' },
-  { value: 'inhouse', label: 'Đang ở (In house)' },
-  { value: 'departure', label: 'Đi (Departure) - chưa check out' },
-  { value: 'checkout', label: 'Đã đi (Checked out)' },
-  { value: 'cancel', label: 'Đã hủy (Cancel)' }
+  { value: 'arrival', label: 'Đến (Arrival) - chưa check in', shortLabel: 'Đến' },
+  { value: 'checkin', label: 'Đã đến (Checked in)', shortLabel: 'Đã đến' },
+  { value: 'inhouse', label: 'Đang ở (In house)', shortLabel: 'Đang ở' },
+  { value: 'departure', label: 'Đi (Departure) - chưa check out', shortLabel: 'Đi' },
+  { value: 'checkout', label: 'Đã đi (Checked out)', shortLabel: 'Đã đi' },
+  { value: 'cancel', label: 'Đã hủy (Cancel)', shortLabel: 'Đã hủy' }
 ]
 
 const tabItems = [
@@ -1551,6 +1552,13 @@ onDeactivated(() => {
               </template>
 
               <!-- Select Controls -->
+              <template v-else-if="id === 'tinhtranglt'">
+                <MultiCheckSelect
+                  v-model="filters.stay_status"
+                  :options="stayStatusOptions"
+                  :placeholder="FIELD_DEFINITIONS[id].label"
+                />
+              </template>
               <template v-else-if="FIELD_DEFINITIONS[id].type === 'select'">
                 <select v-model="filters[FIELD_DEFINITIONS[id].field]">
                   <option value="">{{ FIELD_DEFINITIONS[id].label }}</option>
@@ -1601,6 +1609,10 @@ onDeactivated(() => {
         <div class="adv-title">
           <span>ĐIỀU KIỆN NÂNG CAO</span>
           <span class="adv-hint">Kéo thả một field ra thanh tìm nhanh để dùng thường xuyên hơn</span>
+          <span class="adv-actions">
+            <button class="btn-custom" @click="clearAdvancedFilters">Xóa lọc</button>
+            <button class="btn-primary" @click="applyAdvancedFilters">Áp dụng</button>
+          </span>
         </div>
 
         <div
@@ -1638,6 +1650,9 @@ onDeactivated(() => {
                   @keyup.enter="applyAdvancedFilters"
                 >
               </template>
+              <template v-else-if="id === 'tinhtranglt'">
+                <MultiCheckSelect v-model="advDraft.stay_status" :options="stayStatusOptions" />
+              </template>
               <template v-else-if="FIELD_DEFINITIONS[id].type === 'select'">
                 <select v-model="advDraft[FIELD_DEFINITIONS[id].field]">
                   <option value="">Tất cả</option>
@@ -1672,10 +1687,6 @@ onDeactivated(() => {
           </div>
         </div>
 
-        <div class="adv-actions">
-          <button class="btn-custom" @click="clearAdvancedFilters">Xóa lọc</button>
-          <button class="btn-primary" @click="applyAdvancedFilters">Áp dụng</button>
-        </div>
       </div>
     </div>
 
@@ -2566,34 +2577,32 @@ onDeactivated(() => {
 /* ADVANCED PANEL & ZONE */
 .adv-panel {
   border-top: 1px solid #e3e6ec;
-  margin-top: 12px;
-  padding-top: 12px;
+  margin-top: 8px;
+  padding-top: 8px;
 }
 .adv-title {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   font-size: 12px;
   font-weight: 700;
   color: #5b6270;
-  margin: 0 0 10px;
+  margin: 0 0 6px;
   letter-spacing: 0.03em;
 }
 .adv-hint {
-  font-size: 11px;
+  margin-left: 12px;
+  font-size: 12px;
   color: #8b909c;
   font-weight: 400;
   letter-spacing: 0;
 }
 .adv-zone {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 8px 12px;
-  min-height: 44px;
-  border: 1px solid #c9ced8;
-  border-radius: 8px;
-  background: #fbfbfc;
-  padding: 12px 14px;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px 12px;
+  min-height: 32px;
+  padding: 0;
 }
 .adv-zone.drag-over {
   outline: 2px dashed #1f6fd6;
@@ -2614,7 +2623,7 @@ onDeactivated(() => {
   gap: 4px;
 }
 .acard-top label {
-  font-size: 10.5px;
+  font-size: 12px;
   color: #8b909c;
   white-space: nowrap;
   overflow: hidden;
@@ -2632,7 +2641,7 @@ onDeactivated(() => {
   box-sizing: border-box;
 }
 .empty-adv-slot {
-  grid-column: span 6;
+  grid-column: span 7;
   border: 1px dashed #c9ced8;
   color: #8b909c;
   display: flex;
@@ -2646,9 +2655,7 @@ onDeactivated(() => {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 12px;
-  border-top: 1px solid #e3e6ec;
-  padding-top: 10px;
+  margin-left: auto;
 }
 
 /* SUGGESTIONS */

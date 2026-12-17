@@ -20,7 +20,27 @@ class StayStatusFilter
 
     private ?string $systemDate = null;
 
-    public function apply(Builder $rooms, string $category, ?string $fromDate, ?string $toDate): void
+    /** Dòng 410: cho chọn nhiều tình trạng, truyền dạng "arrival,inhouse"; tình trạng không hợp lệ bị bỏ. */
+    public static function parse(?string $value): array
+    {
+        return array_values(array_intersect(self::CATEGORIES, array_map('trim', explode(',', (string) $value))));
+    }
+
+    public function apply(Builder $rooms, string $categories, ?string $fromDate, ?string $toDate): void
+    {
+        $list = self::parse($categories);
+        if (count($list) <= 1) {
+            $this->applyOne($rooms, $list[0] ?? $categories, $fromDate, $toDate);
+            return;
+        }
+        $rooms->where(function (Builder $any) use ($list, $fromDate, $toDate) {
+            foreach ($list as $category) {
+                $any->orWhere(fn (Builder $one) => $this->applyOne($one, $category, $fromDate, $toDate));
+            }
+        });
+    }
+
+    private function applyOne(Builder $rooms, string $category, ?string $fromDate, ?string $toDate): void
     {
         $all = !$fromDate || !$toDate;
         $from = $all ? null : Carbon::parse($fromDate)->toDateString();

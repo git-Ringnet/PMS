@@ -85,6 +85,8 @@ class InvoiceFolioAmountService
         foreach ($booking->bookingRooms as $room) {
             foreach ($room->services ?? [] as $svc) {
                 if (!$this->isRoomCharge($svc->service_code, $svc->service_name) || $this->roomFlag($svc) !== 0) continue;
+                // Dòng tiền phòng kế hoạch chưa post không có trên màn hình Hóa đơn nên không cộng (mã giá: bill RM đã post ở Phiếu Tổng).
+                if (!$this->isPosted($svc)) continue;
                 $linkedId = $svc->service_bill_id ? (string) $svc->service_bill_id : null;
                 if ($linkedId && isset($counted[$linkedId])) continue;
                 if ($linkedId && $billsById->has($linkedId)) {

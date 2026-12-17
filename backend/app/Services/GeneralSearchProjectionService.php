@@ -33,6 +33,22 @@ class GeneralSearchProjectionService
         return $current;
     }
 
+    /** Dòng 410: phòng gốc của chuỗi chuyển phòng (A→B→C trả về A); không chuyển thì trả về chính phòng. */
+    public function rootRoom(BookingRoom $room, Collection $roomsById): BookingRoom
+    {
+        $seen = [];
+        $current = $room;
+
+        while (!isset($seen[$current->id])) {
+            $seen[$current->id] = true;
+            $previous = $roomsById->first(fn (BookingRoom $candidate) => $candidate->move_room === $current->id && !isset($seen[$candidate->id]));
+            if (!$previous) break;
+            $current = $previous;
+        }
+
+        return $current;
+    }
+
     /**
      * Dòng 409/410: booking đang hoạt động (0,1,2,4) không hiển thị phòng đã hủy, giống
      * BookingController::hideCancelledRoomsForActiveBooking. Booking đã hủy giữ phòng để xem lại.
@@ -129,30 +145,39 @@ class GeneralSearchProjectionService
     private function roomDetail(BookingRoom $room, Collection $roomsById, Booking $booking, bool $invoiceAmounts): array
     {
         $finalRoom = $this->finalRoom($room, $roomsById);
+        // Phòng đã chuyển: hiển thị theo phòng gốc (số phòng, hạng, ngày đến, người, giá); ngày đi/trạng thái theo phòng cuối.
+        $displayRoom = $room;
+        $room = $this->rootRoom($room, $roomsById);
         $payments = $booking->relationLoaded('payments') ? $booking->payments : null;
         // Trẻ em/em bé đếm theo booking_children giống màn hình Booking (không dùng children_qty).
         $children = $room->relationLoaded('children') ? $room->children : null;
         $primaryGuest = $finalRoom->guests->firstWhere('is_primary', true)?->guest ?: $finalRoom->guests->first()?->guest;
         return [
-            'id' => $finalRoom->id, 'source_room_id' => $room->id,
+            'id' => $finalRoom->id, 'source_room_id' => $displayRoom->id,
             'booking_id' => $booking->id, 'booking_code' => $booking->booking_code,
-            'room_number' => $finalRoom->room_number,
-            'room_class' => ['code' => $finalRoom->roomClass?->code, 'name' => $finalRoom->roomClass?->name],
+            'room_number' => $room->room_number,
+            'room_class' => ['code' => $room->roomClass?->code, 'name' => $room->roomClass?->name],
             'original_room_class' => ['code' => $room->originalRoomClass?->code, 'name' => $room->originalRoomClass?->name],
             'room_status' => $finalRoom->status, 'guest_name' => $primaryGuest?->full_name,
             'arrival_date' => $room->arrival_date?->toDateString(), 'departure_date' => $finalRoom->departure_date?->toDateString(),
-            'nights' => $room->ActutalNumOfDays, 'rate' => (float) $room->rate, 'rate_code' => $room->rate_code,
+            'nights' => $this->nights($room, $finalRoom), 'rate' => (float) $room->rate, 'rate_code' => $room->rate_code,
             'extra_bed_qty' => $room->extra_bed_qty, 'extra_bed_rate' => (float) $room->extra_bed_rate,
             'adults' => $room->adults, 'note' => $room->note,
             'children' => $children ? $children->where('age_group', 'child')->count() : (int) $room->children_qty,
             'babies' => $children ? $children->where('age_group', 'baby')->count() : (int) $room->babies,
             // Tab Đăng ký: tiền như màn hình Booking. Tab Phòng: Tổng DV/Đã TT như màn hình Hóa đơn.
-            'room_total' => $invoiceAmounts ? null : $this->bookingTotals->roomTotal($room),
-            'service_total' => $invoiceAmounts ? $this->invoice->roomServiceTotal($room) : null,
-            'paid_total' => $invoiceAmounts ? $this->invoice->roomPaidTotal($room, $payments) : null,
+            'room_total' => $invoiceAmounts ? null : $this->bookingTotals->roomTotal($displayRoom),
+            'service_total' => $invoiceAmounts ? $this->invoice->roomServiceTotal($displayRoom) : null,
+            'paid_total' => $invoiceAmounts ? $this->invoice->roomPaidTotal($displayRoom, $payments) : null,
             'checkin_time' => $finalRoom->arrival_time, 'checkout_time' => $finalRoom->CheckoutTime ?: $finalRoom->departure_time,
             'booking_date' => $room->booking?->booking_date?->toDateString(),
         ];
+    }
+
+    private function nights(BookingRoom $root, BookingRoom $final): ?int
+    {
+        if ($root->id === $final->id || !$root->arrival_date || !$final->departure_date) return $root->ActutalNumOfDays;
+        return max(0, $root->arrival_date->copy()->startOfDay()->diffInDays($final->departure_date->copy()->startOfDay()));
     }
 
     private function bookingDeposit(Booking $booking): float
