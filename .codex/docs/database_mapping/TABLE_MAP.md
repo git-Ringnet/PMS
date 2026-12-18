@@ -23,6 +23,12 @@
 - `SP1302` -> `companies`: company/travel agency display name.
 - `SP1322` -> `hotel_settings`: booking ID prefix.
 
+## Night Audit room forecast & room type snapshots (verified 2026-12-18)
+
+- `SP7003` → `night_audit_room_sales_forecast_snapshots` (`Đã xác minh`): snapshot tổng hợp bán phòng/OOO theo ngày; import trong `backend/scripts/import_ssms_to_mysql.php` (kèm cờ `--only-snapshots`) gắn vào một dòng `night_audit_runs` tổng hợp (`idempotency_key = 'legacy_ssms_import_snapshots'`, `username = 'legacy_import'`, `status = 'succeeded'`, `source_system_date = target_system_date = '1970-01-01'`).
+- `SP7005` → `night_audit_room_type_snapshots` (`Đã xác minh`): snapshot số lượng phòng/OOO/doanh thu theo loại phòng và ngày; `RoomTypeCode` tra sang `room_classes.id` (không phân biệt hoa/thường, để `NULL` nếu không tìm thấy).
+- Chi tiết cột, khóa và quy tắc deduplicate/backfill nằm tại `tables/night_audit_room_sales_forecast_snapshots.md` và `tables/night_audit_room_type_snapshots.md`.
+
 ## Company occupancy report snapshot mapping (verified 2026-11-04)
 
 - `night_audit_company_occupancy_daily_snapshots` và `night_audit_company_occupancy_snapshots` là fact runtime mới, không có bảng legacy để import trực tiếp.
@@ -66,7 +72,7 @@
 | `hotel_services` | `SP1306` | Một phần | Map mã dịch vụ và tỷ lệ thuế/phí; `department_id` tra bằng mã bộ phận. |
 | `department_hotel_service` | `SP1305` | Đã xác minh | Pivot bộ phận-dịch vụ; tra cả hai ID mới bằng mã legacy. |
 | `shifts` | `SP1319` | Một phần | Cần xác minh quy tắc mã ca và khung giờ trước import. |
-| `hotel_configs` | `SP1600` | Một phần | Chỉ import thông số có chức năng tương ứng ở hệ thống mới. Các migration `2026_09_30_110000_add_checkout_314_315_316_configs` và `2026_10_01_090000_add_service_bill_price_adjustment_role_config` bổ sung role allowlists runtime với giá trị fail-closed nếu thiếu; `ShowVirtualRoom` bổ sung mặc định `1` để bảo toàn lưới Kế hoạch phòng khi nâng cấp. `CompanyDefault` bổ sung rỗng theo từng branch, chỉ giữ `companies.id` runtime cho Booking/Nhận phòng nhanh; `SystemThemeTopbarColor` bổ sung `#006bdb` làm màu thanh hệ thống dùng chung; `CreateCompanyRequiredField` bổ sung rỗng theo từng branch, chỉ áp dụng validation runtime Công ty. Key legacy và giá trị import tương ứng `Chưa xác minh`. Không ghi đè cấu hình branch hoặc xem key mới là mapping legacy đã xác minh. |
+| `hotel_configs` | `SP1600` | Một phần | Chỉ import thông số có chức năng tương ứng ở hệ thống mới. Các migration `2026_09_30_110000_add_checkout_314_315_316_configs` và `2026_10_01_090000_add_service_bill_price_adjustment_role_config` bổ sung role allowlists runtime với giá trị fail-closed nếu thiếu; `ShowVirtualRoom` bổ sung mặc định `1` để bảo toàn lưới Kế hoạch phòng khi nâng cấp. `CompanyDefault` bổ sung rỗng theo từng branch, chỉ giữ `companies.id` runtime cho Booking/Nhận phòng nhanh; `SystemThemeTopbarColor` bổ sung `#006bdb` làm màu thanh hệ thống dùng chung; `CreateCompanyRequiredField` bổ sung rỗng theo từng branch, chỉ áp dụng validation runtime Công ty. Migration `2026_12_19_100000_seed_missing_tc_bc_lt_07_hotel_configs` chỉ chèn khi thiếu (so khớp không phân biệt hoa/thường, không ghi đè giá trị hiện có) 10 khóa phục vụ TC_BC_LT_07 (`Revenue`, `RevenueER`, `AverageRoomRateIncludedOthersRoomRevenue`, `IsRoomNightRoomDayUse`, `ServiceBreakfastReport`, `IncludeDayUseInRoomRevenue`, `operationdate`, `BreakfastRateLon`, `BreakfastRateChild`, `FrmOOO_DefineLockByTime`). Key legacy và giá trị import tương ứng `Chưa xác minh` nếu chưa đối chiếu `SP1600` từng chi nhánh. Không ghi đè cấu hình branch hoặc xem key mới là mapping legacy đã xác minh. |
 | `branches` | Chưa xác minh | Chưa xác minh | Không suy diễn từ `branches_total`. |
 | `branches_total` | Chưa xác minh | Chưa xác minh | Workbook ghi ChiNhanhKhachSan nhưng chưa có mã bảng legacy. |
 | `system_branches` | Chưa xác minh | Chưa xác minh | Cần phân biệt với `branches` và `branches_total`. |
@@ -77,6 +83,8 @@
 | `users` | `SP1800` | Một phần | Không import mật khẩu nguyên trạng; cần chiến lược tài khoản riêng. |
 | `user_settings` | `SP1601` | Một phần | Chỉ map thiết lập UI được hỗ trợ. Migration `2026_10_26_121000_remove_user_topbar_color_settings` xóa riêng key JSON `settings.topbar_color` vì màu nền đã trở thành cấu hình hệ thống; không đổi các key UI khác. Key legacy tương ứng `Chưa xác minh`; không dùng key đã xóa để import. |
 | `system_date_rolls` | `SP1500`, `SP8051` | Một phần | Phân biệt ngày hệ thống hiện tại và lịch sử sang ngày. |
+| `night_audit_room_sales_forecast_snapshots` | `SP7003` | Đã xác minh | Snapshot tổng hợp bán phòng theo ngày; `import_ssms_to_mysql.php` import mặc định và qua `--only-snapshots` dưới run tổng hợp `legacy_ssms_import_snapshots` (giữ `RoomAvible` → `room_available`). |
+| `night_audit_room_type_snapshots` | `SP7005` | Đã xác minh | Snapshot theo loại phòng và ngày; `import_ssms_to_mysql.php` import mặc định và qua `--only-snapshots` dưới run tổng hợp `legacy_ssms_import_snapshots`, tra `RoomTypeCode` → `room_classes.id` (nullable). |
 
 ## Phòng Và Giá
 
@@ -104,7 +112,7 @@
 | `booking_statuses` | `SP1309` | Đã xác minh | Các mã `0,1,2,3,4,100` phải được giữ nguyên. |
 | `registration_statuses` | `SP1311` | Đã xác minh | Map `BookingStatusId`, availability và cutoff. |
 | `bookings` | `SP2000` | Đã xác minh | Giữ legacy ID để map toàn bộ bảng con. `WalkIn` → `legacy_walk_in` chỉ để phân loại khách trong popup Công suất; `Provide2` (`'1'`/`1`) → `has_vat` dùng cho lọc hóa đơn có VAT/hóa đơn gốc (`sp_094`). `module` lưu mã `SALE/FO/HK`; `is_service_only` là cờ runtime không map legacy. Booking kỹ thuật cho Room `0%` có `is_internal=1` không thay khóa import. |
-| `booking_rooms` | `SP2100` | Đã xác minh | Giữ legacy room-rental ID; map booking/phòng theo dữ liệu legacy; `Username` → `created_by`; `CreatedDate`+`CreatedHour` → `created_at`, `UpdatedDate`+`UpdatedHour` → `updated_at` phục vụ nhật ký đặt/hủy `sp_246`; `Pack4` → `original_room_class_id` (lấy phần `<RoomClassId>-<RoomFormId>` trước dấu `,` và kiểm tra tồn tại trong `room_classes`); migration/API khởi tạo dòng folio runtime cho Room `0%` có `is_internal=1` chưa có liên kết active, không gắn bill legacy; `room_class_id` lấy từ Room và không ghi đè dữ liệu import hiện có. |
+| `booking_rooms` | `SP2100` | Đã xác minh | Giữ legacy room-rental ID; map booking/phòng theo dữ liệu legacy; `ArrivalDate` → `arrival_date` (fallback `'2000-01-01'`), `DepartureDate` → `departure_date` và `planned_departure_date` (date-only, fallback `arrival_date`, không thay bằng `CheckoutDate`); `Username` → `created_by`; `CreatedDate`+`CreatedHour` → `created_at`, `UpdatedDate`+`UpdatedHour` → `updated_at` phục vụ nhật ký đặt/hủy `sp_246`; `Pack4` → `original_room_class_id` (lấy phần `<RoomClassId>-<RoomFormId>` trước dấu `,` và kiểm tra tồn tại trong `room_classes`); migration/API khởi tạo dòng folio runtime cho Room `0%` có `is_internal=1` chưa có liên kết active, không gắn bill legacy; `room_class_id` lấy từ Room và không ghi đè dữ liệu import hiện có. |
 | `guests` | `SP2300` | Đã xác minh | Giữ mã khách legacy; chuẩn hóa danh mục quốc tịch/giấy tờ riêng; `province` ưu tiên `SP2300.Province` và fallback `SP2300.AsmProvince` (`asmprovince.fullName` / `provinces.id` 1..63). |
 | `guest_types` | `SP8042` | Đã xác minh | Danh mục loại khách (`Ma` 1..8: VIP 1..4, HoneyMoon, RegularGuest, FirstVisit, Birthday); upsert theo `Ma` khi file `SP8042` tồn tại trong gói import. |
 | `booking_room_guests` | `SP2200` | Đã xác minh | Map phòng thuê và khách bằng legacy ID. |

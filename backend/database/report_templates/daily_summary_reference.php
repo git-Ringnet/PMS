@@ -20,7 +20,7 @@ return new class
         return [
             ['field' => 'SortOrder', 'header' => 'STT', 'width' => '10%', 'align' => 'center', 'format' => 'text'],
             ['field' => 'Content', 'header' => 'NỘI DUNG', 'width' => '36%', 'align' => 'left', 'format' => 'text'],
-            ['field' => 'DateAmountDisplay', 'header' => 'NGÀY', 'width' => '14%', 'align' => 'right', 'format' => 'text'],
+            ['field' => 'DateAmountDisplay', 'header' => 'NGÀY {{parameters.p_date}}', 'width' => '14%', 'align' => 'right', 'format' => 'text'],
             ['field' => 'MonthAmountDisplay', 'header' => 'LŨY KẾ THÁNG {{parameters.p_month_label}}', 'width' => '16%', 'align' => 'right', 'format' => 'text'],
             ['field' => 'PlanAmountDisplay', 'header' => 'DỰ KIẾN THÁNG', 'width' => '12%', 'align' => 'right', 'format' => 'text'],
             ['field' => 'Rate', 'header' => 'TỈ LỆ HOÀN THÀNH', 'width' => '12%', 'align' => 'right', 'format' => 'text'],
@@ -83,7 +83,7 @@ return new class
         foreach ($columns as $column) {
             $value = (string) ($column['value'] ?? '');
             if (($column['format'] ?? '') === 'number') $value .= '|number';
-            $html .= '<td class="'.htmlspecialchars((string) ($column['align'] ?? 'left'), ENT_QUOTES, 'UTF-8').'">{{'.$value.'}}</td>';
+            $html .= '<td class="'.htmlspecialchars((string) ($column['align'] ?? 'left'), ENT_QUOTES, 'UTF-8').'" data-bold="{{row.IsBold}}">{{'.$value.'}}</td>';
         }
         return $html.'</tr></tbody></table>';
     }
@@ -95,6 +95,6 @@ return new class
 
     public function css(): string
     {
-        return 'body{font-family:Roboto,Arial,sans-serif}.report-header{display:flex;justify-content:space-between;align-items:flex-start;font-size:10px;border-bottom:1px solid #111;padding-bottom:6px}.hotel-logo img{max-width:120px;max-height:48px;object-fit:contain}.hotel-information{text-align:right;line-height:1.45}h1{text-align:center;font-size:17px;margin:14px 0 3px}.period{text-align:center;font-style:italic;font-size:10px;margin:0 0 10px}.daily-summary-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:9.5px}.daily-summary-table th,.daily-summary-table td{border:1px solid #aeb5c0;padding:5px;vertical-align:middle}.daily-summary-table th{background:#d9deea;text-align:center;font-weight:bold}.daily-summary-table td.right{text-align:right}.daily-summary-table td.center{text-align:center}.daily-summary-table td.left{text-align:left}.signatures{display:flex;justify-content:space-around;margin-top:38px;font-size:10px;font-weight:bold}@media print{thead{display:table-header-group}tr{break-inside:avoid}}';
+        return '/* pms-number-format:legacy-comma */ body{font-family:Roboto,"DejaVu Sans",sans-serif;font-size:12px}.report-header{display:flex;justify-content:space-between;align-items:flex-start;font-size:12px;border-bottom:1px solid #111;padding-bottom:6px}.hotel-logo img{max-width:120px;max-height:48px;object-fit:contain}.hotel-information{text-align:right;line-height:1.45;font-size:12px}h1{text-align:center;font-size:17px;margin:14px 0 3px}.period{text-align:center;font-style:italic;font-size:12px;margin:0 0 10px}.daily-summary-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:12px}.daily-summary-table th,.daily-summary-table td{border:1px solid #aeb5c0;padding:5px;vertical-align:middle}.daily-summary-table th{background:#d9deea;text-align:center;font-weight:bold}.daily-summary-table td[data-bold="1"]{font-weight:bold;background-color:#f1f5f9}.daily-summary-table td.right{text-align:right}.daily-summary-table td.center{text-align:center}.daily-summary-table td.left{text-align:left}.signatures{display:flex;justify-content:space-around;margin-top:38px;font-size:12px;font-weight:bold}@media print{thead{display:table-header-group}tr{break-inside:avoid}}';
     }
 };

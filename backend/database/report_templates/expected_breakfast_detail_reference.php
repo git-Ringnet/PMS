@@ -52,23 +52,30 @@ return new class
   </thead>
   <tbody class="pms-grouped-rows" data-source="rows" data-group-by="DateGroup" data-subgroup-by="RoomType" data-subsubgroup-by="DetailRoom">
     <tr class="pms-group-header date-group-row">
-      <td colspan="6" class="date-header-cell"><span class="date-label">Ngày :</span> {{row.DateGroup}}</td>
+      <td colspan="6" class="date-header-cell" data-pms-value-type="string" data-pms-xl-mig="015500"><span class="date-label">Ngày :</span> {{row.DateGroup}}</td>
     </tr>
     <tr class="pms-subgroup-header room-type-row">
-      <td colspan="6" class="room-type-cell">{{row.RoomType}}</td>
+      <td colspan="6" class="room-type-cell" data-pms-value-type="string" data-pms-xl-mig="015500">{{row.RoomType}}</td>
     </tr>
     <tr class="pms-subsubgroup-header detail-room-row">
-      <td colspan="6" class="detail-room-cell">{{row.DetailRoom}}</td>
+      <td colspan="6" class="detail-room-cell" data-pms-value-type="string" data-pms-xl-mig="015500">{{row.DetailRoom}}</td>
     </tr>
     <tr class="pms-detail-row">
-      <td style="text-align:center;">{{row.Room}}</td>
-      <td style="text-align:left;">{{row.GuestName}}</td>
-      <td style="text-align:left;">{{row.Nationality}}</td>
-      <td style="text-align:center;">{{row.ArrivalDate}}</td>
-      <td style="text-align:center;">{{row.DepartureDate}}</td>
-      <td style="text-align:left;">{{row.Note}}</td>
+      <td style="text-align:center;" data-pms-value-type="string" data-pms-xl-mig="015500">{{row.Room}}</td>
+      <td style="text-align:left;" data-pms-value-type="string" data-pms-xl-mig="015500">{{row.GuestName}}</td>
+      <td style="text-align:left;" data-pms-value-type="string" data-pms-xl-mig="015500">{{row.Nationality}}</td>
+      <td style="text-align:center;" data-pms-value-type="string" data-pms-xl-mig="015500">{{row.ArrivalDate}}</td>
+      <td style="text-align:center;" data-pms-value-type="string" data-pms-xl-mig="015500">{{row.DepartureDate}}</td>
+      <td style="text-align:left;" data-pms-value-type="string" data-pms-xl-mig="015500">{{row.Note}}</td>
     </tr>
   </tbody>
+  <tfoot>
+    <tr class="pms-custom-row report-total-row">
+      <td colspan="1" class="total-label" style="text-align:center;font-weight:bold;background:#f1f5f9;">Tổng:</td>
+      <td colspan="1" class="total-value" style="text-align:center;font-weight:bold;background:#f1f5f9;" data-pms-value-type="number" data-pms-xl-mig="015500">{{aggregate.rows.count|number}}</td>
+      <td colspan="4" style="background:#f1f5f9;"></td>
+    </tr>
+  </tfoot>
 </table>
 
 <div class="footer-signatures" style="margin-top: 35px; display: grid; grid-template-columns: 1fr 1fr;">
@@ -199,6 +206,45 @@ HTML;
                             ],
                         ],
                     ],
+                    'customRows' => [
+                        [
+                            'id' => 'expected_breakfast_detail_total_row',
+                            'enabledBy' => '',
+                            'scope' => 'table',
+                            'level' => 0,
+                            'className' => 'report-total-row',
+                            'cells' => [
+                                [
+                                    'id' => 'ebd_total_label',
+                                    'type' => 'text',
+                                    'content' => 'Tổng:',
+                                    'colspan' => 1,
+                                    'align' => 'center',
+                                    'className' => 'total-label',
+                                    'style' => ['fontWeight' => 'bold', 'backgroundColor' => '#f1f5f9'],
+                                ],
+                                [
+                                    'id' => 'ebd_total_count',
+                                    'type' => 'binding',
+                                    'binding' => 'aggregate.rows.count',
+                                    'format' => 'number',
+                                    'valueType' => 'number',
+                                    'colspan' => 1,
+                                    'align' => 'center',
+                                    'className' => 'total-value',
+                                    'style' => ['fontWeight' => 'bold', 'backgroundColor' => '#f1f5f9'],
+                                ],
+                                [
+                                    'id' => 'ebd_total_spacer',
+                                    'type' => 'text',
+                                    'content' => '',
+                                    'colspan' => 4,
+                                    'align' => 'left',
+                                    'style' => ['backgroundColor' => '#f1f5f9'],
+                                ],
+                            ],
+                        ],
+                    ],
                 ],
             ],
             'footer' => [
@@ -244,7 +290,8 @@ h1 { margin: 0; text-align: center; font-size: 18px; font-weight: bold; color: #
 .report-period { margin: 4px 0 12px; text-align: center; font-size: 11px; }
 .breakfast-detail-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .breakfast-detail-table th, .breakfast-detail-table td { border: 1px solid #cbd5e1; padding: 4px 5px; line-height: 1.25; vertical-align: middle; }
-.breakfast-detail-table th { background: #dee2ed; color: #0f172a; font-weight: bold; text-align: center; padding: 5px 4px; }
+.breakfast-detail-table th { background: #dee2ed; color: #0f172a; font-weight: bold; text-align: center; vertical-align: middle; padding: 5px 4px; }
+.breakfast-detail-table tfoot .report-total-row td { background: #f1f5f9; font-weight: bold; }
 .date-header-cell { background: #ffffff; color: #000000; font-weight: bold; text-align: left !important; padding: 4px 6px; }
 .date-header-cell .date-label { color: #b82c2c; }
 .room-type-cell { background: #ffffff; color: #1976d2; font-weight: bold; font-size: 9.5px; text-align: left !important; text-transform: uppercase; padding: 4px 6px; }
