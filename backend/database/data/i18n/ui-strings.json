@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-16T09:42:50.185Z",
- "count": 6509,
+ "generated_at": "2026-12-17T09:46:11.911Z",
+ "count": 6510,
  "items": [
   {
    "source": "- Bảo mật nâng cao",
@@ -399,16 +399,6 @@
    ]
   },
   {
-   "source": "-- Chọn dịch vụ --",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Báo cáo quản lý › ReportsPage",
-     "route": "/reports"
-    }
-   ]
-  },
-  {
    "source": "-- Chọn Kho Đích --",
    "is_pattern": false,
    "locations": [
@@ -586,6 +576,10 @@
    "source": "-- Tất cả --",
    "is_pattern": false,
    "locations": [
+    {
+     "area": "Báo cáo quản lý › ReportsPage",
+     "route": "/reports"
+    },
     {
      "area": "Cấu hình hệ thống › ActivityLogTab",
      "route": "/system"
@@ -15237,6 +15231,10 @@
      "route": "/reports"
     },
     {
+     "area": "Báo cáo quản lý › ReportsPageWorkspace.test",
+     "route": "/reports"
+    },
+    {
      "area": "Đặt phòng › CreateRegistrationPage",
      "route": "/reservation"
     }
@@ -15353,6 +15351,16 @@
     {
      "area": "Cấu hình › CompanyTab",
      "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Công ty TNHH Du lịch HKT",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › ReportsPageWorkspace.test",
+     "route": "/reports"
     }
    ]
   },
@@ -16513,6 +16521,10 @@
     {
      "area": "Lễ tân › FilterServiceModal",
      "route": "/frontdesk"
+    },
+    {
+     "area": "Báo cáo quản lý › ReportsPageWorkspace.test",
+     "route": "/reports"
     },
     {
      "area": "Đặt phòng › BookingPrintPreviewModal",
@@ -25891,6 +25903,10 @@
     {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
+    },
+    {
+     "area": "Báo cáo quản lý › ReportsPageWorkspace.test",
+     "route": "/reports"
     }
    ]
   },
@@ -26135,6 +26151,10 @@
     {
      "area": "Buồng phòng › SearchInvoiceTab",
      "route": "/housekeeping"
+    },
+    {
+     "area": "Báo cáo quản lý › ReportsPageWorkspace.test",
+     "route": "/reports"
     },
     {
      "area": "Thông báo hệ thống › menu-screens",
@@ -31703,10 +31723,6 @@
     {
      "area": "Lễ tân › FilterServiceModal",
      "route": "/frontdesk"
-    },
-    {
-     "area": "Báo cáo quản lý › ReportsPage",
-     "route": "/reports"
     }
    ]
   },
@@ -35539,6 +35555,10 @@
     {
      "area": "Lễ tân › TransferServiceModal",
      "route": "/frontdesk"
+    },
+    {
+     "area": "Báo cáo quản lý › ReportsPage",
+     "route": "/reports"
     }
    ]
   },
@@ -56311,6 +56331,10 @@
     {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
+    },
+    {
+     "area": "Báo cáo quản lý › ReportsPageWorkspace.test",
+     "route": "/reports"
     }
    ]
   },
@@ -56622,6 +56646,10 @@
     },
     {
      "area": "Báo cáo quản lý › DashboardOverview",
+     "route": "/reports"
+    },
+    {
+     "area": "Báo cáo quản lý › ReportsPageWorkspace.test",
      "route": "/reports"
     },
     {
@@ -63167,6 +63195,10 @@
      "route": "/reports"
     },
     {
+     "area": "Báo cáo quản lý › ReportsPageWorkspace.test",
+     "route": "/reports"
+    },
+    {
      "area": "Cấu hình hệ thống › LanguageTab",
      "route": "/system"
     }
@@ -63531,6 +63563,10 @@
     {
      "area": "Lễ tân › DayCloseNoshowTab",
      "route": "/frontdesk"
+    },
+    {
+     "area": "Báo cáo quản lý › ReportsPageWorkspace.test",
+     "route": "/reports"
     },
     {
      "area": "Đặt phòng › PrintServiceSelectModal",
@@ -64439,6 +64475,16 @@
     {
      "area": "Đặt phòng › SpecialRequestsModal",
      "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Tìm kiếm...",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › ReportsPage",
+     "route": "/reports"
     }
    ]
   },
