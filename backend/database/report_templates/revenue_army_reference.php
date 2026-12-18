@@ -148,7 +148,7 @@ return new class
             'footer' => [[
                 'id' => 'revenue_army_signatures',
                 'type' => 'text',
-                'content' => '<div class="location-date">Quy Nhơn, Ngày {{parameters.p_date}}</div><div class="signature-grid"><div>Chữ Ký Người Lập</div><div>Trưởng Bộ Phận</div><div>Kế Toán</div><div>Tổng Quản Lý</div><div>Giám Đốc</div></div>',
+                'content' => '<div class="location-date">Ngày {{parameters.p_date}}</div><div class="signature-grid"><div>Chữ Ký Người Lập</div><div>Trưởng Bộ Phận</div><div>Kế Toán</div><div>Tổng Quản Lý</div><div>Giám Đốc</div></div>',
                 'style' => ['fontSize' => '9.5px'],
             ]],
         ];
