@@ -1859,6 +1859,166 @@ class BookingRoomServiceFolioTest extends TestCase
         $this->assertEquals(150000, $bill->Amount);
     }
 
+    public function test_housekeeping_bill_falls_back_to_hotel_service_tax_profile_when_outlet_defaults_are_zero(): void
+    {
+        $user = $this->createFolioUser();
+        SystemDateRoll::create([
+            'system_date' => '2026-08-06', 'actual_date' => now(), 'shift' => '1', 'username' => $user->username,
+        ]);
+        $booking = Booking::create([
+            'booking_name' => 'GAL-BR', 'arrival_date' => '2026-08-06', 'departure_date' => '2026-08-07',
+            'num_of_days' => 1, 'booking_date' => '2026-08-06', 'created_by' => $user->username,
+        ]);
+        $room = $this->makeRoom($booking, 'GAL-BR-101');
+        HousekeepingOutlet::updateOrCreate(['code' => 'BR'], [
+            'name' => 'Hàng đền bù', 'service_code' => 'BR', 'is_active' => true, 'show_in_add_service' => true,
+            'default_service_charge_percent' => 0, 'default_special_tax_percent' => 0, 'default_tax_percent' => 0,
+        ]);
+        $hkDept = \App\Models\Department::firstOrCreate(['code' => 'HK'], ['name' => 'Housekeeping', 'is_active' => true]);
+        \App\Models\HotelService::updateOrCreate(['code' => 'BR'], [
+            'name' => 'Broken', 'department_id' => $hkDept->id, 'service_charge' => 5, 'special_tax' => 0, 'tax' => 8, 'is_active' => true,
+        ]);
+        $category = ProductCategory::create(['name' => 'Breakage', 'outlet' => 'BR']);
+        $product = Product::create([
+            'product_category_id' => $category->id,
+            'name' => 'Ly thủy tinh',
+            'price' => 100000,
+            'service_charge_percent' => 5,
+            'special_tax_percent' => 0,
+            'tax_percent' => 8,
+            'open_key' => true,
+        ]);
+
+        $this->actingAs($user)
+            ->postJson('/api/booking-room-services/post-housekeeping-bill', [
+                'booking_room_id' => $room->id,
+                'posting_source' => 'HK',
+                'service_date' => '2026-08-06',
+                'folio' => 1,
+                'bills' => [[
+                    'group' => 'BR',
+                    'items' => [[
+                        'id' => $product->id,
+                        'name' => $product->name,
+                        'qty' => 1,
+                        'price' => 100000,
+                        'original_rate' => 100000,
+                        'net_price' => 100000,
+                        'total_amount' => 100000,
+                    ]],
+                ]],
+            ])
+            ->assertSuccessful();
+
+        $bill = ServiceBill::where('RentalRoomId1', $room->id)->where('ServiceId', 'BR')->firstOrFail();
+        $this->assertDatabaseHas('service_bills', [
+            'Ma' => $bill->Ma, 'ServiceCharge' => 5, 'SpecialTax' => 0, 'Tax' => 8,
+        ]);
+        $this->assertDatabaseHas('housekeeping_service_bills', [
+            'BillServiceId' => $bill->Ma, 'BillServicesCharge' => 5, 'BillSpecialTax' => 0, 'BillTax' => 8,
+        ]);
+    }
+
+    public function test_housekeeping_bill_adjustment_without_product_id_preserves_bill_tax_profile_on_details(): void
+    {
+        $user = $this->createFolioUser();
+        \App\Models\HotelConfig::updateOrCreate(['name' => 'RuleUserModifyRateBillService'], ['value' => 'folio_test']);
+        SystemDateRoll::create([
+            'system_date' => '2026-08-06', 'actual_date' => now(), 'shift' => '1', 'username' => $user->username,
+        ]);
+        $booking = Booking::create([
+            'booking_name' => 'GAL-ADJ', 'arrival_date' => '2026-08-06', 'departure_date' => '2026-08-07',
+            'num_of_days' => 1, 'booking_date' => '2026-08-06', 'created_by' => $user->username,
+        ]);
+        $room = $this->makeRoom($booking, 'GAL-ADJ-101');
+        HousekeepingOutlet::updateOrCreate(['code' => 'BR'], [
+            'name' => 'Hàng đền bù', 'service_code' => 'BR', 'is_active' => true, 'show_in_add_service' => true,
+            'default_service_charge_percent' => 5, 'default_special_tax_percent' => 0, 'default_tax_percent' => 8,
+        ]);
+        $existingBill = ServiceBill::create([
+            'Date' => '2026-08-06 00:00:00', 'OpenTime' => '10:00', 'Guest' => 'Khách A',
+            'DepartmentId' => 'HK', 'ServiceId' => 'BR', 'Outlet' => 'BR',
+            'DescriptionServive' => 'Hàng đền bù', 'Quantity' => 1, 'Amount' => 113400,
+            'ServiceCharge' => 5, 'SpecialTax' => 0, 'Tax' => 8,
+            'Currency' => 'VND', 'Exchange' => 1, 'Edit' => 0, 'Folio' => '1', 'Status' => 1,
+            'RegisterId1' => $booking->id, 'RentalRoomId1' => $room->id,
+            'RegisterID2' => $booking->id, 'RentalRoomId2' => $room->id,
+            'Username' => $user->username,
+        ]);
+
+        // Điều chỉnh từ Checkout gửi item tổng hợp id='adjustment-1' với tax=0, service_charge=0
+        $this->actingAs($user)
+            ->postJson('/api/booking-room-services/post-housekeeping-bill', [
+                'booking_room_id' => $room->id,
+                'service_bill_id' => $existingBill->Ma,
+                'posting_source' => 'FO',
+                'service_date' => '2026-08-06',
+                'folio' => 1,
+                'bills' => [[
+                    'group' => 'BR',
+                    'items' => [[
+                        'id' => 'adjustment-1',
+                        'name' => 'Ly thủy tinh vỡ',
+                        'qty' => 1,
+                        'price' => 226800,
+                        'original_rate' => 226800,
+                        'net_price' => 226800,
+                        'total_amount' => 226800,
+                        'service_charge' => 0,
+                        'special_tax' => 0,
+                        'tax' => 0,
+                    ]],
+                ]],
+            ])
+            ->assertSuccessful();
+
+        $detail = ServiceBillDetail::where('BillServiceId', $existingBill->Ma)->sole();
+        $this->assertEquals(5.0, (float) $detail->ServiceCharge);
+        $this->assertEquals(8.0, (float) $detail->Tax);
+        $this->assertEqualsWithDelta(10000.0, (float) $detail->ServiceChargeAmount, 0.5);
+        $this->assertEqualsWithDelta(16800.0, (float) $detail->TaxAmount, 0.5);
+    }
+
+    public function test_housekeeping_bill_scans_all_items_for_non_zero_tax_when_outlet_and_service_are_zero(): void
+    {
+        $user = $this->createFolioUser();
+        SystemDateRoll::create([
+            'system_date' => '2026-08-06', 'actual_date' => now(), 'shift' => '1', 'username' => $user->username,
+        ]);
+        $booking = Booking::create([
+            'booking_name' => 'GAL-AM', 'arrival_date' => '2026-08-06', 'departure_date' => '2026-08-07',
+            'num_of_days' => 1, 'booking_date' => '2026-08-06', 'created_by' => $user->username,
+        ]);
+        $room = $this->makeRoom($booking, 'GAL-AM-101');
+        HousekeepingOutlet::updateOrCreate(['code' => 'AM'], [
+            'name' => 'Amenity', 'service_code' => 'AM', 'is_active' => true, 'show_in_add_service' => true,
+            'default_service_charge_percent' => 0, 'default_special_tax_percent' => 0, 'default_tax_percent' => 0,
+        ]);
+        $category = ProductCategory::create(['name' => 'Amenity', 'outlet' => 'Amenity']);
+        $zeroProd = Product::create([
+            'product_category_id' => $category->id, 'name' => 'Bàn chải miễn thuế', 'price' => 10000,
+            'service_charge_percent' => 0, 'special_tax_percent' => 0, 'tax_percent' => 0, 'open_key' => true,
+        ]);
+        $taxedProd = Product::create([
+            'product_category_id' => $category->id, 'name' => 'Dao cạo có thuế', 'price' => 50000,
+            'service_charge_percent' => 5, 'special_tax_percent' => 0, 'tax_percent' => 10, 'open_key' => true,
+        ]);
+
+        $this->actingAs($user)
+            ->postJson('/api/booking-room-services/post-housekeeping-bill', [
+                'booking_room_id' => $room->id, 'posting_source' => 'HK', 'service_date' => '2026-08-06', 'folio' => 1,
+                'bills' => [['group' => 'AM', 'items' => [
+                    ['id' => $zeroProd->id, 'name' => $zeroProd->name, 'qty' => 1, 'price' => 10000, 'original_rate' => 10000, 'net_price' => 10000, 'total_amount' => 10000],
+                    ['id' => $taxedProd->id, 'name' => $taxedProd->name, 'qty' => 1, 'price' => 50000, 'original_rate' => 50000, 'net_price' => 50000, 'total_amount' => 50000],
+                ]]],
+            ])
+            ->assertSuccessful();
+
+        $bill = ServiceBill::where('RentalRoomId1', $room->id)->where('ServiceId', 'AM')->sole();
+        $this->assertEquals(5.0, (float) $bill->ServiceCharge);
+        $this->assertEquals(10.0, (float) $bill->Tax);
+    }
+
     public function test_housekeeping_bill_accepts_an_overridden_price_only_for_a_flexible_product(): void
     {
         $user = $this->createFolioUser();
