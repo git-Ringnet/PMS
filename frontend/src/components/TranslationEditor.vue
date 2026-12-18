@@ -12,6 +12,10 @@ const error = ref('')
 const entry = ref(null)
 const form = ref({})
 const firstInput = ref(null)
+// Task 524: 'screen' = chỉ lưu cho màn hình đang mở (mặc định), 'global' = toàn hệ thống
+const mode = ref('screen')
+const isScreenMode = computed(() => mode.value === 'screen' && !!editorState.scope && !editorState.globalOnly)
+const otherOverrides = computed(() => (entry.value?.overrides || []).filter(o => o.scope !== editorState.scope))
 
 const popupStyle = computed(() => {
   const width = 380
@@ -28,19 +32,36 @@ function defaultOf(code) {
   return entry.value?.values?.[code]?.default || ''
 }
 
+/** Chữ đang dùng chung toàn hệ thống (bản sửa chung, không có thì mặc định) — gợi ý khi dịch riêng cho màn hình. */
+function globalOf(code) {
+  return entry.value?.values?.[code]?.value || defaultOf(code)
+}
+
+function fillForm() {
+  const values = {}
+  for (const lang of languages.value) {
+    values[lang.code] = isScreenMode.value
+      ? (entry.value?.scoped?.[lang.code] ?? '')
+      : (entry.value?.values?.[lang.code]?.value ?? '')
+  }
+  form.value = values
+}
+
+function setMode(next) {
+  mode.value = next
+  fillForm()
+}
+
 async function load() {
   loading.value = true
   error.value = ''
   entry.value = null
   form.value = {}
   try {
-    const res = await http.get('/i18n/admin/lookup', { params: { source: editorState.source } })
+    const res = await http.get('/i18n/admin/lookup', { params: { source: editorState.source, scope: editorState.scope || undefined } })
     entry.value = res.data.data
-    const values = {}
-    for (const lang of languages.value) {
-      values[lang.code] = entry.value?.values?.[lang.code]?.value ?? ''
-    }
-    form.value = values
+    mode.value = editorState.scope && !editorState.globalOnly ? 'screen' : 'global'
+    fillForm()
     await nextTick()
     firstInput.value?.[0]?.focus()
   } catch (e) {
@@ -62,7 +83,9 @@ async function save() {
         source: editorState.source,
         values: form.value,
         area: editorState.area,
-        route: editorState.route
+        route: editorState.route,
+        scope: isScreenMode.value ? editorState.scope : '',
+        scope_label: isScreenMode.value ? editorState.scopeLabel : null
       }]
     })
     await reloadTranslations()
@@ -107,6 +130,20 @@ function close() {
           </div>
           <div v-if="loading" class="py-4 text-center text-slate-400">Đang tải...</div>
           <template v-else>
+            <div v-if="editorState.scope && !editorState.globalOnly" class="flex flex-col gap-1 rounded-md bg-slate-50 border border-slate-200 px-2 py-1.5">
+              <span class="text-[11px] font-semibold text-slate-600">Áp dụng cho</span>
+              <label class="flex items-center gap-1.5 cursor-pointer">
+                <input type="radio" :checked="mode === 'screen'" @change="setMode('screen')" />
+                <span>Chỉ màn hình này <span class="text-slate-500" data-no-translate>({{ editorState.scopeLabel }})</span></span>
+              </label>
+              <label class="flex items-center gap-1.5 cursor-pointer">
+                <input type="radio" :checked="mode === 'global'" @change="setMode('global')" />
+                <span>Toàn hệ thống</span>
+              </label>
+            </div>
+            <p v-else-if="editorState.globalOnly" class="text-[10.5px] text-slate-500 leading-snug">
+              Chữ trên thanh tiêu đề / menu dùng chung cho mọi màn hình nên bản dịch áp dụng toàn hệ thống.
+            </p>
             <div v-for="lang in languages" :key="lang.code" class="flex items-center gap-2">
               <label class="w-24 shrink-0 font-semibold text-slate-600 truncate" :title="lang.name">
                 {{ lang.flag || '' }} {{ lang.name }}
@@ -114,7 +151,7 @@ function close() {
               <input
                 ref="firstInput"
                 v-model="form[lang.code]"
-                :placeholder="defaultOf(lang.code) || '(chưa dịch)'"
+                :placeholder="(isScreenMode ? globalOf(lang.code) : defaultOf(lang.code)) || '(chưa dịch)'"
                 class="flex-1 min-w-0 px-2 py-1 border border-slate-300 rounded-md focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-300"
               />
               <button
@@ -125,7 +162,12 @@ function close() {
               >↺</button>
             </div>
             <p class="text-[10.5px] text-slate-400 leading-snug">
-              Ô để trống sẽ dùng chữ mặc định (chữ mờ trong ô). Ctrl+Enter để lưu.
+              <template v-if="isScreenMode">Ô để trống sẽ dùng bản dịch chung của hệ thống (chữ mờ trong ô).</template>
+              <template v-else>Ô để trống sẽ dùng chữ mặc định (chữ mờ trong ô).</template>
+              Ctrl+Enter để lưu.
+            </p>
+            <p v-if="!isScreenMode && otherOverrides.length" class="text-[10.5px] text-amber-700 leading-snug">
+              Chữ này đang có bản dịch riêng ở {{ otherOverrides.length }} màn hình khác, các màn hình đó không đổi theo bản dịch chung.
             </p>
           </template>
           <div v-if="error" class="text-red-600 font-semibold">{{ error }}</div>

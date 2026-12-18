@@ -444,6 +444,7 @@ class TemplateController extends Controller
                 'margin_bottom' => $marginBottom,
                 'margin_left' => $marginLeft,
                 'margin_right' => $marginRight,
+                'translation_scope' => \App\Services\TranslationService::templateScope($template->name),
             ]
         );
 
@@ -482,6 +483,7 @@ class TemplateController extends Controller
                 'margin_bottom' => $template->margin_bottom,
                 'margin_left' => $template->margin_left,
                 'margin_right' => $template->margin_right,
+                'translation_scope' => \App\Services\TranslationService::templateScope($template->name),
             ]
         );
 

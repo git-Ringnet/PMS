@@ -18,9 +18,16 @@ class TranslationEntry extends Model
         'is_pattern' => 'boolean',
     ];
 
+    /** Bản dịch chung toàn hệ thống (mỗi ngôn ngữ một dòng). */
     public function values(): HasMany
     {
-        return $this->hasMany(TranslationValue::class, 'entry_id');
+        return $this->hasMany(TranslationValue::class, 'entry_id')->where('scope', TranslationValue::GLOBAL_SCOPE);
+    }
+
+    /** Bản dịch riêng của từng màn hình / mẫu báo cáo (task 524). */
+    public function scopedValues(): HasMany
+    {
+        return $this->hasMany(TranslationValue::class, 'entry_id')->where('scope', '!=', TranslationValue::GLOBAL_SCOPE);
     }
 
     public function locations(): HasMany

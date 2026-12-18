@@ -119,13 +119,39 @@ const onlyModified = ref(false)
 const page = ref(1)
 const drafts = ref({}) // { [entryId]: { [lang]: text } }
 
+// Task 524: đang chọn một mẫu in / báo cáo thì cho sửa bản dịch riêng của mẫu đó (không ảnh hưởng mẫu khác)
+const TEMPLATE_AREA_PREFIX = 'Mẫu in & Báo cáo' + SEP
+const scopeMode = ref('global') // 'global' | 'template'
+const selectedTemplateName = computed(() => {
+  if (!selectedArea.value.startsWith(TEMPLATE_AREA_PREFIX)) return ''
+  return selectedArea.value.slice(TEMPLATE_AREA_PREFIX.length).trim()
+})
+const activeScope = computed(() => (scopeMode.value === 'template' && selectedTemplateName.value ? `template:${selectedTemplateName.value}` : ''))
+watch(selectedTemplateName, name => { if (!name) scopeMode.value = 'global' })
+
+/** Bản dịch chung đang dùng (bản sửa → mặc định). */
+function globalValue(entry, code) {
+  if (code === SOURCE_LANG) return entry.values?.[code]?.value || entry.source
+  return entry.values?.[code]?.value || entry.values?.[code]?.default || ''
+}
+
 function originalValue(entry, code) {
+  if (activeScope.value) return entry.scoped?.[code] ?? ''
   return entry.values?.[code]?.value ?? ''
 }
 
+/** Chữ mờ trong ô: sửa riêng cho mẫu thì gợi ý bản dịch chung, sửa chung thì gợi ý bản mặc định. */
 function defaultValue(entry, code) {
+  if (activeScope.value) return globalValue(entry, code)
   if (code === SOURCE_LANG) return entry.source
   return entry.values?.[code]?.default ?? ''
+}
+
+function overrideTitle(entry) {
+  return (entry.overrides || []).map(o => {
+    const values = Object.entries(o.values || {}).map(([code, text]) => `${code}: ${text}`).join(', ')
+    return `${o.label} → ${values}`
+  }).join('\n')
 }
 
 function draftValue(entry, code) {
@@ -157,7 +183,7 @@ watch(search, () => {
   clearTimeout(searchTimer)
   searchTimer = setTimeout(() => { page.value = 1; loadEntries() }, 350)
 })
-watch([selectedArea, missingLang, onlyModified], () => { page.value = 1; loadEntries() })
+watch([selectedArea, missingLang, onlyModified, activeScope], () => { page.value = 1; loadEntries() })
 
 async function loadEntries() {
   if (changeCount.value && !(await uiStore.confirm({
@@ -173,6 +199,7 @@ async function loadEntries() {
       search: search.value.trim() || undefined,
       missing: missingLang.value || undefined,
       modified: onlyModified.value ? 1 : undefined,
+      scope: activeScope.value || undefined,
       page: page.value
     })
     entries.value = res.data.data || []
@@ -195,7 +222,13 @@ async function saveAll() {
   if (!changeCount.value) return
   saving.value = true
   try {
-    const items = Object.entries(drafts.value).map(([id, values]) => ({ id: Number(id), values }))
+    const scope = activeScope.value
+    const items = Object.entries(drafts.value).map(([id, values]) => ({
+      id: Number(id),
+      values,
+      scope: scope || undefined,
+      scope_label: scope ? selectedArea.value : undefined
+    }))
     const res = await saveTranslationEntries(items)
     const updated = new Map((res.data.data || []).map(e => [e.id, e]))
     entries.value = entries.value.map(e => updated.get(e.id) || e)
@@ -490,6 +523,15 @@ onMounted(async () => {
           <label class="flex items-center gap-1.5 cursor-pointer select-none">
             <input v-model="onlyModified" type="checkbox" /> Chỉ chữ đã sửa
           </label>
+          <div v-if="selectedTemplateName" class="flex items-center gap-2 px-2 py-1 rounded-md border border-amber-200 bg-amber-50">
+            <span class="font-semibold text-amber-800">Lưu bản dịch cho</span>
+            <label class="flex items-center gap-1 cursor-pointer select-none">
+              <input v-model="scopeMode" type="radio" value="global" /> Toàn hệ thống
+            </label>
+            <label class="flex items-center gap-1 cursor-pointer select-none">
+              <input v-model="scopeMode" type="radio" value="template" /> Riêng mẫu này
+            </label>
+          </div>
           <span class="ml-auto text-slate-400">{{ meta.total }} dòng</span>
         </div>
 
@@ -542,6 +584,11 @@ onMounted(async () => {
                   >📍 {{ loc.area }}</div>
                   <div v-if="entry.locations.length > 2" class="text-[10.5px] text-slate-400">+{{ entry.locations.length - 2 }} vị trí khác</div>
                   <div v-if="entry.note" class="text-[10.5px] text-slate-400 italic truncate">{{ entry.note }}</div>
+                  <div
+                    v-if="entry.overrides?.length"
+                    class="text-[10.5px] text-amber-700 truncate"
+                    :title="overrideTitle(entry)"
+                  >🖥 Dịch riêng ở {{ entry.overrides.length }} nơi: {{ entry.overrides.map(o => o.label).join(', ') }}</div>
                 </td>
                 <td v-for="lang in activeLanguages" :key="lang.code" class="px-2 py-1.5">
                   <div class="flex items-center gap-1">
