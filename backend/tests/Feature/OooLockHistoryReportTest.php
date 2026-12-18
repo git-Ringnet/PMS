@@ -26,7 +26,7 @@ class OooLockHistoryReportTest extends TestCase
 
         $this->assertStringContainsString("'users' => \$this->users(\$search)", $controller);
         $this->assertStringContainsString('User::query()', $controller);
-        $this->assertStringContainsString("'value' => \$user->username", $controller);
+        $this->assertStringContainsString("'value' => \$username", $controller);
     }
 
     public function test_reference_template_contains_legacy_columns_and_subtotal(): void
