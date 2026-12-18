@@ -302,7 +302,7 @@ class RbacMatrixSeeder extends Seeder
             ],
             [
                 'module' => 'FO', 'screen_code' => 'fo.room_manage', 'screen_name' => 'Quản lý phòng', 'app' => 'PMS',
-                'actions' => ['view' => ['code' => 'fo.room_manage.view', 'name' => 'Xem quản lý phòng']],
+                'actions' => ['view' => ['code' => 'fo.room_manage.view', 'name' => 'Xem quản lý phòng (Thống kê phòng và Doanh thu)']],
             ],
             [
                 'module' => 'FO', 'screen_code' => 'fo.shift_work', 'screen_name' => 'D.S công việc (Công việc theo ca)', 'app' => 'PMS',

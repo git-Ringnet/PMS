@@ -41,6 +41,75 @@
 - Bước 1 thêm `docs/context/` theo HEAD của repo hiện tại, tìm code, test và tài liệu cục bộ, xác minh bộ Excel ngoài repo cho FO-CHK-BULK. Hướng dẫn tại `docs/context/USAGE.md`. Test CLI đạt 7/7 với nguồn ghim. Chưa kiểm thử nghiệp vụ Checkout. Không đổi ứng dụng hoặc quy tắc chung.
 - Bước 2 thêm `docs/tools/excel_row_reader.py` và `docs/QUY_TRINH_XU_LY_DONG_EXCEL.md`. Tìm theo nội dung ra đúng Lễ tân!B246. Đạt 10/10 ca Excel giả và 8/8 ca context sau tích hợp. Đã kiểm chứng liên kết ảnh E5 trong bản reports. Chưa xem ảnh trên Google Sheets hoặc đồng bộ bản mới.
 
+## [2026-12-17] - Báo cáo: Công suất công ty nhấp đúp mã công ty mở Chi tiết công suất công ty (ghi chú khách)
+
+- **Yêu cầu**: "Truyền báo cáo => double click vào mã công ty, truyền vào báo cáo chi tiết công suất công ty theo công ty đang chọn".
+- **Sửa** (dùng cơ chế `data-pms-drill` có sẵn của Báo cáo tổng doanh thu, không sửa mẫu trong DB):
+  - `CompanyOccupancyDataAdapter`: thêm trường `CompanyDrill` mỗi dòng, gồm cùng kỳ, khu vực, thị trường, người bán, nguồn khách, công ty (id). Dòng nhóm theo ngày / thị trường / nguồn khách truyền thêm ngày / thị trường / nguồn của nhóm. Khách lẻ (WALKIN) không truyền.
+  - `ReportDefinitionController::markCompanyDrill`: báo cáo `COMPANY_OCCUPANCY` bọc `{{row.CompanyCode}}` bằng `span.pms-drill-ref`, áp dụng cho cả mẫu do người dùng sửa.
+  - `reportPagination.js`: con trỏ tay và gạch chân khi rê chuột vào mã.
+- **Kiểm chứng** trên hkt1, 01–07/09, nhóm theo thị trường: tham số truyền sang chạy Chi tiết ra đúng số đêm / tổng của dòng CSCT (CTY0002 26 / 24,127,500; CTY0003 19 / 12,020,000; CTY0001 5 / 2,700,000; CTY0004 4 / 2,160,000). Test `CompanyOccupancyDataAdapterTest` đạt.
+
+## [2026-12-17] - Báo cáo: đổi thị trường đăng ký sau Sang ngày, báo cáo không đổi (khách phản hồi booking 2)
+
+- **Nguyên nhân**: ngày đã Sang ngày lấy từ số chụp `night_audit_company_occupancy_snapshots`, mà số chụp lưu luôn công ty / thị trường / nguồn khách / người bán lúc chụp. Hệ thống cũ (`func_054` join `SP2000`) luôn lấy thông tin hiện tại của đăng ký.
+- **Sửa**: migration `2026_12_17_120000_company_occupancy_snapshot_use_current_booking_info`:
+  - Công suất công ty và Chi tiết: số tiền / đêm vẫn lấy từ số chụp; thị trường, nguồn khách, người bán, tên, ngày đến / đi lấy từ `bookings` hiện tại.
+  - Công ty cũng lấy hiện tại; đăng ký không có công ty thì giữ công ty lúc chụp (lấy từ bill). Đăng ký đã xóa thì giữ thông tin lúc chụp.
+  - Chi tiết: phần số chụp nhóm theo booking (ONLY_FULL_GROUP_BY).
+  - Sinh lại `rpt_company_occupancy_items` để Doanh thu theo người bán theo cùng cách.
+  - Mục 2, 3 file truy vấn gửi khách sửa theo (không commit).
+- **Kiểm chứng** trên hkt1, số chụp tạm 30/08–02/09, đổi thị trường booking 2 TA → GIT trong transaction rồi rollback:
+  - Trước sửa: cả 3 báo cáo không đổi.
+  - Sau sửa: CSCT nhóm theo thị trường tách GAL2 sang GIT (5 đêm / 2,540,000); Chi tiết và Người bán lọc GIT có GAL2.
+  - Tổng số liệu không đổi (89 đêm / 69,437,500); truy vấn mục 2, 3 khớp store.
+  - Rollback và chạy lại được; đã `migrate:all` 4 chi nhánh.
+
+## [2026-12-17] - Báo cáo: Doanh thu theo người bán lấy số giống Công suất công ty (3 báo cáo phải khớp)
+
+- **Yêu cầu khách**: Công suất công ty, Chi tiết công suất công ty và Doanh thu theo người bán cùng dạng số liệu nên phải khớp nhau.
+  - Ở hệ thống cũ, `sp_055`, `sp_078`, `sp_155` và `sp_158` đều lấy từ `func_054`.
+  - Dòng 168 ghi: "lọc theo đêm phòng ở (giống báo cáo công suất cty, nhưng group theo user sale)".
+- **Trước sửa**: `rpt_salesperson_revenue_summary/detail` chỉ lấy bill, không có số chụp và tiền dự kiến, mã doanh thu phòng viết cứng (cả BF), tiền phòng theo `rnb.rate`. Ví dụ hkt1 01–07/09 theo đêm phòng ở: 27 đêm / 26,927,500, trong khi CSCT 54 đêm / 41,007,500.
+- **Sửa**: migration `2026_12_17_110000_salesperson_revenue_like_company_occupancy`:
+  - Store mới `rpt_company_occupancy_items` được sinh từ chính phần tính số theo ngày của `rpt_company_occupancy` lúc chạy migration (lịch + `tmp_company_occ_items`).
+  - 2 store người bán viết lại: gọi store mới, gom theo `bookings.sales_person`. Doanh thu phòng = RM + EB + ER; Giá phòng TB = ActualADR, không FOC = RackADR, công suất theo phòng sẵn sàng bán như CSCT.
+  - Theo ngày đến (Army): đăng ký có ngày đến trong kỳ, lấy cả kỳ lưu trú (ngày đến nhỏ nhất → ngày đi lớn nhất).
+  - Rollback khôi phục bản cũ (nhúng trong migration).
+- **Kiểm chứng** trên hkt1, có số chụp tạm 30/08–02/09 rồi rollback:
+  - Theo đêm phòng ở: tổng = CSCT (89 đêm / 218 khách / 65,430,000 / khác 4,007,500 / 69,437,500); từng booking = Chi tiết CSCT; tổng hợp = chi tiết.
+  - Lọc CTY0002: cộng lại 26 đêm / 74 khách / 24,127,500 = CSCT.
+  - Chạy được với ONLY_FULL_GROUP_BY; rollback và chạy lại được; đã `migrate:all` 4 chi nhánh.
+- **Lưu ý**: sửa phần tính theo ngày của `rpt_company_occupancy` về sau thì phải sinh lại `rpt_company_occupancy_items` (chạy lại theo cách của migration này).
+
+## [2026-12-17] - Báo cáo: Chi tiết công suất công ty tách 2 dòng / Số đêm late check-in (khách phản hồi)
+
+- **Rà các lỗi khách ghi** cho Công suất công ty và Chi tiết:
+  - Double tiền phòng Day Use đã post: đã sửa ngày 16/12 (`2026_12_16_100000`).
+  - Đêm phòng chỉ tính bill RM `is_room_night = 1`; Day Use chưa post chỉ tính khi phòng bật "Ở theo giờ" (`booking_rooms.is_day_use`). Store hiện tại đã đúng, không cần sửa.
+- **Lỗi còn lại ở Chi tiết**:
+  - Booking có cả ngày đã Sang ngày (lấy từ số chụp) và ngày hôm nay/tương lai bị tách thành 2 dòng. Trông như bị tính 2 lần.
+  - Số đêm / Số phòng của phần số chụp lấy theo ngày đến - ngày đi của cả đăng ký. Late check-in không tính phí chỉ dời ngày đến của phòng nên đêm đó vẫn bị đếm.
+- **Sửa**: migration `2026_12_17_100000_merge_company_occupancy_detail_rows`:
+  - Gộp thành 1 dòng mỗi booking.
+  - Số đêm / Số phòng tính như `sp_078` cũ, theo ngày đến - ngày đi (CheckoutDate) của từng phòng trong kỳ, bỏ phòng hủy/chuyển (3, 100) và phòng ảo/nội bộ. Day Use ra 0 đêm.
+  - Mục 3 file truy vấn gửi khách sửa theo (không commit).
+- **Kiểm chứng** trên local hkt1, 30/08–07/09, tạo tạm số chụp 30/08–02/09 trong transaction rồi rollback:
+  - Tổng theo công ty: Chi tiết = Công suất công ty.
+  - Không còn booking trùng dòng.
+  - Truy vấn mục 3 khớp store ở 20/20 booking, mọi cột.
+  - Thử late check-in không phí phòng GAL26 (03/09 → 04/09): CSCT, Chi tiết, DDBP cùng giảm 1 đêm / 540k; Số đêm 3 → 2.
+  - Store chạy được với ONLY_FULL_GROUP_BY.
+  - Đã `migrate:all` 4 chi nhánh.
+- **Lưu ý**: local không có cấu hình `RevenueER`. DDBP mặc định nhiều mã (ER,LO,TB,DN,...), CSCT / số chụp mặc định chỉ `ER`, nên ngày 03/09 DT phòng DDBP lớn hơn CSCT 600k (bill DN). Nếu production có cấu hình này thì không lệch (chưa kiểm tra production).
+
+## [2026-12-16] - Báo cáo: Dự đoán bán phòng tính 2 lần tiền phòng Day Use đã post (khách phản hồi)
+
+- **Hiện tượng**: hôm nay phòng Day Use 602 đã post RM 650k vẫn cộng thêm 650k dự kiến; trước Sang ngày tổng 8,950,000, sau Sang ngày 8,300,000 (đúng).
+- **Nguyên nhân**: bill RM Day Use có thể `room_night_bills.is_room_night = 0` (cấu hình IsRoomNightRoomDayUse = 0); điều kiện "đã post RM trong ngày" chỉ nhận bill `is_room_night = 1`. Cùng lỗi ở phần hôm nay/tương lai của Công suất công ty và Chi tiết.
+- **Sửa**: migration `2026_12_16_100000_fix_day_use_posted_room_counted_twice` (patch `rpt_room_forecast`, `rpt_company_occupancy`, `rpt_company_occupancy_detail`): phòng Day Use có bill RM trong ngày = đã post tiền phòng (giống `ServiceBill::supplementalRoomChargeConstraint`). Câu truy vấn đối chiếu gửi khách sửa theo.
+- **Kiểm chứng** (local hkt1, bill thử Day Use 540k `is_room_night = 0` trong transaction rồi rollback): RMDay 03/09 trước sửa 1,620,000, sau sửa 1,080,000; dữ liệu hiện có ra giống hệt trước sửa ở cả 3 báo cáo; câu truy vấn khớp store; rollback/chạy lại migration được; đã `migrate:all` 4 chi nhánh.
+
 ## [2026-12-16] - Báo cáo Lễ tân (`TC_BC_LT_11`): Xử lý dứt điểm tồn đọng live, Export XLSX ảnh, UI lọc/xuất & đồng bộ `pms_hkt1..4` (`2026_12_16_150000`)
 
 - **Phạm vi**:
@@ -8613,3 +8682,21 @@
 - Test: BE GeneralSearch 42/42; UI NV5 (6.215.000), NV6 (2.490.000) khớp màn Hóa đơn.
 - 408, 409: không sửa.
 
+
+
+### 16/12/2026 – Quản lý phòng: Thống kê phòng (sp_065) / Doanh thu (sp_232 + sp_223)
+- Tab `manage-rooms` trước đây không có màn hình (rơi về Sơ đồ phòng); nay mở `RoomManagementPage.vue` ở Lễ tân, Đặt phòng và Báo cáo (`FrontDeskPage`, `RoomMapPage`, `ReportsPage` chỉ thêm nhánh `manage-rooms`).
+- Backend: `RoomManagementReportService` (`statistics`, `revenue`), `RoomManagementController` (`GET /api/room-management/report|export`, quyền `fo.room_manage.view`, xuất Excel PhpSpreadsheet). Không tạo stored procedure mới; báo cáo `MANAGEMENT_REVENUE_STATISTICS` giữ nguyên.
+- Thống kê: 31 chỉ tiêu theo từng ngày + cột Tổng cộng (số đếm cộng dồn; %, giá TB tính lại từ tổng). Doanh thu: từng ngày + Total + MTD + YTD + cột so sánh (checkbox "Khoảng thời gian", tiêu đề `dd/MM/yyyy ~ dd/MM/yyyy`, mặc định cùng kỳ năm trước). Tối đa 62 ngày mỗi lần xem.
+- Test: `RoomManagementReportTest` (MySQL, 4 test đạt); nghiệm thu Playwright QLP-01..08 trong `.agents/scratch/nghiem_thu/QLP/`; seed cùng kỳ 2025: `.agents/scratch/seed/seed_qlp.sh` (arg `clean` để xóa).
+- i18n: đã quét `ui-strings.json`, thêm bản dịch `en.json`, chạy `i18n:sync`.
+- 16/12 Quản lý phòng - phân quyền: theo màn hình (`fo.room_manage.view`, Sales: `sales.fo.room_manage.view`); một quyền Xem cho cả Thống kê phòng và Doanh thu, không có quyền riêng cho doanh thu. Đổi tên quyền (`RbacMatrixSeeder` + migration `2026_12_16_100000`), thêm `RoomManagementPermissionTest` (4 test; cùng Row574/ModuleScreenPermission: 23 test đạt).
+
+## 16/12 - Đăng ký: dòng tiền phòng từng đêm bị mất khi có phụ thu ER
+- Nguyên nhân: màn đăng ký coi mã ER (Phụ thu tiền phòng) là tiền phòng nên dòng ER thay dòng tiền phòng RM của đêm (lỗi từ 02/10, lộ khi phòng có ER mà chưa có RM).
+- Sửa: `frontend/src/utils/room-charge-rows.js` (chỉ RM/ROOM_CHARGE là tiền phòng), `CreateRegistrationPage.vue` (ER hiện như dịch vụ bổ sung riêng). Test: `tests/room-charge-er-supplement-row.test.js`.
+
+## 17/12 - Task 615 / 544 / 410
+- 615: Sơ đồ phòng, phòng trống có khách đến ngày mai vẫn có "Giao phòng nhanh" (+ "Đăng ký"); Giao phòng nhanh gọi `GET /api/availability/room-conflict` trước khi lưu, trùng giai đoạn thì báo "Phòng X đã được đặt bởi đăng ký khác hoặc đang bị khóa, không thể cập nhật thông tin". Util `room-map-tomorrow.js`; test `Row615RoomConflictTest`, `room-map-tomorrow-quick-assign-615.test.js`.
+- 544: lọc "TT Phòng" ở danh sách Sơ đồ phòng: Sẵn sàng (không icon) / Lau dọn (ngôi sao, gồm cả phòng đang ở chờ dọn) / Bẩn (chổi) / OOO / OOS / Ưu tiên / DND; bỏ "Sạch" và nhánh `booking_status=checkout`. Helper `matchesRoomStatusFilter` (`hk-room-status.js`); test `room-map-status-filter-544.test.js`.
+- 410 (Tìm kiếm chung): phòng đã chuyển hiển thị theo phòng gốc của chuỗi chuyển (số phòng, hạng, ngày đến, số người, giá), ngày đi/trạng thái theo phòng cuối, số đêm từ ngày đến gốc (`GeneralSearchProjectionService::rootRoom`); Tình trạng lưu trú chọn nhiều (`stay_status=arrival,cancel`, OR; component `MultiCheckSelect.vue`); Điều kiện nâng cao bỏ khung, 7 cột (2 hàng), nhãn 12px. Tổng tiền phòng gán rate code (GAL16: 24,460,000 thay vì 12,760,000): `InvoiceFolioAmountService::masterServiceTotal` cộng thêm dòng tiền phòng kế hoạch chưa post (is_room=0) trùng với bill RM đã post ở Phiếu Tổng; nay bỏ dòng chưa post. Test `test_row410_rate_code_master_room_charges_are_not_counted_twice`.

@@ -681,7 +681,10 @@ class ReportDefinitionController extends Controller
             && array_key_exists('CheckoutBookingCode', $data['rows'][0] ?? []);
 
         return $this->renderer->render(
-            $this->markBookingReferences($template->content_html ?? '', $reportDefinition, $cashierCheckout),
+            $this->markCompanyDrill(
+                $this->markBookingReferences($template->content_html ?? '', $reportDefinition, $cashierCheckout),
+                $reportDefinition
+            ),
             $css,
             $data,
             [
@@ -729,6 +732,28 @@ class ReportDefinitionController extends Controller
             }
 
             return '<span class="pms-booking-ref" data-pms-booking="{{row.' . $reference . '}}"' . $extraAttrs . '>' . $placeholder . '</span>';
+        }, $html, -1, $count, PREG_OFFSET_CAPTURE) ?? $html;
+    }
+
+    /**
+     * Công suất công ty: nhấp đúp mã công ty mở Chi tiết công suất công ty
+     * của đúng công ty đó (CompanyDrill do CompanyOccupancyDataAdapter dựng).
+     */
+    private function markCompanyDrill(string $html, ?ReportDefinition $reportDefinition): string
+    {
+        if ($reportDefinition?->code !== 'COMPANY_OCCUPANCY') {
+            return $html;
+        }
+
+        return preg_replace_callback('/\{\{row\.CompanyCode(?:\|[^}]*)?\}\}/', function (array $matches) use ($html): string {
+            [$placeholder, $offset] = $matches[0];
+            $before = substr($html, 0, $offset);
+            $lastOpen = strrpos($before, '<');
+            if ($lastOpen !== false && $lastOpen > (int) strrpos($before, '>')) {
+                return $placeholder;
+            }
+
+            return '<span class="pms-drill-ref" data-pms-drill="{{row.CompanyDrill}}">' . $placeholder . '</span>';
         }, $html, -1, $count, PREG_OFFSET_CAPTURE) ?? $html;
     }
 

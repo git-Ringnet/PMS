@@ -213,4 +213,16 @@ class GeneralSearchStayStatusFilterTest extends TestCase
     {
         $this->getJson('/api/general-search?tab=room&stay_status=abc')->assertStatus(422);
     }
+
+    public function test_row410_multiple_stay_statuses_are_combined_with_or(): void
+    {
+        // Đến (101,102) + Đã hủy (106) chọn cùng lúc.
+        $this->assertSame(['101', '102', '106'], $this->roomNumbers('arrival,cancel'));
+        $this->assertSame(['101', '102', '103', '104'], $this->roomNumbers('arrival,departure'));
+    }
+
+    public function test_row410_invalid_stay_status_in_list_is_rejected(): void
+    {
+        $this->getJson('/api/general-search?tab=room&stay_status=arrival,abc&use_date=false')->assertStatus(422);
+    }
 }

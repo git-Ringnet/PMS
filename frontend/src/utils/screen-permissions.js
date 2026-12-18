@@ -99,8 +99,16 @@ const HK_TAB_PERMISSIONS = {
   reports: ['hk.report.view', 'mgmt.report.view'],
 }
 
+// Dòng 448: màn hình nghiệp vụ trong module Quản lý dùng quyền sẵn có của Lễ tân (không tạo quyền mới).
+const MANAGEMENT_TAB_PERMISSIONS = {
+  'create-res': FO_TAB_PERMISSIONS['create-res'],
+  checkout: FO_TAB_PERMISSIONS.checkout,
+  history: FO_TAB_PERMISSIONS.history,
+}
+
 export const TAB_PERMISSIONS = {
   '/reservation': FO_TAB_PERMISSIONS,
+  '/reports': MANAGEMENT_TAB_PERMISSIONS,
   '/frontdesk': FO_TAB_PERMISSIONS,
   '/housekeeping': HK_TAB_PERMISSIONS,
   '/fnb/other': FNB_OTHER_TAB_PERMISSIONS,

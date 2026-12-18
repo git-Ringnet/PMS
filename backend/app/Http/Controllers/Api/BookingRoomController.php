@@ -608,7 +608,7 @@ class BookingRoomController extends Controller
 
         $currentUser = Auth::user();
         $branchId = $request->attributes->get('_branch_id') ?? $currentUser?->primary_branch_id;
-        $currentModule = ModuleCode::normalize($request->input('current_module', ModuleCode::RESERVATION));
+        $currentModule = ModuleCode::rule($request->input('current_module', ModuleCode::RESERVATION));
         $roleConfig = app(\App\Services\CheckoutRoleConfigService::class);
         $hasFoEditPermission = $currentUser?->hasPermission('fo.booking.edit', $branchId) ?? false;
         $hasFoEntryPermission = $currentUser?->hasPermission('fo.frontdesk.view', $branchId) ?? false;
@@ -1461,8 +1461,8 @@ class BookingRoomController extends Controller
                 ->value('value');
 
             if ($checkModuleConfig === '1' || $checkModuleConfig === 1) {
-                $currentModule = ModuleCode::normalize($request->input('current_module', ModuleCode::RESERVATION));
-                $bookingModule = ModuleCode::normalize($booking->module, ModuleCode::RESERVATION);
+                $currentModule = ModuleCode::rule($request->input('current_module', ModuleCode::RESERVATION));
+                $bookingModule = ModuleCode::rule($booking->module, ModuleCode::RESERVATION);
 
                 if ($bookingModule === ModuleCode::RESERVATION && $currentModule === ModuleCode::FRONTDESK) {
                     return response()->json([

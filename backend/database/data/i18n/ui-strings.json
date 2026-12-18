@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-17T09:46:11.911Z",
- "count": 6510,
+ "generated_at": "2026-12-18T02:15:36.445Z",
+ "count": 6524,
  "items": [
   {
    "source": "- Bảo mật nâng cao",
@@ -5067,6 +5067,16 @@
    ]
   },
   {
+   "source": "Bạn vẫn muốn trả phòng?",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Lễ tân › CheckoutPage",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Bạn xác nhận tiệc con này đã hoàn thành?",
    "is_pattern": false,
    "locations": [
@@ -6552,6 +6562,10 @@
    "source": "Bỏ chọn",
    "is_pattern": false,
    "locations": [
+    {
+     "area": "Dùng chung › MultiCheckSelect",
+     "route": "/frontdesk"
+    },
     {
      "area": "Cấu hình › HotelConfigTab",
      "route": "/config"
@@ -9469,6 +9483,16 @@
     {
      "area": "Cấu hình hệ thống › LanguageTab",
      "route": "/system"
+    }
+   ]
+  },
+  {
+   "source": "Chỉ dùng khi xem Doanh thu",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
     }
    ]
   },
@@ -16911,6 +16935,10 @@
     {
      "area": "Đặt phòng › RoomMapPage",
      "route": "/reservation"
+    },
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
     }
    ]
   },
@@ -17089,6 +17117,16 @@
     {
      "area": "Đặt phòng › RoomMapPage",
      "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "DT không gồm thuế",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
     }
    ]
   },
@@ -18051,7 +18089,27 @@
    ]
   },
   {
+   "source": "Đã đến",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Lễ tân › GeneralSearchPage",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Đã đến (Checked in)",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Lễ tân › GeneralSearchPage",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Đã đi",
    "is_pattern": false,
    "locations": [
     {
@@ -22305,6 +22363,10 @@
      "route": "/frontdesk"
     },
     {
+     "area": "Lễ tân › GeneralSearchPage",
+     "route": "/frontdesk"
+    },
+    {
      "area": "Buồng phòng › CreateMenuTab",
      "route": "/housekeeping"
     }
@@ -22451,6 +22513,16 @@
     {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Đi",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Lễ tân › GeneralSearchPage",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -30107,6 +30179,16 @@
    ]
   },
   {
+   "source": "Khách đã check out còn bill chưa thanh toán (xem ở Đăng ký cũ):",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Lễ tân › CheckoutPage",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Khách đã check out, không được sửa",
    "is_pattern": false,
    "locations": [
@@ -30946,6 +31028,10 @@
    "source": "Khoảng thời gian",
    "is_pattern": false,
    "locations": [
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
+    },
     {
      "area": "Cấu hình hệ thống › SecurityTab",
      "route": "/system"
@@ -32957,6 +33043,16 @@
     {
      "area": "Cấu hình › HotelConfigTab",
      "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Không tải được dữ liệu",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
     }
    ]
   },
@@ -35361,6 +35457,16 @@
     {
      "area": "Cấu hình › CompanyTab",
      "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Không thể xuất file",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
     }
    ]
   },
@@ -49509,6 +49615,16 @@
    ]
   },
   {
+   "source": "Phòng {0} - {1}: {2} {3}",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Lễ tân › CheckoutPage",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Phòng {0} ({1})",
    "is_pattern": true,
    "locations": [
@@ -49544,6 +49660,16 @@
    "locations": [
     {
      "area": "Thông báo hệ thống › noshow-room-list",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Phòng {0} đã được đặt bởi đăng ký khác hoặc đang bị khóa, không thể cập nhật thông tin",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › room-map-tomorrow",
      "route": "/frontdesk"
     }
    ]
@@ -52238,10 +52364,6 @@
    "locations": [
     {
      "area": "Đặt phòng › CreateRegistrationPage",
-     "route": "/reservation"
-    },
-    {
-     "area": "Đặt phòng › RoomMapPage",
      "route": "/reservation"
     }
    ]
@@ -56592,6 +56714,10 @@
    "source": "Tất cả",
    "is_pattern": false,
    "locations": [
+    {
+     "area": "Dùng chung › MultiCheckSelect",
+     "route": "/frontdesk"
+    },
     {
      "area": "F&B › MenuDefinition",
      "route": "/fnb"
@@ -62073,6 +62199,16 @@
    ]
   },
   {
+   "source": "Thống kê phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
+    }
+   ]
+  },
+  {
    "source": "Thống kê phòng {0} ({1} phòng): {2}",
    "is_pattern": true,
    "locations": [
@@ -65737,6 +65873,10 @@
     {
      "area": "Đặt phòng › RoomPlanPage",
      "route": "/reservation"
+    },
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
     }
    ]
   },
@@ -69449,6 +69589,16 @@
    ]
   },
   {
+   "source": "Vui lòng chọn khoảng thời gian để so sánh",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
+    }
+   ]
+  },
+  {
    "source": "Vui lòng chọn Loại giá",
    "is_pattern": false,
    "locations": [
@@ -72377,6 +72527,10 @@
     {
      "area": "Buồng phòng › SearchInvoiceTab",
      "route": "/housekeeping"
+    },
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
     },
     {
      "area": "Cấu hình hệ thống › PermissionMatrix",
@@ -75403,6 +75557,16 @@
     {
      "area": "Đặt phòng › GuestInfoModal",
      "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Xuất file",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Trang khác › RoomManagementPage",
+     "route": "/"
     }
    ]
   },

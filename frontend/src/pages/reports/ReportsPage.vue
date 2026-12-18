@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { frontdeskModulePath } from '@/utils/module-route'
 import { useAuthStore } from '@/stores/auth-store'
 import { useReportStore } from '@/stores/report-store'
 import http from '@/services/http'
@@ -12,6 +13,7 @@ import LoadingOverlay from '@/components/LoadingOverlay.vue'
 import HousekeepingInvoiceFilters from '@/pages/reports/components/HousekeepingInvoiceFilters.vue'
 import ReportViewer from '@/pages/reports/components/ReportViewer.vue'
 import DashboardOverview from '@/pages/reports/components/DashboardOverview.vue'
+import RoomManagementPage from '@/pages/room-management/RoomManagementPage.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -904,11 +906,12 @@ const openBookingFromReport = (payload) => {
   if (isObject && payload.target === 'checkout') {
     const query = { tab: 'checkout', bookingCode }
     if (payload.roomId) query.roomId = payload.roomId
-    const checkoutTarget = router.resolve({ path: '/frontdesk', query })
+    const checkoutTarget = router.resolve({ path: frontdeskModulePath(route.path), query })
     window.open(checkoutTarget.href, '_blank', 'noopener')
     return
   }
-  const path = route.path.startsWith('/frontdesk') ? '/frontdesk' : '/reservation'
+  // Dòng 448: đang ở module Quản lý thì mở Tạo đăng ký của chính module Quản lý
+  const path = route.path.startsWith('/frontdesk') || route.path.startsWith('/reports') ? frontdeskModulePath(route.path) : '/reservation'
   const target = router.resolve({ path, query: { tab: 'create-res', bookingCode } })
   window.open(target.href, '_blank', 'noopener')
 }
@@ -1109,7 +1112,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="reportWorkspace" class="relative flex h-full min-h-0 bg-slate-100 text-[#000000D9]">
+  <RoomManagementPage v-if="route.query.tab === 'manage-rooms'" />
+  <div v-else ref="reportWorkspace" class="relative flex h-full min-h-0 bg-slate-100 text-[#000000D9]">
     <LoadingOverlay :show="loading || activeTab?.executing || activeTab?.rendering" />
     <main class="flex min-w-0 flex-1 flex-col">
       <!-- Tabs Bar -->

@@ -4,6 +4,7 @@ import { checkoutStayStatusLabel } from '@/utils/checkout-stay-status'
 import { checkoutServiceDescription } from '@/utils/checkout-service-description'
 import { ref, computed, onMounted, onUnmounted, onActivated, onDeactivated, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { frontdeskModulePath } from '@/utils/module-route'
 import {
   Plus,
   PlusSquare,
@@ -57,6 +58,10 @@ const isSaleInvoiceReadOnly = computed(() => (
   || String(route.path || '').replace(/\/$/u, '') === '/reservation'
   || String(route.query.module || '').toLowerCase() === 'sale'
   || ['1', 'true'].includes(String(route.query.readOnly || '').toLowerCase())
+))
+// Dòng 448: module Quản lý cho chọn bộ phận thanh toán FO hoặc AC (mặc định FO); Lễ tân chỉ có FO.
+const paymentDepartmentOptions = computed(() => (
+  String(route.path || '').startsWith('/reports') ? ['FO', 'AC'] : ['FO']
 ))
 const loadCheckoutInvoiceCapability = async () => {
   checkoutInvoiceMutationAllowed.value = false
@@ -284,6 +289,10 @@ const checkoutError = ref('')
 const checkoutUnpaidRooms = ref([])
 const earlyCheckoutData = ref(null)
 const checkoutPreview = ref(null)
+// Bill chưa thanh toán của khách đã check out: không chặn trả phòng, chỉ cảnh báo trên form xác nhận.
+const checkedOutGuestUnpaidWarnings = computed(() => (checkoutPreview.value?.rooms || []).flatMap(room =>
+  (room.checked_out_guest_unpaid_bills || []).map(bill => ({ ...bill, room_id: room.room_id, room_number: room.room_number || room.room_id }))
+))
 const showEarlyChargeModal = ref(false)
 const earlyChargeDateOptions = ref([])
 const earlyChargeDates = ref([])
@@ -3871,7 +3880,7 @@ const openRegistrationFromCheckout = () => {
   const isSaleContext = String(route.path || '').startsWith('/reservation')
     || String(route.query.module || '').toLowerCase() === 'sale'
   router.push({
-    path: isSaleContext ? '/reservation' : '/frontdesk',
+    path: isSaleContext ? '/reservation' : frontdeskModulePath(route.path),
     query: { tab: 'create-res', bookingCode: selectedBooking.value.code }
   })
 }
@@ -5080,6 +5089,14 @@ onUnmounted(() => {
 
           <!-- Khi không có phòng chưa thanh toán: hiển thị form xác nhận bình thường -->
           <template v-else>
+            <!-- Khách đã check out còn bill chưa thanh toán: không chặn trả phòng, chỉ nhắc để không bị sót. -->
+            <div v-if="!isRestoreCheckout && checkedOutGuestUnpaidWarnings.length" class="space-y-1 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+              <p class="font-semibold">Khách đã check out còn bill chưa thanh toán (xem ở Đăng ký cũ):</p>
+              <ul class="max-h-32 list-disc space-y-0.5 overflow-y-auto pl-5">
+                <li v-for="bill in checkedOutGuestUnpaidWarnings" :key="`${bill.room_id}-${bill.id}`">Phòng {{ bill.room_number }} - {{ bill.guest_name }}: {{ bill.service }} {{ formatMoney(bill.amount) }}</li>
+              </ul>
+              <p>Bạn vẫn muốn trả phòng?</p>
+            </div>
             <template v-if="isGuestRestoreCheckout">
               <p class="py-2 text-center text-xs text-slate-700">Chọn khách cần khôi phục checkout - phòng {{ selectedRoomItem.roomNumber || '' }}:</p>
               <label v-for="guest in activeCheckoutGuests(selectedRoomItem)" :key="guest.id" class="flex items-center justify-between rounded-lg border px-3 py-2 text-xs"><span>{{ guest.name }}</span><input v-model="checkoutGuestIds" :value="guest.id" type="checkbox" class="h-4 w-4 accent-sky-500" /></label>
@@ -5225,6 +5242,7 @@ onUnmounted(() => {
       :totalDepositAmount="currentFolioDepositTotal"
       :serviceBillIds="currentFolioUnpaidServiceBillIds"
       :systemDate="systemDate"
+      :departmentOptions="paymentDepartmentOptions"
       @close="showPaymentModal = false" 
       @success="handlePaymentSuccess"
     />

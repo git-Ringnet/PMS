@@ -146,5 +146,33 @@ class CompanyOccupancyDataAdapterTest extends TestCase
         $this->assertSame(615845.0, $result['aggregate']['rows']['summary_actual_adr']);
         $this->assertSame(719723.0, $result['aggregate']['rows']['summary_rack_adr']);
     }
-}
 
+    public function test_company_code_drills_into_detail_report_for_that_company(): void
+    {
+        $result = (new CompanyOccupancyDataAdapter())->adapt([
+            'rows' => [
+                ['CompanyCode' => 'CTY0002', 'GroupHeaderId' => '__none__', 'RoomNight' => 2, 'TotalRoomAvailable' => 10],
+                ['CompanyCode' => 'CTY0003', 'GroupHeaderId' => '2026-09-02|M:GIT', 'RoomNight' => 1, 'TotalRoomAvailable' => 10],
+                ['CompanyCode' => 'WALKIN', 'GroupHeaderId' => '__none__', 'RoomNight' => 1, 'TotalRoomAvailable' => 10],
+            ],
+            'parameters' => ['p_from_date' => '2026-09-01', 'p_to_date' => '2026-09-07', 'p_user_sale' => 'admin', 'p_group_by' => 'none'],
+            'aggregate' => ['rows' => []],
+            'fields' => [],
+        ]);
+
+        $drill = json_decode(html_entity_decode($result['rows'][0]['CompanyDrill'], ENT_QUOTES, 'UTF-8'), true);
+        $this->assertSame('COMPANY_OCCUPANCY_DETAIL', $drill['report']);
+        $this->assertSame('CTY0002', $drill['parameters']['p_company']);
+        $this->assertSame('2026-09-01', $drill['parameters']['p_from_date']);
+        $this->assertSame('2026-09-07', $drill['parameters']['p_to_date']);
+        $this->assertSame('admin', $drill['parameters']['p_user_sale']);
+
+        $grouped = json_decode(html_entity_decode($result['rows'][1]['CompanyDrill'], ENT_QUOTES, 'UTF-8'), true);
+        $this->assertSame('2026-09-02', $grouped['parameters']['p_from_date']);
+        $this->assertSame('2026-09-02', $grouped['parameters']['p_to_date']);
+        $this->assertSame('GIT', $grouped['parameters']['p_segment']);
+
+        $this->assertSame('', $result['rows'][2]['CompanyDrill']);
+        $this->assertStringNotContainsString('"', $result['rows'][0]['CompanyDrill']);
+    }
+}

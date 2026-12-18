@@ -13,7 +13,7 @@ class RoomStatusPermissionService
 {
     public function canChange(Request $request): bool
     {
-        $module = ModuleCode::normalize($request->input('current_module', ModuleCode::FRONTDESK), ModuleCode::FRONTDESK);
+        $module = ModuleCode::rule($request->input('current_module', ModuleCode::FRONTDESK), ModuleCode::FRONTDESK);
 
         if ($module === ModuleCode::RESERVATION) {
             return false;
@@ -65,7 +65,7 @@ class RoomStatusPermissionService
 
     public function canCancelCheckIn(Request $request): bool
     {
-        if (strtolower((string) $request->input('current_module', 'frontdesk')) !== 'frontdesk') {
+        if (ModuleCode::rule($request->input('current_module', 'frontdesk'), '') !== ModuleCode::FRONTDESK) {
             return false;
         }
 

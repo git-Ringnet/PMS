@@ -1,6 +1,8 @@
 <script setup>
+import { findStoredRoomCharge } from '../../utils/room-charge-rows'
 import { ref, computed, onMounted, onBeforeUnmount, onActivated, onDeactivated, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { bookingModuleCode, frontdeskModulePath } from '@/utils/module-route'
 import { useUiStore } from '@/stores/ui-store'
 import { lockMessage } from '@/utils/screen-features'
 import http from '@/services/http'
@@ -123,11 +125,9 @@ const route = useRoute()
 // Dòng 502: false khi trang đang bị KeepAlive giữ ẩn (xem onDeactivated bên dưới).
 let pageActive = true
 const router = useRouter()
-const currentBookingModule = computed(() => {
-  if (route.path === '/frontdesk') return 'FO'
-  if (route.path === '/housekeeping') return 'HK'
-  return 'SALE'
-})
+// Dòng 448: tạo ở module Quản lý (/reports) lưu bookings.module = MANAGE, nghiệp vụ giống Lễ tân.
+const currentBookingModule = computed(() => bookingModuleCode(route.path))
+const isFrontdeskLikeModule = computed(() => currentBookingModule.value === 'FO' || currentBookingModule.value === 'MANAGE')
 const uiStore = useUiStore()
 import { useAuthStore } from '@/stores/auth-store'
 import { useRoomStore } from '@/stores/room-store'
@@ -1636,7 +1636,7 @@ function isRoomRateAtRoom() {
 function isRoomChargeService(svc) {
   if (!svc) return false
   const code = String(svc.service_code || svc.ServiceId || '').toUpperCase()
-  return code === 'RM' || code === 'ROOM_CHARGE' || code === 'ER'
+  return code === 'RM' || code === 'ROOM_CHARGE'
 }
 
 function isChildBreakfastService(svc) {
@@ -1900,7 +1900,7 @@ function isRoomChargeBillRecord(sb) {
   if (Number(sb.Edit) === 1 || [3, 4].includes(Number(sb.Status))) return false
   const code = String(sb.ServiceId || sb.service_code || '').toUpperCase()
   const name = String(sb.DescriptionServive || sb.service_name || '')
-  return code === 'RM' || code === 'ER' || name.includes('Tiền phòng') || name.includes('Room Charge')
+  return code === 'RM' || name.includes('Tiền phòng') || name.includes('Room Charge')
 }
 
 function getBillRecordDateStr(sb) {
@@ -1983,9 +1983,7 @@ function getRoomDisplayServices(room) {
         // -> KHÔNG tự động bù dòng tiền phòng 500k; tiền phòng đêm này = 0
       } else {
         // Đêm HÔM NAY HOẶC TƯƠNG LAI: chưa có hóa đơn, lấy theo dịch vụ phòng đã lưu hoặc giá kế hoạch
-        const dbCharge = (room.services || []).find(svc => 
-          isRoomChargeService(svc) && cleanDateStr(svc.service_date) === dStr
-        )
+        const dbCharge = findStoredRoomCharge(room.services, dStr, cleanDateStr)
 
         const customRate = (room.dailyRoomPrices && room.dailyRoomPrices[dStr] !== undefined)
           ? room.dailyRoomPrices[dStr]
@@ -2289,7 +2287,7 @@ function getRoomDisplayServices(room) {
   const isDetailBreakfastMode = normalizeChildBreakfastConfig(childBreakfastConfig.value).detailMode
   const setupServices = (room.services || []).filter(svc => {
     const code = String(svc.service_code || '').toUpperCase()
-    if (['RM', 'ROOM_CHARGE', 'ER', 'EB'].includes(code)) return false
+    if (['RM', 'ROOM_CHARGE', 'EB'].includes(code)) return false
     // Chế độ detail: dòng phụ thu cũ trong booking_room_services chỉ còn hiện ở ngày
     // không có chi tiết ăn sáng (khớp với bill sẽ post), ngày có chi tiết thì bỏ qua.
     if (isChildBreakfastCode(code, childBreakfastConfig.value) || code === 'BD') {
@@ -6489,7 +6487,7 @@ async function triggerAction(actionName) {
     )
     const isSaleInvoiceView = currentBookingModule.value === 'SALE'
     router.push({
-      path: isSaleInvoiceView ? '/reservation' : '/frontdesk',
+      path: isSaleInvoiceView ? '/reservation' : frontdeskModulePath(route.path),
       query: {
         tab: 'checkout',
         bookingCode: tab.id || tab.bookingCode,
@@ -9628,7 +9626,7 @@ defineExpose({
               </span>
               <span class="lbl">Xuất Excel</span>
             </div>
-            <div v-if="currentBookingModule === 'FO'" class="dock-item" @click="openBreakfastVoucherPrint">
+            <div v-if="isFrontdeskLikeModule" class="dock-item" @click="openBreakfastVoucherPrint">
               <span class="di">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="17" height="17"><path d="M6 9V2h12v7"/><rect x="6" y="14" width="12" height="8"/><path d="M6 14H4a2 2 0 01-2-2v-3a2 2 0 012-2h16a2 2 0 012 2v3a2 2 0 01-2 2h-2"/><path d="M9 18h6"/></svg>
               </span>
@@ -10856,7 +10854,7 @@ defineExpose({
         :bookingCode="modalForm?.bookingCode" 
         :paymentMethods="paymentMethods" 
         :currenciesList="currenciesList" 
-        :department-id="currentBookingModule === 'FO' ? 'FO' : 'MR'"
+        :department-id="isFrontdeskLikeModule ? 'FO' : 'MR'"
         :rooms="depositModalRooms"
         v-model:deposits="modalForm.deposits" 
         @update:paymentValue="modalForm.paymentValue = $event"

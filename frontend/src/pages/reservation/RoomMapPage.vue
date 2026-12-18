@@ -18,6 +18,7 @@ import RoomIcon from '@/components/RoomIcon.vue'
 import SingleDatePicker from '@/components/SingleDatePicker.vue'
 import DepositModal from './components/DepositModal.vue'
 import AvailableRoomsPage from './AvailableRoomsPage.vue'
+import RoomManagementPage from '@/pages/room-management/RoomManagementPage.vue'
 import RoomPlanPage from './RoomPlanPage.vue'
 import ShiftWorkPage from './ShiftWorkPage.vue'
 import LockRoomPage from './LockRoomPage.vue'
@@ -28,6 +29,7 @@ import CheckInPage from './CheckInPage.vue'
 import ResidenceDeclarationPage from './ResidenceDeclarationPage.vue'
 import BreakfastPage from '@/pages/frontdesk/BreakfastPage.vue'
 import QuickAssignModal from './components/QuickAssignModal.vue'
+import { isTomorrowOnlyRoom, isBookedNotCheckedInMenu, isVacantRoomMenu } from '@/utils/room-map-tomorrow'
 import HelpGuidePopover from '@/components/HelpGuidePopover.vue'
 import LoadingOverlay from '@/components/LoadingOverlay.vue'
 import echo from '@/services/echo'
@@ -35,9 +37,9 @@ import ReportsPage from '@/pages/reports/ReportsPage.vue'
 import GeneralSearchPage from '@/pages/frontdesk/GeneralSearchPage.vue'
 import CheckoutPage from '@/pages/frontdesk/CheckoutPage.vue'
 import ActivityLogTab from '@/pages/system/components/ActivityLogTab.vue'
-import { isRoomMapRouteOwned, moduleContextFromPath, resolveModulePath } from '@/utils/module-route'
+import { frontdeskModulePath, isRoomMapRouteOwned, moduleContextFromPath, resolveModulePath } from '@/utils/module-route'
 import { useHkStore } from '@/stores/hk-store'
-import { compareRooms } from '@/utils/hk-room-status'
+import { compareRooms, matchesRoomStatusFilter } from '@/utils/hk-room-status'
 import { EXACT_POSITION_VERSION, resolveExactPosition, useExactLayout } from '@/utils/room-map-exact'
 import { applyHousekeepingFlags } from '@/utils/room-housekeeping-flags'
 import { renderPrintSlot, writeSlotPreview } from '@/utils/print-slot'
@@ -64,7 +66,12 @@ const getQueryParam = (name) => {
 // và sơ đồ phòng nhận nhầm module, bấm menu không đổi màn (phải F5).
 const props = defineProps({ modulePath: { type: String, default: '' } })
 const ownerModulePath = props.modulePath || resolveModulePath(route.path)
-const routeTab = () => route.query.tab || getQueryParam('tab') || 'room-map'
+// Dòng 448: ở module Quản lý (/reports) trang này chỉ dùng cho Tạo đăng ký; không có tab = Tổng quan.
+const routeTab = () => {
+  const tab = route.query.tab || getQueryParam('tab')
+  if (ownerModulePath === '/reports') return tab || 'overview'
+  return tab || 'room-map'
+}
 const currentTab = ref(routeTab())
 // Dòng 404: các tab giữ lại khi chuyển tab (KeepAlive), quay lại không tải lại
 const KEPT_TABS = { history: ActivityLogTab, search: GeneralSearchPage, 'lock-room': LockRoomPage }
@@ -1097,11 +1104,11 @@ const yesNoOptions = [
 ]
 
 const roomStatusFilterOptions = [
-  { value: 'clean', label: 'Sạch' },
+  { value: 'ready', label: 'Sẵn sàng' },
+  { value: 'cleaning', label: 'Lau dọn' },
   { value: 'dirty', label: 'Bẩn' },
   { value: 'ooo', label: 'OOO' },
   { value: 'oos', label: 'OOS' },
-  { value: 'checkout', label: 'Lau dọn' },
   { value: 'priority', label: 'Ưu tiên' },
   { value: 'dnd', label: 'DND' },
 ]
@@ -1238,11 +1245,10 @@ const displayedTableRooms = computed(() => {
       const icon = getRoomStatusIconName(r, false)
       const code = r.room_status_code
       return filters.roomStatus.some(val => {
-        if (val === 'clean') return icon === 'clean' || code === 'vacant_clean' || code === 'occupied_clean'
-        if (val === 'dirty') return icon === 'dirty' || code === 'vacant_dirty' || code === 'occupied_dirty'
+        const hkMatch = matchesRoomStatusFilter(r, val)
+        if (hkMatch !== null) return hkMatch
         if (val === 'ooo') return icon === 'ooo' || code === 'ooo' || code === 'occupied_ooo'
         if (val === 'oos') return icon === 'oos' || code === 'oos'
-        if (val === 'checkout') return icon === 'checkout' || r.booking_status === 'checkout'
         if (val === 'priority') return r.is_priority_cleaning || code === 'vacant_priority'
         if (val === 'dnd') return r.is_do_not_disturb || code === 'dnd'
         return icon === val || code === val
@@ -1550,7 +1556,7 @@ function handleRoomDoubleClick(room) {
   closeContextMenu()
 
   router.push({
-    path: moduleContext.value === 'frontdesk' ? '/frontdesk' : '/reservation',
+    path: moduleContext.value === 'frontdesk' ? frontdeskModulePath(ownerModulePath) : '/reservation',
     query: {
       ...route.query,
       tab: 'create-res',
@@ -2323,7 +2329,7 @@ function triggerMenuItem(actionName) {
       return
     }
     router.push({
-      path: '/frontdesk',
+      path: frontdeskModulePath(ownerModulePath),
       query: { tab: 'create-res', bookingCode: room.booking_code, notification: 'true' }
     })
     closeContextMenu()
@@ -2353,7 +2359,7 @@ function triggerMenuItem(actionName) {
     const room = contextMenu.value.room
     if (room && room.booking_code) {
       router.push({
-        path: '/frontdesk',
+        path: frontdeskModulePath(ownerModulePath),
         query: {
           tab: 'checkout',
           bookingCode: room.booking_code,
@@ -2374,7 +2380,7 @@ function triggerMenuItem(actionName) {
     const room = contextMenu.value.room
     if (room && room.booking_code) {
       router.push({
-        path: '/frontdesk',
+        path: frontdeskModulePath(ownerModulePath),
         query: {
           tab: 'checkout',
           bookingCode: room.booking_code
@@ -3384,6 +3390,11 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
               <!-- Tab 6: Quản Lý Đồ Thất Lạc LostAndFound -->
               <div v-else-if="currentTab === 'lost-found'" class="h-full overflow-hidden">
                 <LostAndFound />
+              </div>
+
+              <!-- Quản lý phòng: Thống kê phòng / Doanh thu -->
+              <div v-else-if="currentTab === 'manage-rooms'" class="h-full overflow-hidden">
+                <RoomManagementPage />
               </div>
 
               <!-- Tab 7: Tạo Đăng Ký CreateRegistrationPage -->
@@ -4770,8 +4781,7 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
           class="fixed z-[99999] bg-[#eaeaea] border border-slate-300 rounded-xl shadow-2xl py-1.5 w-[220px] select-none animate-[fadeIn_0.15s_ease-out]"
           :class="['room-map-context-menu', TEXT_THEME.menuItem]" :style="{ top: contextMenu.y + 'px', left: contextMenu.x + 'px' }" ref="contextMenuRef" @click.stop>
           <!-- CASE 1: PHÒNG ĐÃ ĐĂNG KÝ NHƯNG CHƯA NHẬN PHÒNG (Ảnh 2 trong hình đính kèm) -->
-          <template
-            v-if="contextMenu.room.booking_code && contextMenu.room.booking_status !== 'occupied' && contextMenu.room.booking_status !== 'checkout'">
+          <template v-if="isBookedNotCheckedInMenu(contextMenu.room)">
             <!-- Đăng ký -->
             <button v-if="moduleContext !== 'housekeeping'" v-feature="'fo.room_map.open_booking'" @click="triggerMenuItem('Đăng ký')"
               class="w-full flex items-center gap-2.5 px-3 py-2 text-xs hover:bg-slate-200 transition-colors text-left bg-transparent border-none cursor-pointer text-slate-800">
@@ -4872,7 +4882,19 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
           </template>
 
           <!-- CASE 2: PHÒNG TRỐNG KHÔNG CÓ GÌ CẢ (Ảnh 1 trong hình đính kèm) -->
-          <template v-else-if="!contextMenu.room.booking_code">
+          <template v-else-if="isVacantRoomMenu(contextMenu.room)">
+            <!-- Dòng 615: phòng chỉ có khách đến ngày mai vẫn mở được đăng ký của booking đó -->
+            <button v-if="isTomorrowOnlyRoom(contextMenu.room) && moduleContext !== 'housekeeping'" v-feature="'fo.room_map.open_booking'" @click="triggerMenuItem('Đăng ký')"
+              class="w-full flex items-center gap-2.5 px-3 py-2 text-xs hover:bg-slate-200 transition-colors text-left bg-transparent border-none cursor-pointer text-slate-800">
+              <svg class="w-4.5 h-4.5 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                <circle cx="9" cy="7" r="4" />
+                <line x1="19" y1="8" x2="19" y2="14" />
+                <line x1="16" y1="11" x2="22" y2="11" />
+              </svg>
+              <span>Đăng ký</span>
+            </button>
             <!-- Giao phòng nhanh -->
             <button v-if="moduleContext === 'frontdesk'" v-feature="'fo.room_map.quick_checkin'" @click="triggerMenuItem('Giao phòng nhanh')"
               class="w-full flex items-center gap-2.5 px-3 py-2 text-xs hover:bg-slate-200 transition-colors text-left bg-transparent border-none cursor-pointer text-slate-800">
