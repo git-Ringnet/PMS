@@ -9,6 +9,13 @@
 - **Ngày ghi**: `YYYY-MM-DD`
 - **Module / Nghiệp vụ**: Tên module (Housekeeping, Booking, Thu ngân, Cài đặt,...)
 
+## [2026-12-18] - Báo cáo: kiểm tra bộ lọc Công suất công ty / Chi tiết công suất công ty
+
+- **Cách kiểm**: hkt1, số chụp tạm 30/08–02/09 (rollback), kỳ 30/08–07/09 có cả ngày đã chốt và ngày live. Mỗi bộ lọc, mỗi giá trị: so 3 báo cáo, kiểm từng dòng chi tiết đúng giá trị lọc, tổng các giá trị = không lọc.
+- **Đúng**: công ty, thị trường, nguồn khách (khớp 3 báo cáo, cộng lại = 89 đêm / 69,437,500). Khu vực: Khu A 84 đêm, 5 đêm còn lại là phòng chưa xếp số phòng (booking 23, 32) nên không thuộc khu nào, như hệ thống cũ (lọc theo khu của phòng).
+- **Lỗi**: "Chọn người dùng" phần hôm nay / tương lai khớp nếu `sales_person` HOẶC người tạo trùng, còn số chụp lấy `sales_person`, trống mới lấy người tạo -> lọc testuser ra cả GAL9 (hkm), GAL26 (thaovy); cộng các người dùng 92 đêm > 89.
+- **Sửa**: migration `2026_12_18_100000_company_occupancy_user_sale_filter_like_snapshot` sửa phần live của CSCT và Chi tiết theo cách của số chụp. Chỉ sửa 2 báo cáo này, không sinh lại `rpt_company_occupancy_items` (Doanh thu theo người bán giữ nguyên; báo cáo này luôn gọi items với người dùng rỗng nên số không đổi). Sau sửa: thaovy 8 + hkm 5 + testuser 76 = 89. Mục 2, 3 file truy vấn gửi khách sửa theo (không commit). Rollback / chạy lại được; đã migrate hkt1..4.
+
 ## [2026-12-17] - Báo cáo: Công suất công ty nhấp đúp mã công ty mở Chi tiết công suất công ty (ghi chú khách)
 
 - **Yêu cầu**: "Truyền báo cáo => double click vào mã công ty, truyền vào báo cáo chi tiết công suất công ty theo công ty đang chọn".
