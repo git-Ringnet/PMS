@@ -80,6 +80,8 @@ const harness = ({ cached = { [armyKey]: workspace() }, query = { report: 'REVEN
   const page = scope.run(() => new Function(...Object.keys(environment), `${setup}\nreturn {
     openTabs, activeTabId, reports, loading, snapshotMatchesReport, createReportTab,
     saveWorkspace, flushWorkspaceSave, loadReports, closeTab, isParameterDisabled,
+    dropdownSearch, dropdownKey, isSearchableSelect, filteredParameterOptions,
+    multiSelectAllValues, clearMultiSelect, clearSelectValue, selectedSelectLabel,
   }`)(...Object.values(environment)))
   const settle = async () => { await Promise.resolve(); await nextTick(); await Promise.resolve(); await nextTick() }
   const mount = () => Promise.all(mounted.map(fn => fn()))
@@ -233,4 +235,59 @@ test('disabled_when evaluates parameter conditions cleanly on time and condition
   assert.equal(h.page.isParameterDisabled(tab, { name: 'p_from_time', disabled_when: { parameter: 'p_view_by_time', truthy: false } }), false)
   tab.parameters.p_mode = 'LOCKED'
   assert.equal(h.page.isParameterDisabled(tab, { name: 'p_extra', disabled_when: { parameter: 'p_mode', equals: 'LOCKED' } }), true)
+})
+
+test('searchable select and universal multi-select filter, select all, and clear cleanly', t => {
+  const h = harness(); t.after(h.unmount)
+  const companyParam = {
+    name: 'p_company_id',
+    label: 'Công ty',
+    control: 'select',
+    options_source: 'companies',
+    options: [
+      { value: '0', label: 'Tất cả' },
+      { value: '1', label: 'Công ty TNHH Du lịch HKT' },
+      { value: '2', label: 'Saigontourist' },
+    ],
+  }
+  const smallSelect = {
+    name: 'p_order',
+    label: 'Thứ tự',
+    control: 'select',
+    options: [{ value: 'ASC', label: 'Tăng dần' }, { value: 'DESC', label: 'Giảm dần' }],
+  }
+  const serviceParam = {
+    name: 'p_services',
+    label: 'Dịch vụ',
+    control: 'multi-select',
+    options: [
+      { value: 'RM', label: 'Tiền phòng' },
+      { value: 'MB', label: 'Minibar' },
+      { value: 'LA', label: 'Giặt ủi' },
+    ],
+  }
+  const tab = h.page.createReportTab({
+    ...report(88, 'COMPANY_DEBT'),
+    parameter_ui_schema: [companyParam, smallSelect, serviceParam],
+  })
+
+  assert.equal(h.page.isSearchableSelect(tab, companyParam), true)
+  assert.equal(h.page.isSearchableSelect(tab, smallSelect), false)
+
+  // Vietnamese diacritic-insensitive search
+  h.page.dropdownSearch[h.page.dropdownKey(tab, companyParam)] = 'du lich'
+  const filteredCompanies = h.page.filteredParameterOptions(tab, companyParam)
+  assert.equal(filteredCompanies.length, 1)
+  assert.equal(filteredCompanies[0].value, '1')
+
+  tab.parameters.p_company_id = '1'
+  assert.equal(h.page.selectedSelectLabel(tab, companyParam), 'Công ty TNHH Du lịch HKT')
+  h.page.clearSelectValue(tab, companyParam)
+  assert.equal(tab.parameters.p_company_id, '0')
+
+  // Multi-select select-all & quick clear
+  assert.deepEqual(h.page.multiSelectAllValues(tab, serviceParam), ['RM', 'MB', 'LA'])
+  tab.parameters.p_services = h.page.multiSelectAllValues(tab, serviceParam)
+  h.page.clearMultiSelect(tab, serviceParam)
+  assert.deepEqual(tab.parameters.p_services, [])
 })

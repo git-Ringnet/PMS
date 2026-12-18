@@ -306,12 +306,12 @@ CSS;
         }
 
         $cells[] = ['type' => 'binding', 'binding' => 'aggregate.rows.sum.Revenue', 'format' => 'number'];
-        $cells[] = ['type' => 'binding', 'binding' => 'aggregate.rows.avg.AvgRate', 'format' => 'number'];
-        $cells[] = ['type' => 'binding', 'binding' => 'aggregate.rows.avg.AvgRate2', 'format' => 'number'];
+        $cells[] = ['type' => 'binding', 'binding' => 'forecast_totals.AvgRate', 'format' => 'number'];
+        $cells[] = ['type' => 'binding', 'binding' => 'forecast_totals.AvgRate2', 'format' => 'number'];
         $cells[] = ['type' => 'binding', 'binding' => 'aggregate.rows.sum.RoomAvible', 'format' => 'number'];
-        $cells[] = ['type' => 'binding', 'binding' => 'aggregate.rows.avg.PercentOccupancy', 'format' => 'percent'];
-        $cells[] = ['type' => 'binding', 'binding' => 'aggregate.rows.avg.PercentOccupancy1', 'format' => 'percent'];
-        $cells[] = ['type' => 'binding', 'binding' => 'aggregate.rows.avg.RevPAR', 'format' => 'number'];
+        $cells[] = ['type' => 'binding', 'binding' => 'forecast_totals.PercentOccupancy', 'format' => 'percent'];
+        $cells[] = ['type' => 'binding', 'binding' => 'forecast_totals.PercentOccupancy1', 'format' => 'percent'];
+        $cells[] = ['type' => 'binding', 'binding' => 'forecast_totals.RevPAR', 'format' => 'number'];
 
         return [
             'id' => $detail ? 'room_forecast_detail_total' : 'room_forecast_fo_total',

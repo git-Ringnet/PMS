@@ -34,10 +34,13 @@ final class PaidCompanyDebtsDataAdapter
         $methods = [];
         foreach ($rows as $row) {
             $method = trim((string) ($row['PaymentMethodTT'] ?? $row['SettlementMethod'] ?? ''));
+            $amount = (float) ($row['AmountTT'] ?? $row['PaidAmount'] ?? 0);
+            if ($method === '' && abs($amount) < 0.0001) {
+                continue;
+            }
             if ($method === '') {
                 $method = 'Khác';
             }
-            $amount = (float) ($row['AmountTT'] ?? $row['PaidAmount'] ?? 0);
 
             $methods[$method] ??= [
                 'Method' => $method,

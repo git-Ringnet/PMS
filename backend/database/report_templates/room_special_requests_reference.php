@@ -36,6 +36,7 @@ return new class
                     'DepartureDate' => 'string',
                     'Adults' => 'number',
                     'Children' => 'number',
+                    'AdultChild' => 'string',
                     'AdultsDisplay' => 'string',
                     'ChildrenDisplay' => 'string',
                     'SpecialRequests' => 'string',
@@ -119,31 +120,31 @@ return new class
                 'tableType' => 'dynamic',
                 'tableStyle' => 'grid',
                 'tableClassName' => 'room-special-requests-table',
-                'style' => ['width' => '100%', 'fontSize' => '11px'],
+                'style' => ['width' => '100%', 'fontSize' => '12px'],
                 'columns' => $this->columns(),
-                'customRows' => [
+                'grouping' => [
                     [
-                        'id' => 'room_special_requests_booking_row',
-                        'enabledBy' => '',
-                        'scope' => 'detail',
+                        'field' => 'BookingId',
                         'level' => 0,
+                        'sort' => 'SOURCE',
                         'className' => 'booking-registration-row',
-                        'cells' => [
-                            ['id' => 'booking_label', 'type' => 'text', 'content' => 'Đăng Ký:', 'colspan' => 1, 'align' => 'left', 'style' => ['fontWeight' => 'bold', 'padding' => '5px 6px']],
-                            ['id' => 'booking_value', 'type' => 'binding', 'binding' => 'row.BookingId', 'colspan' => 8, 'align' => 'left', 'style' => ['fontWeight' => 'bold', 'padding' => '5px 6px']],
+                        'headerCells' => [
+                            ['content' => 'Đăng Ký:', 'colspan' => 1, 'style' => ['textAlign' => 'left', 'fontWeight' => 'bold']],
+                            ['content' => '{{row.BookingId}}', 'colspan' => 7, 'valueType' => 'string', 'style' => ['textAlign' => 'left', 'fontWeight' => 'bold']],
                         ],
                     ],
                     [
-                        'id' => 'room_special_requests_note_row',
-                        'enabledBy' => '',
-                        'scope' => 'detail',
-                        'level' => 0,
+                        'field' => 'BookingNote',
+                        'level' => 1,
+                        'sort' => 'SOURCE',
                         'className' => 'booking-note-row',
-                        'cells' => [
-                            ['id' => 'note_label', 'type' => 'text', 'content' => 'Ghi Chú:', 'colspan' => 1, 'align' => 'left', 'style' => ['fontWeight' => 'bold', 'padding' => '5px 6px']],
-                            ['id' => 'note_value', 'type' => 'binding', 'binding' => 'row.BookingNote', 'colspan' => 8, 'align' => 'left', 'style' => ['fontWeight' => 'normal', 'padding' => '5px 6px', 'whiteSpace' => 'pre-wrap']],
+                        'headerCells' => [
+                            ['content' => 'Ghi Chú:', 'colspan' => 1, 'style' => ['textAlign' => 'left', 'fontWeight' => 'bold']],
+                            ['content' => '{{row.BookingNote}}', 'colspan' => 7, 'valueType' => 'string', 'style' => ['textAlign' => 'left', 'fontWeight' => 'normal', 'whiteSpace' => 'pre-wrap']],
                         ],
                     ],
+                ],
+                'customRows' => [
                     [
                         'id' => 'room_special_requests_total_row',
                         'enabledBy' => '',
@@ -152,8 +153,8 @@ return new class
                         'className' => 'report-total-row',
                         'cells' => [
                             ['id' => 'total_label', 'type' => 'text', 'content' => 'Tổng', 'colspan' => 1, 'align' => 'center', 'style' => ['fontWeight' => 'bold', 'padding' => '5px 6px']],
-                            ['id' => 'total_count', 'type' => 'binding', 'binding' => 'aggregate.rows.count', 'colspan' => 1, 'align' => 'center', 'format' => 'number', 'style' => ['fontWeight' => 'bold', 'padding' => '5px 6px']],
-                            ['id' => 'total_spacer', 'type' => 'text', 'content' => '', 'colspan' => 7, 'align' => 'left', 'style' => ['padding' => '5px 6px']],
+                            ['id' => 'total_count', 'type' => 'binding', 'binding' => 'aggregate.rows.count', 'colspan' => 1, 'align' => 'center', 'format' => 'number', 'valueType' => 'number', 'style' => ['fontWeight' => 'bold', 'padding' => '5px 6px']],
+                            ['id' => 'total_spacer', 'type' => 'text', 'content' => '', 'colspan' => 6, 'align' => 'left', 'style' => ['padding' => '5px 6px']],
                         ],
                     ],
                 ],
@@ -171,20 +172,21 @@ return new class
             ['header' => 'Tên Khách', 'value' => 'row.GuestName', 'width' => '13%', 'align' => 'left'],
             ['header' => 'Ngày Đến', 'value' => 'row.ArrivalDate', 'width' => '10%', 'align' => 'center'],
             ['header' => 'Ngày Đi', 'value' => 'row.DepartureDate', 'width' => '10%', 'align' => 'center'],
-            ['header' => 'N.Lớn', 'value' => 'row.AdultsDisplay', 'width' => '6%', 'align' => 'center'],
-            ['header' => 'T.Em', 'value' => 'row.ChildrenDisplay', 'width' => '6%', 'align' => 'center'],
-            ['header' => 'Yêu Cầu Đặc Biệt', 'value' => 'row.SpecialRequests', 'width' => '26%', 'align' => 'left', 'style' => ['fontWeight' => '500', 'color' => '#0f172a']],
+            ['header' => 'N.Lớn/T.Em', 'value' => 'row.AdultChild', 'width' => '10%', 'align' => 'center'],
+            ['header' => 'Yêu Cầu Đặc Biệt', 'value' => 'row.SpecialRequests', 'width' => '28%', 'align' => 'left', 'style' => ['fontWeight' => '500', 'color' => '#0f172a']],
         ];
     }
 
     public function css(): string
     {
         return <<<'CSS'
+/* pms-number-format:legacy-comma */
+/* pms-xl-css:015500 */
 .room-special-requests-table {
     width: 100%;
     border-collapse: collapse;
     font-family: inherit;
-    font-size: 11px;
+    font-size: 12px;
     line-height: 1.3;
     margin-top: 4px;
 }
@@ -218,6 +220,19 @@ return new class
     max-height: 52px;
     object-fit: contain;
 }
+
+/* pms: report layout UAT 2026-12-03 */
+table.room-special-requests-table { max-width: 100% !important; min-width: 0 !important; table-layout: fixed !important; }
+table.room-special-requests-table > thead > tr > th,
+table.room-special-requests-table > tbody > tr > th,
+table.room-special-requests-table > tbody > tr > td,
+table.room-special-requests-table > tfoot > tr > th,
+table.room-special-requests-table > tfoot > tr > td { box-sizing: border-box; min-width: 0 !important; padding-left: 3px !important; padding-right: 3px !important; white-space: normal !important; word-wrap: break-word; overflow-wrap: anywhere; word-break: normal !important; }
+table.room-special-requests-table > thead > tr > th span,
+table.room-special-requests-table > tbody > tr > td span,
+table.room-special-requests-table > tbody > tr > td a,
+table.room-special-requests-table > tfoot > tr > td span { white-space: inherit !important; overflow-wrap: inherit; word-break: inherit !important; }
+table.room-special-requests-table > thead > tr > th { text-align: center !important; vertical-align: middle !important; }
 CSS;
     }
 
@@ -238,16 +253,7 @@ CSS;
     {
         $html = '';
         foreach (['header', 'detail', 'footer'] as $band) {
-            if ($band === 'header') {
-                $html .= '<div class="report-header-band">'."\n";
-                foreach ($bands['header'] ?? [] as $block) {
-                    $html .= $this->compileBlock($block);
-                }
-                $html .= '</div>'."\n";
-                continue;
-            }
-
-            $html .= '<div class="report-'.($band === 'detail' ? 'detail' : $band).'-band">'."\n";
+            $html .= '<div class="report-'.$band.'-band">'."\n";
             foreach ($bands[$band] ?? [] as $block) {
                 $html .= $this->compileBlock($block);
             }
@@ -307,27 +313,35 @@ CSS;
         $primaryGroup = $groups[0] ?? null;
         $groupByAttr = $primaryGroup ? ' data-group-by="'.htmlspecialchars((string) $primaryGroup['field'], ENT_QUOTES, 'UTF-8').'"' : '';
 
-        $configuredAttr = $primaryGroup ? '' : ' data-group-configured="1"';
-        $html .= '  <tbody class="pms-grouped-rows" data-source="'.($block['dataSource'] ?? 'rows').'"'.$configuredAttr.$groupByAttr.'>'."\n";
+        $html .= '  <tbody class="pms-grouped-rows" data-source="'.($block['dataSource'] ?? 'rows').'" data-group-configured="1"'.$groupByAttr.'>'."\n";
 
-        if ($primaryGroup) {
-            $html .= '    <tr class="pms-group-header" data-group-field="'.htmlspecialchars((string) $primaryGroup['field'], ENT_QUOTES, 'UTF-8').'">'."\n";
-            if (! empty($primaryGroup['headerCells'])) {
-                foreach ($primaryGroup['headerCells'] as $cell) {
-                    $html .= '      <td colspan="'.($cell['colspan'] ?? count($columns)).'" class="'.($cell['className'] ?? '').'">'
-                        .($cell['content'] ?? '').'</td>'."\n";
+        foreach ($groups as $index => $group) {
+            $level = (int) ($group['level'] ?? $index);
+            $field = htmlspecialchars((string) ($group['field'] ?? ''), ENT_QUOTES, 'UTF-8');
+            $sort = htmlspecialchars((string) ($group['sort'] ?? 'SOURCE'), ENT_QUOTES, 'UTF-8');
+            $extraClass = ! empty($group['className']) ? ' '.trim((string) $group['className']) : '';
+            $html .= '    <tr class="pms-group-header'.$extraClass.'" data-group-level="'.$level.'" data-group-field="'.$field.'" data-group-sort="'.$sort.'">'."\n";
+            if (! empty($group['headerCells'])) {
+                foreach ($group['headerCells'] as $cell) {
+                    $colspan = (int) ($cell['colspan'] ?? count($columns));
+                    $styleAttr = ! empty($cell['style']) ? ' style="'.$this->formatInlineStyle($cell['style'], 'left').'"' : '';
+                    $cellClass = ! empty($cell['className']) ? ' class="'.htmlspecialchars((string) $cell['className'], ENT_QUOTES, 'UTF-8').'"' : '';
+                    $xlAttr = ! empty($cell['valueType']) ? ' data-pms-value-type="'.htmlspecialchars((string) $cell['valueType'], ENT_QUOTES, 'UTF-8').'" data-pms-xl-mig="015500"' : '';
+                    $html .= '      <td colspan="'.$colspan.'"'.$cellClass.$styleAttr.$xlAttr.'>'.($cell['content'] ?? '').'</td>'."\n";
                 }
             } else {
-                $html .= '      <td colspan="'.count($columns).'">'.($primaryGroup['label'] ?? '').'</td>'."\n";
+                $html .= '      <td colspan="'.count($columns).'">'.($group['label'] ?? '').'</td>'."\n";
             }
             $html .= "    </tr>\n";
         }
 
         $html .= "    <tr class=\"pms-detail-row\">\n";
         foreach ($columns as $col) {
-            $format = ($col['format'] ?? '') === 'number' ? '|number' : '';
+            $isNumber = ($col['format'] ?? '') === 'number';
+            $format = $isNumber ? '|number' : '';
+            $valueType = $isNumber ? 'number' : 'string';
             $styleAttr = ! empty($col['style']) ? ' style="'.$this->formatInlineStyle($col['style'], $col['align'] ?? 'left').'"' : ' style="text-align: '.($col['align'] ?? 'left').';"';
-            $html .= '      <td'.$styleAttr.'>{{'.($col['value'] ?? '').$format.'}}</td>'."\n";
+            $html .= '      <td'.$styleAttr.' data-pms-value-type="'.$valueType.'" data-pms-xl-mig="015500">{{'.($col['value'] ?? '').$format.'}}</td>'."\n";
         }
         $html .= "    </tr>\n";
 
@@ -338,7 +352,8 @@ CSS;
                 $align = $cell['align'] ?? 'left';
                 $val = ! empty($cell['binding']) ? '{{'.$cell['binding'].(! empty($cell['format']) ? '|'.$cell['format'] : '').'}}' : ($cell['content'] ?? '');
                 $style = ! empty($cell['style']) ? $this->formatInlineStyle($cell['style'], $align) : 'text-align: '.$align.';';
-                $rowHtml .= '      <td'.$colspan.' style="'.$style.'">'.$val.'</td>'."\n";
+                $xlAttr = ! empty($cell['valueType']) ? ' data-pms-value-type="'.htmlspecialchars((string) $cell['valueType'], ENT_QUOTES, 'UTF-8').'" data-pms-xl-mig="015500"' : '';
+                $rowHtml .= '      <td'.$colspan.' style="'.$style.'"'.$xlAttr.'>'.$val.'</td>'."\n";
             }
             return $rowHtml."    </tr>\n";
         };

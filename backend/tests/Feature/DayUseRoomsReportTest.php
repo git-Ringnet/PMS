@@ -29,7 +29,7 @@ class DayUseRoomsReportTest extends TestCase
         $template = require database_path('report_templates/day_use_rooms_reference.php');
         $html = $template->html();
 
-        foreach (['BÁO CÁO PHÒNG Ở TRONG NGÀY (DAY USE)', 'Người lớn', 'Em bé', 'Trẻ em', 'ArrivalDateSort', 'group.sum.Baby'] as $text) {
+        foreach (['BÁO CÁO PHÒNG Ở TRONG NGÀY (DAY USE)', 'Người lớn', 'Em bé', 'Trẻ em', 'ArrivalDateSort', 'ArrivalDateOnly', 'aggregate.rows.sum.Baby', '<tfoot>'] as $text) {
             $this->assertStringContainsString($text, $html);
         }
     }
