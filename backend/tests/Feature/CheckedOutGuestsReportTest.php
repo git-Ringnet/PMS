@@ -58,7 +58,7 @@ class CheckedOutGuestsReportTest extends TestCase
         $method = new \ReflectionMethod($template, 'html');
         $html = $method->invoke($template);
 
-        foreach (['BÁO CÁO DANH SÁCH KHÁCH ĐÃ TRẢ PHÒNG', 'BookingId', 'Guest', 'CheckoutTime', 'Nationality', 'NoteMoi'] as $field) {
+        foreach (['BÁO CÁO DANH SÁCH KHÁCH ĐÃ TRẢ PHÒNG', 'BookingCodeDisplay', 'GuestName', 'DepartureDate', 'Nationality', 'RoomNote', 'BookingNote', 'data-merge-key="RentalRoomId"', 'data-merge-cols="9"'] as $field) {
             $this->assertStringContainsString($field, $html);
         }
         $this->assertStringContainsString('data-source="rows"', $html);
@@ -66,12 +66,17 @@ class CheckedOutGuestsReportTest extends TestCase
         $rendered = app(\App\Services\TemplateRendererService::class)->render($html, '', [
             'hotel' => ['address' => 'Ha Noi'],
             'report' => ['generated_by' => 'tester', 'generated_at' => '06/09/2026'],
-            'parameters' => ['p_from_date' => '05/09/2026', 'p_to_date' => '06/09/2026'],
+            'parameters' => ['p_from_date' => '05/09/2026', 'p_to_date' => '06/09/2026', 'p_show_booking' => 1, 'p_show_note' => 1],
             'summary' => ['row_count' => 1],
             'rows' => [[
-                'BookingId' => 'GAL101', 'BookingName' => 'DOAN A', 'Room' => '201', 'RoomKind' => 'Double', 'RoomType' => 'DLX',
-                'Guest' => 'NGUYEN A', 'Nationality' => 'VN', 'ArrivalDate' => '05/09/2026', 'DepartureDate' => '06/09/2026',
-                'NumOfDays' => 1, 'CheckoutTime' => '12:00', 'UserCheckout' => 'tester', 'NoteMoi' => '', 'RentalRoomId' => 'R1',
+                'BookingId' => 'GAL101', 'BookingGroupKey' => '101', 'BookingCodeDisplay' => 'GAL101',
+                'BookingName' => 'DOAN A', 'BookingNameDisplay' => 'DOAN A',
+                'Room' => '201', 'RoomDisplay' => '201', 'RoomType' => 'DLX', 'RoomTypeDisplay' => 'DLX',
+                'GuestName' => 'NGUYEN A', 'Nationality' => 'VN',
+                'ArrivalDate' => '05/09/2026 14:00', 'DepartureDate' => '06/09/2026 12:00',
+                'CheckoutDateGroup' => '2026-09-06', 'CheckoutDateDisplay' => '06/09/2026',
+                'NumOfDays' => 1, 'NumOfDaysDisplay' => '1', 'BookingNote' => '', 'RoomNote' => '', 'RentalRoomId' => 'R1',
+                'IsVietnamese' => 1, 'IsForeign' => 0, 'IsOther' => 0,
             ]],
         ]);
 
@@ -86,15 +91,19 @@ class CheckedOutGuestsReportTest extends TestCase
         $blocks = $method->invoke($template);
 
         $this->assertSame('columns', $blocks['header'][0]['type']);
-        $this->assertSame('hotel.logo', $blocks['header'][0]['columns'][0]['blocks'][0]['content']);
+        $this->assertStringContainsString('hotel.logo', $blocks['header'][0]['columns'][0]['blocks'][0]['content']);
         $this->assertSame('divider', $blocks['header'][1]['type']);
-        $this->assertStringContainsString('20px', $blocks['header'][2]['style']['fontSize']);
+        $this->assertStringContainsString('BÁO CÁO DANH SÁCH KHÁCH ĐÃ TRẢ PHÒNG', $blocks['header'][2]['content']);
 
         $table = $blocks['detail'][0];
-        $this->assertCount(13, $table['columns']);
-        $this->assertSame('BookingId', $table['groups'][0]['field']);
-        $this->assertStringContainsString('Tên Nhóm', $table['groups'][0]['label']);
-        $this->assertSame(['detail', 'group'], array_column($table['customRows'], 'scope'));
+        $this->assertCount(10, $table['columns']);
+        $this->assertSame('RentalRoomId', $table['mergeKey']);
+        $this->assertSame([9], $table['mergeCols']);
+        $this->assertSame(['CheckoutDateGroup', 'BookingGroupKey', 'BookingNote'], array_column($table['groups'], 'field'));
+        $this->assertStringContainsString('Tên ĐK', $table['groups'][1]['label']);
+        $this->assertSame('parameters.p_show_booking', $table['groups'][1]['enabledBy']);
+        $this->assertSame('parameters.p_show_note', $table['groups'][2]['enabledBy']);
+        $this->assertSame(['table'], array_column($table['customRows'], 'scope'));
         $this->assertSame('static-table', $blocks['footer'][0]['type']);
         $this->assertCount(4, $blocks['footer'][0]['rows']);
     }

@@ -35,11 +35,11 @@ class RoomForecastReportTest extends TestCase
         $this->assertStringContainsString('IN p_branch VARCHAR(20)', $sql);
 
         $definition = $this->template()->definition();
-        $this->assertCount(17, $definition['data_contract']['rows']);
+        $this->assertCount(21, $definition['data_contract']['rows']);
         $this->assertSame([
             'Date', 'DepRooms', 'DepAdult', 'ArrRooms', 'ArrAdult', 'OccRooms', 'OccAdult',
-            'HouseUse', 'FOCAll', 'RoomSales', 'Revenue', 'AvgRate', 'AvgRate2', 'RoomAvible',
-            'PercentOccupancy', 'PercentOccupancy1', 'RevPAR',
+            'HouseUse', 'FOCAll', 'RoomSales', 'RM', 'RMDay', 'EB', 'ER', 'Revenue',
+            'AvgRate', 'AvgRate2', 'RoomAvible', 'PercentOccupancy', 'PercentOccupancy1', 'RevPAR',
         ], array_keys($definition['data_contract']['rows']));
     }
 
@@ -56,23 +56,24 @@ class RoomForecastReportTest extends TestCase
 
         $this->assertCount(2, $blocks['detail']);
         $this->assertCount(17, $blocks['detail'][0]['columns']);
-        $this->assertCount(13, $blocks['detail'][1]['columns']);
+        $this->assertCount(20, $blocks['detail'][1]['columns']);
         $this->assertSame('parameters.p_revenue_detail', $blocks['detail'][0]['visibleWhen']);
-        $this->assertSame('truthy', $blocks['detail'][0]['visibleWhenMode']);
+        $this->assertSame('falsy', $blocks['detail'][0]['visibleWhenMode']);
         $this->assertSame('parameters.p_revenue_detail', $blocks['detail'][1]['visibleWhen']);
-        $this->assertSame('falsy', $blocks['detail'][1]['visibleWhenMode']);
+        $this->assertSame('truthy', $blocks['detail'][1]['visibleWhenMode']);
 
-        $hkFields = array_map(
+        $detailFields = array_map(
             static fn (array $column): string => (string) $column['field'],
             $blocks['detail'][1]['columns']
         );
         $this->assertSame([
             'Date', 'DepRooms', 'DepAdult', 'ArrRooms', 'ArrAdult', 'OccRooms', 'OccAdult',
-            'HouseUse', 'FOCAll', 'RoomSales', 'RoomAvible', 'PercentOccupancy', 'PercentOccupancy1',
-        ], $hkFields);
+            'HouseUse', 'FOCAll', 'RoomSales', 'RM', 'RMDay', 'ER', 'Revenue',
+            'AvgRate', 'AvgRate2', 'RoomAvible', 'PercentOccupancy', 'PercentOccupancy1', 'RevPAR',
+        ], $detailFields);
 
         $this->assertStringContainsString('pms-condition-end:room-forecast-fo', $definition['content_html']);
-        $this->assertStringContainsString('pms-condition-end:room-forecast-hk', $definition['content_html']);
+        $this->assertStringContainsString('pms-condition-end:room-forecast-detail', $definition['content_html']);
         $this->assertStringContainsString('Doanh Thu', $definition['content_html']);
         $this->assertStringContainsString('Công suất (w/o HU,FOC)', $definition['content_html']);
     }
@@ -94,10 +95,10 @@ class RoomForecastReportTest extends TestCase
     {
         $html = $this->template()->render($this->sampleData(false));
 
-        $this->assertStringNotContainsString('Doanh Thu', $html);
-        $this->assertStringNotContainsString('Giá phòng TB (w/o HU)', $html);
-        $this->assertStringNotContainsString('Giá phòng TB (w/o HU,FOC)', $html);
-        $this->assertStringNotContainsString('DThu/Tổng phòng', $html);
+        $this->assertStringNotContainsString('DT phòng<br>(11)', $html);
+        $this->assertStringNotContainsString('P.Theo giờ', $html);
+        $this->assertStringNotContainsString('DT phòng khác', $html);
+        $this->assertStringContainsString('Doanh Thu<br>(11)', $html);
         $this->assertStringContainsString('P.Ở', $html);
         $this->assertStringContainsString('Phòng có thể bán', $html);
         $this->assertStringContainsString('Công suất (w/o HU,FOC)', $html);
@@ -127,7 +128,8 @@ class RoomForecastReportTest extends TestCase
 
         $html = $template->render($this->sampleData(true));
         $this->assertStringContainsString('Ngày', $html);
-        $this->assertStringContainsString('(17)', $html);
+        $this->assertStringContainsString('(20)', $html);
+        $this->assertStringContainsString('(17)', $template->render($this->sampleData(false)));
     }
 
     private function sampleData(bool $revenueDetail): array
@@ -160,6 +162,10 @@ class RoomForecastReportTest extends TestCase
                 'HouseUse' => 0,
                 'FOCAll' => 0,
                 'RoomSales' => 2,
+                'RM' => 1000000,
+                'RMDay' => 250000,
+                'EB' => 0,
+                'ER' => 0,
                 'Revenue' => 1250000,
                 'AvgRate' => 625000,
                 'AvgRate2' => 625000,

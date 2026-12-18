@@ -48,23 +48,26 @@ class InhouseRoomsReportTest extends TestCase
             'report' => ['generated_by' => 'Tester', 'generated_at' => '27/08/2026 12:00'],
             'summary' => ['row_count' => 1],
             'rows' => [[
-                'StayDateGroup' => '27-08-2026', 'CompanyId' => 1, 'BookingId' => 10,
-                'Booking' => '10 - TEST', 'RentalRoomId' => 'R10', 'Room' => '101',
+                'StayDateSort' => '2026-08-27', 'StayDateGroup' => '27-08-2026', 'CompanyId' => 1, 'BookingId' => 10,
+                'BookingCode' => 'BK10', 'Booking' => '10 - TEST', 'BookingNote' => '', 'RentalRoomId' => 'R10', 'Room' => '101',
                 'RoomTypeCode' => 'DLX', 'GuestName' => 'Khách thử',
                 'ArrivalDate' => '26/08/2026 - 14:00', 'DepartureDate' => '28/08/2026 - 12:00',
-                'RoomNight' => 2, 'AdultChild' => '2 / 0 / 1', 'Rate' => 1000000,
-                'NoShowLate' => null, 'Special' => 'BF', 'Note' => 'Ghi chú',
+                'RoomNight' => 2, 'Adult' => 2, 'ChildTotal' => 1, 'ChildTotalDisplay' => '1', 'Rate' => 1000000,
+                'NoShowLate' => null, 'Special' => 'BF',
                 'SummaryRoomTypeCode' => 'DLX', 'RoomTypePercent' => 100,
             ]],
         ]);
 
         $this->assertStringContainsString('BÁO CÁO PHÒNG Ở', $rendered);
         $this->assertStringContainsString('BẢNG KÊ CHI TIẾT THEO LOẠI PHÒNG', $rendered);
-        $this->assertStringContainsString('Không tới/', $rendered);
+        $this->assertStringContainsString('data-pms-keep-together="1"', $rendered);
+        $this->assertStringContainsString('Phòng trễ /<br>Không tới', $rendered);
         $this->assertStringContainsString('27-08-2026', $rendered);
-        $this->assertStringContainsString('<th>Người lớn</th>', $rendered);
-        $this->assertStringContainsString('<th>Em bé</th>', $rendered);
-        $this->assertStringContainsString('<th>Trẻ em</th>', $rendered);
-        $this->assertStringContainsString('<td>100%</td>', $rendered);
+        $this->assertStringContainsString('<th class="col-w-num">N.Lớn</th>', $rendered);
+        $this->assertStringContainsString('<th class="col-w-num">T.Em</th>', $rendered);
+        $this->assertStringContainsString('<th>N.Lớn</th>', $rendered);
+        $this->assertStringContainsString('<th>T.Em</th>', $rendered);
+        $this->assertStringContainsString('>100%</td>', $rendered);
+        $this->assertStringContainsString('Tổng Giai Đoạn', $rendered);
     }
 }

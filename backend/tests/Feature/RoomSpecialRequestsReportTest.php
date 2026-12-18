@@ -39,7 +39,7 @@ class RoomSpecialRequestsReportTest extends TestCase
         $this->assertSame('A4', $definition['page_size']);
         $this->assertSame('portrait', $definition['page_orientation']);
 
-        $this->assertCount(9, $tableBlock['columns']);
+        $this->assertCount(8, $tableBlock['columns']);
         $this->assertSame('Mã ĐK', $tableBlock['columns'][0]['header']);
         $this->assertSame('row.BookingId', $tableBlock['columns'][0]['value']);
         $this->assertSame('Phòng', $tableBlock['columns'][1]['header']);
@@ -47,17 +47,15 @@ class RoomSpecialRequestsReportTest extends TestCase
         $this->assertSame('Tên Khách', $tableBlock['columns'][3]['header']);
         $this->assertSame('Ngày Đến', $tableBlock['columns'][4]['header']);
         $this->assertSame('Ngày Đi', $tableBlock['columns'][5]['header']);
-        $this->assertSame('N.Lớn', $tableBlock['columns'][6]['header']);
-        $this->assertSame('T.Em', $tableBlock['columns'][7]['header']);
-        $this->assertSame('Yêu Cầu Đặc Biệt', $tableBlock['columns'][8]['header']);
-        $this->assertArrayNotHasKey('grouping', $tableBlock);
+        $this->assertSame('N.Lớn/T.Em', $tableBlock['columns'][6]['header']);
+        $this->assertSame('row.AdultChild', $tableBlock['columns'][6]['value']);
+        $this->assertSame('Yêu Cầu Đặc Biệt', $tableBlock['columns'][7]['header']);
+        $this->assertCount(2, $tableBlock['grouping']);
+        $this->assertSame('BookingId', $tableBlock['grouping'][0]['field']);
+        $this->assertSame('BookingNote', $tableBlock['grouping'][1]['field']);
 
-        $this->assertCount(3, $tableBlock['customRows']);
-        $this->assertSame(['detail', 'detail', 'table'], array_column($tableBlock['customRows'], 'scope'));
-        $this->assertSame('Đăng Ký:', $tableBlock['customRows'][0]['cells'][0]['content']);
-        $this->assertSame('row.BookingId', $tableBlock['customRows'][0]['cells'][1]['binding']);
-        $this->assertSame('Ghi Chú:', $tableBlock['customRows'][1]['cells'][0]['content']);
-        $this->assertSame('row.BookingNote', $tableBlock['customRows'][1]['cells'][1]['binding']);
+        $this->assertCount(1, $tableBlock['customRows']);
+        $this->assertSame(['table'], array_column($tableBlock['customRows'], 'scope'));
     }
 
     public function test_room_special_requests_template_renders_properly(): void
