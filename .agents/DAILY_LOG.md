@@ -9,6 +9,16 @@
 - **Ngày ghi**: `YYYY-MM-DD`
 - **Module / Nghiệp vụ**: Tên module (Housekeeping, Booking, Thu ngân, Cài đặt,...)
 
+## [2026-12-19] - 44 báo cáo Lễ tân (`TC_BC_LT_01, 03–06, 08–12`): Hoàn thiện Waves 0–6 tiếp nối phiên Codex `01a286f2`
+
+- **Phạm vi**:
+  - Giữ nguyên 0 sửa đổi ở file runtime dùng chung, không chạm `COMPANY_OCCUPANCY*` (`TC_BC_LT_02`), không chạm `TC_BC_LT_07`, không sửa SP `SALESPERSON_*` (phụ thuộc `rpt_company_occupancy_items`).
+  - Áp 7 migration của Codex (`2026_12_19_010000..041000` + `HkInvoiceProcedures.php`) và thêm 3 migration mới (`2026_12_19_200000`, `210000`, `220000`), cập nhật 3 mẫu `*_reference.php` (`daily_summary_reference.php`, `reception_cashier_shift_reference.php`, `expected_room_revenue_reference.php`), sửa `OooLockHistoryReportTest.php:29`, thêm `TcBcLt44ReportsParityTest.php`, tạo `.codex/docs/reports/tc_bc_lt_44_completion_2026_12_18.md` và `.codex/docs/hardcoded/tc_bc_lt_44_config_defaults.md`.
+- **Kiểm chứng**:
+  - Migrations: `UP/DOWN/RE-UP` đạt trên `pms_parity_clone_navy`; `421` migrations (`0` lỗi) trên cả `pms_hkt1..4` và `pms_parity_clone_army/navy/dtx`.
+  - SSMS parity: `MINIBAR` Army `289/14,580,000` (`Ma=824` → `free`), `EXPECTED_ROOM_REV` Navy `21,489,550`, `CANCEL_BILL` Navy `22/3,088,560`, `CANCEL_PAY` Navy `19/27,520,530` (khử 8 cặp hai chiều trùng), `DAILY_SUMMARY` Navy `22/22` (`ADR 552,396`), `RETURNING_GUESTS` Navy `236/434,580,943`, `DK13` `1,424`, `STARLET` Navy `1,225,666,262` (Army lệch `1` đ), `DEPOSITS_SALE` `FO` `130` cọc `non_dpr=0`.
+  - UAT & Export & Tests: `44/44` live `execute()` PASS (`miss_sample=0`, `unres=0`, `NaN=0`), fixture `UAT44_` (`bookings 99401..99404` trên `pms_hkt1`) PASS, export `30/30` HTTP `200` (`openpyxl` `10/10` XLSX `str_num=0, bad=0`), PHPUnit Feature `66 passed / 2 skipped / 0 failed` (`669 assertions`), `ExpectedRoomRevenueSplitBillTest` `1/1` sau `200000`, `Unit/Reports` `124/129` (5 lỗi có sẵn), `npm run build` (`12.41s`), `route:list` (`567` dòng), `i18n:sync --missing=en` (`0` chuỗi mới thiếu); đã xóa 6 DB tạm `pms_qa44_*`. Chưa commit.
+
 ## [2026-12-19] - Báo cáo phòng Lễ tân (`TC_BC_LT_07`): Hoàn thiện parity SSMS (`D1–D10`), nạp `SP7003`/`SP7005`, UAT fixture & export `pms_hkt1..4`
 
 - **Phạm vi**:
