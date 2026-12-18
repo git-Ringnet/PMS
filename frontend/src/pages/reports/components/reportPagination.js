@@ -15,6 +15,37 @@ const PAPER_SIZES = {
 
 const SPACER_CLASS = 'pms-page-spacer'
 const REPEAT_CLASS = 'pms-page-repeat'
+const SPLIT_TABLE_ATTR = 'data-pms-split-table'
+const SPLIT_SECTION_ATTR = 'data-pms-split-section'
+const KEEP_TOGETHER_ATTR = 'data-pms-keep-together'
+const HEADER_STYLE_PROPERTIES = [
+  'background-color',
+  'color',
+  'font-family',
+  'font-size',
+  'font-weight',
+  'font-style',
+  'line-height',
+  'text-align',
+  'text-transform',
+  'vertical-align',
+  'padding-top',
+  'padding-right',
+  'padding-bottom',
+  'padding-left',
+  'border-top-width',
+  'border-top-style',
+  'border-top-color',
+  'border-right-width',
+  'border-right-style',
+  'border-right-color',
+  'border-bottom-width',
+  'border-bottom-style',
+  'border-bottom-color',
+  'border-left-width',
+  'border-left-style',
+  'border-left-color',
+]
 // COLGROUP/COL có chiều cao bằng cả bảng nhưng không phải khối hiển thị; nếu coi là khối lá sẽ bị đẩy sang trang sau, để trống các trang đầu.
 const SKIPPED_TAGS = new Set(['STYLE', 'SCRIPT', 'TEMPLATE', 'LINK', 'META', 'TITLE', 'COLGROUP', 'COL'])
 const TABLE_SECTION_TAGS = new Set(['TABLE', 'THEAD', 'TBODY', 'TFOOT'])
@@ -66,31 +97,81 @@ function headerRowsFor(row) {
   return leading.includes(row) ? [] : leading
 }
 
-// Các phần tử không được cắt ngang khi sang trang: dòng bảng và khối lá.
-function collectBreakCandidates(element, view, output) {
+// Các phần tử không được cắt ngang khi sang trang: dòng bảng, khối lá và khối keep-together vừa 1 trang.
+function collectBreakCandidates(element, view, output, usableHeight = Infinity) {
   for (const child of element.children) {
     if (SKIPPED_TAGS.has(child.tagName) || child.classList.contains(SPACER_CLASS)) continue
     const style = view.getComputedStyle(child)
     if (style.display === 'none' || style.position === 'absolute' || style.position === 'fixed') continue
     if (child.tagName === 'TR') {
       output.push(child)
+    } else if (child.hasAttribute?.(KEEP_TOGETHER_ATTR) && (child.getBoundingClientRect?.().height ?? 0) <= usableHeight) {
+      output.push(child)
     } else if (TABLE_SECTION_TAGS.has(child.tagName)) {
-      collectBreakCandidates(child, view, output)
+      collectBreakCandidates(child, view, output, usableHeight)
     } else if (!['flex', 'inline-flex', 'grid', 'inline-grid'].includes(style.display) && child.querySelector(BLOCK_SELECTOR)) {
-      collectBreakCandidates(child, view, output)
+      collectBreakCandidates(child, view, output, usableHeight)
     } else {
       output.push(child)
     }
   }
 }
 
+function isTransparentColor(value) {
+  if (!value) return true
+  const normalized = value.replace(/\s+/g, '').toLowerCase()
+  return normalized === 'transparent' || normalized === 'rgba(0,0,0,0)' || normalized === 'hsla(0,0%,0%,0)'
+}
+
+// Giữ nguyên style đã tính toán của <thead> th khi nhân bản dòng tiêu đề vào <tbody> ở trang sau.
+function cloneHeaderRow(header, view) {
+  const clone = header.cloneNode(true)
+  clone.classList.add(REPEAT_CLASS)
+  if (!view?.getComputedStyle) return clone
+
+  const rowBg = view.getComputedStyle(header)?.getPropertyValue('background-color')?.trim()
+  const sectionBg = header.parentElement ? view.getComputedStyle(header.parentElement)?.getPropertyValue('background-color')?.trim() : ''
+  const fallbackBg = !isTransparentColor(rowBg) ? rowBg : (!isTransparentColor(sectionBg) ? sectionBg : '')
+
+  const sourceCells = [...(header.cells || [])]
+  const cloneCells = [...(clone.cells || [])]
+  for (let index = 0; index < Math.min(sourceCells.length, cloneCells.length); index += 1) {
+    const computed = view.getComputedStyle(sourceCells[index])
+    if (!computed) continue
+    for (const property of HEADER_STYLE_PROPERTIES) {
+      let value = computed.getPropertyValue(property)?.trim()
+      if (property === 'background-color' && isTransparentColor(value) && fallbackBg) {
+        value = fallbackBg
+      }
+      if (value) cloneCells[index].style.setProperty(property, value)
+    }
+  }
+  return clone
+}
+
 function createSpacer(doc, before, height) {
   let spacer
   if (before.tagName === 'TR') {
+    const table = before.closest('table')
+    const section = before.parentElement
+    if (table) table.setAttribute(SPLIT_TABLE_ATTR, '1')
+    if (section && TABLE_SECTION_TAGS.has(section.tagName)) section.setAttribute(SPLIT_SECTION_ATTR, '1')
+
     spacer = doc.createElement('tr')
+    spacer.style.setProperty('background', 'transparent', 'important')
+    spacer.style.setProperty('border', '0', 'important')
+
     const cell = doc.createElement('td')
-    cell.colSpan = Math.max(1, ...[...before.closest('table').rows].map(row => [...row.cells].reduce((sum, item) => sum + (item.colSpan || 1), 0)))
-    for (const property of ['padding', 'border', 'background']) cell.style.setProperty(property, property === 'background' ? 'transparent' : '0', 'important')
+    cell.colSpan = Math.max(1, ...[...(table?.rows || [])].map(row => [...row.cells].reduce((sum, item) => sum + (item.colSpan || 1), 0)))
+    cell.style.setProperty('padding', '0', 'important')
+    cell.style.setProperty('background', 'transparent', 'important')
+    // Giữ top/bottom = none để bảo toàn viền đáy dòng cuối trang trước và viền đỉnh dòng đầu trang sau;
+    // dùng hidden ở trái/phải để thắng viền ngoài của <table> trong border-collapse (cả khi xem lẫn khi in).
+    cell.style.setProperty('border-top', '0 none transparent', 'important')
+    cell.style.setProperty('border-bottom', '0 none transparent', 'important')
+    cell.style.setProperty('border-left', '0 hidden transparent', 'important')
+    cell.style.setProperty('border-right', '0 hidden transparent', 'important')
+    cell.style.setProperty('box-shadow', 'none', 'important')
     spacer.appendChild(cell)
   } else {
     spacer = doc.createElement('div')
@@ -122,12 +203,15 @@ export function paginateReportDocument(doc, paper, gap = PAGE_GAP) {
   if (!view || !body) return { pageCount: 1, gap }
 
   doc.querySelectorAll(`.${SPACER_CLASS}, .${REPEAT_CLASS}`).forEach(node => node.remove())
+  doc.querySelectorAll(`[${SPLIT_TABLE_ATTR}]`).forEach(node => node.removeAttribute(SPLIT_TABLE_ATTR))
+  doc.querySelectorAll(`[${SPLIT_SECTION_ATTR}]`).forEach(node => node.removeAttribute(SPLIT_SECTION_ATTR))
   const bodyStyle = view.getComputedStyle(body)
   const marginTop = parseFloat(bodyStyle.paddingTop) || 0
   const marginBottom = parseFloat(bodyStyle.paddingBottom) || 0
   const pitch = pagePitch(paper, gap)
+  const usableHeight = Math.max(0, paper.height - marginTop - marginBottom)
   const candidates = []
-  collectBreakCandidates(body, view, candidates)
+  collectBreakCandidates(body, view, candidates, usableHeight)
 
   let page = 0
   for (const element of candidates) {
@@ -140,16 +224,27 @@ export function paginateReportDocument(doc, paper, gap = PAGE_GAP) {
     const pageStart = page * pitch + marginTop
     if (bottom <= page * pitch + paper.height - marginBottom + 0.5 || top <= pageStart + 1) continue
 
-    const nextStart = (page + 1) * pitch + marginTop
-    const spacer = createSpacer(doc, element, nextStart - top)
-    const drift = nextStart - documentTop(element, view)
-    if (Math.abs(drift) > 0.5) setSpacerHeight(spacer, nextStart - top + drift)
+    let breakTarget = element
+    if (element.tagName === 'TR' && element.hasAttribute('data-pms-merged-continuation')) {
+      let groupHead = element.previousElementSibling
+      while (groupHead && groupHead.tagName === 'TR' && groupHead.hasAttribute('data-pms-merged-continuation')) {
+        groupHead = groupHead.previousElementSibling
+      }
+      if (!groupHead || groupHead.tagName !== 'TR') continue
+      const headTop = documentTop(groupHead, view)
+      if (headTop <= pageStart + 1) continue
+      breakTarget = groupHead
+    }
 
-    if (element.tagName === 'TR') {
-      for (const header of headerRowsFor(element)) {
-        const clone = header.cloneNode(true)
-        clone.classList.add(REPEAT_CLASS)
-        element.parentNode.insertBefore(clone, element)
+    const breakTop = documentTop(breakTarget, view)
+    const nextStart = (page + 1) * pitch + marginTop
+    const spacer = createSpacer(doc, breakTarget, nextStart - breakTop)
+    const drift = nextStart - documentTop(breakTarget, view)
+    if (Math.abs(drift) > 0.5) setSpacerHeight(spacer, nextStart - breakTop + drift)
+
+    if (breakTarget.tagName === 'TR') {
+      for (const header of headerRowsFor(breakTarget)) {
+        breakTarget.parentNode.insertBefore(cloneHeaderRow(header, view), breakTarget)
       }
     }
     page += 1
@@ -165,6 +260,7 @@ export function viewerStyles(paper, gap = PAGE_GAP) {
   return `
     html { background: repeating-linear-gradient(to bottom, #ffffff 0, #ffffff ${height}px, transparent ${height}px, transparent ${height + gap}px) !important; overflow: hidden !important; }
     body { background: transparent !important; box-sizing: border-box !important; margin: 0 !important; }
+    table[${SPLIT_TABLE_ATTR}], [${SPLIT_SECTION_ATTR}], tr.${SPACER_CLASS} { background: transparent !important; box-shadow: none !important; }
     .pms-booking-ref[data-pms-booking]:not([data-pms-booking=""]) { cursor: pointer; }
     .pms-booking-ref[data-pms-booking]:not([data-pms-booking=""]):hover { color: #0369a1; text-decoration: underline; }
   `
