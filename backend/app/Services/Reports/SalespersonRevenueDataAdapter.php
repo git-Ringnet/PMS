@@ -3,33 +3,113 @@
 namespace App\Services\Reports;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Throwable;
 
 final class SalespersonRevenueDataAdapter
 {
     public function adapt(array $result): array
     {
-        $values = collect($result['rows'] ?? [])
-            ->pluck('SalesPersonName')
-            ->filter(fn ($value) => is_string($value) && trim($value) !== '')
-            ->map(fn (string $value) => trim($value))
+        $rows = $result['rows'] ?? [];
+        $usernames = collect($rows)
+            ->flatMap(fn (array $row) => [
+                trim((string) ($row['SalesPersonCode'] ?? $row['SalesPersonName'] ?? '')),
+                trim((string) ($row['UserCreated'] ?? '')),
+            ])
+            ->filter(fn (string $value) => $value !== '')
             ->unique()
             ->values();
 
-        if ($values->isEmpty()) {
-            return $result;
+        $names = collect();
+        if ($usernames->isNotEmpty()) {
+            $connection = config('database_domains.system_connection', 'mysql_system');
+            try {
+                if (Schema::connection($connection)->hasTable('users')) {
+                    $names = DB::connection($connection)
+                        ->table('users')
+                        ->whereIn('username', $usernames->all())
+                        ->pluck('name', 'username');
+                }
+            } catch (Throwable) {
+                $names = collect();
+            }
         }
 
-        $names = DB::connection(config('database_domains.system_connection', 'mysql_system'))
-            ->table('users')
-            ->whereIn('username', $values->all())
-            ->pluck('name', 'username');
+        $params = $result['parameters'] ?? [];
+        $totalRoomNights = 0.0;
+        $totalFoc = 0.0;
+        $totalHu = 0.0;
+        $totalGuestQty = 0.0;
+        $totalRoomRev = 0.0;
+        $totalFbRev = 0.0;
+        $totalOtherRev = 0.0;
+        $totalRevWithoutTax = 0.0;
+        $totalRev = 0.0;
+        $totalOriginalAmount = 0.0;
+        $capacity = 0.0;
 
-        foreach ($result['rows'] as &$row) {
-            $fallback = trim((string) ($row['SalesPersonName'] ?? ''));
-            $row['SalesPersonName'] = $names->get($fallback)
-                ?: ($fallback !== '' ? $fallback : 'Chưa phân công');
+        foreach ($rows as &$row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $rawSalesCode = trim((string) ($row['SalesPersonCode'] ?? $row['SalesPersonName'] ?? ''));
+            $row['SalesPersonCode'] = $rawSalesCode;
+            $row['SalesPersonName'] = $names->get($rawSalesCode)
+                ?: ($rawSalesCode !== '' ? $rawSalesCode : 'Chưa phân công');
+
+            if (array_key_exists('UserCreated', $row)) {
+                $creator = trim((string) ($row['UserCreated'] ?? ''));
+                $row['UserCreatedName'] = $names->get($creator) ?: $creator;
+            }
+
+            $drillParams = [
+                'p_from_date' => $params['p_from_date'] ?? '',
+                'p_to_date' => $params['p_to_date'] ?? '',
+                'p_filter_mode' => $params['p_filter_mode'] ?? 1,
+                'p_sales_person' => $rawSalesCode,
+                'p_market_segment' => $params['p_market_segment'] ?? '',
+                'p_company_id' => $params['p_company_id'] ?? '',
+            ];
+            $row['DrillPayload'] = htmlspecialchars(
+                json_encode(['report' => 'SALESPERSON_REVENUE_DETAIL', 'parameters' => $drillParams], JSON_UNESCAPED_UNICODE) ?: '{}',
+                ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5,
+                'UTF-8'
+            );
+
+            $rn = (float) ($row['RoomNights'] ?? 0);
+            $foc = (float) ($row['FocRoomNights'] ?? 0);
+            $hu = (float) ($row['HuRoomNights'] ?? 0);
+            $totalRoomNights += $rn;
+            $totalFoc += $foc;
+            $totalHu += $hu;
+            $totalGuestQty += (float) ($row['GuestQty'] ?? 0);
+            $totalRoomRev += (float) ($row['RoomRevenue'] ?? 0);
+            $totalFbRev += (float) ($row['FbRevenue'] ?? 0);
+            $totalOtherRev += (float) ($row['OtherRevenue'] ?? 0);
+            $totalRevWithoutTax += (float) ($row['RevWithoutTax'] ?? ($row['TotalRevenue'] ?? 0));
+            $totalRev += (float) ($row['TotalRevenue'] ?? 0);
+            $totalOriginalAmount += (float) ($row['OriginalAmount'] ?? ($row['RoomRevenue'] ?? 0));
+            if ($capacity <= 0 && isset($row['RoomAvailable']) && is_numeric($row['RoomAvailable'])) {
+                $capacity = (float) $row['RoomAvailable'];
+            }
         }
         unset($row);
+
+        $paidNights = max(0.0, $totalRoomNights - $totalFoc - $totalHu);
+        $result['rows'] = $rows;
+        $result['totals'] = [
+            'OccupancyRate' => $capacity > 0 ? round(($totalRoomNights * 100.0) / $capacity, 2) : 0.0,
+            'RoomNights' => $totalRoomNights,
+            'FocRoomNights' => $totalFoc,
+            'GuestQty' => $totalGuestQty,
+            'ActualADR' => $totalRoomNights > 0 ? round($totalRoomRev / $totalRoomNights, 0) : 0.0,
+            'RackADR' => $paidNights > 0 ? round($totalOriginalAmount / $paidNights, 0) : 0.0,
+            'RoomRevenue' => round($totalRoomRev, 0),
+            'FbRevenue' => round($totalFbRev, 0),
+            'OtherRevenue' => round($totalOtherRev, 0),
+            'RevWithoutTax' => round($totalRevWithoutTax, 0),
+            'TotalRevenue' => round($totalRev, 0),
+        ];
 
         return $result;
     }

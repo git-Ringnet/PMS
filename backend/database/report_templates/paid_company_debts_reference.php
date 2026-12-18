@@ -141,6 +141,8 @@ return new class
                     'tableType' => 'dynamic',
                     'tableStyle' => 'grid',
                     'tableClassName' => 'paid-company-debts-table',
+                    'mergeKey' => 'DebtRowKey',
+                    'mergeCols' => [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
                     'style' => ['width' => '100%', 'fontSize' => '9.5px'],
                     'hasTwoTierHeader' => true,
                     'topHeader' => [
@@ -465,8 +467,12 @@ CSS;
         if ($primaryGroup) {
             $groupByAttr = ' data-group-by="'.htmlspecialchars((string) $primaryGroup['field'], ENT_QUOTES, 'UTF-8').'"';
             $subGroupByAttr = $secondaryGroup ? ' data-subgroup-by="'.htmlspecialchars((string) $secondaryGroup['field'], ENT_QUOTES, 'UTF-8').'"' : '';
+            $mergeKeyAttr = ! empty($block['mergeKey']) ? ' data-merge-key="'.htmlspecialchars((string) $block['mergeKey'], ENT_QUOTES, 'UTF-8').'"' : '';
+            $mergeColsAttr = ! empty($block['mergeCols']) && is_array($block['mergeCols'])
+                ? ' data-merge-cols="'.htmlspecialchars(implode(',', array_map('intval', $block['mergeCols'])), ENT_QUOTES, 'UTF-8').'"'
+                : '';
 
-            $html .= '  <tbody class="pms-grouped-rows" data-source="'.$dataSource.'"'.$groupByAttr.$subGroupByAttr.'>'."\n";
+            $html .= '  <tbody class="pms-grouped-rows" data-source="'.$dataSource.'"'.$groupByAttr.$subGroupByAttr.$mergeKeyAttr.$mergeColsAttr.'>'."\n";
 
             $html .= '    <tr class="pms-group-header '.htmlspecialchars((string) ($primaryGroup['className'] ?? ''), ENT_QUOTES, 'UTF-8').'" data-group-level="0" data-group-field="'.htmlspecialchars((string) $primaryGroup['field'], ENT_QUOTES, 'UTF-8').'">'."\n";
             if (! empty($primaryGroup['headerCells'])) {
@@ -494,25 +500,31 @@ CSS;
 
             $html .= "    <tr class=\"pms-detail-row\">\n";
             foreach ($columns as $col) {
-                $format = ($col['format'] ?? '') === 'number' ? '|number' : '';
+                $isNumber = ($col['format'] ?? '') === 'number';
+                $format = $isNumber ? '|number' : '';
+                $valueTypeAttr = $isNumber ? ' data-pms-value-type="number"' : '';
                 $colStyle = 'text-align: '.($col['align'] ?? 'left').';';
                 if (! empty($col['style']['fontSize'])) {
                     $colStyle .= ' font-size: '.$col['style']['fontSize'].';';
                 }
-                $html .= '      <td style="'.$colStyle.'">{{'.($col['value'] ?? '').$format.'}}</td>'."\n";
+                $html .= '      <td'.$valueTypeAttr.' style="'.$colStyle.'">{{'.($col['value'] ?? '').$format.'}}</td>'."\n";
             }
             $html .= "    </tr>\n";
 
             $customRows = $block['customRows'] ?? [];
             $groupCustomRows = array_filter($customRows, fn ($r) => ($r['scope'] ?? 'table') === 'group');
             foreach ($groupCustomRows as $crow) {
-                $levelAttr = isset($crow['level']) ? ' data-group-level="'.$crow['level'].'"' : '';
-                $html .= '    <tr class="pms-group-footer '.($crow['className'] ?? '').'"'.$levelAttr.'>'."\n";
+                $level = (int) ($crow['level'] ?? 0);
+                $levelAttr = ' data-group-level="'.$level.'"';
+                $rowRoleClass = ($secondaryGroup && $level === 1) ? 'pms-subgroup-footer' : 'pms-group-footer';
+                $html .= '    <tr class="'.$rowRoleClass.' '.($crow['className'] ?? '').'"'.$levelAttr.'>'."\n";
                 foreach ($crow['cells'] ?? [] as $cell) {
                     $colspan = isset($cell['colspan']) ? ' colspan="'.$cell['colspan'].'"' : '';
                     $align = $cell['align'] ?? 'left';
+                    $isNumber = ($cell['format'] ?? '') === 'number';
+                    $valueTypeAttr = $isNumber ? ' data-pms-value-type="number"' : '';
                     $val = ! empty($cell['binding']) ? '{{'.$cell['binding'].(! empty($cell['format']) ? '|'.$cell['format'] : '').'}}' : ($cell['content'] ?? '');
-                    $html .= '      <td'.$colspan.' style="text-align: '.$align.'; font-weight: bold;">'.$val.'</td>'."\n";
+                    $html .= '      <td'.$colspan.$valueTypeAttr.' style="text-align: '.$align.'; font-weight: bold;">'.$val.'</td>'."\n";
                 }
                 $html .= "    </tr>\n";
             }
@@ -522,12 +534,14 @@ CSS;
             $html .= "  <tbody>\n";
             $html .= '    <tr class="pms-detail-row" data-source="'.$dataSource.'">'."\n";
             foreach ($columns as $col) {
-                $format = ($col['format'] ?? '') === 'number' ? '|number' : '';
+                $isNumber = ($col['format'] ?? '') === 'number';
+                $format = $isNumber ? '|number' : '';
+                $valueTypeAttr = $isNumber ? ' data-pms-value-type="number"' : '';
                 $colStyle = 'text-align: '.($col['align'] ?? 'left').';';
                 if (! empty($col['style']['fontWeight'])) {
                     $colStyle .= ' font-weight: '.$col['style']['fontWeight'].';';
                 }
-                $html .= '      <td style="'.$colStyle.'">{{'.($col['value'] ?? '').$format.'}}</td>'."\n";
+                $html .= '      <td'.$valueTypeAttr.' style="'.$colStyle.'">{{'.($col['value'] ?? '').$format.'}}</td>'."\n";
             }
             $html .= "    </tr>\n";
             $html .= "  </tbody>\n";
@@ -541,8 +555,10 @@ CSS;
                 foreach ($crow['cells'] ?? [] as $cell) {
                     $colspan = isset($cell['colspan']) ? ' colspan="'.$cell['colspan'].'"' : '';
                     $align = $cell['align'] ?? 'left';
+                    $isNumber = ($cell['format'] ?? '') === 'number';
+                    $valueTypeAttr = $isNumber ? ' data-pms-value-type="number"' : '';
                     $val = ! empty($cell['binding']) ? '{{'.$cell['binding'].(! empty($cell['format']) ? '|'.$cell['format'] : '').'}}' : ($cell['content'] ?? '');
-                    $html .= '      <td'.$colspan.' style="text-align: '.$align.'; font-weight: bold;">'.$val.'</td>'."\n";
+                    $html .= '      <td'.$colspan.$valueTypeAttr.' style="text-align: '.$align.'; font-weight: bold;">'.$val.'</td>'."\n";
                 }
                 $html .= "    </tr>\n";
             }

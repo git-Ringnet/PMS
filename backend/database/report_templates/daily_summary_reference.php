@@ -20,9 +20,9 @@ return new class
         return [
             ['field' => 'SortOrder', 'header' => 'STT', 'width' => '10%', 'align' => 'center', 'format' => 'text'],
             ['field' => 'Content', 'header' => 'NỘI DUNG', 'width' => '36%', 'align' => 'left', 'format' => 'text'],
-            ['field' => 'DateAmount', 'header' => 'NGÀY', 'width' => '14%', 'align' => 'right', 'format' => 'number'],
-            ['field' => 'MonthAmount', 'header' => 'LŨY KẾ THÁNG {{parameters.p_month_label}}', 'width' => '16%', 'align' => 'right', 'format' => 'number'],
-            ['field' => 'PlanAmount', 'header' => 'DỰ KIẾN THÁNG', 'width' => '12%', 'align' => 'right', 'format' => 'number'],
+            ['field' => 'DateAmountDisplay', 'header' => 'NGÀY', 'width' => '14%', 'align' => 'right', 'format' => 'text'],
+            ['field' => 'MonthAmountDisplay', 'header' => 'LŨY KẾ THÁNG {{parameters.p_month_label}}', 'width' => '16%', 'align' => 'right', 'format' => 'text'],
+            ['field' => 'PlanAmountDisplay', 'header' => 'DỰ KIẾN THÁNG', 'width' => '12%', 'align' => 'right', 'format' => 'text'],
             ['field' => 'Rate', 'header' => 'TỈ LỆ HOÀN THÀNH', 'width' => '12%', 'align' => 'right', 'format' => 'text'],
         ];
     }
@@ -41,7 +41,7 @@ return new class
 
         return [
             'header' => [
-                ['id' => 'daily_summary_hotel', 'type' => 'text', 'content' => '<div class="report-header"><div class="hotel-name">{{hotel.name}}</div><div class="hotel-information">Địa chỉ: {{hotel.address}}<br>Ngày in: {{report.generated_at}}</div></div>'],
+                ['id' => 'daily_summary_hotel', 'type' => 'text', 'content' => '<div class="report-header"><div class="hotel-logo">{{hotel.logo}}</div><div class="hotel-information"><div><strong>{{hotel.name}}</strong></div><div>Địa chỉ: {{hotel.address}}</div><div>Nhân viên: {{report.generated_by}} &nbsp;&nbsp; Ngày in: {{report.generated_at}}</div></div></div>'],
                 ['id' => 'daily_summary_title', 'type' => 'text', 'content' => '<h1>BÁO CÁO TỔNG HỢP NGÀY</h1>'],
                 ['id' => 'daily_summary_period', 'type' => 'text', 'content' => '<p class="period">Ngày: {{parameters.p_date}}</p>'],
             ],
@@ -95,6 +95,6 @@ return new class
 
     public function css(): string
     {
-        return '.report-header{display:flex;justify-content:space-between;font-size:10px;border-bottom:1px solid #111;padding-bottom:5px}.hotel-information{text-align:right;line-height:1.4}h1{text-align:center;font-size:17px;margin:15px 0 3px}.period{text-align:center;font-style:italic;font-size:10px}.daily-summary-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:9px}.daily-summary-table th,.daily-summary-table td{border:1px solid #aeb5c0;padding:5px;vertical-align:middle}.daily-summary-table th{background:#d9deea;text-align:center}.daily-summary-table td.right{text-align:right}.daily-summary-table td.center{text-align:center}.daily-summary-table td.left{text-align:left}.signatures{display:flex;justify-content:space-around;margin-top:38px;font-size:10px}@media print{thead{display:table-header-group}tr{break-inside:avoid}}';
+        return 'body{font-family:Roboto,Arial,sans-serif}.report-header{display:flex;justify-content:space-between;align-items:flex-start;font-size:10px;border-bottom:1px solid #111;padding-bottom:6px}.hotel-logo img{max-width:120px;max-height:48px;object-fit:contain}.hotel-information{text-align:right;line-height:1.45}h1{text-align:center;font-size:17px;margin:14px 0 3px}.period{text-align:center;font-style:italic;font-size:10px;margin:0 0 10px}.daily-summary-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:9.5px}.daily-summary-table th,.daily-summary-table td{border:1px solid #aeb5c0;padding:5px;vertical-align:middle}.daily-summary-table th{background:#d9deea;text-align:center;font-weight:bold}.daily-summary-table td.right{text-align:right}.daily-summary-table td.center{text-align:center}.daily-summary-table td.left{text-align:left}.signatures{display:flex;justify-content:space-around;margin-top:38px;font-size:10px;font-weight:bold}@media print{thead{display:table-header-group}tr{break-inside:avoid}}';
     }
 };

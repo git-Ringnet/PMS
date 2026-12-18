@@ -263,6 +263,8 @@ class TemplateRendererService
             $groupEnabledBy = $this->attributeValue($attributes, 'data-group-enabled-by');
             $subgroupBy = $this->attributeValue($attributes, 'data-subgroup-by');
             $subsubgroupBy = $this->attributeValue($attributes, 'data-subsubgroup-by');
+            $mergeKey = $this->attributeValue($attributes, 'data-merge-key');
+            $mergeCols = $this->parseMergeColumnIndices($this->attributeValue($attributes, 'data-merge-cols'));
             $items = $this->getValueByPath($data, $source);
 
             if (! is_array($items) || $items === [] || (! $groupConfigured && ! $groupBy)) {
@@ -285,29 +287,16 @@ class TemplateRendererService
             if ($groupConfigured) {
                 $groups = $this->configuredGroups($body, $data);
                 if ($groups === []) {
-                    foreach ($items as $row) {
-                        if (is_array($row)) {
-                            $output .= $this->renderGroupedTemplate($detail, $row, [$row]);
-                            foreach ($detailCustomRows as $customRow) {
-                                $output .= $this->renderGroupedTemplate($customRow['template'], $row, [$row], $customRow['tr_attributes'] ?? '');
-                            }
-                            $output .= $this->renderDetailListRows($detailListRows, $row);
-                        }
-                    }
+                    $output = $this->renderDetailRowsWithMerge($items, $detail, $detailCustomRows, $detailListRows, $mergeKey, $mergeCols);
                 } else {
-                    $output = $this->renderConfiguredGroupLevel($items, $groups, 0, $detail, $groupFooter, $groupCustomRows, $detailCustomRows, $detailListRows);
+                    $output = $this->renderConfiguredGroupLevel($items, $groups, 0, $detail, $groupFooter, $groupCustomRows, $detailCustomRows, $detailListRows, $mergeKey, $mergeCols);
                 }
 
                 return '<tbody>'.$output.'</tbody>';
             }
 
             if ($groupEnabledBy && ! $this->isTruthy($this->getValueByPath($data, $groupEnabledBy))) {
-                foreach ($items as $row) {
-                    if (is_array($row)) {
-                        $output .= $this->renderGroupedTemplate($detail, $row, [$row]);
-                        $output .= $this->renderDetailListRows($detailListRows, $row);
-                    }
-                }
+                $output = $this->renderDetailRowsWithMerge($items, $detail, [], $detailListRows, $mergeKey, $mergeCols);
 
                 return '<tbody>'.$output.'</tbody>';
             }
@@ -327,17 +316,11 @@ class TemplateRendererService
                             $subsubgroupFirst = $subsubgroupRows[0] ?? [];
                             $output .= $this->renderGroupedTemplate($subsubgroupHeader, $subsubgroupFirst, $subsubgroupRows);
                             $output .= $this->renderGroupedTemplate($subsubgroupNote, $subsubgroupFirst, $subsubgroupRows);
-                            foreach ($subsubgroupRows as $row) {
-                                $output .= $this->renderGroupedTemplate($detail, $row, [$row]);
-                                $output .= $this->renderDetailListRows($detailListRows, $row);
-                            }
+                            $output .= $this->renderDetailRowsWithMerge($subsubgroupRows, $detail, [], $detailListRows, $mergeKey, $mergeCols);
                             $output .= $this->renderGroupedTemplate($subsubgroupFooter, $subsubgroupFirst, $subsubgroupRows);
                         }
                     } else {
-                        foreach ($subgroupRows as $row) {
-                            $output .= $this->renderGroupedTemplate($detail, $row, [$row]);
-                            $output .= $this->renderDetailListRows($detailListRows, $row);
-                        }
+                        $output .= $this->renderDetailRowsWithMerge($subgroupRows, $detail, [], $detailListRows, $mergeKey, $mergeCols);
                     }
 
                     $output .= $this->renderGroupedTemplate($subgroupFooter, $subgroupFirst, $subgroupRows);
@@ -402,6 +385,7 @@ class TemplateRendererService
                 'level' => $level,
                 'field' => $field,
                 'sort' => $sort,
+                'skip_empty' => $this->attributeValue($attributes, 'data-group-skip-empty') === '1',
                 'template' => $match[2],
                 'tr_attributes' => $this->preserveRowPresentationAttributes($attributes),
             ];
@@ -410,21 +394,10 @@ class TemplateRendererService
         return $groups;
     }
 
-    private function renderConfiguredGroupLevel(array $items, array $groups, int $level, ?string $detail, ?string $groupFooter = null, array $groupCustomRows = [], array $detailCustomRows = [], array $detailListRows = []): string
+    private function renderConfiguredGroupLevel(array $items, array $groups, int $level, ?string $detail, ?string $groupFooter = null, array $groupCustomRows = [], array $detailCustomRows = [], array $detailListRows = [], ?string $mergeKey = null, array $mergeCols = []): string
     {
         if ($level >= count($groups)) {
-            $output = '';
-            foreach ($items as $row) {
-                if (is_array($row)) {
-                    $output .= $this->renderGroupedTemplate($detail, $row, [$row]);
-                    foreach ($detailCustomRows as $customRow) {
-                        $output .= $this->renderGroupedTemplate($customRow['template'], $row, [$row], $customRow['tr_attributes'] ?? '');
-                    }
-                    $output .= $this->renderDetailListRows($detailListRows, $row);
-                }
-            }
-
-            return $output;
+            return $this->renderDetailRowsWithMerge($items, $detail, $detailCustomRows, $detailListRows, $mergeKey, $mergeCols);
         }
 
         $definition = $groups[$level];
@@ -434,11 +407,17 @@ class TemplateRendererService
 
         foreach ($grouped as $groupRows) {
             $first = $groupRows[0] ?? [];
-            $output .= $this->renderGroupedTemplate($definition['template'], $first, $groupRows, $definition['tr_attributes'] ?? '');
-            $output .= $this->renderConfiguredGroupLevel($groupRows, $groups, $level + 1, $detail, $groupFooter, $groupCustomRows, $detailCustomRows, $detailListRows);
-            foreach ($groupCustomRows as $customRow) {
-                if ($customRow['level'] === $groupLevel) {
-                    $output .= $this->renderGroupedTemplate($customRow['template'], $first, $groupRows, $customRow['tr_attributes'] ?? '');
+            $groupValue = trim((string) ($first[$definition['field']] ?? ''));
+            $skipEmpty = (bool) ($definition['skip_empty'] ?? false) && $groupValue === '';
+            if (! $skipEmpty) {
+                $output .= $this->renderGroupedTemplate($definition['template'], $first, $groupRows, $definition['tr_attributes'] ?? '');
+            }
+            $output .= $this->renderConfiguredGroupLevel($groupRows, $groups, $level + 1, $detail, $groupFooter, $groupCustomRows, $detailCustomRows, $detailListRows, $mergeKey, $mergeCols);
+            if (! $skipEmpty) {
+                foreach ($groupCustomRows as $customRow) {
+                    if ($customRow['level'] === $groupLevel) {
+                        $output .= $this->renderGroupedTemplate($customRow['template'], $first, $groupRows, $customRow['tr_attributes'] ?? '');
+                    }
                 }
             }
             $hasOuterGroupCustomRow = $groupLevel === 0 && collect($groupCustomRows)->contains(fn (array $customRow): bool => $customRow['level'] === 0);
@@ -448,6 +427,108 @@ class TemplateRendererService
         }
 
         return $output;
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    private function parseMergeColumnIndices(?string $raw): array
+    {
+        if ($raw === null || trim($raw) === '') {
+            return [];
+        }
+
+        $indices = [];
+        foreach (explode(',', $raw) as $part) {
+            $trimmed = trim($part);
+            if ($trimmed !== '' && ctype_digit($trimmed)) {
+                $indices[(int) $trimmed] = (int) $trimmed;
+            }
+        }
+
+        return array_values($indices);
+    }
+
+    private function renderDetailRowsWithMerge(array $items, ?string $detail, array $detailCustomRows, array $detailListRows, ?string $mergeKey, array $mergeCols): string
+    {
+        $rows = array_values(array_filter($items, 'is_array'));
+        $count = count($rows);
+        if ($count === 0) {
+            return '';
+        }
+
+        $shouldMerge = $detail !== null && $mergeKey !== null && trim($mergeKey) !== '' && $mergeCols !== [];
+        $output = '';
+
+        $i = 0;
+        while ($i < $count) {
+            if (! $shouldMerge) {
+                $row = $rows[$i];
+                $output .= $this->renderGroupedTemplate($detail, $row, [$row]);
+                foreach ($detailCustomRows as $customRow) {
+                    $output .= $this->renderGroupedTemplate($customRow['template'], $row, [$row], $customRow['tr_attributes'] ?? '');
+                }
+                $output .= $this->renderDetailListRows($detailListRows, $row);
+                $i++;
+                continue;
+            }
+
+            $keyValue = trim((string) ($rows[$i][$mergeKey] ?? ''));
+            $span = 1;
+            if ($keyValue !== '') {
+                while (($i + $span) < $count && trim((string) ($rows[$i + $span][$mergeKey] ?? '')) === $keyValue) {
+                    $span++;
+                }
+            }
+
+            for ($offset = 0; $offset < $span; $offset++) {
+                $row = $rows[$i + $offset];
+                $rendered = $this->renderGroupedTemplate($detail, $row, [$row]);
+                if ($span > 1) {
+                    $rendered = $this->applyRowspanToRenderedRow($rendered, $mergeCols, $span, $offset === 0);
+                }
+                $output .= $rendered;
+                foreach ($detailCustomRows as $customRow) {
+                    $output .= $this->renderGroupedTemplate($customRow['template'], $row, [$row], $customRow['tr_attributes'] ?? '');
+                }
+                $output .= $this->renderDetailListRows($detailListRows, $row);
+            }
+
+            $i += $span;
+        }
+
+        return $output;
+    }
+
+    private function applyRowspanToRenderedRow(string $trHtml, array $mergeCols, int $span, bool $isFirst): string
+    {
+        if (! preg_match('/^<tr\b([^>]*)>(.*)<\/tr>$/is', trim($trHtml), $trMatch)) {
+            return $trHtml;
+        }
+
+        $trAttrs = $trMatch[1];
+        $trInner = $trMatch[2];
+        $mergeMap = array_flip($mergeCols);
+        $colIndex = 0;
+
+        $updatedInner = preg_replace_callback('/<td\b([^>]*)>(.*?)<\/td>/is', static function (array $cellMatch) use (&$colIndex, $mergeMap, $span, $isFirst): string {
+            $idx = $colIndex++;
+            if (! isset($mergeMap[$idx])) {
+                return $cellMatch[0];
+            }
+            if (! $isFirst) {
+                return '';
+            }
+            $attrs = preg_replace('/\s+rowspan="[^"]*"/i', '', $cellMatch[1]) ?? $cellMatch[1];
+
+            return '<td' . $attrs . ' rowspan="' . $span . '">' . $cellMatch[2] . '</td>';
+        }, $trInner) ?? $trInner;
+
+        if (! $isFirst && ! preg_match('/\bdata-pms-merged-continuation=/i', $trAttrs)) {
+            $trAttrs .= ' data-pms-merged-continuation="1"';
+        }
+
+        return '<tr' . $trAttrs . '>' . $updatedInner . '</tr>';
     }
 
     private function groupItemsWithKeys(array $items, string $field, string $sort): array

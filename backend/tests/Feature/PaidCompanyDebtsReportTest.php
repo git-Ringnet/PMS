@@ -201,4 +201,103 @@ class PaidCompanyDebtsReportTest extends TestCase
         $this->assertSame('TM', $enriched['payment_method_summary'][0]['Method']);
         $this->assertEquals(1000000, $enriched['totals']['DebtAmount']);
     }
+
+    public function test_unsettled_debt_rows_do_not_create_zero_other_method_summary_entry(): void
+    {
+        $adapted = (new PaidCompanyDebtsDataAdapter())->adapt([
+            'rows' => [
+                ['DebtRowKey' => 1, 'AmountCN' => 500000, 'AmountTT' => 0, 'PaymentMethodTT' => ''],
+                ['DebtRowKey' => 2, 'AmountCN' => 1000000, 'AmountTT' => 1000000, 'PaymentMethodTT' => 'BT'],
+            ],
+        ]);
+
+        $this->assertCount(1, $adapted['payment_method_summary']);
+        $this->assertSame('BT', $adapted['payment_method_summary'][0]['Method']);
+        $this->assertEquals(1500000, $adapted['totals']['DebtAmount']);
+        $this->assertEquals(1000000, $adapted['totals']['PaidAmount']);
+        $this->assertEquals(500000, $adapted['totals']['RemainingAmount']);
+    }
+
+    public function test_multi_settlement_debt_merges_left_ten_columns_with_rowspan(): void
+    {
+        $rendered = $this->template()->render([
+            'hotel' => ['address' => 'Test', 'logo' => '<div>Logo</div>'],
+            'report' => ['generated_by' => 'Admin', 'generated_at' => '15/08/2026'],
+            'parameters' => ['p_from_date' => '01/08/2026', 'p_to_date' => '31/08/2026'],
+            'rows' => [
+                [
+                    'DebtRowKey' => 99,
+                    'BookingId' => '4800099',
+                    'Room' => '101',
+                    'BookingName' => 'Khách A',
+                    'ArrivalDate' => '01/08/2026',
+                    'DepartureDate' => '03/08/2026',
+                    'AmountCN' => 2000000,
+                    'PaymentMethodCN' => 'AC',
+                    'DateCN' => '03/08/2026',
+                    'UserCN' => 'Lễ tân 1',
+                    'IsPaidMarker' => '☑',
+                    'DateTT' => '05/08/2026',
+                    'AmountTT' => 1200000,
+                    'PaymentMethodTT' => 'TM',
+                    'RemainAmount' => 800000,
+                    'UserTT' => 'Kế toán 1',
+                    'Description' => 'Đợt 1',
+                    'Company' => 'Công ty X',
+                    'CompanyName' => 'Công ty X',
+                    'DateGroup' => '03/08/2026',
+                    'CompanyTotalDebt' => 2000000,
+                    'CompanyTotalPaid' => 2000000,
+                    'CompanyRemaining' => 0,
+                    'DateTotalDebt' => 2000000,
+                    'DateTotalPaid' => 2000000,
+                    'DateRemaining' => 0,
+                ],
+                [
+                    'DebtRowKey' => 99,
+                    'BookingId' => '4800099',
+                    'Room' => '101',
+                    'BookingName' => 'Khách A',
+                    'ArrivalDate' => '01/08/2026',
+                    'DepartureDate' => '03/08/2026',
+                    'AmountCN' => 2000000,
+                    'PaymentMethodCN' => 'AC',
+                    'DateCN' => '03/08/2026',
+                    'UserCN' => 'Lễ tân 1',
+                    'IsPaidMarker' => '☑',
+                    'DateTT' => '06/08/2026',
+                    'AmountTT' => 800000,
+                    'PaymentMethodTT' => 'BT',
+                    'RemainAmount' => 0,
+                    'UserTT' => 'Kế toán 2',
+                    'Description' => 'Đợt 2',
+                    'Company' => 'Công ty X',
+                    'CompanyName' => 'Công ty X',
+                    'DateGroup' => '03/08/2026',
+                    'CompanyTotalDebt' => 2000000,
+                    'CompanyTotalPaid' => 2000000,
+                    'CompanyRemaining' => 0,
+                    'DateTotalDebt' => 2000000,
+                    'DateTotalPaid' => 2000000,
+                    'DateRemaining' => 0,
+                ],
+            ],
+            'payment_method_summary' => [
+                ['Method' => 'BT', 'Amount' => 800000],
+                ['Method' => 'TM', 'Amount' => 1200000],
+            ],
+            'totals' => [
+                'DebtAmount' => 2000000,
+                'PaidAmount' => 2000000,
+                'RemainingAmount' => 0,
+            ],
+        ]);
+
+        $this->assertSame(10, substr_count($rendered, 'rowspan="2"'));
+        $this->assertStringContainsString('data-pms-merged-continuation="1"', $rendered);
+        $this->assertSame(1, substr_count($rendered, '4800099'));
+        $this->assertStringContainsString('Đợt 1', $rendered);
+        $this->assertStringContainsString('Đợt 2', $rendered);
+        $this->assertStringContainsString('Tổng Ngày:', $rendered);
+    }
 }

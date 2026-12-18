@@ -66,6 +66,8 @@ class DueOutRoomsReportTest extends TestCase
         $this->assertStringContainsString('Tổng Giai Đoạn', $rendered);
         $this->assertStringContainsString('>3 / 1</td>', $rendered);
         $this->assertSame('DepartureDateGroup', $blocks['detail'][0]['groupBy']);
-        $this->assertStringContainsString('data-group-by="PeriodGroup"', $blocks['detail'][1]['content']);
+        $this->assertCount(1, $blocks['detail']);
+        $this->assertStringContainsString('<tfoot>', $html);
+        $this->assertStringContainsString('aggregate.rows.distinct_count.RentalRoomId', $html);
     }
 }

@@ -51,7 +51,8 @@ class EarlyCheckoutRoomsReportTest extends TestCase
         $reference = require database_path('report_templates/early_checkout_rooms_reference.php');
         $blocks = (new ReflectionMethod($reference, 'blocks'))->invoke($reference);
 
-        $this->assertCount(1, $blocks['header']);
+        $this->assertCount(4, $blocks['header']);
+        $this->assertSame(['columns', 'divider', 'text', 'text'], array_column($blocks['header'], 'type'));
         $this->assertSame('table', $blocks['detail'][0]['type']);
         $this->assertSame('rows', $blocks['detail'][0]['dataSource']);
         $this->assertSame('CheckoutDateGroup', $blocks['detail'][0]['groupBy']);

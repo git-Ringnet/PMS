@@ -29,6 +29,8 @@ return new class
                     'RefId' => 'string',
                     'PaymentId' => 'string',
                     'BookingId' => 'string',
+                    'CheckoutBookingCode' => 'string',
+                    'CheckoutRoomId' => 'string',
                     'ArrivalDate' => 'string',
                     'DepartureDate' => 'string',
                     'BusinessName' => 'string',
@@ -121,30 +123,30 @@ return new class
       <td class="center">{{row.DepartureDate}}</td>
       <td>{{row.DescriptionServive}}</td>
       <td>{{row.BusinessName}}</td>
-      <td class="number">{{row.OriginalRate|number}}</td>
-      <td class="number">{{row.ServiceChargeAmount|number}}</td>
-      <td class="number">{{row.TaxAmount|number}}</td>
-      <td class="number bold">{{row.TienQDTD|number}}</td>
+      <td class="number" data-pms-value-type="number">{{row.OriginalRate|number}}</td>
+      <td class="number" data-pms-value-type="number">{{row.ServiceChargeAmount|number}}</td>
+      <td class="number" data-pms-value-type="number">{{row.TaxAmount|number}}</td>
+      <td class="number bold" data-pms-value-type="number">{{row.TienQDTD|number}}</td>
       <td class="center">{{row.HTTT}}</td>
       <td class="center">{{row.Username}}</td>
       <td class="center">{{row.OpenTime}}</td>
     </tr>
     <tr class="pms-group-footer">
       <td colspan="8" class="total-label">Tổng doanh thu theo dịch vụ</td>
-      <td class="number bold">{{group.sum.OriginalRate|number}}</td>
-      <td class="number bold">{{group.sum.ServiceChargeAmount|number}}</td>
-      <td class="number bold">{{group.sum.TaxAmount|number}}</td>
-      <td class="number bold">{{group.sum.TienQDTD|number}}</td>
+      <td class="number bold" data-pms-value-type="number">{{group.sum.OriginalRate|number}}</td>
+      <td class="number bold" data-pms-value-type="number">{{group.sum.ServiceChargeAmount|number}}</td>
+      <td class="number bold" data-pms-value-type="number">{{group.sum.TaxAmount|number}}</td>
+      <td class="number bold" data-pms-value-type="number">{{group.sum.TienQDTD|number}}</td>
       <td colspan="3"></td>
     </tr>
   </tbody>
   <tfoot>
     <tr class="report-grand-total-row">
       <td colspan="8" class="total-label">TỔNG CỘNG</td>
-      <td class="number bold">{{aggregate.rows.sum.OriginalRate|number}}</td>
-      <td class="number bold">{{aggregate.rows.sum.ServiceChargeAmount|number}}</td>
-      <td class="number bold">{{aggregate.rows.sum.TaxAmount|number}}</td>
-      <td class="number bold">{{aggregate.rows.sum.TienQDTD|number}}</td>
+      <td class="number bold" data-pms-value-type="number">{{aggregate.rows.sum.OriginalRate|number}}</td>
+      <td class="number bold" data-pms-value-type="number">{{aggregate.rows.sum.ServiceChargeAmount|number}}</td>
+      <td class="number bold" data-pms-value-type="number">{{aggregate.rows.sum.TaxAmount|number}}</td>
+      <td class="number bold" data-pms-value-type="number">{{aggregate.rows.sum.TienQDTD|number}}</td>
       <td colspan="3"></td>
     </tr>
   </tfoot>
