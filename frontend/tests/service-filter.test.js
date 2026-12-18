@@ -45,10 +45,46 @@ test('lọc "Đã xoá": lấy bill Edit=1 Status=3, bỏ dòng âm đối trừ
   assert.deepEqual(deletedServiceBills(bills).map(bill => bill.Ma), [10])
 })
 
+// Dòng 494 (note 18/12): khi xóa, backend ghi Pack1 hai chiều (bill gốc <-> dòng âm).
+test('lọc "Đã xoá": bill gốc và dòng âm trỏ Pack1 qua lại vẫn hiện bill gốc', () => {
+  const bills = [
+    { Ma: 329, Edit: 1, Status: 3, Amount: -700000, Pack1: '328' },
+    { Ma: 328, Edit: 1, Status: 3, Amount: 700000, Pack1: '329' },
+    { Ma: 99, Edit: 1, Status: 3, Amount: 0, Pack1: '100' },
+    { Ma: 100, Edit: 1, Status: 3, Amount: 0, Pack1: '99' },
+  ]
+  assert.deepEqual(deletedServiceBills(bills).map(bill => bill.Ma), [328, 99])
+})
+
 test('modal Lọc dịch vụ không còn dòng dịch vụ/bộ phận cố định', () => {
   const modal = read('../src/pages/frontdesk/components/FilterServiceModal.vue')
   assert.doesNotMatch(modal, />Minibar\/Phí Minibar</)
   assert.doesNotMatch(modal, />Reception\/ Lễ Tân</)
   assert.match(modal, /v-for="row in serviceRows"/)
   assert.match(modal, /v-for="row in departmentRows"/)
+})
+
+test('modal Lọc dịch vụ: ngày bắt đầu / kết thúc dùng lịch chung SingleDatePicker', () => {
+  const modal = read('../src/pages/frontdesk/components/FilterServiceModal.vue')
+  assert.doesNotMatch(modal, /type="date"/)
+  assert.match(modal, /<SingleDatePicker v-model="startDate"/)
+  assert.match(modal, /<SingleDatePicker v-model="endDate"/)
+})
+
+test('lọc VAT: "In VAT" = đã có VAT, "Hoá đơn chưa in VAT" = có hóa đơn nhưng chưa có VAT', () => {
+  const rows = [
+    { id: 1, invoiceCode: '12', vatNo: '' },
+    { id: 2, invoiceCode: '13', vatNo: '0000123' },
+    { id: 3, invoiceCode: '14', vatNo: '', vatId: 5 },
+    { id: 4, invoiceCode: '', vatNo: '' },
+  ]
+  assert.deepEqual(ids(filterServiceItems(rows, { displayFilter: 'vat' })), [2, 3])
+  assert.deepEqual(ids(filterServiceItems(rows, { displayFilter: 'unprinted_vat' })), [1])
+})
+
+test('màn Hóa đơn lấy số VAT từ bill để lọc, folio gồm cả bill đã xóa', () => {
+  const page = read('../src/pages/frontdesk/CheckoutPage.vue')
+  assert.match(page, /vatNo: s\.vat_no \|\| linkedBill\?\.VATNumber \|\| ''/)
+  assert.match(page, /vatNo: sb\.VATNumber \|\| ''/)
+  assert.match(page, /serviceFolioOptions = computed\(\(\) => \[\.\.\.new Set\(\[\.\.\.servicesList\.value, \.\.\.deletedServicesList\.value\]/)
 })

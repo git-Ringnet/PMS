@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { X, Calendar, RotateCcw, Filter } from '@lucide/vue'
+import { X, RotateCcw, Filter } from '@lucide/vue'
+import SingleDatePicker from '@/components/SingleDatePicker.vue'
 import { fetchDepartments } from '@/services/outlet-service'
 
 const props = defineProps({
@@ -191,18 +192,12 @@ const applyFilter = () => {
         <div class="grid grid-cols-2 gap-4">
           <div>
             <label class="block font-bold text-gray-700 mb-1">Ngày bắt đầu</label>
-            <div class="relative">
-              <input type="date" v-model="startDate" class="w-full px-2.5 py-1 bg-white border border-gray-300 rounded text-xs focus:outline-none focus:border-sky-500" />
-              <Calendar class="w-3.5 h-3.5 text-emerald-600 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
+            <SingleDatePicker v-model="startDate" input-class="h-8 !rounded !py-1" text-input-class="!font-normal" />
           </div>
 
           <div>
             <label class="block font-bold text-gray-700 mb-1">Ngày kết thúc</label>
-            <div class="relative">
-              <input type="date" v-model="endDate" class="w-full px-2.5 py-1 bg-white border border-gray-300 rounded text-xs focus:outline-none focus:border-sky-500" />
-              <Calendar class="w-3.5 h-3.5 text-emerald-600 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
+            <SingleDatePicker v-model="endDate" input-class="h-8 !rounded !py-1" text-input-class="!font-normal" />
           </div>
         </div>
 

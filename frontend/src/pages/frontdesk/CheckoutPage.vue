@@ -1600,7 +1600,8 @@ const servicesList = computed(() => {
       tax: hasItemTaxProfile ? (Number(s.tax) || 0) : (linkedBill ? (Number(linkedBill.Tax) || 0) : (Number(s.tax) || 0)),
       serviceCharge: hasItemTaxProfile ? (Number(s.service_charge) || 0) : (linkedBill ? (Number(linkedBill.ServiceCharge) || 0) : (Number(s.service_charge) || 0)),
       invoiceCode: invCode ? String(invCode) : '',
-      vatNo: s.vat_no || '',
+      vatNo: s.vat_no || linkedBill?.VATNumber || '',
+      vatId: linkedBill?.VatId || null,
       accounting: s.accounting || 'Đã ghi',
       userName: billOperatorName(linkedBill) || s.created_by || s.user_name || '',
       guestId: (s.guest_id || s.guestId || s.CustomerId1 || s.customerId1 || s.customer_id_1) ? String(s.guest_id || s.guestId || s.CustomerId1 || s.customerId1 || s.customer_id_1) : null,
@@ -1642,7 +1643,8 @@ const servicesList = computed(() => {
       tax: Number(sb.Tax) || 0,
       serviceCharge: Number(sb.ServiceCharge) || 0,
       invoiceCode: invCode ? String(invCode) : '',
-      vatNo: '',
+      vatNo: sb.VATNumber || '',
+      vatId: sb.VatId || null,
       accounting: 'Đã ghi',
       userName: billOperatorName(sb),
       guestId: serviceBillCurrentGuestId(sb)
@@ -1845,7 +1847,7 @@ const serviceFilterOptions = computed(() => {
     .sort((a, b) => a.code.localeCompare(b.code))
 })
 const serviceDepartmentOptions = computed(() => [...new Set([...servicesList.value, ...deletedServicesList.value].map(service => service.department).filter(Boolean))].sort())
-const serviceFolioOptions = computed(() => [...new Set(servicesList.value.map(service => Number(service.folio)).filter(Number.isFinite))].sort((a, b) => a - b))
+const serviceFolioOptions = computed(() => [...new Set([...servicesList.value, ...deletedServicesList.value].map(service => Number(service.folio)).filter(Number.isFinite))].sort((a, b) => a - b))
 
 const compareServiceDateTime = (left, right) => {
   const leftDate = normalizeServiceDate(left.serviceDate || left.createdAt) || '9999-12-31'
