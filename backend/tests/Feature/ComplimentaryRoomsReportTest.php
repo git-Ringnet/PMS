@@ -41,7 +41,8 @@ class ComplimentaryRoomsReportTest extends TestCase
             'parameters' => ['p_from_date' => '2026-08-27', 'p_to_date' => '2026-08-27'],
             'report' => ['generated_by' => 'Tester', 'generated_at' => '27/08/2026 12:00'],
             'rows' => [[
-                'StayDateGroup' => '27-08-2026', 'BookingId' => 10, 'GuestName' => 'Test Guest', 'Room' => '101',
+                'StayDateGroup' => '27-08-2026', 'BookingId' => 10, 'BookingName' => 'Test Booking', 'GuestName' => 'Test Guest', 'Room' => '101',
+                'RoomType' => 'Deluxe Double', 'Adult' => 2, 'ChildTotal' => 1, 'AdultChild' => '2/1', 'Rate' => 0,
                 'ArrivalDate' => '27/08/2026', 'DepartureDate' => '28/08/2026', 'Company' => 'Test Company',
                 'RoomRateCode' => 'FOC', 'Note' => 'Compliment',
             ]],
@@ -49,6 +50,12 @@ class ComplimentaryRoomsReportTest extends TestCase
 
         $this->assertStringContainsString('BÁO CÁO PHÒNG MIỄN PHÍ', $rendered);
         $this->assertStringContainsString('Mã Giá Phòng', $rendered);
+        $this->assertStringContainsString('Tên Đăng Ký', $rendered);
+        $this->assertStringContainsString('Loại Phòng', $rendered);
+        $this->assertStringContainsString('N.Lớn/T.Em', $rendered);
+        $this->assertStringContainsString('Test Booking', $rendered);
+        $this->assertStringContainsString('Deluxe Double', $rendered);
+        $this->assertStringContainsString('2/1', $rendered);
         $this->assertStringContainsString('FOC', $rendered);
         $this->assertStringContainsString('27-08-2026', $rendered);
     }

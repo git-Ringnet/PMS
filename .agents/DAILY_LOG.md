@@ -9,6 +9,16 @@
 - **Ngày ghi**: `YYYY-MM-DD`
 - **Module / Nghiệp vụ**: Tên module (Housekeeping, Booking, Thu ngân, Cài đặt,...)
 
+## [2026-12-19] - Báo cáo phòng Lễ tân (`TC_BC_LT_07`): Hoàn thiện parity SSMS (`D1–D10`), nạp `SP7003`/`SP7005`, UAT fixture & export `pms_hkt1..4`
+
+- **Phạm vi**:
+  - File dùng chung đã duyệt: `2026_12_16_100000_fix_day_use_posted_room_counted_twice.php` (`D9`), `NightAuditSnapshotService.php` (`countOooRoomsForDate()`), `RoomForecastDataAdapter.php` (`D6`), `ReportDefinitionController.php` (`BookingCodeDisplay` trong `markBookingReferences()`), `import_ssms_to_mysql.php` (`--only-snapshots` nạp `SP7003`/`SP7005`), `.codex/docs/database_mapping/TABLE_MAP.md` & `tables/*.md`.
+  - Thêm 4 migrations (`2026_12_19_100000`, `110000`, `120000`, `130000`) và cập nhật 6 mẫu `*_reference.php` (`complimentary_rooms` 11 cột, `day_use_rooms` 9 cột gộp `N.Lớn/T.Em`, `departing_rooms`, `expected_breakfast_detail`, `room_status_history`, `supplementary_services`); áp dụng đủ `D1–D10` (giữ nguyên `NO_SHOW` `D10` & `room_forecast_reference.php`). Thêm `NightAuditRoomLockSnapshotTest.php`, cập nhật 4 feature test, thêm 1 khóa `[en]` vào `en.json` (`7255 -> 7256`, diff 1 dòng LF) + `i18n:sync`, bổ sung Mục 6 vào `.codex/docs/reports/tc_bc_lt_07_completion_2026_12_18.md`.
+- **Kiểm chứng**:
+  - Migrations: `411` migrations (`0` lỗi) trên `pms_hkt1..4` và `pms_parity_clone_army/navy/dtx` (test `UP/DOWN/RE-UP` trên `navy`). Không đụng/migrate các file untracked `2026_12_19_010000..041000` ngoài phạm vi.
+  - Snapshot `SP7003`/`SP7005`: Army `106`/`536`, Navy `168`/`1,518`, DTX `321`/`3,161`. Đối chiếu SSMS `33/33` `OK` (`ROOM_FORECAST` DTX `3/3` & `1,437ms`/30d, Navy `11/15` & Army `4/6` `0` lệch tài chính/phòng/`BF=0`, `WEEKLY` khớp `FORECAST`, `EXPECTED_BREAKFAST` Army `67=67` / `142=142`, `COMPLIMENTARY` Navy `46=46` / Army `17=17`, `EXTRA_BED` DTX `~5,000ms -> 205ms`, `ROOM_MOVES` `5=5`, `NO_SHOW_BY_DAY` `35=35`, `ROOM_STATUS_HISTORY` `338=338`; `NO_SHOW` `20` vs `24` giữ nguyên theo `D10`).
+  - UAT live & export: `44/44` execute (`22` mẫu × 2 DB, `0` `{{`, `0` `Tổng số dòng`, `0` cột `E.Bé`), `48/48` export PDF/XLSX/DOCX, `openpyxl` `16/16` XLSX (`suspect_dates=0`, `2/2`/`2/1` giữ chuỗi `s`), fixture `UAT_TC07_` trên `pms_hkt1` `18/18` PASS (giữ lại để nghiệm thu tay), PHPUnit `74/74` + `NightAuditRoomLockSnapshotTest` `3/3` + `NightAuditTest` `36/36` + chạy lại `17/20` (`3` skipped MySQL-only), `npm run build` (`8.14s`), `route:list` (`567` dòng). Chờ HKT nghiệm thu tay trên UI; chưa commit.
+
 ## [2026-12-18] - Báo cáo phòng Lễ tân (`TC_BC_LT_07`): Hoàn thiện 20/20 báo cáo, vá MySQL 8, đối chiếu SSMS & UAT `pms_hkt1..4`
 
 - **Phạm vi**:

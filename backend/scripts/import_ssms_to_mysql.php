@@ -8,6 +8,7 @@ declare(strict_types=1);
  * Usage:
  *   php backend/scripts/import_ssms_to_mysql.php --branch=all --export-dir=<dir>
  *   php backend/scripts/import_ssms_to_mysql.php --branch=army --target=pms_parity_clone_army --export-dir=<dir>
+ *   php backend/scripts/import_ssms_to_mysql.php --branch=navy --target=pms_parity_clone_navy --export-dir=<dir> --only-snapshots
  */
 
 use Illuminate\Support\Facades\Artisan;
@@ -19,10 +20,11 @@ require dirname(__DIR__) . '/vendor/autoload.php';
 $app = require dirname(__DIR__) . '/bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 
-$options = getopt('', ['branch:', 'target::', 'export-dir::']);
+$options = getopt('', ['branch:', 'target::', 'export-dir::', 'only-snapshots']);
 $branchArg = strtolower(trim((string) ($options['branch'] ?? 'all')));
 $targetOverride = isset($options['target']) ? trim((string) $options['target']) : null;
 $exportRoot = rtrim((string) ($options['export-dir'] ?? storage_path('app/private/ssms_export')), "\\/");
+$onlySnapshots = array_key_exists('only-snapshots', $options);
 
 $defaultTargets = [
     'army' => 'pms_parity_clone_army',
@@ -267,6 +269,168 @@ $roomStatusMap = [
 
 $now = date('Y-m-d H:i:s');
 
+$importLegacySnapshots = static function ($db, string $sourceDir, string $sourceKey, callable $recordStat, bool $replaceExistingLegacy) use ($loadJsonTable, $chunkInsert, $dateOnly, $str, $now): void {
+    $schema = $db->getSchemaBuilder();
+    $requiredTables = [
+        'night_audit_runs',
+        'night_audit_room_sales_forecast_snapshots',
+        'night_audit_room_type_snapshots',
+    ];
+    foreach ($requiredTables as $tableName) {
+        if (! $schema->hasTable($tableName)) {
+            throw new RuntimeException("Target database is missing required snapshot table: {$tableName}");
+        }
+    }
+
+    $sp7003 = $loadJsonTable($sourceDir, 'SP7003');
+    $sp7005 = $loadJsonTable($sourceDir, 'SP7005');
+
+    if ($sp7003 === [] && $sp7005 === []) {
+        $recordStat('night_audit_room_sales_forecast_snapshots', 0, 0);
+        $recordStat('night_audit_room_type_snapshots', 0, 0);
+        return;
+    }
+
+    $legacyRunKey = 'legacy_ssms_import_snapshots';
+    $existingRunId = $db->table('night_audit_runs')
+        ->where('idempotency_key', $legacyRunKey)
+        ->value('id');
+
+    if ($existingRunId === null) {
+        $legacyRunId = (int) $db->table('night_audit_runs')->insertGetId([
+            'source_system_date' => '1970-01-01',
+            'target_system_date' => '1970-01-01',
+            'actual_started_at' => '1970-01-01 00:00:00',
+            'actual_finished_at' => '1970-01-01 00:00:00',
+            'shift' => '1',
+            'username' => 'legacy_import',
+            'status' => 'succeeded',
+            'idempotency_key' => $legacyRunKey,
+            'error_code' => null,
+            'error_message' => null,
+            'metadata' => json_encode([
+                'source' => 'import_ssms_to_mysql',
+                'branch' => $sourceKey,
+                'tables' => ['SP7003', 'SP7005'],
+                'notes' => 'legacy_import',
+            ], JSON_UNESCAPED_UNICODE),
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+    } else {
+        $legacyRunId = (int) $existingRunId;
+        $db->table('night_audit_runs')
+            ->where('id', $legacyRunId)
+            ->update(['updated_at' => $now]);
+    }
+
+    if ($sp7003 !== []) {
+        if ($replaceExistingLegacy) {
+            $db->table('night_audit_room_sales_forecast_snapshots')
+                ->where('night_audit_run_id', $legacyRunId)
+                ->delete();
+        }
+        $seenDates = [];
+        $fcRows = [];
+        foreach ($sp7003 as $r) {
+            $snapDate = $dateOnly($r['Date'] ?? null);
+            if ($snapDate === null || isset($seenDates[$snapDate])) {
+                continue;
+            }
+            $seenDates[$snapDate] = true;
+            $fcRows[] = [
+                'night_audit_run_id' => $legacyRunId,
+                'snapshot_date' => $snapDate,
+                'dep_adult' => (int) ($r['DepAdult'] ?? 0),
+                'dep_child' => (int) ($r['DepChild'] ?? 0),
+                'dep_rooms' => (int) ($r['DepRooms'] ?? 0),
+                'arr_adult' => (int) ($r['ArrAdult'] ?? 0),
+                'arr_child' => (int) ($r['ArrChild'] ?? 0),
+                'arr_rooms' => (int) ($r['ArrRooms'] ?? 0),
+                'occ_adult' => (int) ($r['OccAdult'] ?? 0),
+                'occ_child' => (int) ($r['OccChild'] ?? 0),
+                'occ_rooms' => (int) ($r['OccRooms'] ?? 0),
+                'house_use' => (int) ($r['HouseUse'] ?? 0),
+                'foc_all' => (int) ($r['FOCAll'] ?? 0),
+                'foc' => (int) ($r['FOC'] ?? 0),
+                'foc_owner' => (int) ($r['FOCOwner'] ?? 0),
+                'room_sales' => (int) ($r['RoomSales'] ?? 0),
+                'extra_bed' => (int) ($r['ExtraBed'] ?? 0),
+                'revenue' => (float) ($r['Revenue'] ?? 0),
+                'avg_rate' => (float) ($r['AvgRate'] ?? 0),
+                'avg_rate_2' => (float) ($r['AvgRate2'] ?? 0),
+                'room_available' => (int) ($r['RoomAvible'] ?? 0),
+                'percent_occupancy' => (float) ($r['PercentOccupancy'] ?? 0),
+                'percent_occupancy_2' => (float) ($r['PercentOccupancy2'] ?? 0),
+                'baby_cot' => (int) ($r['BabyCot'] ?? 0),
+                'rm' => (float) ($r['RM'] ?? 0),
+                'eb' => (float) ($r['EB'] ?? 0),
+                'er' => (float) ($r['ER'] ?? 0),
+                'ooo_room' => (int) ($r['OOORoom'] ?? 0),
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+        }
+        $recordStat('night_audit_room_sales_forecast_snapshots', count($sp7003), $chunkInsert($db, 'night_audit_room_sales_forecast_snapshots', $fcRows));
+    } else {
+        $recordStat('night_audit_room_sales_forecast_snapshots', 0, 0);
+    }
+
+    if ($sp7005 !== []) {
+        if ($replaceExistingLegacy) {
+            $db->table('night_audit_room_type_snapshots')
+                ->where('night_audit_run_id', $legacyRunId)
+                ->delete();
+        }
+        $rcIdByCode = [];
+        if ($schema->hasTable('room_classes')) {
+            foreach ($db->table('room_classes')->get(['id', 'code']) as $rc) {
+                $codeKey = strtoupper(trim((string) ($rc->code ?? '')));
+                if ($codeKey !== '' && ! isset($rcIdByCode[$codeKey])) {
+                    $rcIdByCode[$codeKey] = (int) $rc->id;
+                }
+            }
+        }
+        $seenIds = [];
+        $rtRows = [];
+        foreach ($sp7005 as $r) {
+            if (isset($r['Id']) && $r['Id'] !== null) {
+                $legId = (int) $r['Id'];
+                if (isset($seenIds[$legId])) {
+                    continue;
+                }
+                $seenIds[$legId] = true;
+            }
+            $snapDate = $dateOnly($r['Date'] ?? null);
+            if ($snapDate === null) {
+                continue;
+            }
+            $rtCode = $str($r['RoomTypeCode'] ?? null, 100, '') ?? '';
+            $codeKey = strtoupper($rtCode);
+            $rtRows[] = [
+                'night_audit_run_id' => $legacyRunId,
+                'snapshot_date' => $snapDate,
+                'room_type_id' => ($codeKey !== '' && isset($rcIdByCode[$codeKey])) ? $rcIdByCode[$codeKey] : null,
+                'room_type' => $str($r['RoomType'] ?? null, 255),
+                'room_type_code' => $rtCode,
+                'inventory' => (int) ($r['Inventory'] ?? 0),
+                'ooo' => (int) ($r['OOO'] ?? 0),
+                'room_available' => (int) ($r['RoomAvailable'] ?? 0),
+                'no_of_night' => (int) ($r['NoOfNight'] ?? 0),
+                'adr' => (float) ($r['ADR'] ?? 0),
+                'revenue' => (float) ($r['Rev'] ?? 0),
+                'revenue_percent' => (float) ($r['% on Rev'] ?? 0),
+                'occupancy_percent' => (float) ($r['%OCC'] ?? 0),
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+        }
+        $recordStat('night_audit_room_type_snapshots', count($sp7005), $chunkInsert($db, 'night_audit_room_type_snapshots', $rtRows));
+    } else {
+        $recordStat('night_audit_room_type_snapshots', 0, 0);
+    }
+};
+
 foreach ($jobs as $sourceKey => $targetDb) {
     if (in_array(strtolower($targetDb), $blockedSchemas, true) || ! preg_match('/^[a-zA-Z0-9_]+$/', $targetDb)) {
         throw new RuntimeException("Blocked or invalid target database: {$targetDb}");
@@ -296,6 +460,22 @@ foreach ($jobs as $sourceKey => $targetDb) {
     }
 
     $schema = $db->getSchemaBuilder();
+
+    if ($onlySnapshots) {
+        echo "\n============================================================\n";
+        echo "Importing snapshots only [{$sourceKey}] ({$sourceDir}) -> MySQL [{$targetDb}] (migrations={$migCount})\n";
+        echo "============================================================\n";
+        $stats = [];
+        $recordStat = static function (string $table, int $src, int $dst) use (&$stats): void {
+            $stats[] = [$table, $src, $dst];
+        };
+        $importLegacySnapshots($db, $sourceDir, $sourceKey, $recordStat, true);
+        foreach ($stats as [$t, $src, $dst]) {
+            echo sprintf("  %-42s src=%7d | inserted=%7d\n", $t, $src, $dst);
+        }
+        continue;
+    }
+
     if (! $schema->hasColumn('room_classes', 'legacy_is_day_use') || ! $schema->hasColumn('bookings', 'legacy_walk_in')) {
         fwrite(STDERR, "Target {$targetDb} is missing the room map statistics migration; refusing import.\n");
         exit(1);
@@ -2249,6 +2429,9 @@ foreach ($jobs as $sourceKey => $targetDb) {
             ];
         }
         $recordStat('housekeeping_service_bill_details', count($sp6001), $chunkInsert($db, 'housekeeping_service_bill_details', $hkdRows));
+
+        // 31b. Legacy night audit snapshots (SP7003 -> forecast, SP7005 -> room type)
+        $importLegacySnapshots($db, $sourceDir, $sourceKey, $recordStat, false);
     } finally {
         $db->statement('SET FOREIGN_KEY_CHECKS = 1');
     }

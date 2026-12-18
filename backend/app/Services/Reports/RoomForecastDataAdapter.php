@@ -21,7 +21,6 @@ class RoomForecastDataAdapter
         $foc = 0.0;
         $roomSales = 0.0;
         $rm = 0.0;
-        $rmDay = 0.0;
         $revenue = 0.0;
         $avail = 0.0;
 
@@ -31,13 +30,12 @@ class RoomForecastDataAdapter
             $foc += (float) ($row['FOCAll'] ?? 0);
             $roomSales += (float) ($row['RoomSales'] ?? 0);
             $rm += (float) ($row['RM'] ?? 0);
-            $rmDay += (float) ($row['RMDay'] ?? 0);
             $revenue += (float) ($row['Revenue'] ?? 0);
             $avail += (float) ($row['RoomAvible'] ?? 0);
         }
 
         $avgIncludesOther = $this->avgRateIncludesOtherRoomRevenue();
-        $avgRev = $avgIncludesOther ? $revenue : ($rm + $rmDay);
+        $avgRev = $avgIncludesOther ? $revenue : $rm;
         $paidSales = max($roomSales - $foc, 0.0);
         $paidOcc = max($occ - $hu - $foc, 0.0);
 
@@ -59,7 +57,7 @@ class RoomForecastDataAdapter
                 return false;
             }
             $value = DB::table('hotel_configs')
-                ->where('name', 'AverageRoomRateIncludedOthersRoomRevenue')
+                ->whereRaw('LOWER(name) = ?', ['averageroomrateincludedothersroomrevenue'])
                 ->value('value');
 
             return in_array(strtolower(trim((string) $value)), ['1', 'true', 'yes'], true);
