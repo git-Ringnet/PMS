@@ -53,6 +53,9 @@ let entries = new Map()
 let patterns = []
 let reverse = new Map()
 const listeners = new Set()
+// Task 524: bản dịch riêng theo màn hình / mẫu báo cáo. scope -> { entries: Map, patterns: [...] }
+let scopedDicts = new Map()
+let activeScope = ''
 
 export function normalizeText(text) {
   return String(text ?? '').replace(/\s+/g, ' ').trim()
@@ -68,23 +71,27 @@ let looseFirstPatterns = [] // mẫu bắt đầu bằng {biến}
 const resultCache = new Map()
 const RESULT_CACHE_LIMIT = 20000
 
+function compilePatterns(source) {
+  return Object.entries(source || {})
+    // Mẫu chỉ toàn {biến} sẽ khớp mọi đoạn chữ → bỏ qua
+    .filter(([text]) => /\p{L}/u.test(text.replace(/\{[a-zA-Z0-9_]+\}/g, '')))
+    .map(([text, value]) => {
+      const names = [...text.matchAll(/\{([a-zA-Z0-9_]+)\}/g)].map(m => m[1])
+      const body = escapeRegex(text).replace(/\\\{[a-zA-Z0-9_]+\\\}/g, '(.*?)')
+      const prefix = text.split('{')[0]
+      // Mẫu có ít chữ cố định (vd "{0} ngày") rất dễ khớp nhầm cả câu dài → giới hạn giá trị biến tối đa 3 từ
+      const literalWords = text.replace(/\{[a-zA-Z0-9_]+\}/g, ' ').trim().split(/\s+/).filter(Boolean).length
+      const literalLength = text.replace(/\{[a-zA-Z0-9_]+\}/g, '').length
+      return { regex: new RegExp(`^${body}$`, 'u'), names, value, prefix, literalLength, maxCaptureWords: literalWords < 3 ? 3 : Infinity }
+    })
+    // Mẫu cụ thể hơn (nhiều chữ cố định hơn) được thử trước: "Tình trạng: {0} ({1})" trước "Tình trạng: {0}"
+    .sort((a, b) => b.literalLength - a.literalLength)
+}
+
 function applyDictionary(data) {
   version = data?.version ?? null
   entries = new Map(Object.entries(data?.entries || {}))
-  patterns = Object.entries(data?.patterns || {})
-    // Mẫu chỉ toàn {biến} sẽ khớp mọi đoạn chữ → bỏ qua
-    .filter(([source]) => /\p{L}/u.test(source.replace(/\{[a-zA-Z0-9_]+\}/g, '')))
-    .map(([source, value]) => {
-    const names = [...source.matchAll(/\{([a-zA-Z0-9_]+)\}/g)].map(m => m[1])
-    const body = escapeRegex(source).replace(/\\\{[a-zA-Z0-9_]+\\\}/g, '(.*?)')
-    const prefix = source.split('{')[0]
-    // Mẫu có ít chữ cố định (vd "{0} ngày") rất dễ khớp nhầm cả câu dài → giới hạn giá trị biến tối đa 3 từ
-    const literalWords = source.replace(/\{[a-zA-Z0-9_]+\}/g, ' ').trim().split(/\s+/).filter(Boolean).length
-    const literalLength = source.replace(/\{[a-zA-Z0-9_]+\}/g, '').length
-    return { regex: new RegExp(`^${body}$`, 'u'), names, value, prefix, literalLength, maxCaptureWords: literalWords < 3 ? 3 : Infinity }
-  })
-    // Mẫu cụ thể hơn (nhiều chữ cố định hơn) được thử trước: "Tình trạng: {0} ({1})" trước "Tình trạng: {0}"
-    .sort((a, b) => b.literalLength - a.literalLength)
+  patterns = compilePatterns(data?.patterns)
   patternBuckets = new Map()
   looseFirstPatterns = []
   for (const pattern of patterns) {
@@ -96,15 +103,44 @@ function applyDictionary(data) {
       looseFirstPatterns.push(pattern)
     }
   }
+  scopedDicts = new Map()
+  for (const [scope, dict] of Object.entries(data?.scoped || {})) {
+    if (!scope) continue
+    scopedDicts.set(scope, {
+      label: dict?.label || '',
+      entries: new Map(Object.entries(dict?.entries || {})),
+      patterns: compilePatterns(dict?.patterns)
+    })
+  }
   resultCache.clear()
   reverse = new Map()
   for (const [source, value] of entries) {
     if (!reverse.has(value)) reverse.set(value, source)
   }
+  for (const dict of scopedDicts.values()) {
+    for (const [source, value] of dict.entries) {
+      if (!reverse.has(value)) reverse.set(value, source)
+    }
+  }
   dictionaryRevision.value++
   listeners.forEach(fn => {
     try { fn() } catch (e) { console.error(e) }
   })
+}
+
+/**
+ * Màn hình đang mở (vd "screen:/frontdesk?tab=checkout"). Bản dịch riêng của màn hình này được ưu tiên.
+ * Trả về true nếu phạm vi vừa đổi (cần dịch lại màn hình).
+ */
+export function setActiveScope(scope) {
+  const next = scope || ''
+  if (next === activeScope) return false
+  activeScope = next
+  return true
+}
+
+export function getActiveScope() {
+  return activeScope
 }
 
 // Nạp ngay bản lưu sẵn để màn hình hiển thị đúng ngôn ngữ từ lần vẽ đầu tiên
@@ -116,7 +152,7 @@ export function onDictionaryChange(fn) {
 }
 
 export function hasDictionary() {
-  return entries.size > 0 || patterns.length > 0
+  return entries.size > 0 || patterns.length > 0 || scopedDicts.size > 0
 }
 
 /** Tải lại danh sách ngôn ngữ và từ điển từ server (chỉ tải lại khi có thay đổi). */
@@ -152,20 +188,45 @@ export function lookupExact(source) {
 /**
  * Dịch một đoạn chữ hiển thị, giữ nguyên khoảng trắng đầu/cuối.
  * Trả về null nếu không có bản dịch.
+ * useScope = false: chỉ dùng bản dịch chung (thanh tiêu đề, menu dùng chung mọi màn hình).
  */
-export function translateText(text) {
-  if (!text || (!entries.size && !patterns.length)) return null
+export function translateText(text, useScope = true) {
+  const scoped = useScope && activeScope ? scopedDicts.get(activeScope) : null
+  if (!text || (!entries.size && !patterns.length && !scoped)) return null
   const match = /^(\s*)([\s\S]*?)(\s*)$/.exec(text)
   const core = normalizeText(match[2])
   if (!core || !/\p{L}/u.test(core)) return null
 
-  let out = resultCache.get(core)
+  const cacheKey = scoped ? `${activeScope}\u0000${core}` : core
+  let out = resultCache.get(cacheKey)
   if (out === undefined) {
-    out = translateCore(core)
+    out = null
+    if (scoped) {
+      out = translateScoped(scoped, core)
+      if (out == null) {
+        // Chữ lấy qua t() đã ra bản dịch chung từ trước ("Room Map") → đổi về chữ gốc rồi tra bản dịch riêng
+        const source = toSource(core)
+        if (source !== core) out = translateScoped(scoped, source)
+      }
+    }
+    out ??= translateCore(core)
     if (resultCache.size >= RESULT_CACHE_LIMIT) resultCache.clear()
-    resultCache.set(core, out)
+    resultCache.set(cacheKey, out)
   }
   return out == null ? null : match[1] + out + match[3]
+}
+
+/** Bản dịch riêng của màn hình: chữ trùng khớp, nhãn kèm dấu cuối, mẫu câu. Không có thì trả null để dùng bản chung. */
+function translateScoped(scoped, core) {
+  const direct = scoped.entries.get(core)
+  if (direct != null) return direct
+  const suffix = /^(.*?\p{L}.*?)(\s*[:：*]+)$/u.exec(core)
+  if (suffix && scoped.entries.has(suffix[1])) return scoped.entries.get(suffix[1]) + suffix[2]
+  for (const pattern of scoped.patterns) {
+    const out = applyPattern(pattern, core)
+    if (out != null) return out
+  }
+  return null
 }
 
 function applyPattern(pattern, core) {

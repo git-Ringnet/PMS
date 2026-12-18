@@ -15,6 +15,9 @@ class TranslationService
     /** @var array<string, array{entries: array<string, string>, patterns: array<int, array>}> */
     private array $memo = [];
 
+    /** @var array<string, array> */
+    private array $rawDictionaries = [];
+
     public function enabled(): bool
     {
         return (bool) config('i18n.enabled', true);
@@ -87,31 +90,46 @@ class TranslationService
     /**
      * Từ điển cho một ngôn ngữ: [chữ gốc => bản dịch].
      * Với ngôn ngữ gốc (vi) chỉ trả các chữ khách sạn đã sửa lại.
+     * 'scoped': bản dịch riêng theo màn hình / mẫu báo cáo (task 524), ưu tiên hơn bản dịch chung ở đúng nơi đó.
      *
-     * @return array{entries: array<string, string>, patterns: array<string, string>}
+     * @return array{entries: array<string, string>, patterns: array<string, string>, scoped: array<string, array{label: ?string, entries: array<string, string>, patterns: array<string, string>}>}
      */
     public function dictionary(string $lang): array
     {
         $rows = DB::connection($this->connection())->table('translation_values as v')
             ->join('translation_entries as e', 'e.id', '=', 'v.entry_id')
             ->where('v.lang_code', $lang)
-            ->get(['e.source', 'e.is_pattern', 'v.value', 'v.default_value']);
+            ->get(['e.source', 'e.is_pattern', 'v.scope', 'v.scope_label', 'v.value', 'v.default_value']);
 
         $isSource = $lang === $this->sourceLanguage();
         $entries = [];
         $patterns = [];
+        $scoped = [];
 
         foreach ($rows as $row) {
+            $scope = (string) ($row->scope ?? '');
             $text = $row->value;
-            if (($text === null || $text === '') && ! $isSource) {
+            if (($text === null || $text === '') && ! $isSource && $scope === '') {
                 $text = $row->default_value;
             }
-            if ($text === null || $text === '' || $text === $row->source) {
+            if ($text === null || $text === '') {
+                continue;
+            }
+            if ($scope !== '') {
+                // Bản dịch riêng trùng chữ gốc vẫn giữ: nghĩa là màn hình này muốn hiện đúng chữ gốc
+                $bucket = $row->is_pattern ? 'patterns' : 'entries';
+                $scoped[$scope] ??= ['label' => $row->scope_label, 'entries' => [], 'patterns' => []];
+                if ($bucket === 'entries' || $this->patternHasLiteral($row->source)) {
+                    $scoped[$scope][$bucket][$row->source] = $text;
+                }
+                continue;
+            }
+            if ($text === $row->source) {
                 continue;
             }
             if ($row->is_pattern) {
                 // Mẫu chỉ toàn {biến} sẽ khớp mọi đoạn chữ → bỏ qua
-                if (preg_match('/\p{L}/u', preg_replace('/\{[a-zA-Z0-9_]+\}/', '', $row->source) ?? '')) {
+                if ($this->patternHasLiteral($row->source)) {
                     $patterns[$row->source] = $text;
                 }
             } else {
@@ -119,13 +137,18 @@ class TranslationService
             }
         }
 
-        return ['entries' => $entries, 'patterns' => $patterns];
+        return ['entries' => $entries, 'patterns' => $patterns, 'scoped' => $scoped];
+    }
+
+    private function patternHasLiteral(string $source): bool
+    {
+        return (bool) preg_match('/\p{L}/u', preg_replace('/\{[a-zA-Z0-9_]+\}/', '', $source) ?? '');
     }
 
     /** Dịch một đoạn chữ thuần (không chứa HTML). Trả về null nếu không có bản dịch. */
-    public function translateText(string $text, string $lang): ?string
+    public function translateText(string $text, string $lang, ?string $scope = null): ?string
     {
-        $dict = $this->compiled($lang);
+        $dict = $this->compiled($lang, $scope);
         if ($dict['entries'] === [] && $dict['patterns'] === []) {
             return null;
         }
@@ -167,12 +190,12 @@ class TranslationService
      * Dịch các nhãn cố định trong HTML mẫu in TRƯỚC khi thay dữ liệu {{...}},
      * nên dữ liệu thật (tên khách, số tiền...) không bao giờ bị dịch.
      */
-    public function translateTemplateHtml(string $html, ?string $lang): string
+    public function translateTemplateHtml(string $html, ?string $lang, ?string $scope = null): string
     {
         if (! $this->enabled() || ! $lang || $html === '') {
             return $html;
         }
-        $dict = $this->compiled($lang);
+        $dict = $this->compiled($lang, $scope);
         if ($dict['entries'] === [] && $dict['patterns'] === []) {
             return $html;
         }
@@ -183,8 +206,8 @@ class TranslationService
             if ($index % 2 === 1) {
                 continue;
             }
-            $parts[$index] = preg_replace_callback('/>([^<>]+)</u', function (array $match) use ($lang): string {
-                return '>' . $this->translateTextChunk($match[1], $lang) . '<';
+            $parts[$index] = preg_replace_callback('/>([^<>]+)</u', function (array $match) use ($lang, $scope): string {
+                return '>' . $this->translateTextChunk($match[1], $lang, $scope) . '<';
             }, $part) ?? $part;
         }
 
@@ -192,7 +215,7 @@ class TranslationService
     }
 
     /** Dịch phần chữ nằm giữa các placeholder {{...}} của một đoạn text trong mẫu in. */
-    private function translateTextChunk(string $chunk, string $lang): string
+    private function translateTextChunk(string $chunk, string $lang, ?string $scope = null): string
     {
         $segments = preg_split('/(\{\{[^}]*\}\})/', $chunk, -1, PREG_SPLIT_DELIM_CAPTURE);
         foreach ($segments as $i => $segment) {
@@ -200,7 +223,7 @@ class TranslationService
                 continue;
             }
             $decoded = html_entity_decode($segment, ENT_QUOTES | ENT_HTML5, 'UTF-8');
-            $translated = $this->translateText($decoded, $lang);
+            $translated = $this->translateText($decoded, $lang, $scope);
             if ($translated !== null) {
                 $segments[$i] = htmlspecialchars($translated, ENT_NOQUOTES, 'UTF-8');
             }
@@ -209,17 +232,26 @@ class TranslationService
         return implode('', $segments);
     }
 
-    /** Từ điển đã biên dịch (mẫu câu → regex), nhớ trong suốt request. */
-    private function compiled(string $lang): array
+    /** Từ điển đã biên dịch (mẫu câu → regex), nhớ trong suốt request. Có scope thì bản dịch riêng đè lên bản chung. */
+    private function compiled(string $lang, ?string $scope = null): array
     {
-        if (isset($this->memo[$lang])) {
-            return $this->memo[$lang];
+        $scope = (string) $scope;
+        $key = $lang . '|' . $scope;
+        if (isset($this->memo[$key])) {
+            return $this->memo[$key];
         }
 
         try {
-            $dict = $this->dictionary($lang);
+            $dict = $this->rawDictionaries[$lang] ??= $this->dictionary($lang);
         } catch (\Throwable $e) {
-            $dict = ['entries' => [], 'patterns' => []];
+            $dict = ['entries' => [], 'patterns' => [], 'scoped' => []];
+        }
+        if ($scope !== '' && isset($dict['scoped'][$scope])) {
+            $dict = [
+                // Dùng + (không dùng array_merge) để khóa dạng số như "101" không bị đánh lại chỉ số; vế trái (bản riêng) thắng
+                'entries' => $dict['scoped'][$scope]['entries'] + $dict['entries'],
+                'patterns' => $dict['scoped'][$scope]['patterns'] + $dict['patterns'],
+            ];
         }
 
         $patterns = [];
@@ -242,7 +274,7 @@ class TranslationService
         // Mẫu cụ thể hơn (nhiều chữ cố định hơn) được thử trước
         usort($patterns, fn (array $a, array $b) => $b['literal_length'] <=> $a['literal_length']);
 
-        return $this->memo[$lang] = ['entries' => $dict['entries'], 'patterns' => $patterns];
+        return $this->memo[$key] = ['entries' => $dict['entries'], 'patterns' => $patterns];
     }
 
     private function capturesFit(array $pattern, array $found): bool
@@ -259,6 +291,15 @@ class TranslationService
     public function forget(): void
     {
         $this->memo = [];
+        $this->rawDictionaries = [];
+    }
+
+    /** Phạm vi bản dịch riêng của một mẫu in / báo cáo. */
+    public static function templateScope(?string $templateName): ?string
+    {
+        $name = self::normalize((string) $templateName);
+
+        return $name === '' ? null : mb_substr('template:' . $name, 0, 191);
     }
 
     private function connection(): string

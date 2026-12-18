@@ -694,6 +694,7 @@ class ReportDefinitionController extends Controller
                 'margin_bottom' => $template->margin_bottom,
                 'margin_left' => $template->margin_left,
                 'margin_right' => $template->margin_right,
+                'translation_scope' => \App\Services\TranslationService::templateScope($template->name),
             ]
         );
     }

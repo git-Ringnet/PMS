@@ -119,13 +119,14 @@ class SyncUiTranslations extends Command
                 $rows[] = [
                     'entry_id' => $id,
                     'lang_code' => $lang,
+                    'scope' => '',
                     'default_value' => trim($text),
                     'created_at' => $now,
                     'updated_at' => $now,
                 ];
             }
             foreach (array_chunk($rows, 500) as $chunk) {
-                $db->table('translation_values')->upsert($chunk, ['entry_id', 'lang_code'], ['default_value', 'updated_at']);
+                $db->table('translation_values')->upsert($chunk, ['entry_id', 'lang_code', 'scope'], ['default_value', 'updated_at']);
             }
             $this->info("Bản dịch mặc định [{$lang}]: " . count($rows));
         }

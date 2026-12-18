@@ -77,6 +77,7 @@ class TranslationController extends Controller
                             $q2->selectRaw('1')->from('translation_values as v')
                                 ->whereColumn('v.entry_id', 'l.entry_id')
                                 ->whereColumn('v.lang_code', 'lg.code')
+                                ->where('v.scope', TranslationValue::GLOBAL_SCOPE)
                                 ->whereRaw("COALESCE(NULLIF(v.value, ''), NULLIF(v.default_value, '')) IS NOT NULL");
                         });
                 })
@@ -101,10 +102,14 @@ class TranslationController extends Controller
         ]);
     }
 
-    /** GET /i18n/admin/entries?area=&search=&missing=en&modified=1&page= */
+    /**
+     * GET /i18n/admin/entries?area=&search=&missing=en&modified=1&page=&scope=
+     * scope (vd template:<tên mẫu>): trả kèm bản dịch riêng của phạm vi đó để sửa riêng (task 524).
+     */
     public function entries(Request $request)
     {
-        $query = TranslationEntry::query()->with(['values', 'locations' => fn ($q) => $q->orderBy('sort_order')]);
+        $scope = $this->scopeParam($request->query('scope'));
+        $query = TranslationEntry::query()->with(['values', 'scopedValues', 'locations' => fn ($q) => $q->orderBy('sort_order')]);
         $area = (string) $request->query('area', '');
 
         if ($area === '__unplaced') {
@@ -143,7 +148,7 @@ class TranslationController extends Controller
 
         return response()->json([
             'success' => true,
-            'data' => collect($page->items())->map(fn (TranslationEntry $e) => $this->presentEntry($e))->values(),
+            'data' => collect($page->items())->map(fn (TranslationEntry $e) => $this->presentEntry($e, $scope))->values(),
             'meta' => [
                 'current_page' => $page->currentPage(),
                 'last_page' => $page->lastPage(),
@@ -152,16 +157,19 @@ class TranslationController extends Controller
         ]);
     }
 
-    /** GET /i18n/admin/lookup?source= - dùng cho popup sửa trực tiếp trên màn hình */
+    /** GET /i18n/admin/lookup?source=&scope= - dùng cho popup sửa trực tiếp trên màn hình */
     public function lookup(Request $request)
     {
         $source = TranslationService::normalize((string) $request->query('source', ''));
-        $entry = $source === '' ? null : TranslationEntry::with(['values', 'locations'])
+        $scope = $this->scopeParam($request->query('scope'));
+        $entry = $source === '' ? null : TranslationEntry::with(['values', 'scopedValues', 'locations'])
             ->where('source_hash', TranslationService::hash($source))->first();
 
         return response()->json([
             'success' => true,
-            'data' => $entry ? $this->presentEntry($entry) : ['id' => null, 'source' => $source, 'values' => [], 'locations' => []],
+            'data' => $entry
+                ? $this->presentEntry($entry, $scope)
+                : ['id' => null, 'source' => $source, 'values' => [], 'scoped' => [], 'overrides' => [], 'locations' => []],
         ]);
     }
 
@@ -202,6 +210,9 @@ class TranslationController extends Controller
             'items.*.values' => ['required', 'array'],
             'items.*.area' => ['nullable', 'string', 'max:255'],
             'items.*.route' => ['nullable', 'string', 'max:255'],
+            // Task 524: '' / bỏ trống = toàn hệ thống; screen:<màn hình> hoặc template:<mẫu> = chỉ lưu cho nơi đó
+            'items.*.scope' => ['nullable', 'string', 'max:191'],
+            'items.*.scope_label' => ['nullable', 'string', 'max:255'],
         ]);
 
         $saved = [];
@@ -217,7 +228,11 @@ class TranslationController extends Controller
                 if (! empty($item['area'])) {
                     $this->touchLocation($entry->id, $item['area'], $item['route'] ?? null, 0);
                 }
-                foreach ($this->saveValues($entry, $item['values'], $request) as $change) {
+                $scope = $this->scopeParam($item['scope'] ?? null);
+                $itemChanges = $scope === TranslationValue::GLOBAL_SCOPE
+                    ? $this->saveValues($entry, $item['values'], $request)
+                    : $this->saveScopedValues($entry, $item['values'], $request, $scope, $item['scope_label'] ?? null);
+                foreach ($itemChanges as $change) {
                     $changes[] = $change;
                 }
                 $saved[] = $entry->id;
@@ -235,11 +250,13 @@ class TranslationController extends Controller
             ], $request);
         }
 
-        $entries = TranslationEntry::with(['values', 'locations'])->whereIn('id', $saved)->get();
+        $entries = TranslationEntry::with(['values', 'scopedValues', 'locations'])->whereIn('id', $saved)->get();
+        $scopes = collect($data['items'])->map(fn ($i) => $this->scopeParam($i['scope'] ?? null))->unique();
+        $responseScope = $scopes->count() === 1 ? $scopes->first() : TranslationValue::GLOBAL_SCOPE;
 
         return response()->json([
             'success' => true,
-            'data' => $entries->map(fn ($e) => $this->presentEntry($e))->values(),
+            'data' => $entries->map(fn ($e) => $this->presentEntry($e, $responseScope))->values(),
             'version' => $this->translations->version(),
         ]);
     }
@@ -322,7 +339,7 @@ class TranslationController extends Controller
                     if (! is_string($text) || $text === '' || ! preg_match('/^[a-zA-Z-]{2,10}$/', (string) $lang)) {
                         continue;
                     }
-                    $value = TranslationValue::firstOrNew(['entry_id' => $entry->id, 'lang_code' => $lang]);
+                    $value = TranslationValue::firstOrNew(['entry_id' => $entry->id, 'lang_code' => $lang, 'scope' => TranslationValue::GLOBAL_SCOPE]);
                     if ($value->default_value !== $text) {
                         $value->default_value = $text;
                         $value->save();
@@ -526,7 +543,7 @@ class TranslationController extends Controller
             $text = is_string($text) ? trim($text) : null;
             $text = $text === '' ? null : $text;
 
-            $value = TranslationValue::firstOrNew(['entry_id' => $entry->id, 'lang_code' => $lang]);
+            $value = TranslationValue::firstOrNew(['entry_id' => $entry->id, 'lang_code' => $lang, 'scope' => TranslationValue::GLOBAL_SCOPE]);
             if ($text !== null && ($text === $value->default_value || ($lang === $this->translations->sourceLanguage() && $text === $entry->source))) {
                 $text = null; // Trùng mặc định → không lưu thành bản sửa
             }
@@ -549,6 +566,58 @@ class TranslationController extends Controller
         return $changes;
     }
 
+    /**
+     * Ghi bản dịch riêng của một màn hình / mẫu báo cáo (task 524).
+     * Ô trống = bỏ bản dịch riêng, nơi đó dùng lại bản dịch chung.
+     *
+     * @return array<int, array{label: string, old: ?string, new: ?string}>
+     */
+    private function saveScopedValues(TranslationEntry $entry, array $values, Request $request, string $scope, ?string $label): array
+    {
+        $languages = Language::pluck('code')->all();
+        $label = $label !== null ? mb_substr(TranslationService::normalize($label), 0, 255) : null;
+        $changes = [];
+
+        foreach ($values as $lang => $text) {
+            if (! in_array($lang, $languages, true)) {
+                continue;
+            }
+            $text = is_string($text) ? trim($text) : null;
+            $text = $text === '' ? null : $text;
+
+            $value = TranslationValue::where(['entry_id' => $entry->id, 'lang_code' => $lang, 'scope' => $scope])->first();
+            $where = $label ?: $scope;
+            if ($text === null) {
+                if ($value) {
+                    $changes[] = ['label' => "{$entry->source} [{$lang}] ({$where})", 'old' => $value->value, 'new' => null];
+                    $value->delete();
+                }
+                continue;
+            }
+            if ($value && $value->value === $text && ($label === null || $value->scope_label === $label)) {
+                continue;
+            }
+
+            $value ??= new TranslationValue(['entry_id' => $entry->id, 'lang_code' => $lang, 'scope' => $scope]);
+            $changes[] = ['label' => "{$entry->source} [{$lang}] ({$where})", 'old' => $value->value, 'new' => $text];
+            $value->value = $text;
+            if ($label) {
+                $value->scope_label = $label;
+            }
+            $value->updated_by = $request->user()?->id;
+            $value->save();
+        }
+
+        return $changes;
+    }
+
+    private function scopeParam(mixed $scope): string
+    {
+        $scope = is_string($scope) ? trim($scope) : '';
+
+        return mb_substr($scope, 0, 191);
+    }
+
     private function touchLocation(int $entryId, string $area, ?string $route, int $sort): void
     {
         $area = mb_substr(TranslationService::normalize($area), 0, 255);
@@ -563,8 +632,10 @@ class TranslationController extends Controller
         $location->save();
     }
 
-    private function presentEntry(TranslationEntry $entry): array
+    private function presentEntry(TranslationEntry $entry, string $scope = ''): array
     {
+        $scopedValues = $entry->relationLoaded('scopedValues') ? $entry->scopedValues : collect();
+
         return [
             'id' => $entry->id,
             'source' => $entry->source,
@@ -573,6 +644,16 @@ class TranslationController extends Controller
             'values' => $entry->values->mapWithKeys(fn (TranslationValue $v) => [
                 $v->lang_code => ['value' => $v->value, 'default' => $v->default_value],
             ]),
+            // Bản dịch riêng của phạm vi đang xem: {lang: text}
+            'scoped' => $scope === ''
+                ? (object) []
+                : $scopedValues->where('scope', $scope)->mapWithKeys(fn (TranslationValue $v) => [$v->lang_code => $v->value]),
+            // Mọi bản dịch riêng đang có, để biết chữ này đã được dịch riêng ở những màn hình nào
+            'overrides' => $scopedValues->groupBy('scope')->map(fn ($rows, $key) => [
+                'scope' => $key,
+                'label' => $rows->first()->scope_label ?: $key,
+                'values' => $rows->mapWithKeys(fn (TranslationValue $v) => [$v->lang_code => $v->value]),
+            ])->values(),
             'locations' => $entry->locations->map(fn (TranslationLocation $l) => [
                 'area' => $l->area,
                 'route' => $l->route,

@@ -1634,6 +1634,7 @@ function handleHeaderBookingSelected(booking) {
     <!-- Sub Navigation (Light Theme Tabs) -->
     <div
       v-if="subMenuItems.length > 0"
+      data-i18n-shared
       class="flex items-center gap-1 xl:gap-1.5 h-8.5 xl:h-9 compact-low-h-subnav bg-white border-b border-slate-200 px-2 xl:px-4 shrink-0 overflow-x-auto scrollbar-thin dark:bg-[#000000] dark:border-[#1c1c1c]"
     >
       <button

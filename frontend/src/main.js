@@ -5,7 +5,7 @@ import router from './router'
 import './style.css'
 import { installRequiredFieldHighlighter } from './utils/required-field-highlighter'
 import { installBroadcastOrigin } from './utils/broadcast-origin'
-import { installTranslator } from './utils/translator'
+import { installTranslator, refreshScreenScope } from './utils/translator'
 import { featureDirective } from './directives/feature'
 import { useAuthStore } from './stores/auth-store'
 
@@ -27,3 +27,5 @@ const refreshOwnPermissions = () => { if (document.visibilityState === 'visible'
 window.addEventListener('focus', refreshOwnPermissions)
 document.addEventListener('visibilitychange', refreshOwnPermissions)
 installTranslator()
+// Task 524: bản dịch riêng theo màn hình → đổi màn hình thì dịch lại theo màn hình mới
+router.afterEach(() => setTimeout(refreshScreenScope, 0))

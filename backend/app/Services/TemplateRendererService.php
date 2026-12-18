@@ -64,6 +64,7 @@ class TemplateRendererService
 
     /**
      * Ngôn ngữ in: options['lang'] > header X-Print-Language > ngôn ngữ giao diện (X-Language).
+     * options['translation_scope'] (vd template:<tên mẫu>): bản dịch riêng của mẫu được ưu tiên (task 524).
      * Lỗi dịch không bao giờ được làm hỏng bản in.
      */
     private function translateStaticLabels(string $html, array $options): string
@@ -78,7 +79,11 @@ class TemplateRendererService
                 ?? $request?->header('X-Print-Language')
                 ?? $request?->header('X-Language');
 
-            return app(TranslationService::class)->translateTemplateHtml($html, $lang ? (string) $lang : null);
+            return app(TranslationService::class)->translateTemplateHtml(
+                $html,
+                $lang ? (string) $lang : null,
+                isset($options['translation_scope']) ? (string) $options['translation_scope'] : null
+            );
         } catch (\Throwable $e) {
             try {
                 \Illuminate\Support\Facades\Log::warning('Translate template failed: ' . $e->getMessage());
