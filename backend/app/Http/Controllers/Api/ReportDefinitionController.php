@@ -707,13 +707,15 @@ class ReportDefinitionController extends Controller
             $fields[] = 'BookingID';
         }
         $pattern = '/\{\{row\.(' . implode('|', $fields) . ')(?:\|[^}]*)?\}\}/';
+        $code = $reportDefinition?->code;
         $extraAttrs = match (true) {
-            $reportDefinition?->code === 'COMPANY_DEBT' => ' data-pms-target="checkout" data-pms-room="{{row.CheckoutRoomId}}" data-pms-room-no="{{row.Room}}"',
-            $cashierCheckout || $reportDefinition?->code === 'SERVICE_REVENUE_DETAIL' => ' data-pms-target="checkout" data-pms-room="{{row.CheckoutRoomId}}"',
+            $code === 'COMPANY_DEBT' => ' data-pms-target="checkout" data-pms-room="{{row.CheckoutRoomId}}" data-pms-room-no="{{row.Room}}"',
+            in_array($code, ['PAID_COMPANY_DEBTS', 'SUMMARY_SERVICE_INVOICES', 'UNPAID_SERVICE_BILLS'], true) => ' data-pms-target="checkout" data-pms-room="{{row.CheckoutRoomId}}"',
+            $cashierCheckout || $code === 'SERVICE_REVENUE_DETAIL' => ' data-pms-target="checkout" data-pms-room="{{row.CheckoutRoomId}}"',
             default => '',
         };
 
-        return preg_replace_callback($pattern, function (array $matches) use ($html, $extraAttrs, $cashierCheckout): string {
+        return preg_replace_callback($pattern, function (array $matches) use ($html, $extraAttrs, $cashierCheckout, $code): string {
             [$placeholder, $offset] = $matches[0];
             $before = substr($html, 0, $offset);
             $lastOpen = strrpos($before, '<');
@@ -721,7 +723,8 @@ class ReportDefinitionController extends Controller
                 return $placeholder;
             }
             $reference = $matches[1][0] === 'Booking' ? 'BookingId' : $matches[1][0];
-            if ($cashierCheckout && $reference === 'MaBooking') {
+            if (($cashierCheckout && $reference === 'MaBooking')
+                || ($code === 'UNPAID_SERVICE_BILLS' && $reference === 'BookingId')) {
                 $reference = 'CheckoutBookingCode';
             }
 
