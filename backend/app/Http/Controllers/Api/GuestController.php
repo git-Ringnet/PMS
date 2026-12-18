@@ -497,6 +497,7 @@ class GuestController extends Controller
                         'eligible' => !$eligibility,
                         'code' => $eligibility['code'] ?? null,
                         'message' => $eligibility['message'] ?? null,
+                        'checked_out_guest_unpaid_bills' => $this->checkedOutGuestUnpaidBills($room),
                     ];
                 })->values(),
             ],
@@ -954,6 +955,63 @@ class GuestController extends Controller
             ->map(fn ($pivot) => $pivot->guest?->full_name ?: $pivot->guest_id)->all();
     }
 
+    /** Bill chưa thanh toán đang nằm ở phòng (tiền phòng gửi Master thì không tính RM/RMS). */
+    private function roomUnpaidBillsQuery(BookingRoom $room)
+    {
+        $query = \App\Models\ServiceBill::query()
+            ->where('Edit', 0)
+            ->where(function ($q) { $q->whereNull('PaymentId')->orWhere('PaymentId', ''); })
+            ->where('Status', '!=', 2)
+            ->whereRaw('CAST(RentalRoomId2 AS CHAR) = ?', [(string) $room->id]);
+        if ((bool) $room->booking?->is_master_room_rate) {
+            $query->whereNotIn('ServiceId', ['RM', 'RMS']);
+        }
+        return $query;
+    }
+
+    /** Cảnh báo khi trả phòng: bill chưa thanh toán của khách đã check out (không chặn, chỉ nhắc để không bị sót). */
+    private function checkedOutGuestUnpaidBills(BookingRoom $room): array
+    {
+        $checkedOutGuestIds = $this->checkedOutGuestIds($room);
+        if (!$checkedOutGuestIds) return [];
+        $bills = $this->roomUnpaidBillsQuery($room)
+            ->get(['Ma', 'Date', 'ServiceId', 'DescriptionServive', 'Amount', 'CustomerId1', 'CustomerId2'])
+            ->filter(fn ($bill) => $this->billOwnedByGuests($bill, $checkedOutGuestIds));
+        if ($bills->isEmpty()) return [];
+        $names = $room->guests()->with('guest')->whereIn('guest_id', $checkedOutGuestIds)->get()
+            ->mapWithKeys(fn ($pivot) => [(string) $pivot->guest_id => $pivot->guest?->full_name ?: $pivot->guest_id]);
+        return $bills->map(function ($bill) use ($names) {
+            $guestId = (string) ($bill->CustomerId2 ?: $bill->CustomerId1);
+            return [
+                'id' => $bill->Ma,
+                'date' => $bill->Date,
+                'service' => $bill->DescriptionServive ?: $bill->ServiceId,
+                'amount' => (float) $bill->Amount,
+                'guest_id' => $guestId,
+                'guest_name' => $names->get($guestId, $guestId),
+            ];
+        })->values()->all();
+    }
+
+    /** Khách đã check out khỏi phòng (không còn đang ở trong phòng). */
+    private function checkedOutGuestIds(BookingRoom $room): array
+    {
+        $guests = $room->guests()->get(['guest_id', 'status']);
+        $active = $guests->whereNotIn('status', [BookingRoomGuest::STATUS_CHECKED_OUT, BookingRoomGuest::STATUS_CANCELLED])
+            ->pluck('guest_id')->map(fn ($id) => (string) $id);
+        return $guests->where('status', BookingRoomGuest::STATUS_CHECKED_OUT)
+            ->pluck('guest_id')->map(fn ($id) => (string) $id)
+            ->diff($active)->unique()->values()->all();
+    }
+
+    /** Bill thuộc một trong các khách (khách hiện tại của bill, chưa có thì lấy khách gốc). */
+    private function billOwnedByGuests($bill, array $guestIds): bool
+    {
+        if (!$guestIds) return false;
+        $owner = (string) ($bill->CustomerId2 ?: $bill->CustomerId1);
+        return $owner !== '' && in_array($owner, $guestIds, true);
+    }
+
     private function validateFullCheckout(BookingRoom $room, bool $masterScope = false, bool $skipRemainingRoomCharge = false): ?array
     {
         if ($room->status === BookingRoom::STATUS_CANCELLED) return ['code' => 'room_cancelled', 'message' => 'Phòng đã hủy.'];
@@ -978,15 +1036,10 @@ class GuestController extends Controller
             }
         }
 
-        $unpaidQuery = \App\Models\ServiceBill::query()
-            ->where('Edit', 0)
-            ->where(function ($q) { $q->whereNull('PaymentId')->orWhere('PaymentId', ''); })
-            ->where('Status', '!=', 2)
-            ->whereRaw('CAST(RentalRoomId2 AS CHAR) = ?', [(string) $room->id]);
-        if ((bool) $room->booking?->is_master_room_rate) {
-            $unpaidQuery->whereNotIn('ServiceId', ['RM', 'RMS']);
-        }
-        $unpaid = $unpaidQuery->exists();
+        // Khách đã check out thì không xét nữa: chỉ kiểm tra bill của khách đang ở (bill vẫn giữ ở khách đã out).
+        $checkedOutGuestIds = $this->checkedOutGuestIds($room);
+        $unpaid = $this->roomUnpaidBillsQuery($room)->get(['CustomerId1', 'CustomerId2'])
+            ->contains(fn ($bill) => !$this->billOwnedByGuests($bill, $checkedOutGuestIds));
         if ($unpaid) return ['code' => 'unpaid_bill', 'message' => 'Phòng còn hóa đơn chưa thanh toán.'];
         // Công nợ AC (City ledger...) không chặn checkout: lễ tân giải trừ công nợ sau khi khách thanh toán.
         $unusedDepositQuery = \App\Models\Payment::where('booking_id', $room->booking_id)
@@ -1037,6 +1090,17 @@ class GuestController extends Controller
                 });
             })
             ->get(['RentalRoomId1', 'RentalRoomId2', 'RegisterID2', 'CustomerId1', 'CustomerId2']);
+        // Khách đã check out khỏi phòng thì không xét bill của khách đó nữa (bill vẫn giữ ở khách đã out).
+        $checkedOutGuestsByRoom = $booking->bookingRooms
+            ->mapWithKeys(fn (BookingRoom $room) => [(string) $room->id => $this->checkedOutGuestIds($room)]);
+        $unpaidBills = $unpaidBills->reject(function ($bill) use ($checkedOutGuestsByRoom) {
+            $roomId = trim((string) $bill->RentalRoomId2);
+            if ($roomId === '' || $roomId === '0') {
+                if (!in_array((string) $bill->RegisterID2, ['', '0'], true)) return false;
+                $roomId = trim((string) $bill->RentalRoomId1);
+            }
+            return $this->billOwnedByGuests($bill, $checkedOutGuestsByRoom->get($roomId, []));
+        })->values();
 
         if ($unpaidBills->isNotEmpty()) {
             $roomDetails = $this->masterCheckoutUnpaidRooms($booking, $unpaidBills);

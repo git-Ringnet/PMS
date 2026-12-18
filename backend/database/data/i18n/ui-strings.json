@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-17T04:06:39.684Z",
- "count": 6520,
+ "generated_at": "2026-12-17T10:24:50.689Z",
+ "count": 6523,
  "items": [
   {
    "source": "- Bảo mật nâng cao",
@@ -5069,6 +5069,16 @@
     {
      "area": "F&B › RestaurantPage",
      "route": "/fnb"
+    }
+   ]
+  },
+  {
+   "source": "Bạn vẫn muốn trả phòng?",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Lễ tân › CheckoutPage",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -30149,6 +30159,16 @@
    ]
   },
   {
+   "source": "Khách đã check out còn bill chưa thanh toán (xem ở Đăng ký cũ):",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Lễ tân › CheckoutPage",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Khách đã check out, không được sửa",
    "is_pattern": false,
    "locations": [
@@ -49571,6 +49591,16 @@
     {
      "area": "Đặt phòng › DepositModal",
      "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Phòng {0} - {1}: {2} {3}",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Lễ tân › CheckoutPage",
+     "route": "/frontdesk"
     }
    ]
   },

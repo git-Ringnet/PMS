@@ -9,6 +9,66 @@
 - **Ngày ghi**: `YYYY-MM-DD`
 - **Module / Nghiệp vụ**: Tên module (Housekeeping, Booking, Thu ngân, Cài đặt,...)
 
+## [2026-12-17] - Báo cáo: đổi thị trường đăng ký sau Sang ngày, báo cáo không đổi (khách phản hồi booking 2)
+
+- **Nguyên nhân**: ngày đã Sang ngày lấy từ số chụp `night_audit_company_occupancy_snapshots`, mà số chụp lưu luôn công ty / thị trường / nguồn khách / người bán lúc chụp. Hệ thống cũ (`func_054` join `SP2000`) luôn lấy thông tin hiện tại của đăng ký.
+- **Sửa**: migration `2026_12_17_120000_company_occupancy_snapshot_use_current_booking_info`:
+  - Công suất công ty và Chi tiết: số tiền / đêm vẫn lấy từ số chụp; thị trường, nguồn khách, người bán, tên, ngày đến / đi lấy từ `bookings` hiện tại.
+  - Công ty cũng lấy hiện tại; đăng ký không có công ty thì giữ công ty lúc chụp (lấy từ bill). Đăng ký đã xóa thì giữ thông tin lúc chụp.
+  - Chi tiết: phần số chụp nhóm theo booking (ONLY_FULL_GROUP_BY).
+  - Sinh lại `rpt_company_occupancy_items` để Doanh thu theo người bán theo cùng cách.
+  - Mục 2, 3 file truy vấn gửi khách sửa theo (không commit).
+- **Kiểm chứng** trên hkt1, số chụp tạm 30/08–02/09, đổi thị trường booking 2 TA → GIT trong transaction rồi rollback:
+  - Trước sửa: cả 3 báo cáo không đổi.
+  - Sau sửa: CSCT nhóm theo thị trường tách GAL2 sang GIT (5 đêm / 2,540,000); Chi tiết và Người bán lọc GIT có GAL2.
+  - Tổng số liệu không đổi (89 đêm / 69,437,500); truy vấn mục 2, 3 khớp store.
+  - Rollback và chạy lại được; đã `migrate:all` 4 chi nhánh.
+
+## [2026-12-17] - Báo cáo: Doanh thu theo người bán lấy số giống Công suất công ty (3 báo cáo phải khớp)
+
+- **Yêu cầu khách**: Công suất công ty, Chi tiết công suất công ty và Doanh thu theo người bán cùng dạng số liệu nên phải khớp nhau.
+  - Ở hệ thống cũ, `sp_055`, `sp_078`, `sp_155` và `sp_158` đều lấy từ `func_054`.
+  - Dòng 168 ghi: "lọc theo đêm phòng ở (giống báo cáo công suất cty, nhưng group theo user sale)".
+- **Trước sửa**: `rpt_salesperson_revenue_summary/detail` chỉ lấy bill, không có số chụp và tiền dự kiến, mã doanh thu phòng viết cứng (cả BF), tiền phòng theo `rnb.rate`. Ví dụ hkt1 01–07/09 theo đêm phòng ở: 27 đêm / 26,927,500, trong khi CSCT 54 đêm / 41,007,500.
+- **Sửa**: migration `2026_12_17_110000_salesperson_revenue_like_company_occupancy`:
+  - Store mới `rpt_company_occupancy_items` được sinh từ chính phần tính số theo ngày của `rpt_company_occupancy` lúc chạy migration (lịch + `tmp_company_occ_items`).
+  - 2 store người bán viết lại: gọi store mới, gom theo `bookings.sales_person`. Doanh thu phòng = RM + EB + ER; Giá phòng TB = ActualADR, không FOC = RackADR, công suất theo phòng sẵn sàng bán như CSCT.
+  - Theo ngày đến (Army): đăng ký có ngày đến trong kỳ, lấy cả kỳ lưu trú (ngày đến nhỏ nhất → ngày đi lớn nhất).
+  - Rollback khôi phục bản cũ (nhúng trong migration).
+- **Kiểm chứng** trên hkt1, có số chụp tạm 30/08–02/09 rồi rollback:
+  - Theo đêm phòng ở: tổng = CSCT (89 đêm / 218 khách / 65,430,000 / khác 4,007,500 / 69,437,500); từng booking = Chi tiết CSCT; tổng hợp = chi tiết.
+  - Lọc CTY0002: cộng lại 26 đêm / 74 khách / 24,127,500 = CSCT.
+  - Chạy được với ONLY_FULL_GROUP_BY; rollback và chạy lại được; đã `migrate:all` 4 chi nhánh.
+- **Lưu ý**: sửa phần tính theo ngày của `rpt_company_occupancy` về sau thì phải sinh lại `rpt_company_occupancy_items` (chạy lại theo cách của migration này).
+
+## [2026-12-17] - Báo cáo: Chi tiết công suất công ty tách 2 dòng / Số đêm late check-in (khách phản hồi)
+
+- **Rà các lỗi khách ghi** cho Công suất công ty và Chi tiết:
+  - Double tiền phòng Day Use đã post: đã sửa ngày 16/12 (`2026_12_16_100000`).
+  - Đêm phòng chỉ tính bill RM `is_room_night = 1`; Day Use chưa post chỉ tính khi phòng bật "Ở theo giờ" (`booking_rooms.is_day_use`). Store hiện tại đã đúng, không cần sửa.
+- **Lỗi còn lại ở Chi tiết**:
+  - Booking có cả ngày đã Sang ngày (lấy từ số chụp) và ngày hôm nay/tương lai bị tách thành 2 dòng. Trông như bị tính 2 lần.
+  - Số đêm / Số phòng của phần số chụp lấy theo ngày đến - ngày đi của cả đăng ký. Late check-in không tính phí chỉ dời ngày đến của phòng nên đêm đó vẫn bị đếm.
+- **Sửa**: migration `2026_12_17_100000_merge_company_occupancy_detail_rows`:
+  - Gộp thành 1 dòng mỗi booking.
+  - Số đêm / Số phòng tính như `sp_078` cũ, theo ngày đến - ngày đi (CheckoutDate) của từng phòng trong kỳ, bỏ phòng hủy/chuyển (3, 100) và phòng ảo/nội bộ. Day Use ra 0 đêm.
+  - Mục 3 file truy vấn gửi khách sửa theo (không commit).
+- **Kiểm chứng** trên local hkt1, 30/08–07/09, tạo tạm số chụp 30/08–02/09 trong transaction rồi rollback:
+  - Tổng theo công ty: Chi tiết = Công suất công ty.
+  - Không còn booking trùng dòng.
+  - Truy vấn mục 3 khớp store ở 20/20 booking, mọi cột.
+  - Thử late check-in không phí phòng GAL26 (03/09 → 04/09): CSCT, Chi tiết, DDBP cùng giảm 1 đêm / 540k; Số đêm 3 → 2.
+  - Store chạy được với ONLY_FULL_GROUP_BY.
+  - Đã `migrate:all` 4 chi nhánh.
+- **Lưu ý**: local không có cấu hình `RevenueER`. DDBP mặc định nhiều mã (ER,LO,TB,DN,...), CSCT / số chụp mặc định chỉ `ER`, nên ngày 03/09 DT phòng DDBP lớn hơn CSCT 600k (bill DN). Nếu production có cấu hình này thì không lệch (chưa kiểm tra production).
+
+## [2026-12-16] - Báo cáo: Dự đoán bán phòng tính 2 lần tiền phòng Day Use đã post (khách phản hồi)
+
+- **Hiện tượng**: hôm nay phòng Day Use 602 đã post RM 650k vẫn cộng thêm 650k dự kiến; trước Sang ngày tổng 8,950,000, sau Sang ngày 8,300,000 (đúng).
+- **Nguyên nhân**: bill RM Day Use có thể `room_night_bills.is_room_night = 0` (cấu hình IsRoomNightRoomDayUse = 0); điều kiện "đã post RM trong ngày" chỉ nhận bill `is_room_night = 1`. Cùng lỗi ở phần hôm nay/tương lai của Công suất công ty và Chi tiết.
+- **Sửa**: migration `2026_12_16_100000_fix_day_use_posted_room_counted_twice` (patch `rpt_room_forecast`, `rpt_company_occupancy`, `rpt_company_occupancy_detail`): phòng Day Use có bill RM trong ngày = đã post tiền phòng (giống `ServiceBill::supplementalRoomChargeConstraint`). Câu truy vấn đối chiếu gửi khách sửa theo.
+- **Kiểm chứng** (local hkt1, bill thử Day Use 540k `is_room_night = 0` trong transaction rồi rollback): RMDay 03/09 trước sửa 1,620,000, sau sửa 1,080,000; dữ liệu hiện có ra giống hệt trước sửa ở cả 3 báo cáo; câu truy vấn khớp store; rollback/chạy lại migration được; đã `migrate:all` 4 chi nhánh.
+
 ## [2026-12-16] - Báo cáo Lễ tân (`TC_BC_LT_11`): Xử lý dứt điểm tồn đọng live, Export XLSX ảnh, UI lọc/xuất & đồng bộ `pms_hkt1..4` (`2026_12_16_150000`)
 
 - **Phạm vi**:

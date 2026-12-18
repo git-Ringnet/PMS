@@ -705,7 +705,10 @@ const loadBookingRooms = async () => {
             const rawRoomNo = r.room_number || r.room || (r.room && r.room.room_number) || ''
             const roomNoDisplay = String(rawRoomNo).toLowerCase().startsWith('phòng') ? rawRoomNo : `Phòng ${rawRoomNo}`
             
-            const roomGuests = postableRoomGuests(r.guests, { includeCheckedOut: Number(r.status) === 2 }).map(g => ({
+            const roomGuests = postableRoomGuests(r.guests, {
+              includeCheckedOut: Number(r.status) === 2,
+              keepGuestId: String(r.id ?? '') === String(props.initialRoomId) ? props.initialGuestId : null,
+            }).map(g => ({
               id: g.guest_id || g.guest?.id || g.id,
               name: g.guest?.full_name || g.full_name || (g.first_name ? `${g.first_name} ${g.last_name || ''}`.trim() : ''),
               isPrimary: Boolean(g.is_primary)

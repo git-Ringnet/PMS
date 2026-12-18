@@ -20,5 +20,5 @@ test('Task 613: phòng đã trả mở từ màn Hóa đơn vẫn lấy được
 
 test('Task 613: ô chọn phòng / khách chỉ giữ khách đã out khi chính phòng đó đã trả', () => {
   const source = readFileSync(new URL('../src/pages/housekeeping/components/PostBillHousekeepingTab.vue', import.meta.url), 'utf8')
-  assert.match(source, /postableRoomGuests\(r\.guests, \{ includeCheckedOut: Number\(r\.status\) === 2 \}\)/)
+  assert.match(source, /postableRoomGuests\(r\.guests, \{\s*includeCheckedOut: Number\(r\.status\) === 2,/)
 })

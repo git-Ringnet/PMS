@@ -7219,5 +7219,7 @@
     "Thuế TTĐB": "Special Consumption Tax",
     "Thuế GTGT (VAT)": "VAT",
     "Dịch vụ đã thanh toán": "Services Paid",
-  "Phòng {0} đã được đặt bởi đăng ký khác hoặc đang bị khóa, không thể cập nhật thông tin": "Room {0} is booked by another registration or locked; its information cannot be updated"
+    "Bạn vẫn muốn trả phòng?": "Do you still want to check out?",
+    "Khách đã check out còn bill chưa thanh toán (xem ở Đăng ký cũ):": "Checked-out guests still have unpaid bills (see Old registrations):",
+    "Phòng {0} đã được đặt bởi đăng ký khác hoặc đang bị khóa, không thể cập nhật thông tin": "Room {0} is booked by another registration or locked; its information cannot be updated"
 }

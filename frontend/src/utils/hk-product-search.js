@@ -9,7 +9,15 @@ export function groupProductSuggestions(categories) {
 // Ô chọn phòng / khách ở màn Thêm DV buồng phòng: bỏ khách đã chuyển phòng (booking_room_guests.status = 100),
 // đã hủy (3) hoặc noshow (4) để một khách không hiện ở nhiều phòng.
 // Task 613: bỏ cả khách đã check out (2); chỉ giữ khi chính phòng đó đã trả và được mở để post bill bổ sung.
-export function postableRoomGuests(guests, { includeCheckedOut = false } = {}) {
+// Phản hồi khách (NV18): mở từ đúng dòng khách đã check out (keepGuestId) thì vẫn giữ khách đó để bill vào đúng khách,
+// không tự chuyển sang khách đang ở.
+export function postableRoomGuests(guests, { includeCheckedOut = false, keepGuestId = null } = {}) {
   const excluded = includeCheckedOut ? [100, 3, 4] : [100, 3, 4, 2]
-  return (Array.isArray(guests) ? guests : []).filter(guest => !excluded.includes(Number(guest?.status)))
+  const keepId = keepGuestId === null || keepGuestId === undefined ? '' : String(keepGuestId)
+  return (Array.isArray(guests) ? guests : []).filter(guest => {
+    const status = Number(guest?.status)
+    if (!excluded.includes(status)) return true
+    const id = String(guest?.guest_id ?? guest?.guest?.id ?? guest?.id ?? '')
+    return status === 2 && keepId !== '' && id === keepId
+  })
 }
