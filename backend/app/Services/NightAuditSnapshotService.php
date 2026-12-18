@@ -393,6 +393,11 @@ class NightAuditSnapshotService
                 'guest_qty' => 0,
                 'room_night' => 0,
                 'guest_night' => 0,
+                // Số khách báo cáo chỉ tính người lớn; trẻ em (gồm em bé) để riêng.
+                'adult_qty' => 0,
+                'child_qty' => 0,
+                'adult_night' => 0,
+                'child_night' => 0,
                 'foc_room_nights' => 0,
                 'hu_room_nights' => 0,
                 'room_revenue' => 0.0,
@@ -447,6 +452,8 @@ class NightAuditSnapshotService
                 $group['room_night']++;
                 $guests = (int) ($bill->rnb_adult ?? $bill->booking_room_adults ?? 0) + (int) ($bill->rnb_child ?? $bill->booking_room_children ?? 0);
                 $group['guest_night'] += $guests;
+                $group['adult_night'] += (int) ($bill->rnb_adult ?? $bill->booking_room_adults ?? 0);
+                $group['child_night'] += (int) ($bill->rnb_child ?? $bill->booking_room_children ?? 0) + (int) ($bill->booking_room_babies ?? 0);
                 $rateCode = strtoupper((string) ($bill->rnb_rate_code ?? ''));
                 if ($rateCode === 'HU') {
                     $group['hu_room_nights']++;
@@ -459,6 +466,8 @@ class NightAuditSnapshotService
                     $group['room_ids'][$bill->booking_room_id] = true;
                     $group['room_qty']++;
                     $group['guest_qty'] += (int) ($bill->booking_room_adults ?? 0) + (int) ($bill->booking_room_children ?? 0) + (int) ($bill->booking_room_babies ?? 0);
+                    $group['adult_qty'] += (int) ($bill->booking_room_adults ?? 0);
+                    $group['child_qty'] += (int) ($bill->booking_room_children ?? 0) + (int) ($bill->booking_room_babies ?? 0);
                 }
             }
             unset($group);

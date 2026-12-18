@@ -9,6 +9,17 @@
 - **Ngày ghi**: `YYYY-MM-DD`
 - **Module / Nghiệp vụ**: Tên module (Housekeeping, Booking, Thu ngân, Cài đặt,...)
 
+## [2026-12-18] - Báo cáo: Công suất công ty / Chi tiết công suất công ty số khách chỉ tính người lớn (khách xác nhận)
+
+- **Lỗi**: CSCT "SL Khách" = người lớn + trẻ em + em bé, Chi tiết "Đêm khách" = người lớn + trẻ em -> lệch (vd CTY0001 OTA 01–05/09: 116 / 110).
+- **Khách xác nhận 18/12**: số khách chỉ tính người lớn; trẻ em (gồm trẻ em + em bé) để riêng 1 cột trong dữ liệu, khi cần thì thêm vào báo cáo.
+- **Sửa** (chỉ 2 báo cáo này, không sinh lại `rpt_company_occupancy_items` của Doanh thu theo người bán):
+  - Migration `2026_12_18_110000_company_occupancy_guest_adults_only_child_column`: bảng số chụp thêm `adult_qty`, `child_qty`, `adult_night`, `child_night` (cột cũ giữ nguyên) và tính lại cho các ngày đã chụp theo bill tiền phòng của ngày đó (em bé lấy theo phòng); 2 thủ tục: `GuestQty` / `GuestNight` = người lớn, thêm `ChildQty` / `ChildNight` (CSCT), `ChildNight` (Chi tiết), chưa hiện trên mẫu -> thêm `{{row.ChildNight}}` trong thiết kế báo cáo khi cần.
+  - `NightAuditSnapshotService::captureCompanyOccupancyReport`: ghi thêm 4 cột người lớn / trẻ em.
+- **Kiểm chứng** hkt1 (booking 5 cho 1 trẻ em + 1 em bé / phòng, số chụp tạm 30/08–02/09, rollback): GAL5 đêm khách 36 (12 người lớn × 3 đêm), trẻ em 30; CSCT = Chi tiết đêm khách mọi kỳ; tính lại số chụp cũ = hàm chụp số (13/13 dòng); tiền / bộ lọc không đổi (89 đêm / 69,437,500). Rollback trả store giống bản gốc; đã migrate hkt1..4.
+- **Lưu ý**: SL Khách đếm khách của phòng trong ngày, Đêm khách theo từng bill tiền phòng -> chỉ khác nhau khi 1 phòng có 2 bill tiền phòng cùng ngày (dữ liệu thử phòng 105 booking 6).
+- **Deploy**: chạy `migrate:all --force` cùng lúc cập nhật code (Night Audit ghi cột mới).
+
 ## [2026-12-18] - Báo cáo: kiểm tra bộ lọc Công suất công ty / Chi tiết công suất công ty
 
 - **Cách kiểm**: hkt1, số chụp tạm 30/08–02/09 (rollback), kỳ 30/08–07/09 có cả ngày đã chốt và ngày live. Mỗi bộ lọc, mỗi giá trị: so 3 báo cáo, kiểm từng dòng chi tiết đúng giá trị lọc, tổng các giá trị = không lọc.
