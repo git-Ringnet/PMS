@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-18T07:37:02.507Z",
+ "generated_at": "2026-12-18T09:24:57.737Z",
  "count": 6534,
  "items": [
   {
@@ -36151,6 +36151,10 @@
     {
      "area": "F&B › PartyPage",
      "route": "/fnb"
+    },
+    {
+     "area": "Báo cáo quản lý › DashboardOverview",
+     "route": "/reports"
     }
    ]
   },
