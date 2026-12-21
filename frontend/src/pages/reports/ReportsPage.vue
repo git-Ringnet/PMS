@@ -1,17 +1,25 @@
+<script>
+export default {
+  name: 'ReportsPage',
+}
+</script>
+
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { frontdeskModulePath } from '@/utils/module-route'
+import { frontdeskModulePath, resolveModulePath } from '@/utils/module-route'
+import { canOpenScreen } from '@/utils/screen-permissions'
 import { useAuthStore } from '@/stores/auth-store'
 import { useReportStore } from '@/stores/report-store'
 import http from '@/services/http'
 import { useUiStore } from '@/stores/ui-store'
-import { Database, Download, FileText, LoaderCircle, Play, Printer } from '@lucide/vue'
+import { ChevronLeft, ChevronRight, Download, FileText, Image as ImageIcon, LoaderCircle, Play, Printer, Table2 } from '@lucide/vue'
 import SingleDatePicker from '@/components/SingleDatePicker.vue'
 import ReportDateRangePicker from '@/components/ReportDateRangePicker.vue'
 import LoadingOverlay from '@/components/LoadingOverlay.vue'
 import HousekeepingInvoiceFilters from '@/pages/reports/components/HousekeepingInvoiceFilters.vue'
 import ReportViewer from '@/pages/reports/components/ReportViewer.vue'
+import SalespersonRevenuePanel from '@/pages/reports/components/SalespersonRevenuePanel.vue'
 import DashboardOverview from '@/pages/reports/components/DashboardOverview.vue'
 import RoomManagementPage from '@/pages/room-management/RoomManagementPage.vue'
 
@@ -27,6 +35,39 @@ const activeTabId = ref(null)
 const openTabs = ref([])
 const reportTabs = ref(null)
 const reportWorkspace = ref(null)
+const imageExportMenuOpen = ref(false)
+const sidebarStorageKey = computed(() => `pms_report_sidebar_collapsed:${authStore.user?.id || authStore.user?.username || 'anon'}`)
+const readSidebarCollapsed = () => {
+  if (typeof authStore.settings?.report_sidebar_collapsed === 'boolean') {
+    return authStore.settings.report_sidebar_collapsed
+  }
+  try {
+    return localStorage.getItem(sidebarStorageKey.value) === '1'
+  } catch {
+    return false
+  }
+}
+const sidebarCollapsed = ref(readSidebarCollapsed())
+let sidebarSaveTimer = null
+const toggleSidebarCollapsed = () => {
+  const next = !sidebarCollapsed.value
+  sidebarCollapsed.value = next
+  try {
+    localStorage.setItem(sidebarStorageKey.value, next ? '1' : '0')
+  } catch {
+    // ignore storage errors
+  }
+  if (sidebarSaveTimer) window.clearTimeout(sidebarSaveTimer)
+  sidebarSaveTimer = window.setTimeout(async () => {
+    sidebarSaveTimer = null
+    if (typeof authStore.updateUserSettings !== 'function') return
+    try {
+      await authStore.updateUserSettings({ report_sidebar_collapsed: next })
+    } catch {
+      // keep local state if server sync fails
+    }
+  }, 300)
+}
 const temporaryReportCode = 'EXPECTED_ROOM_REVENUE_NIGHT_AUDIT'
 const customDatePickerReportCodes = new Set(['REVENUE_ARMY', temporaryReportCode])
 let workspaceSaveTimer = null
@@ -71,6 +112,8 @@ const saveWorkspace = (key = workspaceOwnerKey) => {
       dataset: cloneWorkspaceValue(tab.dataset),
       renderedHtml: tab.renderedHtml,
       executionReportCode: tab.executionReportCode,
+      viewerState: cloneWorkspaceValue(tab.viewerState),
+      viewStyle: tab.viewStyle || 'interactive',
       ...(tab.code === 'SERVICE_REVENUE_DETAIL' ? {
         serviceDetailLookup: tab.report.parameter_ui_schema?.find(field => field.name === 'p_services')?.options_source,
       } : {}),
@@ -258,6 +301,7 @@ const housekeepingInvoiceCodes = new Set([
   'MINIBAR_FREE_INVOICES',
 ])
 const isHousekeepingInvoiceReport = (tab) => housekeepingInvoiceCodes.has(tab?.code)
+const isSalespersonInteractiveTab = (tab) => tab?.code === 'SALESPERSON_REVENUE_SUMMARY' && tab?.viewStyle !== 'print'
 const usesCustomDatePicker = (tab) => customDatePickerReportCodes.has(tab?.code)
 const parameterOptions = (tab, name) => tab?.parameterOptions?.[name]
   || tab?.report?.parameter_ui_schema?.find(parameter => parameter.name === name)?.options
@@ -489,10 +533,32 @@ const toggleParameter = (tab, parameter) => {
   toggleCheckboxParameter(tab, parameter)
 }
 
-const defaultParametersForReport = (report) => {
+const defaultParametersForReport = (report, selectedTemplate = null) => {
   const defaultParams = {}
+  const activeTpl = (selectedTemplate && typeof selectedTemplate === 'object')
+    ? selectedTemplate
+    : (selectedTemplate !== null && selectedTemplate !== undefined
+      ? (report.templates || []).find(item => Number(item.id) === Number(selectedTemplate))
+      : null)
+    || (report.templates || []).find(item => item.is_default)
+    || (report.templates || [])[0]
+    || null
+  const tplDefaults = activeTpl?.parameter_defaults && typeof activeTpl.parameter_defaults === 'object'
+    ? activeTpl.parameter_defaults
+    : null
+
   for (const definition of report.parameter_ui_schema || []) {
-    const resolved = resolveDefault(definition.default)
+    let rawDefault = definition.default
+    const isDynamicDate = typeof rawDefault === 'string' && rawDefault.startsWith('$')
+    if (tplDefaults && Object.prototype.hasOwnProperty.call(tplDefaults, definition.name) && !isDynamicDate) {
+      const tplVal = tplDefaults[definition.name]
+      if (isToggleParameter(definition)) {
+        rawDefault = isTruthy(tplVal)
+      } else if (definition.control !== 'date' && definition.control !== 'date-range' && tplVal !== null && tplVal !== undefined) {
+        rawDefault = tplVal
+      }
+    }
+    const resolved = resolveDefault(rawDefault)
     const options = definition.options || []
     const firstOption = options[0]
     const legacyDefault = definition.name === 'p_sort_by'
@@ -502,11 +568,13 @@ const defaultParametersForReport = (report) => {
         : ''
     defaultParams[definition.name] = definition.control === 'multi-select'
       ? (Array.isArray(resolved) ? resolved : (resolved ? String(resolved).split(',').map(value => value.trim()).filter(Boolean) : []))
-      : resolved || (
-        ['select', 'radio'].includes(definition.control) && firstOption !== undefined
-          ? (firstOption.value ?? firstOption)
-          : legacyDefault || resolved
-      )
+      : isToggleParameter(definition)
+        ? Boolean(resolved)
+        : resolved || (
+          ['select', 'radio'].includes(definition.control) && firstOption !== undefined
+            ? (firstOption.value ?? firstOption)
+            : legacyDefault || resolved
+        )
   }
   if (report.code === 'DEPOSITS_SALE' && route.path.startsWith('/reservation') && !defaultParams.p_department?.length) {
     const department = report.parameter_ui_schema?.find(field => field.name === 'p_department')
@@ -568,6 +636,11 @@ const createReportTab = (report, snapshot = null) => {
   dataset: usable ? snapshot.dataset || null : null,
   renderedHtml: usable ? snapshot.renderedHtml || '' : '',
   executionReportCode: usable ? snapshot?.executionReportCode || null : null,
+  viewerState: usable && snapshot?.viewerState
+    ? { ...snapshot.viewerState }
+    : { scrollTop: 0, scrollLeft: 0, currentPage: 1, viewMode: 'continuous' },
+  renderVersion: 0,
+  viewStyle: snapshot?.viewStyle === 'print' ? 'print' : 'interactive',
   executing: false,
   rendering: false,
   exporting: false,
@@ -804,6 +877,13 @@ const multiSelectAllValues = (tab, parameter) => multiSelectOptions(tab, paramet
 const closeReportDropdowns = (event) => {
   if (event.type === 'keydown' && event.key !== 'Escape') return
 
+  if (imageExportMenuOpen.value) {
+    const menuEl = reportWorkspace.value?.querySelector?.('[data-image-export-menu]')
+    if (event.type === 'keydown' || !menuEl?.contains?.(event.target)) {
+      imageExportMenuOpen.value = false
+    }
+  }
+
   for (const details of reportWorkspace.value?.querySelectorAll('details[data-report-dropdown][open]') ?? []) {
     if (event.type === 'keydown' || !details.contains(event.target)) {
       details.open = false
@@ -862,6 +942,7 @@ const executeTab = async (tab) => {
     tab.dataset = response.data.data
     tab.renderedHtml = response.data.html
     tab.executionReportCode = report.code
+    tab.renderVersion = (Number(tab.renderVersion) || 0) + 1
     uiStore.showToast(`Đã tải ${tab.dataset.summary?.row_count || 0} dòng dữ liệu từ Store`, 'success')
   } catch (error) {
     // Lỗi không có message từ API (mạng, quá thời gian, lỗi JS khi nhận kết quả) chỉ hiện câu chung; ghi console để tra cứu.
@@ -886,6 +967,7 @@ const changeTemplateForTab = async (tab) => {
     })
     syncTemplateSummary(tab, response.data.template, report)
     tab.renderedHtml = response.data.html
+    tab.renderVersion = (Number(tab.renderVersion) || 0) + 1
   } catch (error) {
     uiStore.showToast(error.response?.data?.message || 'Không thể đổi mẫu đầu ra', 'error')
   } finally {
@@ -898,22 +980,114 @@ const printReportForTab = (tab) => {
   reportViewer.value?.printAll()
 }
 
-// Nhấp đúp mã BK trong báo cáo: mở màn hình đăng ký (hoặc Hóa đơn thanh toán đối với công nợ công ty) ở tab mới để giữ nguyên kết quả báo cáo.
+const handleViewerStateUpdate = (tab, payload) => {
+  if (!payload) return
+  const targetTab = payload.tabKey !== undefined && payload.tabKey !== ''
+    ? openTabs.value.find(item => String(item.id) === String(payload.tabKey)) || tab
+    : tab
+  if (!targetTab) return
+  targetTab.viewerState = {
+    scrollTop: Math.max(0, Number(payload.scrollTop) || 0),
+    scrollLeft: Math.max(0, Number(payload.scrollLeft) || 0),
+    currentPage: Math.max(1, Number(payload.currentPage) || 1),
+    viewMode: payload.viewMode === 'single' ? 'single' : 'continuous',
+  }
+}
+
+const exportImageForTab = async (tab, mode = 'all') => {
+  if (!tab || !tab.renderedHtml || tab.exporting) return
+  imageExportMenuOpen.value = false
+  tab.exporting = true
+  try {
+    const fileBase = `${String(tab.report?.code || 'report').toLowerCase()}_${new Date().toISOString().slice(0, 10)}`
+    const ok = await reportViewer.value?.exportAsImage?.(fileBase, mode)
+    if (!ok) uiStore.showToast('Không thể xuất hình ảnh báo cáo.', 'error')
+  } catch (error) {
+    console.error('[report] image export failed', tab.code, error)
+    uiStore.showToast('Không thể xuất hình ảnh báo cáo.', 'error')
+  } finally {
+    tab.exporting = false
+  }
+}
+
+const handleImageExportButtonClick = (tab) => {
+  if (!tab || !tab.renderedHtml || tab.exporting) return
+  const pages = Number(reportViewer.value?.getPageCount?.() || 1)
+  if (pages > 1) {
+    imageExportMenuOpen.value = !imageExportMenuOpen.value
+    return
+  }
+  exportImageForTab(tab, 'all')
+}
+
+const navigateFromReport = (location, openInNewTab = false) => {
+  if (openInNewTab) {
+    const resolved = router.resolve(location)
+    window.open(resolved.href, '_blank', 'noopener')
+    return
+  }
+  router.push(location)
+}
+
+// R581: Nhấp đúp mã BK trong báo cáo mở trên CÙNG tab trình duyệt và giữ nguyên phân hệ đang đứng
+// (Ctrl/Cmd + nhấp đúp vẫn mở tab mới nếu người dùng chủ động muốn).
 const openBookingFromReport = (payload) => {
   const isObject = payload && typeof payload === 'object'
   const bookingCode = isObject ? String(payload.bookingCode || '').trim() : String(payload || '').trim()
   if (!bookingCode) return
+  const openInNewTab = Boolean(isObject && payload.openInNewTab)
+  const currentModule = resolveModulePath(route.path)
+
   if (isObject && payload.target === 'checkout') {
     const query = { tab: 'checkout', bookingCode }
     if (payload.roomId) query.roomId = payload.roomId
-    const checkoutTarget = router.resolve({ path: frontdeskModulePath(route.path), query })
-    window.open(checkoutTarget.href, '_blank', 'noopener')
+
+    if (currentModule === '/reports' || currentModule === '/frontdesk') {
+      if (!canOpenScreen(authStore, currentModule, { tab: 'checkout' })) {
+        uiStore.showToast('Bạn không có quyền xem hóa đơn phòng.', 'warning')
+        return
+      }
+      navigateFromReport({ path: currentModule, query }, openInNewTab)
+      return
+    }
+
+    if (currentModule === '/reservation') {
+      if (canOpenScreen(authStore, '/reservation', { tab: 'checkout' })) {
+        navigateFromReport({ path: '/reservation', query }, openInNewTab)
+        return
+      }
+      uiStore.showToast('Bạn không có quyền xem hóa đơn phòng.', 'warning')
+      return
+    }
+
+    // /housekeeping không có tab checkout riêng -> chuyển /frontdesk nếu có quyền
+    if (canOpenScreen(authStore, '/frontdesk', { tab: 'checkout' })) {
+      navigateFromReport({ path: '/frontdesk', query }, openInNewTab)
+      return
+    }
+    uiStore.showToast('Bạn không có quyền xem hóa đơn phòng.', 'warning')
     return
   }
-  // Dòng 448: đang ở module Quản lý thì mở Tạo đăng ký của chính module Quản lý
-  const path = route.path.startsWith('/frontdesk') || route.path.startsWith('/reports') ? frontdeskModulePath(route.path) : '/reservation'
-  const target = router.resolve({ path, query: { tab: 'create-res', bookingCode } })
-  window.open(target.href, '_blank', 'noopener')
+
+  const bookingQuery = { tab: 'create-res', bookingCode }
+  if (currentModule === '/reports' || currentModule === '/frontdesk' || currentModule === '/reservation') {
+    if (!canOpenScreen(authStore, currentModule, { tab: 'create-res' })) {
+      uiStore.showToast('Bạn không có quyền xem thông tin đăng ký.', 'warning')
+      return
+    }
+    navigateFromReport({ path: currentModule, query: bookingQuery }, openInNewTab)
+    return
+  }
+
+  if (canOpenScreen(authStore, '/frontdesk', { tab: 'create-res' })) {
+    navigateFromReport({ path: '/frontdesk', query: bookingQuery }, openInNewTab)
+    return
+  }
+  if (canOpenScreen(authStore, '/reservation', { tab: 'create-res' })) {
+    navigateFromReport({ path: '/reservation', query: bookingQuery }, openInNewTab)
+    return
+  }
+  uiStore.showToast('Bạn không có quyền xem thông tin đăng ký.', 'warning')
 }
 
 // Nhấp đúp ô số liệu có data-pms-drill (vd. Báo cáo tổng doanh thu): mở báo cáo đích với đúng tham số rồi chạy luôn.
@@ -1099,8 +1273,32 @@ onMounted(async () => {
   await loadReports()
 })
 
+watch(() => authStore.settings?.report_sidebar_collapsed, (val) => {
+  if (typeof val === 'boolean' && !sidebarSaveTimer) {
+    sidebarCollapsed.value = val
+  }
+})
+
+onActivated(() => {
+  pageActive = true
+  const code = route.query.report
+  if (code) {
+    const report = reports.value.find(item => item.code === code)
+    if (report && report.id !== activeTabId.value) {
+      openReportInTab(report)
+    }
+  }
+})
+
+onDeactivated(() => {
+  pageActive = false
+  imageExportMenuOpen.value = false
+  flushWorkspaceSave()
+})
+
 onBeforeUnmount(() => {
   pageActive = false
+  if (sidebarSaveTimer) window.clearTimeout(sidebarSaveTimer)
   flushWorkspaceSave()
   workspaceOwnerKey = null
   workspaceLoadGeneration += 1
@@ -1139,17 +1337,28 @@ onBeforeUnmount(() => {
       <DashboardOverview v-if="showDashboard" class="min-h-0 flex-1" @open-booking="openBookingFromReport" />
       <!-- Tab Content Workspace -->
       <template v-else-if="activeTab">
-        <header class="border-b border-slate-200 bg-white px-5 py-3">
-          <div class="flex items-center justify-between gap-4">
-            <div>
-              <h2 class="text-sm font-semibold text-[#000000D9]">{{ activeTab.name }}</h2>
-              <p class="mt-0.5 flex items-center gap-1 text-xs font-semibold text-slate-400">
-                <Database class="h-3 w-3" /> {{ effectiveReportForTab(activeTab)?.report_data_source?.object_name }}
-              </p>
+        <header class="border-b border-slate-200 bg-white px-4 py-1.5">
+          <div class="flex min-h-8 items-center justify-between gap-3">
+            <div class="flex min-w-0 items-center gap-2">
+              <h2
+                class="truncate text-xs font-semibold text-[#000000D9]"
+                :title="effectiveReportForTab(activeTab)?.report_data_source?.object_name || activeTab.name"
+              >
+                {{ activeTab.name }}
+              </h2>
+              <button
+                v-if="activeTab.code === 'SALESPERSON_REVENUE_SUMMARY' && activeTab.viewStyle === 'print'"
+                type="button"
+                class="btn-pms-secondary h-8 shrink-0"
+                @click="activeTab.viewStyle = 'interactive'"
+              >
+                <Table2 class="h-4 w-4" /> Bảng tương tác
+              </button>
             </div>
-            <div class="flex items-center gap-2">
-              <label class="text-[12px] font-semibold uppercase text-[#000000D9]">Mẫu đầu ra
-                <select v-model="activeTab.selectedTemplateId" class="ml-2 min-w-52 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-normal text-[#000000D9]">
+            <div v-if="!isSalespersonInteractiveTab(activeTab)" class="flex shrink-0 items-center gap-2">
+              <label class="flex items-center gap-1.5 text-xs font-semibold text-[#000000D9]">
+                <span class="whitespace-nowrap">Mẫu đầu ra</span>
+                <select v-model="activeTab.selectedTemplateId" class="h-8 min-w-48 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-normal text-[#000000D9]">
                 <option v-for="template in effectiveReportForTab(activeTab)?.templates || []" :key="template.id" :value="template.id">
                     {{ template.name }}{{ template.is_default ? ' (Mặc định)' : '' }}
                   </option>
@@ -1157,15 +1366,63 @@ onBeforeUnmount(() => {
               </label>
               <button v-feature="route.path.startsWith('/housekeeping') ? ['hk.report.create', 'Xuất báo cáo buồng phòng'] : null" :disabled="!activeTab.dataset || activeTab.exporting" @click="exportReportForTab(activeTab, 'xlsx')" class="btn-pms-secondary h-8"><Download class="h-4 w-4" /> Excel</button>
               <button v-feature="route.path.startsWith('/housekeeping') ? ['hk.report.create', 'Xuất báo cáo buồng phòng'] : null" :disabled="!activeTab.dataset || activeTab.exporting" @click="exportReportForTab(activeTab, 'pdf')" class="btn-pms-secondary h-8"><FileText class="h-4 w-4" /> PDF</button>
+              <div class="relative" data-image-export-menu>
+                <button
+                  v-feature="route.path.startsWith('/housekeeping') ? ['hk.report.create', 'Xuất báo cáo buồng phòng'] : null"
+                  type="button"
+                  :disabled="!activeTab.renderedHtml || activeTab.exporting"
+                  @click="handleImageExportButtonClick(activeTab)"
+                  class="btn-pms-secondary h-8"
+                >
+                  <ImageIcon class="h-4 w-4" /> Hình ảnh
+                </button>
+                <div
+                  v-if="imageExportMenuOpen"
+                  class="absolute right-0 z-30 mt-1 w-44 rounded-lg border border-slate-200 bg-white p-1 shadow-lg"
+                >
+                  <button
+                    type="button"
+                    class="flex w-full items-center rounded px-2.5 py-1.5 text-left text-xs font-normal text-[#000000D9] hover:bg-slate-50"
+                    @click="exportImageForTab(activeTab, 'all')"
+                  >
+                    Tất cả trang (PNG)
+                  </button>
+                  <button
+                    type="button"
+                    class="flex w-full items-center rounded px-2.5 py-1.5 text-left text-xs font-normal text-[#000000D9] hover:bg-slate-50"
+                    @click="exportImageForTab(activeTab, 'current')"
+                  >
+                    Trang hiện tại (PNG)
+                  </button>
+                </div>
+              </div>
               <button v-feature="route.path.startsWith('/housekeeping') ? ['hk.report.create', 'Xuất báo cáo buồng phòng'] : null" :disabled="!activeTab.dataset || activeTab.exporting" @click="exportReportForTab(activeTab, 'docx')" class="btn-pms-secondary h-8"><FileText class="h-4 w-4" /> Word</button>
-              <button :disabled="!activeTab.renderedHtml" @click="printReportForTab(activeTab)" class="flex h-8 items-center gap-1 rounded-lg border-none bg-slate-800 px-3 text-xs font-bold text-white disabled:opacity-40"><Printer class="h-4 w-4" /> In</button>
+              <button :disabled="!activeTab.renderedHtml" @click="printReportForTab(activeTab)" class="flex h-8 items-center gap-1 rounded-lg border-none bg-slate-800 px-3 text-xs font-semibold text-white disabled:opacity-40"><Printer class="h-4 w-4" /> In</button>
             </div>
           </div>
         </header>
 
-        <div class="flex min-h-0 flex-1">
-          <!-- Report parameters sidebar -->
-          <aside class="w-[300px] shrink-0 overflow-y-auto border-r border-slate-200 bg-white p-4">
+        <SalespersonRevenuePanel
+          v-if="isSalespersonInteractiveTab(activeTab)"
+          :tab="activeTab"
+          :report="activeTab.report"
+          :system-date="systemDate"
+          :salespersons="parameterOptions(activeTab, 'p_sales_person')"
+          :loading="activeTab.executing"
+          :exporting="activeTab.exporting"
+          @execute="executeTab(activeTab)"
+          @export-excel="exportReportForTab(activeTab, 'xlsx')"
+          @open-booking="openBookingFromReport"
+          @switch-print-view="activeTab.viewStyle = 'print'"
+        />
+
+        <div v-else class="flex min-h-0 flex-1">
+          <!-- Report parameters sidebar with collapse/expand divider toggle (R525) -->
+          <div class="relative flex shrink-0">
+            <aside
+              class="shrink-0 overflow-y-auto border-r border-slate-200 bg-white transition-all duration-200"
+              :class="sidebarCollapsed ? 'w-0 overflow-hidden border-r-0 p-0 opacity-0 pointer-events-none' : 'w-[300px] p-4'"
+            >
             <h3 class="mb-4 text-xs font-semibold uppercase tracking-wider text-[#000000D9]">Điều kiện báo cáo</h3>
             <HousekeepingInvoiceFilters
               v-if="isHousekeepingInvoiceReport(activeTab)"
@@ -1382,7 +1639,19 @@ onBeforeUnmount(() => {
               <span v-if="showDatasetDimensions">{{ activeTab.dataset.summary?.row_count || 0 }} dòng · {{ activeTab.dataset.fields?.length || 0 }} cột</span>
               <span v-if="activeTab.dataset.summary?.truncated" class="block text-amber-600">Dữ liệu đã bị giới hạn theo cấu hình Store.</span>
             </div>
-          </aside>
+            </aside>
+            <button
+              type="button"
+              data-sidebar-toggle
+              :title="sidebarCollapsed ? 'Mở rộng điều kiện báo cáo' : 'Thu gọn điều kiện báo cáo'"
+              :aria-label="sidebarCollapsed ? 'Mở rộng điều kiện báo cáo' : 'Thu gọn điều kiện báo cáo'"
+              @click="toggleSidebarCollapsed"
+              class="absolute -right-3 top-1/2 z-20 flex h-10 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-r-lg border border-slate-300 bg-white text-slate-600 shadow-xs hover:bg-sky-50 hover:text-sky-700"
+            >
+              <ChevronRight v-if="sidebarCollapsed" class="h-4 w-4" />
+              <ChevronLeft v-else class="h-4 w-4" />
+            </button>
+          </div>
 
           <!-- Report viewer -->
           <section class="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-slate-200">
@@ -1403,8 +1672,12 @@ onBeforeUnmount(() => {
               ref="reportViewer"
               :html="activeTab.renderedHtml"
               :template="activeTemplate"
+              :tab-key="activeTab.id"
+              :render-version="activeTab.renderVersion"
+              :initial-state="activeTab.viewerState"
               @open-booking="openBookingFromReport"
               @open-report="openReportFromDrill"
+              @update:view-state="handleViewerStateUpdate(activeTab, $event)"
             />
           </section>
         </div>

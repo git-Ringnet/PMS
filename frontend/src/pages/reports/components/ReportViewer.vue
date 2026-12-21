@@ -1,12 +1,15 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
 import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, File, Files, LoaderCircle, Printer, ZoomIn, ZoomOut } from '@lucide/vue'
+import { toPng } from 'html-to-image'
+import { useAuthStore } from '@/stores/auth-store'
 import {
   DEFAULT_ZOOM_SETTING,
   PAGE_GAP,
   ZOOM_LEVELS,
   clampPage,
   nextZoom,
+  normalizeZoomSetting,
   pagePitch,
   paginateReportDocument,
   paperMetrics,
@@ -17,21 +20,70 @@ import {
 const props = defineProps({
   html: { type: String, default: '' },
   template: { type: Object, default: null },
+  tabKey: { type: [String, Number], default: '' },
+  renderVersion: { type: Number, default: 0 },
+  initialState: { type: Object, default: null },
 })
-const emit = defineEmits(['open-booking', 'open-report'])
+const emit = defineEmits(['open-booking', 'open-report', 'update:view-state'])
 
+const authStore = useAuthStore()
+
+const zoomStorageKey = computed(() => `pms_report_viewer_zoom:${authStore.user?.id || authStore.user?.username || 'anon'}`)
+
+const readStoredZoom = (key) => {
+  try {
+    const value = window.localStorage?.getItem(key)
+    return value ? normalizeZoomSetting(value) : null
+  } catch {
+    return null
+  }
+}
+
+const writeStoredZoom = (key, value) => {
+  try {
+    window.localStorage?.setItem(key, value)
+  } catch {
+    // Bỏ qua lỗi bộ nhớ cục bộ trong chế độ riêng tư.
+  }
+}
+
+const resolveInitialZoom = () => {
+  const fromSettings = authStore.settings?.report_viewer_zoom
+  if (fromSettings !== undefined && fromSettings !== null && String(fromSettings).trim() !== '') {
+    return normalizeZoomSetting(fromSettings)
+  }
+  const fromLocal = readStoredZoom(zoomStorageKey.value)
+  if (fromLocal) return fromLocal
+  return DEFAULT_ZOOM_SETTING
+}
+
+const normalizeViewState = (state) => ({
+  scrollTop: Math.max(0, Number(state?.scrollTop) || 0),
+  scrollLeft: Math.max(0, Number(state?.scrollLeft) || 0),
+  currentPage: Math.max(1, Number(state?.currentPage) || 1),
+  viewMode: state?.viewMode === 'single' ? 'single' : 'continuous',
+})
+
+const initialView = normalizeViewState(props.initialState)
 const frame = ref(null)
 const scroller = ref(null)
 const stage = ref(null)
 const pageCount = ref(1)
-const currentPage = ref(1)
-const viewMode = ref('continuous')
-const zoomSetting = ref(DEFAULT_ZOOM_SETTING)
+const currentPage = ref(initialView.currentPage)
+const viewMode = ref(initialView.viewMode)
+const zoomSetting = ref(resolveInitialZoom())
 const paginating = ref(false)
 const printing = ref(false)
 const viewportSize = ref({ width: 0, height: 0 })
 let resizeObserver = null
 let loadToken = 0
+let zoomSaveTimer = null
+let scrollEmitTimer = null
+let pendingRestoreState = props.initialState ? initialView : null
+let deactivatedState = null
+let isRestoringScroll = false
+let lastKnownState = { ...initialView }
+let lastLoadedHtml = ''
 
 const paper = computed(() => paperMetrics(props.template))
 const pitch = computed(() => pagePitch(paper.value, PAGE_GAP))
@@ -65,18 +117,20 @@ const frameStyle = computed(() => {
   }
 })
 
-const waitForAssets = async (doc) => {
-  const pendingImages = [...doc.images].filter(image => !image.complete)
+const waitForImagesAndFonts = async (images, fonts) => {
+  const pendingImages = [...(images || [])].filter(image => !image.complete)
   await Promise.all(pendingImages.map(image => new Promise(resolve => {
     image.addEventListener('load', resolve, { once: true })
     image.addEventListener('error', resolve, { once: true })
   })))
   try {
-    await doc.fonts?.ready
+    await fonts?.ready
   } catch {
     // Font loading only affects measurement accuracy.
   }
 }
+
+const waitForAssets = async (doc) => waitForImagesAndFonts(doc.images, doc.fonts)
 
 const bodyPadding = (doc) => {
   const style = doc.defaultView.getComputedStyle(doc.body)
@@ -92,6 +146,54 @@ const appendStyle = (doc, css) => {
   const style = doc.createElement('style')
   style.textContent = css
   doc.head.appendChild(style)
+}
+
+const captureCurrentState = () => ({
+  scrollTop: scroller.value ? Math.max(0, scroller.value.scrollTop) : lastKnownState.scrollTop,
+  scrollLeft: scroller.value ? Math.max(0, scroller.value.scrollLeft) : lastKnownState.scrollLeft,
+  currentPage: currentPage.value,
+  viewMode: viewMode.value,
+})
+
+const emitViewState = (overrideState = null, tabKey = props.tabKey) => {
+  const snapshot = normalizeViewState(overrideState || captureCurrentState())
+  if (tabKey === props.tabKey) lastKnownState = snapshot
+  emit('update:view-state', { tabKey, ...snapshot })
+}
+
+const scheduleViewStateEmit = () => {
+  if (isRestoringScroll || paginating.value) return
+  const capturedTabKey = props.tabKey
+  const snapshot = captureCurrentState()
+  lastKnownState = snapshot
+  if (scrollEmitTimer) window.clearTimeout(scrollEmitTimer)
+  scrollEmitTimer = window.setTimeout(() => {
+    scrollEmitTimer = null
+    emitViewState(snapshot, capturedTabKey)
+  }, 120)
+}
+
+const applyScrollState = async (state) => {
+  if (!state) return
+  const target = normalizeViewState(state)
+  isRestoringScroll = true
+  try {
+    viewMode.value = target.viewMode
+    currentPage.value = clampPage(target.currentPage, pageCount.value)
+    await nextTick()
+    if (scroller.value) {
+      scroller.value.scrollTop = target.scrollTop
+      scroller.value.scrollLeft = target.scrollLeft
+    }
+    lastKnownState = {
+      ...target,
+      currentPage: currentPage.value,
+    }
+  } finally {
+    window.setTimeout(() => {
+      isRestoringScroll = false
+    }, 50)
+  }
 }
 
 // data-pms-drill = {"report": "<code>", "parameters": {...}}: mở báo cáo khác với tham số của ô được nhấp đúp.
@@ -115,13 +217,14 @@ const handleDoubleClick = (event) => {
   const bookingCode = target?.getAttribute('data-pms-booking')?.trim()
   if (!bookingCode) return
   event.preventDefault()
+  const openInNewTab = Boolean(event.ctrlKey || event.metaKey)
   const bookingTarget = target.getAttribute('data-pms-target')?.trim() || ''
   if (bookingTarget === 'checkout') {
     const roomId = target.getAttribute('data-pms-room')?.trim() || ''
-    emit('open-booking', { bookingCode, target: bookingTarget, roomId })
+    emit('open-booking', { bookingCode, target: bookingTarget, roomId, openInNewTab })
     return
   }
-  emit('open-booking', bookingCode)
+  emit('open-booking', { bookingCode, openInNewTab })
 }
 
 const handleFrameLoad = async () => {
@@ -134,8 +237,15 @@ const handleFrameLoad = async () => {
     await waitForAssets(doc)
     if (token !== loadToken) return
     pageCount.value = paginateReportDocument(doc, paper.value, PAGE_GAP).pageCount
-    currentPage.value = clampPage(currentPage.value, pageCount.value)
+    lastLoadedHtml = props.html
     doc.addEventListener('dblclick', handleDoubleClick)
+    if (pendingRestoreState) {
+      const stateToRestore = pendingRestoreState
+      pendingRestoreState = null
+      await applyScrollState(stateToRestore)
+    } else {
+      currentPage.value = clampPage(currentPage.value, pageCount.value)
+    }
   } finally {
     if (token === loadToken) paginating.value = false
   }
@@ -149,6 +259,7 @@ const scrollToPage = (page) => {
 const goToPage = (page) => {
   currentPage.value = clampPage(page, pageCount.value)
   scrollToPage(currentPage.value)
+  nextTick(() => emitViewState())
 }
 
 const syncCurrentPage = () => {
@@ -157,8 +268,30 @@ const syncCurrentPage = () => {
   currentPage.value = clampPage(Math.floor(position / (pitch.value * zoom.value)) + 1, pageCount.value)
 }
 
+const handleScroll = () => {
+  if (isRestoringScroll) return
+  syncCurrentPage()
+  scheduleViewStateEmit()
+}
+
+const persistZoomSetting = (next) => {
+  const normalized = normalizeZoomSetting(next)
+  zoomSetting.value = normalized
+  writeStoredZoom(zoomStorageKey.value, normalized)
+  if (zoomSaveTimer) window.clearTimeout(zoomSaveTimer)
+  zoomSaveTimer = window.setTimeout(async () => {
+    zoomSaveTimer = null
+    if (typeof authStore.updateUserSettings !== 'function') return
+    try {
+      await authStore.updateUserSettings({ report_viewer_zoom: String(normalized) })
+    } catch {
+      // Giữ nguyên tỷ lệ đang xem nếu không thể đồng bộ lên server.
+    }
+  }, 400)
+}
+
 const changeZoom = (direction) => {
-  zoomSetting.value = String(nextZoom(zoomPercent.value, direction))
+  persistZoomSetting(nextZoom(zoomPercent.value, direction))
 }
 
 const setViewMode = async (mode) => {
@@ -166,6 +299,158 @@ const setViewMode = async (mode) => {
   await nextTick()
   if (mode === 'continuous') scrollToPage(currentPage.value)
   else scroller.value?.scrollTo({ top: 0 })
+  await nextTick()
+  emitViewState()
+}
+
+const scopeExportCss = (cssText, scopeClass) => {
+  const cleaned = String(cssText || '').replace(/@page\s*\{[^}]*\}/gi, '')
+  return cleaned.replace(/(^|[}\s])([^{}@]+)\{/g, (full, prefix, rawSelectors) => {
+    if (/^\s*(from|to|\d+%)\s*$/i.test(rawSelectors)) return full
+    const scoped = rawSelectors.split(',').map((selector) => {
+      const s = selector.trim()
+      if (!s) return s
+      if (/^(html|body)$/i.test(s)) return `.${scopeClass}`
+      if (/^(html|body)[\s>+~]/i.test(s)) return s.replace(/^(html|body)/i, `.${scopeClass}`)
+      if (s.startsWith(`.${scopeClass}`)) return s
+      return `.${scopeClass} ${s}`
+    }).join(', ')
+    return `${prefix}${scoped}{`
+  })
+}
+
+const exportAsImage = async (fileBase = 'report', mode = 'all') => {
+  if (!props.html) return false
+  const width = Math.ceil(paper.value.width)
+  const pageHeight = Math.ceil(paper.value.height)
+  const hostIframe = document.createElement('iframe')
+  hostIframe.setAttribute('aria-hidden', 'true')
+  hostIframe.tabIndex = -1
+  Object.assign(hostIframe.style, {
+    position: 'fixed',
+    left: '-10000px',
+    top: '0',
+    width: `${width}px`,
+    height: `${pageHeight}px`,
+    border: '0',
+  })
+
+  let outerHost = null
+  try {
+    await new Promise((resolve) => {
+      hostIframe.addEventListener('load', resolve, { once: true })
+      hostIframe.srcdoc = props.html
+      document.body.appendChild(hostIframe)
+    })
+    const doc = hostIframe.contentDocument
+    if (!doc?.body) return false
+    await waitForAssets(doc)
+
+    const padding = bodyPadding(doc)
+    const computedBody = doc.defaultView.getComputedStyle(doc.body)
+    const { pageCount: exportPages } = paginateReportDocument(doc, paper.value, 0)
+    const targetPages = Math.max(1, exportPages)
+    const pageIndex = clampPage(currentPage.value, targetPages) - 1
+    const captureCurrentOnly = mode === 'current' && targetPages > 1
+    const captureHeight = captureCurrentOnly
+      ? pageHeight
+      : Math.ceil(Math.max(paper.value.height, targetPages * paper.value.height))
+    const pixelRatio = captureHeight * 2 > 15000 ? 1.5 : 2
+
+    const scopeClass = `pms-img-export-${Date.now()}`
+    outerHost = document.createElement('div')
+    outerHost.setAttribute('aria-hidden', 'true')
+    Object.assign(outerHost.style, {
+      position: 'fixed',
+      left: '-10000px',
+      top: '0',
+      width: `${width}px`,
+      height: `${captureHeight}px`,
+      overflow: 'hidden',
+      pointerEvents: 'none',
+      zIndex: '-1',
+    })
+
+    // Use Light DOM (not Shadow DOM) so html-to-image cloneNode serializes all children and scoped styles.
+    const captureHost = document.createElement('div')
+    Object.assign(captureHost.style, {
+      position: 'static',
+      width: `${width}px`,
+      height: `${captureHeight}px`,
+      overflow: 'hidden',
+      background: '#ffffff',
+      margin: '0',
+      padding: '0',
+      boxSizing: 'border-box',
+    })
+
+    for (const styleTag of [...doc.querySelectorAll('style')]) {
+      const clonedStyle = document.createElement('style')
+      clonedStyle.textContent = scopeExportCss(styleTag.textContent, scopeClass)
+      captureHost.appendChild(clonedStyle)
+    }
+
+    const exportBody = document.createElement('div')
+    exportBody.className = scopeClass
+    Object.assign(exportBody.style, {
+      width: `${width}px`,
+      minHeight: `${captureHeight}px`,
+      margin: '0',
+      boxSizing: 'border-box',
+      background: '#ffffff',
+      padding: `${padding.top}px ${padding.right}px ${padding.bottom}px ${padding.left}px`,
+      fontFamily: computedBody.fontFamily || 'Roboto, Arial, sans-serif',
+      fontSize: computedBody.fontSize || '12px',
+      lineHeight: computedBody.lineHeight || '1.4',
+      color: computedBody.color || '#000000',
+    })
+
+    const explicitPages = [...doc.querySelectorAll('.pms-report-page')]
+    if (captureCurrentOnly && explicitPages.length > 1 && explicitPages[pageIndex]) {
+      exportBody.appendChild(document.importNode(explicitPages[pageIndex], true))
+    } else {
+      for (const child of [...doc.body.childNodes]) {
+        exportBody.appendChild(document.importNode(child, true))
+      }
+      if (captureCurrentOnly) {
+        exportBody.style.marginTop = `-${pageIndex * paper.value.height}px`
+      }
+    }
+
+    captureHost.appendChild(exportBody)
+    outerHost.appendChild(captureHost)
+    document.body.appendChild(outerHost)
+
+    await waitForImagesAndFonts(captureHost.querySelectorAll('img'), document.fonts)
+    await new Promise(resolve => window.requestAnimationFrame(() => resolve()))
+
+    const captureOptions = {
+      backgroundColor: '#ffffff',
+      pixelRatio,
+      width,
+      height: captureHeight,
+      cacheBust: true,
+    }
+    let dataUrl
+    try {
+      dataUrl = await toPng(captureHost, captureOptions)
+    } catch {
+      dataUrl = await toPng(captureHost, { ...captureOptions, skipFonts: true })
+    }
+
+    const cleanBase = String(fileBase || 'report').replace(/\.png$/i, '') || 'report'
+    const suffix = captureCurrentOnly ? `_page${pageIndex + 1}` : ''
+    const anchor = document.createElement('a')
+    anchor.href = dataUrl
+    anchor.download = `${cleanBase}${suffix}.png`
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
+    return true
+  } finally {
+    outerHost?.remove()
+    hostIframe.remove()
+  }
 }
 
 const printReport = async (pageIndex = null) => {
@@ -211,12 +496,68 @@ const printReport = async (pageIndex = null) => {
 const printAll = () => printReport(null)
 const printCurrentPage = () => printReport(currentPage.value - 1)
 
-watch(() => props.html, () => {
-  currentPage.value = 1
-  pageCount.value = 1
-  scroller.value?.scrollTo({ top: 0 })
+watch(() => authStore.settings?.report_viewer_zoom, (value) => {
+  if (value === undefined || value === null || String(value).trim() === '') return
+  if (zoomSaveTimer) return
+  const normalized = normalizeZoomSetting(value)
+  zoomSetting.value = normalized
+  writeStoredZoom(zoomStorageKey.value, normalized)
 })
-watch(zoom, () => nextTick(() => scrollToPage(currentPage.value)))
+
+watch(zoomStorageKey, () => {
+  if (zoomSaveTimer) return
+  zoomSetting.value = resolveInitialZoom()
+})
+
+watch(
+  () => [props.tabKey, props.renderVersion],
+  ([nextTabKey, nextVersion], [prevTabKey, prevVersion]) => {
+    if (scrollEmitTimer) {
+      window.clearTimeout(scrollEmitTimer)
+      scrollEmitTimer = null
+    }
+    if (nextTabKey !== prevTabKey) {
+      if (prevTabKey !== '' && prevTabKey !== undefined && prevTabKey !== null) {
+        emitViewState(captureCurrentState(), prevTabKey)
+      }
+      const restored = normalizeViewState(props.initialState)
+      viewMode.value = restored.viewMode
+      currentPage.value = restored.currentPage
+      pendingRestoreState = restored
+      lastKnownState = restored
+      nextTick(() => {
+        if (pendingRestoreState && props.html && props.html === lastLoadedHtml && !paginating.value) {
+          const stateToRestore = pendingRestoreState
+          pendingRestoreState = null
+          applyScrollState(stateToRestore)
+        }
+      })
+      return
+    }
+    if (nextVersion !== prevVersion) {
+      const resetState = { scrollTop: 0, scrollLeft: 0, currentPage: 1, viewMode: viewMode.value }
+      currentPage.value = 1
+      pageCount.value = 1
+      pendingRestoreState = resetState
+      lastKnownState = resetState
+      scroller.value?.scrollTo({ top: 0, left: 0 })
+      emitViewState(resetState, nextTabKey)
+    }
+  },
+)
+
+watch(() => props.html, () => {
+  if (props.tabKey === '' && props.renderVersion === 0) {
+    currentPage.value = 1
+    pageCount.value = 1
+    scroller.value?.scrollTo({ top: 0, left: 0 })
+  }
+})
+
+watch(zoom, (nextVal, prevVal) => {
+  if (isRestoringScroll || paginating.value || !prevVal || nextVal === prevVal) return
+  nextTick(() => scrollToPage(currentPage.value))
+})
 
 onMounted(() => {
   if (!scroller.value) return
@@ -226,12 +567,31 @@ onMounted(() => {
   resizeObserver.observe(scroller.value)
 })
 
+onDeactivated(() => {
+  if (scrollEmitTimer) {
+    window.clearTimeout(scrollEmitTimer)
+    scrollEmitTimer = null
+  }
+  deactivatedState = captureCurrentState()
+  emitViewState(deactivatedState, props.tabKey)
+})
+
+onActivated(async () => {
+  const stateToRestore = deactivatedState || (props.initialState ? normalizeViewState(props.initialState) : null)
+  deactivatedState = null
+  if (!stateToRestore) return
+  await nextTick()
+  await applyScrollState(stateToRestore)
+})
+
 onBeforeUnmount(() => {
+  if (zoomSaveTimer) window.clearTimeout(zoomSaveTimer)
+  if (scrollEmitTimer) window.clearTimeout(scrollEmitTimer)
   resizeObserver?.disconnect()
   frame.value?.contentDocument?.removeEventListener('dblclick', handleDoubleClick)
 })
 
-defineExpose({ printAll, printCurrentPage })
+defineExpose({ printAll, printCurrentPage, exportAsImage, getPageCount: () => pageCount.value })
 </script>
 
 <template>
@@ -239,7 +599,7 @@ defineExpose({ printAll, printCurrentPage })
     <div class="flex h-11 shrink-0 flex-wrap items-center justify-center gap-1 border-b border-slate-300 bg-white px-3 text-xs text-slate-700">
       <button type="button" class="report-viewer-icon" :disabled="currentPage <= 1" title="Trang đầu" @click="goToPage(1)"><ChevronFirst class="h-4 w-4" /></button>
       <button type="button" class="report-viewer-icon" :disabled="currentPage <= 1" title="Trang trước" @click="goToPage(currentPage - 1)"><ChevronLeft class="h-4 w-4" /></button>
-      <select :value="currentPage" class="h-8 w-28 rounded-lg border border-slate-200 bg-white px-2 text-xs" title="Chọn trang" @change="goToPage($event.target.value)">
+      <select :value="currentPage" class="h-8 w-28 rounded-lg border border-slate-200 bg-white px-2 text-xs font-normal text-[#000000D9]" title="Chọn trang" @change="goToPage($event.target.value)">
         <option v-for="page in pageOptions" :key="page" :value="page">{{ page }} / {{ pageCount }}</option>
       </select>
       <button type="button" class="report-viewer-icon" :disabled="currentPage >= pageCount" title="Trang kế tiếp" @click="goToPage(currentPage + 1)"><ChevronRight class="h-4 w-4" /></button>
@@ -251,7 +611,7 @@ defineExpose({ printAll, printCurrentPage })
 
       <span class="mx-2 h-5 w-px bg-slate-200" />
       <button type="button" class="report-viewer-icon" :disabled="zoomPercent <= ZOOM_LEVELS[0]" title="Thu nhỏ" @click="changeZoom(-1)"><ZoomOut class="h-4 w-4" /></button>
-      <select v-model="zoomSetting" class="h-8 w-32 rounded-lg border border-slate-200 bg-white px-2 text-xs" title="Tỷ lệ hiển thị">
+      <select :value="zoomSetting" class="h-8 w-32 rounded-lg border border-slate-200 bg-white px-2 text-xs font-normal text-[#000000D9]" title="Tỷ lệ hiển thị" @change="persistZoomSetting($event.target.value)">
         <option v-for="level in zoomOptions" :key="level" :value="String(level)">{{ `${level}%` }}</option>
         <option value="width">Vừa chiều rộng</option>
         <option value="page">Vừa trang</option>
@@ -259,11 +619,11 @@ defineExpose({ printAll, printCurrentPage })
       <button type="button" class="report-viewer-icon" :disabled="zoomPercent >= ZOOM_LEVELS[ZOOM_LEVELS.length - 1]" title="Phóng to" @click="changeZoom(1)"><ZoomIn class="h-4 w-4" /></button>
 
       <span class="mx-2 h-5 w-px bg-slate-200" />
-      <button type="button" class="btn-pms-secondary" :disabled="printing || paginating" @click="printAll"><Printer class="h-4 w-4" /> In tất cả</button>
-      <button type="button" class="btn-pms-secondary" :disabled="printing || paginating" @click="printCurrentPage"><Printer class="h-4 w-4" /> In trang đang xem</button>
+      <button type="button" class="btn-pms-secondary h-8" :disabled="printing || paginating" @click="printAll"><Printer class="h-4 w-4" /> In tất cả</button>
+      <button type="button" class="btn-pms-secondary h-8" :disabled="printing || paginating" @click="printCurrentPage"><Printer class="h-4 w-4" /> In trang đang xem</button>
     </div>
 
-    <div ref="scroller" class="relative min-h-0 flex-1 overflow-auto p-6" @scroll="syncCurrentPage">
+    <div ref="scroller" class="relative min-h-0 flex-1 overflow-auto p-6" @scroll="handleScroll">
       <div v-if="paginating" class="pointer-events-none absolute right-4 top-4 z-10 flex items-center gap-2 rounded-lg bg-white/90 px-3 py-1.5 text-xs text-slate-600 shadow">
         <LoaderCircle class="h-4 w-4 animate-spin text-sky-600" /> Đang chia trang...
       </div>

@@ -25,6 +25,7 @@ const activeContentKey = computed(() => {
   if (activeContentComponent.value === RoomMapPage) return 'room-map'
   if (activeContentComponent.value === ActivityLogTab) return 'history'
   if (activeContentComponent.value === GeneralSearchPage) return 'search'
+  if (activeContentComponent.value === ReportsPage) return 'reports'
   return currentTab.value
 })
 
@@ -35,7 +36,7 @@ const activeContentProps = computed(() => (
 </script>
 
 <template>
-  <KeepAlive :include="['RoomMapPage', 'ActivityLogTab', 'GeneralSearchPage']" :max="3">
+  <KeepAlive :include="['RoomMapPage', 'ActivityLogTab', 'GeneralSearchPage', 'ReportsPage']" :max="4">
     <component :is="activeContentComponent" :key="activeContentKey" v-bind="activeContentProps" />
   </KeepAlive>
   <SplitOldServicesModal v-if="currentTab === 'split-old-services'" @close="$router.replace({ path: '/frontdesk', query: { tab: 'room-map' } })" />

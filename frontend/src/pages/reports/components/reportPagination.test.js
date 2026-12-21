@@ -4,6 +4,7 @@ import {
   DEFAULT_ZOOM_SETTING,
   clampPage,
   nextZoom,
+  normalizeZoomSetting,
   pageCountFor,
   paginateReportDocument,
   paperMetrics,
@@ -30,7 +31,12 @@ test('page count includes the gap between pages', () => {
 test('page and zoom navigation stay in range', () => {
   assert.equal(clampPage('0', 5), 1)
   assert.equal(clampPage(9, 5), 5)
-  assert.equal(DEFAULT_ZOOM_SETTING, '125')
+  assert.equal(DEFAULT_ZOOM_SETTING, '120')
+  assert.equal(normalizeZoomSetting('150'), '150')
+  assert.equal(normalizeZoomSetting('width'), 'width')
+  assert.equal(normalizeZoomSetting('page'), 'page')
+  assert.equal(normalizeZoomSetting('999'), '120')
+  assert.equal(normalizeZoomSetting('bad'), '120')
   assert.equal(nextZoom(125, 1), 130)
   assert.equal(nextZoom(125, -1), 120)
   assert.equal(nextZoom(110, -1), 105)
