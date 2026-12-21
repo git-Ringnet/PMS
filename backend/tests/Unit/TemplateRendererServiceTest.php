@@ -17,7 +17,13 @@ class TemplateRendererServiceTest extends TestCase
         $regular = $renderer->render($html, '', $data);
 
         $this->assertSame(3, substr_count($legacy, '1,800,000'));
-        $this->assertSame(3, substr_count($regular, '1.800.000'));
+        $this->assertSame(3, substr_count($regular, '1,800,000'));
+
+        $fourDecData = ['totals' => ['Amount' => 1.1255], 'rows' => [['ProductType' => 'Ủi', 'Amount' => 1.1255]]];
+        $enUsFour = $renderer->render($html, '/* pms-number-format:en-us-decimal */', $fourDecData);
+        $defaultTwo = $renderer->render($html, '', $fourDecData);
+        $this->assertSame(3, substr_count($enUsFour, '1.1255'));
+        $this->assertSame(3, substr_count($defaultTwo, '1.13'));
     }
 
     public function test_it_renders_opt_in_conditional_designer_blocks(): void
@@ -91,7 +97,7 @@ class TemplateRendererServiceTest extends TestCase
 
         $this->assertStringContainsString('.report-header-band .hotel-header', $rendered);
         $this->assertStringContainsString('.report-header-band .hotel-meta', $rendered);
-        $this->assertStringContainsString('font-size: 9.5px !important;', $rendered);
+        $this->assertStringContainsString('font-size: 10.5px !important;', $rendered);
         $this->assertStringContainsString('font-size: 18px !important;', $rendered);
         $this->assertStringContainsString('margin: 4px 0 14px !important;', $rendered);
     }
@@ -124,7 +130,7 @@ HTML;
             'rows' => [['Rate' => 1234567.89]],
         ]);
 
-        $this->assertStringContainsString('<td>1.234.568</td>', $rendered);
+        $this->assertStringContainsString('<td>1,234,567.89</td>', $rendered);
         $this->assertStringNotContainsString('{{row.Rate|number}}', $rendered);
     }
 
@@ -149,7 +155,7 @@ HTML;
 
         $this->assertSame(1, substr_count($rendered, 'Company: AB TOUR'));
         $this->assertSame(2, substr_count($rendered, 'Booking:'));
-        $this->assertStringContainsString('470.000', $rendered);
+        $this->assertStringContainsString('470,000', $rendered);
         $this->assertStringContainsString('Rooms: 2 / Adults: 3', $rendered);
     }
 
@@ -221,7 +227,7 @@ HTML;
         ];
 
         $rendered = app(TemplateRendererService::class)->render($html, '', $data);
-        $this->assertStringContainsString('<td>3</td><td>600.000</td><td>2</td>', $rendered);
+        $this->assertStringContainsString('<td>3</td><td>600,000</td><td>2</td>', $rendered);
         $this->assertStringNotContainsString('Ghi chú', $rendered);
 
         $data['parameters']['show_note'] = true;
@@ -296,6 +302,6 @@ HTML;
         ];
 
         $rendered = app(TemplateRendererService::class)->render($html, '', $data);
-        $this->assertStringContainsString('<td>Tổng nhóm</td><td>262.900</td>', $rendered);
+        $this->assertStringContainsString('<td>Tổng nhóm</td><td>262,900</td>', $rendered);
     }
 }

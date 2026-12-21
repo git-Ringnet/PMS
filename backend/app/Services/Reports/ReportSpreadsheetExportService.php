@@ -85,7 +85,7 @@ class ReportSpreadsheetExportService
         $this->occupiedCells = [];
         $numberFormatSource = (string) $template->css.$html;
         $this->enUsDecimalNumbers = str_contains($numberFormatSource, 'pms-number-format:en-us-decimal');
-        $this->numericCellsEnabled = $this->enUsDecimalNumbers || str_contains($numberFormatSource, 'pms-number-format:legacy-comma');
+        $this->numericCellsEnabled = ! str_contains($numberFormatSource, 'pms-excel-numeric:off');
 
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
@@ -1485,7 +1485,8 @@ class ReportSpreadsheetExportService
     /** @return array{float, string}|null */
     private function numericCellValue(DOMElement $node): ?array
     {
-        if ($node->getAttribute('data-pms-value-type') === 'text'
+        $valueType = strtolower(trim($node->getAttribute('data-pms-value-type')));
+        if (in_array($valueType, ['text', 'string'], true)
             || $node->hasAttribute('data-pms-booking')
             || $node->hasAttribute('data-pms-invoice')) {
             return null;
@@ -1497,23 +1498,58 @@ class ReportSpreadsheetExportService
             }
         }
 
-        $style = $this->computedStyleFor($node);
-        if ($node->getAttribute('data-pms-value-type') !== 'number'
-            && strtolower($style['text-align'] ?? '') !== 'right') {
-            return null;
-        }
-
         $text = $this->nodeText($node);
-        // Older report HTML uses dots for thousands and commas for decimals.
-        // The template marker opts these cells into native numeric XLSX values.
-        if (! $this->enUsDecimalNumbers && preg_match('/^-?[1-9][0-9]{0,2}(?:\.[0-9]{3})+(?:,[0-9]+)?$/', $text)) {
-            $text = str_replace(',', '.', str_replace('.', '', $text));
-        }
-        if (! preg_match('/^-?(?:0|[1-9][0-9]*|[1-9][0-9]{0,2}(?:,[0-9]{3})+)(?:\.([0-9]+))?$/', $text, $matches)) {
+        if ($text === '') {
             return null;
         }
 
-        $digits = preg_replace('/[^0-9]/', '', $text) ?? '';
+        // Support percentage strings (including centered / right-aligned / percent-typed cells).
+        $percentText = $text;
+        if (! $this->enUsDecimalNumbers
+            && preg_match('/^-?(?:0|[1-9][0-9]*|[1-9][0-9]{0,2}(?:\.[0-9]{3})+),([0-9]{1,4})\s*%$/', $percentText)) {
+            $percentText = str_replace(',', '.', str_replace('.', '', $percentText));
+        }
+        if (preg_match('/^(-?(?:0|[1-9][0-9]*|[1-9][0-9]{0,2}(?:,[0-9]{3})+)(?:\.([0-9]{1,4}))?)\s*%$/', $percentText, $pctMatches)) {
+            $numPart = $pctMatches[1];
+            $digits = preg_replace('/[^0-9]/', '', $numPart) ?? '';
+            if (strlen($digits) > 15) {
+                return null;
+            }
+            $decimals = strlen($pctMatches[2] ?? '');
+            $val = (float) str_replace(',', '', $numPart) / 100.0;
+            if ($val == 0.0) {
+                $val = 0.0;
+            }
+            $format = $decimals > 0 ? '0.'.str_repeat('0', min($decimals, 2)).'%' : '0%';
+
+            return [$val, $format];
+        }
+
+        $style = $this->computedStyleFor($node);
+        $textAlign = strtolower(trim($style['text-align'] ?? ''));
+
+        $normalized = $text;
+        // Older report HTML uses dots for thousands and commas for decimals.
+        $isLegacyDotFormatted = ! $this->enUsDecimalNumbers
+            && preg_match('/^-?[1-9][0-9]{0,2}(?:\.[0-9]{3})+(?:,[0-9]+)?$/', $normalized) === 1;
+        if ($isLegacyDotFormatted) {
+            $normalized = str_replace(',', '.', str_replace('.', '', $normalized));
+        }
+
+        $isExplicitOrRight = $valueType === 'number' || $textAlign === 'right';
+        $isFormattedNumber = $isLegacyDotFormatted
+            || preg_match('/^-?[1-9][0-9]{0,2}(?:,[0-9]{3})+(?:\.[0-9]+)?$/', $text) === 1
+            || preg_match('/^-?(?:0|[1-9][0-9]*)\.[0-9]+$/', $text) === 1;
+
+        if (! $isExplicitOrRight && ! $isFormattedNumber) {
+            return null;
+        }
+
+        if (! preg_match('/^-?(?:0|[1-9][0-9]*|[1-9][0-9]{0,2}(?:,[0-9]{3})+)(?:\.([0-9]+))?$/', $normalized, $matches)) {
+            return null;
+        }
+
+        $digits = preg_replace('/[^0-9]/', '', $normalized) ?? '';
         if (strlen($digits) > 15) {
             return null;
         }
@@ -1523,7 +1559,12 @@ class ReportSpreadsheetExportService
             return null;
         }
 
-        return [(float) str_replace(',', '', $text), '#,##0'.($decimals > 0 ? '.'.str_repeat('0', $decimals) : '')];
+        $val = (float) str_replace(',', '', $normalized);
+        if ($val == 0.0) {
+            $val = 0.0;
+        }
+
+        return [$val, '#,##0'.($decimals > 0 ? '.'.str_repeat('0', min($decimals, 4)) : '')];
     }
 
     /** Drops whitespace runs left at the edges by template indentation. */

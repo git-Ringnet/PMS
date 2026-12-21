@@ -29,11 +29,12 @@ HTML;
         $found = [];
         foreach ($sheet->getCellCollection()->getCoordinates() as $coordinate) {
             $cell = $sheet->getCell($coordinate);
-            $found[(string) $cell->getValue()] = $coordinate;
+            $found[(string) $cell->getFormattedValue()] = $coordinate;
         }
         $this->assertSame('001', $sheet->getCell($found['001'])->getValue());
         $this->assertSame('FF0000', $sheet->getStyle($found['001'])->getFont()->getColor()->getRGB());
         $this->assertTrue($sheet->getStyle($found['001'])->getFont()->getBold());
+        $this->assertSame(1234.0, $sheet->getCell($found['1,234'])->getValue());
         $this->assertSame('333333', $sheet->getStyle($found['1,234'])->getFont()->getColor()->getRGB());
         $this->assertTrue($sheet->getStyle($found['1,234'])->getFont()->getItalic());
         $this->assertSame('009900', $sheet->getStyle($found['Y'])->getFont()->getColor()->getRGB());

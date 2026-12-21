@@ -6,17 +6,18 @@ use App\Models\HotelSetting;
 
 class TemplateRendererService
 {
-    private bool $legacyCommaNumbers = false;
-
     private bool $enUsDecimalNumbers = false;
+
+    private bool $legacyCommaIntegerNumbers = false;
 
     /**
      * Render the template by replacing placeholders in HTML and injecting CSS.
      */
     public function render(string $html, ?string $css, array $data, array $options = []): string
     {
-        $this->legacyCommaNumbers = str_contains($css ?? '', 'pms-number-format:legacy-comma');
         $this->enUsDecimalNumbers = str_contains($css ?? '', 'pms-number-format:en-us-decimal');
+        $this->legacyCommaIntegerNumbers = ! $this->enUsDecimalNumbers
+            && str_contains($css ?? '', 'pms-number-format:legacy-comma');
         // 0. Dịch nhãn cố định của mẫu theo ngôn ngữ in (trước khi đổ dữ liệu nên dữ liệu thật không bị dịch)
         $html = $this->translateStaticLabels($html, $options);
 
@@ -876,11 +877,22 @@ class TemplateRendererService
             return '';
         }
 
-        if ($this->enUsDecimalNumbers) {
-            return rtrim(rtrim(number_format((float) $value, 4, '.', ','), '0'), '.');
+        $num = (float) $value;
+        if (abs($num) < 0.000005) {
+            $num = 0.0;
         }
 
-        return number_format((float) $value, 0, $this->legacyCommaNumbers ? '.' : ',', $this->legacyCommaNumbers ? ',' : '.');
+        if ($this->enUsDecimalNumbers) {
+            $formatted = rtrim(rtrim(number_format($num, 4, '.', ','), '0'), '.');
+        } elseif ($this->legacyCommaIntegerNumbers) {
+            $formatted = number_format($num, 0, '.', ',');
+        } elseif (abs($num - round($num)) > 0.00001) {
+            $formatted = rtrim(rtrim(number_format($num, 2, '.', ','), '0'), '.');
+        } else {
+            $formatted = number_format($num, 0, '.', ',');
+        }
+
+        return $formatted === '-0' ? '0' : $formatted;
     }
 
     /**
@@ -1344,7 +1356,7 @@ class TemplateRendererService
         }
         .report-header-band .hotel-information,
         .report-header .hotel-information {
-            font-size: 9.5px !important;
+            font-size: 10.5px !important;
             line-height: 1.8 !important;
             text-align: right !important;
         }
@@ -1352,7 +1364,7 @@ class TemplateRendererService
         .report-header .hotel-meta,
         .report-header-band .hotel-header > div:not(.hotel-logo),
         .report-header .hotel-header > div:not(.hotel-logo) {
-            font-size: 9.5px !important;
+            font-size: 10.5px !important;
             line-height: 1.8 !important;
             text-align: right !important;
         }

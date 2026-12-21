@@ -260,13 +260,7 @@ class NightAuditSnapshotService
             })
             ->where('room_number', 'not like', '0%')
             ->count();
-        $oooRooms = RoomLock::query()
-            ->where('lock_type', 'OOO')
-            ->where('is_active', 1)
-            ->whereDate('start_date', '<=', $snapshotDate)
-            ->whereDate('end_date', '>=', $snapshotDate)
-            ->distinct('room_number')
-            ->count('room_number');
+        $oooRooms = $this->countOooRoomsForDate($snapshotDate);
         $roomAvailable = max(0, $totalRooms - $oooRooms);
 
         DB::table('night_audit_company_occupancy_daily_snapshots')->insert([
@@ -285,7 +279,7 @@ class NightAuditSnapshotService
 
         $bills = DB::table('service_bills as sb')
             ->leftJoin('room_night_bills as rnb', 'rnb.bill_id', '=', 'sb.Ma')
-            ->leftJoin('booking_rooms as br', 'br.id', '=', DB::raw('COALESCE(sb.RentalRoomId2, sb.RentalRoomId1)'))
+            ->leftJoin('booking_rooms as br', 'br.id', '=', DB::raw("COALESCE(NULLIF(TRIM(sb.RentalRoomId2), ''), NULLIF(TRIM(sb.RentalRoomId1), ''))"))
             ->leftJoin('bookings as b', 'b.id', '=', DB::raw('COALESCE(br.booking_id, NULLIF(sb.RegisterID2, 0), sb.RegisterId1)'))
             ->leftJoin('companies as c', 'c.id', '=', DB::raw('COALESCE(b.company_id, sb.CompanyId2, sb.CompanyId1)'))
             ->leftJoin('markets as m', 'm.id', '=', 'b.market_id')
@@ -326,6 +320,10 @@ class NightAuditSnapshotService
         }
 
         $billIds = $bills->pluck('bill_id')->unique()->values()->all();
+        $supplementalBillIds = ServiceBill::whereIn('Ma', $billIds)
+            ->onlySupplementalRoomCharge()
+            ->pluck('Ma')
+            ->flip();
         $detailByBill = [];
         foreach (DB::table('service_bill_details')->whereIn('BillServiceId', $billIds)->get() as $detail) {
             $billId = (int) $detail->BillServiceId;
@@ -334,9 +332,7 @@ class NightAuditSnapshotService
             if ($code === 'BF') {
                 $detailByBill[$billId]['breakfast'] += (float) $detail->Amount;
             }
-            if (in_array($code, $revenueCodes, true) || $code === 'EB' || in_array($code, $extraRollawayCodes, true)) {
-                $detailByBill[$billId]['original'] += (float) ($detail->OriginalAmount ?? $detail->DetailBillOriginalAmount ?? $detail->Amount);
-            }
+            $detailByBill[$billId]['original'] += (float) ($detail->OriginalAmount ?? $detail->DetailBillOriginalAmount ?? $detail->Amount);
         }
 
         $prefix = (string) (HotelSetting::query()->value('prefix_booking_id') ?? '');
@@ -443,7 +439,11 @@ class NightAuditSnapshotService
                 $group['other_revenue'] += $amount;
             }
 
-            $isRoomNight = $isRoomRevenue && ($bill->is_room_night === null || (int) $bill->is_room_night === 1);
+            $isRoomNight = $isRoomRevenue
+                && $serviceCode === 'RM'
+                && $bill->is_room_night !== null
+                && (int) $bill->is_room_night === 1
+                && ! $supplementalBillIds->has((int) $bill->bill_id);
             if ($isRoomNight) {
                 $group['room_night']++;
                 $guests = (int) ($bill->rnb_adult ?? $bill->booking_room_adults ?? 0) + (int) ($bill->rnb_child ?? $bill->booking_room_children ?? 0);
