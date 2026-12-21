@@ -187,6 +187,9 @@ class BookingController extends Controller
             $relations[] = 'payments.paymentMethod';
             $relations[] = 'payments.user';
             $relations[] = 'payments.bankAccount';
+            // Dòng 494 (note 21/12): lọc "Đã xoá" trên Hóa đơn hiện cả thanh toán đã xóa.
+            $relations[] = 'deletedPayments.paymentMethod';
+            $relations[] = 'deletedPayments.user';
             // Ngày đến ban đầu của phòng late check-in để Hóa đơn cho post lại các đêm cũ.
             $relations[] = 'bookingRooms.lateCheckins:id,booking_room_id,late_checkin_date,reason';
         }

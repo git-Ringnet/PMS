@@ -32,7 +32,7 @@ import { fetchBookings, transferBookingRoomServicesFolio, splitBookingRoomServic
 import http from '@/services/http'
 import { isCheckedOutRecord } from '@/utils/checkout-status'
 import { billBelongsToCurrentRoom, isMasterBillRecord, isMasterOwnedBill, serviceBillCurrentGuestId, serviceBillMovedOffRoom } from '@/utils/service-bill-ownership'
-import { deletedServiceBills, filterServiceItems, normalizeServiceDate } from '@/utils/service-filter'
+import { deletedServiceBills, filterDeletedPayments, filterServiceItems, normalizeServiceDate } from '@/utils/service-filter'
 import { clearCheckoutSelection, loadCheckoutSelection, saveCheckoutSelection } from '@/utils/checkout-selection-storage'
 import { isFromOtherTab } from '@/utils/broadcast-origin'
 import LoadingOverlay from '@/components/LoadingOverlay.vue'
@@ -1888,11 +1888,13 @@ const serviceFilterLabel = computed(() => {
 const applyServiceFilter = (filter) => {
   serviceFilter.value = filter
   selectedServiceIds.value = []
+  selectedPaymentIds.value = []
 }
 
 const resetServiceFilter = () => {
   serviceFilter.value = null
   selectedServiceIds.value = []
+  selectedPaymentIds.value = []
 }
 
 const filteredServiceItems = computed(() => {
@@ -2119,7 +2121,7 @@ const printReceiptForPayments = async (paymentIds, showPrice = true) => {
 const printPaymentReceipt = async (showPrice = true) => {
   // @click="printPaymentReceipt" truyền sự kiện chuột, chỉ coi là "ẩn giá" khi truyền đúng false
   showPrice = showPrice !== false
-  const payments = selectedPaymentItems.value.length ? selectedPaymentItems.value : visiblePaymentsList.value
+  const payments = selectedPaymentItems.value.length ? selectedPaymentItems.value : visiblePaymentsList.value.filter(payment => !payment.isDeleted)
   const paymentIds = payments.map(payment => Number(payment.id)).filter(Number.isInteger)
   if (paymentIds.length === 0) {
     uiStore.showToast('Chưa có dòng thanh toán để in phiếu thu.', 'warning')
@@ -2181,7 +2183,7 @@ const openCheckoutInvoice = async ({ showPrice = true, total = false } = {}) => 
         guest_id: guestId ? String(guestId) : null,
         folio: activeFolioTab.value,
         service_bill_ids: [...new Set(serviceGroups.value.map(group => Number(group.serviceBillId)).filter(Number.isInteger))],
-        payment_ids: visiblePaymentsList.value.map(payment => Number(payment.id)).filter(Number.isInteger),
+        payment_ids: visiblePaymentsList.value.filter(payment => !payment.isDeleted).map(payment => Number(payment.id)).filter(Number.isInteger),
       }
 
   printPreview.value = { show: true, kind: 'invoice', title: total ? 'In tổng' : 'Hóa đơn thanh toán', loading: true, html: '', invoice: null, showPrice }
@@ -2639,6 +2641,7 @@ const togglePaymentSelection = (payment, checked) => {
   if (checked) selectedServiceIds.value = []
 }
 const paymentSelectionIds = computed(() => displayedPayments.value
+  .filter(payment => !payment.isDeleted)
   .map(payment => Number(payment.id))
   .filter(id => Number.isInteger(id) && id > 0))
 const areAllPaymentsSelected = computed(() => (
@@ -3020,6 +3023,7 @@ const startDescriptionEdit = (type, item) => {
   }
   const id = type === 'payment' ? item?.id : item?.serviceBillId
   if (!id || String(id).startsWith('P-fallback')) return
+  if (type === 'payment' && item?.isDeleted) return
   if (type === 'service' && (item?.items || []).some(service => service.isDeleted)) return
   if (isDescriptionEditing(type, id)) return
   const original = type === 'payment' ? String(item.description || '') : String(item.name || '')
@@ -3356,56 +3360,59 @@ const debtSettlementLabel = (pmCode, payment) => {
   return Math.round((Number(payment.amount) - settled) * 100) <= 0 ? 'Đã thu' : 'Còn thiếu'
 }
 
+// Thanh toán thuộc Phiếu Tổng / phòng / khách đang chọn.
+const paymentBelongsToSelection = (p) => {
+  const room = selectedRoomItem.value
+  const currentRoomId = room?.roomId || room?.rawRoom?.id || null
+  const currentGuestId = selectedGuestId.value || room?.primaryGuestId
+  const isPrimaryGuest = room ? (String(currentGuestId) === String(room.primaryGuestId)) : false
+  // Nếu chọn dòng Phiếu Tổng (Master Header): chỉ hiển thị cọc của Master (không có booking_room_id)
+  if (!currentRoomId) return !p.booking_room_id
+
+  // Chọn phòng lẻ: chỉ hiển thị cọc thuộc đúng phòng đó
+  if (!p.booking_room_id || String(p.booking_room_id) !== String(currentRoomId)) return false
+
+  const pGuestId = p.guest_id || p.customer_id || p.guestId || null
+  // Khoản chung của phòng chỉ thuộc khách đại diện.
+  if (!pGuestId) return isPrimaryGuest
+  return currentGuestId && String(pGuestId) === String(currentGuestId)
+}
+
+const processPaymentRecord = (p, idx) => {
+  const pmCode = String(p.payment_method_id || p.payment_method?.code || p.paymentMethod || '').toUpperCase()
+  const pmName = p.payment_method?.name || p.payment_method_name || (pmCode === 'AC' ? 'Công nợ' : p.payment_method_id) || ''
+  return {
+    id: p.id || `P${idx}`,
+    dateTime: formatServiceDateTime(p.date || p.payment_date || p.created_at || new Date(), p.created_at, p.open_time || p.openTime),
+    department: p.department_id || '',
+    description: p.description || p.note || 'Thanh toán đặt cọc / Tiền phòng',
+    paymentMethod: pmName,
+    paymentMethodCode: pmCode,
+    amount: Number(p.amount) || 0,
+    unit: p.currency || 'VND',
+    folio: Number(p.folio_id) || 1,
+    paymentCode: p.payment_id || '',
+    paymentId: p.payment_id || null,
+    status: Number(p.status),
+    editFlag: Number(p.edit_flag),
+    isDeleted: p.deleted_at ? 'Có' : '',
+    vatNo: p.vat_no || '',
+    accounting: debtSettlementLabel(pmCode, p),
+    userName: p.user?.name || p.user?.username || p.user_name || p.created_by || p.username || 'Admin',
+    rawPayment: p
+  }
+}
+
 const paymentsList = computed(() => {
   if (!selectedBooking.value) return []
 
   const payments = []
   const rawB = selectedBooking.value.rawBooking
-  const currentRoomId = selectedRoomItem.value?.roomId || selectedRoomItem.value?.rawRoom?.id || null
 
   if (rawB && rawB.payments && Array.isArray(rawB.payments) && rawB.payments.length > 0) {
-    const room = selectedRoomItem.value
-    const currentGuestId = selectedGuestId.value || room?.primaryGuestId
-    const isPrimaryGuest = room ? (String(currentGuestId) === String(room.primaryGuestId)) : false
-
-    const filteredPayments = rawB.payments.filter(p => {
-      if (!p || p.deleted_at || (p.edit_flag !== undefined && Number(p.edit_flag) !== 0)) return false
-      // Nếu chọn dòng Phiếu Tổng (Master Header): chỉ hiển thị cọc của Master (không có booking_room_id)
-      if (!currentRoomId) return !p.booking_room_id
-
-      // Chọn phòng lẻ: chỉ hiển thị cọc thuộc đúng phòng đó
-      if (!p.booking_room_id || String(p.booking_room_id) !== String(currentRoomId)) return false
-
-      const pGuestId = p.guest_id || p.customer_id || p.guestId || null
-      // Khoản chung của phòng chỉ thuộc khách đại diện.
-      if (!pGuestId) return isPrimaryGuest
-      return currentGuestId && String(pGuestId) === String(currentGuestId)
-    })
-
-    filteredPayments.forEach((p, idx) => {
-      const pmCode = String(p.payment_method_id || p.payment_method?.code || p.paymentMethod || '').toUpperCase()
-      const pmName = p.payment_method?.name || p.payment_method_name || (pmCode === 'AC' ? 'Công nợ' : p.payment_method_id) || ''
-      payments.push({
-        id: p.id || `P${idx}`,
-        dateTime: formatServiceDateTime(p.date || p.payment_date || p.created_at || new Date(), p.created_at, p.open_time || p.openTime),
-        department: p.department_id || '',
-        description: p.description || p.note || 'Thanh toán đặt cọc / Tiền phòng',
-        paymentMethod: pmName,
-        paymentMethodCode: pmCode,
-        amount: Number(p.amount) || 0,
-        unit: p.currency || 'VND',
-        folio: Number(p.folio_id) || 1,
-        paymentCode: p.payment_id || '',
-        paymentId: p.payment_id || null,
-        status: Number(p.status),
-        editFlag: Number(p.edit_flag),
-        isDeleted: p.deleted_at ? 'Có' : '',
-        vatNo: p.vat_no || '',
-        accounting: debtSettlementLabel(pmCode, p),
-         userName: p.user?.name || p.user?.username || p.user_name || p.created_by || p.username || 'Admin',
-        rawPayment: p
-      })
-    })
+    rawB.payments
+      .filter(p => p && !p.deleted_at && !(p.edit_flag !== undefined && Number(p.edit_flag) !== 0) && paymentBelongsToSelection(p))
+      .forEach((p, idx) => payments.push(processPaymentRecord(p, idx)))
   } else if (!selectedRoomItem.value && selectedBooking.value.paidAmount > 0) {
     payments.push({
       id: `P-fallback`,
@@ -3430,10 +3437,20 @@ const paymentsList = computed(() => {
   return payments
 })
 
-const visiblePaymentsList = computed(() => activeFolioTab.value === 'A'
-  ? paymentsList.value
-  : paymentsList.value.filter(payment => String(payment.folio) === String(activeFolioTab.value))
-)
+// Dòng 494 (note 21/12): lọc "Đã xoá" thì bảng Thanh toán cũng chỉ hiện thanh toán đã xóa (chỉ xem).
+const isDeletedFilterActive = computed(() => serviceFilter.value?.displayFilter === 'deleted')
+const deletedPaymentsList = computed(() => (selectedBooking.value?.rawBooking?.deleted_payments || [])
+  .filter(paymentBelongsToSelection)
+  .map(processPaymentRecord))
+
+const visiblePaymentsList = computed(() => {
+  const payments = isDeletedFilterActive.value
+    ? filterDeletedPayments(deletedPaymentsList.value, serviceFilter.value)
+    : paymentsList.value
+  return activeFolioTab.value === 'A'
+    ? payments
+    : payments.filter(payment => String(payment.folio) === String(activeFolioTab.value))
+})
 
 // ===== Dòng 476/479: lọc nhanh trên đầu cột + ẩn hiện / sắp xếp cột bảng Dịch vụ, Thanh toán =====
 const dayPart = value => String(value || '').slice(0, 10)
@@ -4931,6 +4948,7 @@ onUnmounted(() => {
                     <input
                       type="checkbox"
                       :checked="isPaymentSelected(p)"
+                      :disabled="Boolean(p.isDeleted)"
                       @click.stop
                       @change="togglePaymentSelection(p, $event.target.checked)"
                       class="rounded border-gray-300"
@@ -4969,7 +4987,7 @@ onUnmounted(() => {
             <!-- Empty Data Placeholder -->
             <div v-if="displayedPayments.length === 0" class="absolute inset-0 flex flex-col items-center justify-center text-gray-400 pt-6">
               <Inbox class="w-9 h-9 stroke-1 mb-1 text-gray-300" />
-              <span v-if="hasPaymentColumnFilter && visiblePaymentsList.length > 0" class="text-xs text-gray-500">Không có thanh toán phù hợp bộ lọc</span>
+              <span v-if="isDeletedFilterActive || (hasPaymentColumnFilter && visiblePaymentsList.length > 0)" class="text-xs text-gray-500">Không có thanh toán phù hợp bộ lọc</span>
               <span v-else class="text-xs text-gray-400">No data</span>
             </div>
           </div>

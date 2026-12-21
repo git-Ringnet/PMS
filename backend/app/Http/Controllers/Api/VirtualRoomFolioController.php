@@ -46,6 +46,13 @@ class VirtualRoomFolioController extends Controller
                 ->orderBy('id')
                 ->get();
 
+            $deletedPayments = Payment::query()
+                ->where('booking_room_id', $roomId)
+                ->deletedOriginals()
+                ->with(['paymentMethod', 'user'])
+                ->orderBy('id')
+                ->get();
+
             $roomData = $room->toArray();
             $roomData['service_bills'] = $bills->filter(fn ($bill) => (string) $bill->RentalRoomId1 === $roomId)->values()->toArray();
             $roomData['current_service_bills'] = $bills->filter(fn ($bill) => (string) $bill->RentalRoomId2 === $roomId)->values()->toArray();
@@ -65,6 +72,7 @@ class VirtualRoomFolioController extends Controller
                 'service_bills' => $bills->toArray(),
                 'master_service_bills' => [],
                 'payments' => $payments->toArray(),
+                'deleted_payments' => $deletedPayments->toArray(),
             ];
         })->values();
 

@@ -51,6 +51,17 @@ export function filterServiceItems(services, filter) {
   })
 }
 
+/** Thanh toán đã xóa theo bộ lọc: chỉ áp ngày và bộ phận (mã dịch vụ / folio trong modal là của dịch vụ). */
+export function filterDeletedPayments(payments, filter) {
+  const departmentCodes = new Set((filter?.departments || []).map(upper))
+  return payments.filter(payment => {
+    const date = normalizeServiceDate(payment.rawPayment?.date || payment.rawPayment?.created_at)
+    if (filter?.startDate && (!date || date < filter.startDate)) return false
+    if (filter?.endDate && (!date || date > filter.endDate)) return false
+    return departmentCodes.size === 0 || departmentCodes.has(upper(payment.department))
+  })
+}
+
 /**
  * Bill đã xóa (Edit=1, Status=3), bỏ dòng âm đối trừ.
  * Pack1 ghi hai chiều (bill gốc -> dòng âm, dòng âm -> bill gốc); dòng âm luôn tạo sau nên có Ma lớn hơn Pack1.
