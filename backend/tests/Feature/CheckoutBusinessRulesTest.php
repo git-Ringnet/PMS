@@ -678,6 +678,90 @@ class CheckoutBusinessRulesTest extends TestCase
         $this->assertDatabaseHas('booking_rooms', ['id' => $this->room->id, 'adults' => 1, 'children_qty' => 0, 'babies' => 0]);
     }
 
+    /** Note 21/12 (BK 26, phòng 508): khách đã chuyển sang phòng khác (status 100) không còn được tính là khách đang ở. */
+    private function addMovedGuest(): Guest
+    {
+        $moved = Guest::create(['full_name' => 'Guest moved']);
+        BookingRoomGuest::create(['booking_room_id' => $this->room->id, 'guest_id' => $moved->id, 'status' => 100, 'is_primary' => false]);
+        $this->room->update(['adults' => 2]);
+        return $moved;
+    }
+
+    public function test_note_2112_room_is_checked_out_when_the_only_other_guest_was_moved_to_another_room(): void
+    {
+        $this->addMovedGuest();
+
+        $this->postJson("/api/booking-rooms/{$this->room->id}/checkout", ['guest_ids' => [$this->guest->id], 'skip_remaining_room_charge' => true])
+            ->assertSuccessful()
+            ->assertJsonPath('data.room_checked_out', true);
+
+        $this->assertDatabaseHas('booking_rooms', ['id' => $this->room->id, 'status' => BookingRoom::STATUS_CHECKED_OUT]);
+    }
+
+    public function test_note_2112_room_with_a_child_is_checked_out_when_the_other_adult_was_moved(): void
+    {
+        $this->addMovedGuest();
+        $child = BookingChild::create([
+            'booking_id' => $this->booking->id, 'booking_room_id' => $this->room->id,
+            'full_name' => 'Child 508', 'child_status' => BookingRoomGuest::STATUS_CHECKED_IN,
+        ]);
+
+        $this->postJson("/api/booking-rooms/{$this->room->id}/checkout", ['guest_ids' => [$this->guest->id], 'skip_remaining_room_charge' => true])->assertSuccessful();
+
+        $this->assertDatabaseHas('booking_rooms', ['id' => $this->room->id, 'status' => BookingRoom::STATUS_CHECKED_OUT]);
+        $this->assertDatabaseHas('booking_children', ['id' => $child->id, 'child_status' => BookingRoomGuest::STATUS_CHECKED_OUT]);
+    }
+
+    /** Dữ liệu kẹt như phòng 508: một khách đã trả lẻ, khách còn lại đã chuyển phòng, phòng vẫn "đang ở". */
+    private function makeStuckRoom(): BookingChild
+    {
+        $this->addMovedGuest();
+        BookingRoomGuest::where('booking_room_id', $this->room->id)->where('guest_id', $this->guest->id)
+            ->update(['status' => BookingRoomGuest::STATUS_CHECKED_OUT, 'actual_checkout_date' => '2026-08-03', 'actual_checkout_time' => '17:02:44', 'checkout_by' => 'old_user']);
+        return BookingChild::create([
+            'booking_id' => $this->booking->id, 'booking_room_id' => $this->room->id,
+            'full_name' => 'Child stuck', 'child_status' => BookingRoomGuest::STATUS_CHECKED_IN,
+        ]);
+    }
+
+    public function test_note_2112_stuck_command_dry_run_lists_but_does_not_change_data(): void
+    {
+        $this->makeStuckRoom();
+
+        $this->artisan('booking-rooms:close-stuck-checkin')->expectsOutputToContain('Cần đóng (dry-run): 1 phòng')->assertSuccessful();
+
+        $this->assertDatabaseHas('booking_rooms', ['id' => $this->room->id, 'status' => BookingRoom::STATUS_CHECKED_IN]);
+    }
+
+    public function test_note_2112_stuck_command_apply_closes_the_room_like_a_normal_checkout(): void
+    {
+        $child = $this->makeStuckRoom();
+
+        $this->artisan('booking-rooms:close-stuck-checkin', ['--apply' => true])->expectsOutputToContain('Đã đóng: 1 phòng')->assertSuccessful();
+
+        $room = $this->room->fresh();
+        $this->assertSame(BookingRoom::STATUS_CHECKED_OUT, (int) $room->status);
+        $this->assertSame('2026-08-03', substr((string) $room->CheckoutDate, 0, 10));
+        $this->assertSame('17:02:44', substr((string) $room->CheckoutTime, 0, 8));
+        $this->assertSame('old_user', $room->check_out_user);
+        $this->assertDatabaseHas('booking_children', ['id' => $child->id, 'child_status' => BookingRoomGuest::STATUS_CHECKED_OUT]);
+        $this->assertDatabaseHas('rooms', ['room_number' => '101', 'room_status_code' => 'vacant_dirty']);
+        $this->artisan('booking-rooms:close-stuck-checkin')->expectsOutputToContain('Cần đóng (dry-run): 0 phòng')->assertSuccessful();
+    }
+
+    public function test_note_2112_stuck_command_ignores_rooms_that_still_have_a_guest_staying(): void
+    {
+        $this->addMovedGuest();
+        $second = $this->addSecondGuest();
+        BookingRoomGuest::where('booking_room_id', $this->room->id)->where('guest_id', $this->guest->id)
+            ->update(['status' => BookingRoomGuest::STATUS_CHECKED_OUT]);
+
+        $this->artisan('booking-rooms:close-stuck-checkin', ['--apply' => true])->expectsOutputToContain('Đã đóng: 0 phòng')->assertSuccessful();
+
+        $this->assertDatabaseHas('booking_rooms', ['id' => $this->room->id, 'status' => BookingRoom::STATUS_CHECKED_IN]);
+        $this->assertDatabaseHas('booking_room_guests', ['guest_id' => $second->id, 'status' => BookingRoomGuest::STATUS_CHECKED_IN]);
+    }
+
     /** Dòng 546: phòng 2 khách, chưa đến ngày out. */
     private function addSecondGuest(): Guest
     {

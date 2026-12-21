@@ -20,10 +20,12 @@ export function filterSearchOptions(options, query, limit = 200) {
   // Thứ hạng: khớp đúng dấu trước khớp không dấu; trong mỗi nhóm, khớp đầu chuỗi trước khớp giữa chuỗi.
   const rank = (option) => {
     const label = normalizeSearchText(option.label)
-    const value = normalizeSearchText(option.value)
-    if (!(label.includes(q) || value.includes(q))) return -1
-    const exact = String(option.label ?? '').toLowerCase().includes(raw) || String(option.value ?? '').toLowerCase().includes(raw)
-    const starts = label.startsWith(q) || value.startsWith(q)
+    // matchValue: false -> value là id nội bộ (số), không dùng để tìm (tránh gõ "1" ra công ty có id 1).
+    const useValue = option.matchValue !== false
+    const value = useValue ? normalizeSearchText(option.value) : ''
+    if (!(label.includes(q) || (useValue && value.includes(q)))) return -1
+    const exact = String(option.label ?? '').toLowerCase().includes(raw) || (useValue && String(option.value ?? '').toLowerCase().includes(raw))
+    const starts = label.startsWith(q) || (useValue && value.startsWith(q))
     return (exact ? 0 : 2) + (starts ? 0 : 1)
   }
   return list

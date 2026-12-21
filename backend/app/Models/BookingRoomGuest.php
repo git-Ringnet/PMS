@@ -18,6 +18,10 @@ class BookingRoomGuest extends Model
     const STATUS_CANCELLED   = 3; // Đã hủy (cascade từ hủy phòng)
 
     const STATUS_NOSHOW = 4;
+    const STATUS_MOVED = 100; // Đã chuyển / gộp sang phòng khác
+
+    /** Khách không còn lưu trú ở phòng này: đã trả, đã hủy hoặc đã chuyển sang phòng khác. */
+    public const LEFT_STATUSES = [self::STATUS_CHECKED_OUT, self::STATUS_CANCELLED, self::STATUS_MOVED];
 
     protected static function booted(): void
     {
