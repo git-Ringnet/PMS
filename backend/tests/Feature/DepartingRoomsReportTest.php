@@ -44,6 +44,7 @@ class DepartingRoomsReportTest extends TestCase
                 'CompanyId' => null,
                 'Company' => null,
                 'BookingId' => 10,
+                'BookingCode' => 'GAL10',
                 'BookingName' => 'Walkin Guest',
                 'RentalRoomId' => 'G10',
                 'Room' => '101',
@@ -57,7 +58,8 @@ class DepartingRoomsReportTest extends TestCase
                 'Adult' => 2,
                 'Infant' => 0,
                 'Child' => 1,
-                'AdultInfantChild' => '2 / 0 / 1',
+                'InfantChild' => 1,
+                'AdultInfantChild' => '2 / 1',
                 'Rate' => 1000000,
                 'AmountServices' => 50000,
                 'Special' => 'BF',
@@ -74,6 +76,10 @@ class DepartingRoomsReportTest extends TestCase
         $this->assertStringContainsString('BẢNG KÊ CHI TIẾT THEO LOẠI PHÒNG', $rendered);
         $this->assertStringContainsString('rate-visible-0', $rendered);
         $this->assertStringContainsString('services-visible-0', $rendered);
-        $this->assertStringContainsString('<td>DLX</td><td>1</td><td>1</td><td>2</td><td>0</td><td>1</td><td>100%</td>', $rendered);
+        $this->assertStringContainsString('N.Lớn /<br>T.Em', $rendered);
+        $this->assertStringContainsString('2 / 1', $rendered);
+        $this->assertStringContainsString('>DLX</td>', $rendered);
+        $this->assertStringContainsString('>100%</td>', $rendered);
+        $this->assertStringNotContainsString('Tổng số dòng', $rendered);
     }
 }

@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { frontdeskModulePath } from '@/utils/module-route'
 import { fetchBookings, checkInRoomWithConfirmations, undoCheckInRoom, cancelBookingRoom, fetchSystemDate } from '@/services/booking-service'
 import { isArrivedRoom, isPendingDepartureRoom } from './departure-rooms'
 import { ROOM_STATUS_ICON_MAP, roomService } from '@/services/room-service'
@@ -837,7 +838,7 @@ const isMasterOwnedFinancialBill = (bill, booking) => {
 function openBooking(booking) {
   if (!booking?.booking_code || props.currentModule === 'housekeeping') return
   router.push({
-    path: props.currentModule === 'frontdesk' ? '/frontdesk' : '/reservation',
+    path: props.currentModule === 'frontdesk' ? frontdeskModulePath(route.path) : '/reservation',
     query: { tab: 'create-res', bookingCode: booking.booking_code }
   })
 }
@@ -853,7 +854,7 @@ function openInvoiceFromPending() {
   const selectedRoomsInBooking = selectedBooking.booking_rooms.filter(room => selectedRooms.value.includes(room.id))
   const isWholeBookingSelected = selectedRoomsInBooking.length === selectedBooking.booking_rooms.length
   router.push({
-    path: '/frontdesk',
+    path: frontdeskModulePath(route.path),
     query: {
       tab: 'checkout',
       bookingCode: selectedBooking.booking_code,

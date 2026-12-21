@@ -113,6 +113,7 @@ class PrintTemplateSlotController extends Controller
                 'margin_bottom' => $template->margin_bottom,
                 'margin_left' => $template->margin_left,
                 'margin_right' => $template->margin_right,
+                'translation_scope' => \App\Services\TranslationService::templateScope($template->name),
             ]),
         ]);
     }
@@ -183,6 +184,7 @@ class PrintTemplateSlotController extends Controller
                     'margin_bottom' => $template->margin_bottom,
                     'margin_left' => $template->margin_left,
                     'margin_right' => $template->margin_right,
+                    'translation_scope' => \App\Services\TranslationService::templateScope($template->name),
                 ]
             ),
         ]);
@@ -192,6 +194,7 @@ class PrintTemplateSlotController extends Controller
     private function renderPages(TemplateRendererService $renderer, Template $template, array $pages, int $columns): string
     {
         $options = $template->only(['page_size', 'page_orientation', 'margin_top', 'margin_bottom', 'margin_left', 'margin_right']);
+        $options['translation_scope'] = \App\Services\TranslationService::templateScope($template->name);
         $head = '';
         $bodies = [];
         foreach (array_values($pages) as $page) {

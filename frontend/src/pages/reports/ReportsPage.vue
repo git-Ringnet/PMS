@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { frontdeskModulePath } from '@/utils/module-route'
 import { useAuthStore } from '@/stores/auth-store'
 import { useReportStore } from '@/stores/report-store'
 import http from '@/services/http'
@@ -717,21 +718,104 @@ const hasEmptySelectOption = (tab, parameter) => (
   tab.parameterOptions[parameter.name] || parameter.options || []
 ).some(option => (option?.value ?? option) === '')
 
+const selectOptions = (tab, parameter) => tab.parameterOptions[parameter.name] || parameter.options || []
+
 const multiSelectOptions = (tab, parameter) => tab.parameterOptions[parameter.name] || parameter.options || []
+
+const dropdownSearch = reactive({})
+
+const dropdownKey = (tab, parameter) => `${tab?.id ?? 'x'}:${parameter?.name ?? ''}`
+
+const normalizeSearchText = (value) => String(value ?? '')
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .replace(/đ/g, 'd')
+  .replace(/Đ/g, 'D')
+  .toLowerCase()
+  .trim()
+
+const filteredParameterOptions = (tab, parameter) => {
+  const options = selectOptions(tab, parameter)
+  const query = normalizeSearchText(dropdownSearch[dropdownKey(tab, parameter)] || '')
+  if (!query) return options
+  return options.filter(option => {
+    const label = normalizeSearchText(option?.label ?? option)
+    const value = normalizeSearchText(option?.value ?? option)
+    return label.includes(query) || value.includes(query)
+  })
+}
+
+const isSearchableSelect = (tab, parameter) => parameter?.control === 'select'
+  && (Boolean(parameter?.options_source) || selectOptions(tab, parameter).length > 6)
+
+const selectedSelectLabel = (tab, parameter) => {
+  const current = tab?.parameters?.[parameter.name]
+  const options = selectOptions(tab, parameter)
+  const match = options.find(option => String(option?.value ?? option) === String(current ?? ''))
+  if (match) return match?.label ?? match
+  if (current === '' || current === null || current === undefined) {
+    return parameter.empty_label || '-- Chọn --'
+  }
+  return String(current)
+}
+
+const defaultEmptySelectOption = (tab, parameter) => selectOptions(tab, parameter).find(option => {
+  const value = option?.value ?? option
+  if (value === '') return true
+  if (String(value) === '0' && String(parameter.default ?? '') === '0') return true
+  return String(value) === '0' && /tất cả|all/i.test(String(option?.label ?? ''))
+})
+
+const isSelectEmpty = (tab, parameter) => {
+  const current = tab?.parameters?.[parameter.name]
+  if (current === '' || current === null || current === undefined) return true
+  const fallback = defaultEmptySelectOption(tab, parameter)
+  return Boolean(fallback) && String(current) === String(fallback?.value ?? fallback)
+}
+
+const chooseSelectOption = (tab, parameter, value, event) => {
+  if (isParameterDisabled(tab, parameter)) return
+  tab.parameters[parameter.name] = value
+  dropdownSearch[dropdownKey(tab, parameter)] = ''
+  handleReportParameterChange(tab, parameter)
+  const details = event?.target?.closest?.('details[data-report-dropdown]')
+  if (details) details.open = false
+}
+
+const clearSelectValue = (tab, parameter) => {
+  if (isParameterDisabled(tab, parameter)) return
+  const emptyOption = defaultEmptySelectOption(tab, parameter)
+  tab.parameters[parameter.name] = emptyOption ? (emptyOption?.value ?? '') : ''
+  dropdownSearch[dropdownKey(tab, parameter)] = ''
+  handleReportParameterChange(tab, parameter)
+}
+
+const clearMultiSelect = (tab, parameter) => {
+  tab.parameters[parameter.name] = []
+}
 
 const isCashierFilter = (tab, parameter) => tab?.code === 'RECEPTION_CASHIER_SHIFT'
   && ['p_department', 'p_user'].includes(parameter.name)
 
-const cashierFilterValues = (tab, parameter) => multiSelectOptions(tab, parameter)
+const multiSelectAllValues = (tab, parameter) => multiSelectOptions(tab, parameter)
   .map(option => option.value ?? option)
   .filter(value => value !== '' && value != null)
 
-const closeCashierFilters = (event) => {
-  if (activeTab.value?.code !== 'RECEPTION_CASHIER_SHIFT') return
+const closeReportDropdowns = (event) => {
   if (event.type === 'keydown' && event.key !== 'Escape') return
 
-  for (const details of reportWorkspace.value?.querySelectorAll('details[data-cashier-filter][open]') ?? []) {
-    if (event.type === 'keydown' || !details.contains(event.target)) details.open = false
+  for (const details of reportWorkspace.value?.querySelectorAll('details[data-report-dropdown][open]') ?? []) {
+    if (event.type === 'keydown' || !details.contains(event.target)) {
+      details.open = false
+      const key = details.getAttribute('data-dropdown-key')
+      if (key) dropdownSearch[key] = ''
+    }
+  }
+}
+
+const handleDropdownToggle = (tab, parameter, event) => {
+  if (!event?.target?.open) {
+    dropdownSearch[dropdownKey(tab, parameter)] = ''
   }
 }
 
@@ -740,7 +824,7 @@ const multiSelectLabel = (tab, parameter) => {
   if (!selected.length && isCashierFilter(tab, parameter)) {
     return parameter.name === 'p_department' ? 'Chọn bộ phận' : 'Chọn người dùng'
   }
-  if (!selected.length) return parameter.empty_label || '-- Chọn dịch vụ --'
+  if (!selected.length) return parameter.empty_label || '-- Tất cả --'
   const options = multiSelectOptions(tab, parameter)
   const labels = selected.map(value => options.find(option => (option?.value ?? option) === value)?.label ?? value)
   return labels.length > 2 ? `${labels.slice(0, 2).join(', ')} (+${labels.length - 2})` : labels.join(', ')
@@ -822,11 +906,12 @@ const openBookingFromReport = (payload) => {
   if (isObject && payload.target === 'checkout') {
     const query = { tab: 'checkout', bookingCode }
     if (payload.roomId) query.roomId = payload.roomId
-    const checkoutTarget = router.resolve({ path: '/frontdesk', query })
+    const checkoutTarget = router.resolve({ path: frontdeskModulePath(route.path), query })
     window.open(checkoutTarget.href, '_blank', 'noopener')
     return
   }
-  const path = route.path.startsWith('/frontdesk') ? '/frontdesk' : '/reservation'
+  // Dòng 448: đang ở module Quản lý thì mở Tạo đăng ký của chính module Quản lý
+  const path = route.path.startsWith('/frontdesk') || route.path.startsWith('/reports') ? frontdeskModulePath(route.path) : '/reservation'
   const target = router.resolve({ path, query: { tab: 'create-res', bookingCode } })
   window.open(target.href, '_blank', 'noopener')
 }
@@ -1004,8 +1089,8 @@ watch(pmsWorkspaceKey, async (nextKey, previousKey) => {
 onMounted(async () => {
   window.addEventListener('pms:report-template-saved', handleTemplateSaved)
   window.addEventListener('pagehide', flushWorkspaceSave)
-  window.addEventListener('pointerdown', closeCashierFilters, true)
-  window.addEventListener('keydown', closeCashierFilters)
+  window.addEventListener('pointerdown', closeReportDropdowns, true)
+  window.addEventListener('keydown', closeReportDropdowns)
   await reportStore.hydratePmsWorkspaces()
   if (!pageActive) return
   await fetchSystemDate()
@@ -1021,8 +1106,8 @@ onBeforeUnmount(() => {
   workspaceLoadGeneration += 1
   window.removeEventListener('pms:report-template-saved', handleTemplateSaved)
   window.removeEventListener('pagehide', flushWorkspaceSave)
-  window.removeEventListener('pointerdown', closeCashierFilters, true)
-  window.removeEventListener('keydown', closeCashierFilters)
+  window.removeEventListener('pointerdown', closeReportDropdowns, true)
+  window.removeEventListener('keydown', closeReportDropdowns)
 })
 </script>
 
@@ -1125,7 +1210,7 @@ onBeforeUnmount(() => {
               </template>
 
               <template v-else>
-                {{ parameter.label }} <span v-if="parameter.required" class="text-red-500">*</span>
+                {{ parameter.label }} <em v-if="parameter.required" class="not-italic text-red-500">*</em>
               </template>
 
               <div v-if="parameter.control === 'radio'" class="mt-1 flex flex-wrap items-center gap-4 text-xs font-normal text-[#000000D9]">
@@ -1138,20 +1223,43 @@ onBeforeUnmount(() => {
 
               <details
                 v-else-if="parameter.control === 'multi-select'"
+                data-report-dropdown="multi-select"
+                :data-dropdown-key="dropdownKey(activeTab, parameter)"
                 :data-cashier-filter="isCashierFilter(activeTab, parameter) ? parameter.name : null"
+                @toggle="handleDropdownToggle(activeTab, parameter, $event)"
                 class="relative mt-1 font-normal"
               >
-                <summary class="flex min-h-9 cursor-pointer list-none items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-[#000000D9]" :class="parameter.required ? 'input-required' : ''">
-                  <span class="truncate">{{ multiSelectLabel(activeTab, parameter) }}</span>
-                  <span class="ml-2 text-slate-400">▾</span>
+                <summary class="flex h-8 cursor-pointer list-none items-center justify-between gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs text-[#000000D9]" :class="parameter.required ? 'input-required' : ''">
+                  <span class="min-w-0 flex-1 truncate" :class="!activeTab.parameters[parameter.name]?.length ? 'text-[#A8B0BF]' : ''" :data-no-translate="parameter.options_source && activeTab.parameters[parameter.name]?.length ? '' : null">{{ multiSelectLabel(activeTab, parameter) }}</span>
+                  <span class="flex shrink-0 items-center gap-1.5">
+                    <button
+                      v-if="activeTab.parameters[parameter.name]?.length"
+                      type="button"
+                      title="Xóa lựa chọn"
+                      aria-label="Xóa lựa chọn"
+                      class="inline-flex h-4 w-4 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                      @click.stop.prevent="clearMultiSelect(activeTab, parameter)"
+                    >
+                      ×
+                    </button>
+                    <span class="text-slate-400">▾</span>
+                  </span>
                 </summary>
-                <div class="absolute z-30 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white p-2 shadow-lg">
-                  <div v-if="isCashierFilter(activeTab, parameter)" class="mb-1 flex flex-wrap gap-1">
+                <div class="absolute z-30 mt-1 max-h-72 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white p-2 shadow-lg">
+                  <input
+                    v-if="multiSelectOptions(activeTab, parameter).length > 5"
+                    v-model="dropdownSearch[dropdownKey(activeTab, parameter)]"
+                    type="text"
+                    placeholder="Tìm kiếm..."
+                    class="mb-1.5 h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-normal text-[#000000D9] placeholder:text-[#A8B0BF] outline-none focus:border-sky-400"
+                    @click.stop
+                  />
+                  <div class="mb-1.5 flex flex-wrap gap-1">
                     <button
                       type="button"
                       class="btn-pms-secondary h-8"
-                      :disabled="!cashierFilterValues(activeTab, parameter).length"
-                      @click="activeTab.parameters[parameter.name] = cashierFilterValues(activeTab, parameter)"
+                      :disabled="!multiSelectAllValues(activeTab, parameter).length"
+                      @click="activeTab.parameters[parameter.name] = multiSelectAllValues(activeTab, parameter)"
                     >
                       Chọn tất cả
                     </button>
@@ -1164,25 +1272,78 @@ onBeforeUnmount(() => {
                       Bỏ chọn tất cả
                     </button>
                   </div>
-                  <button
-                    v-if="activeTab.code === 'SERVICE_REVENUE_DETAIL' && parameter.name === 'p_services' && activeTab.parameters.p_services?.length"
-                    type="button"
-                    class="btn-pms-secondary mb-1 h-8 text-xs"
-                    @click="activeTab.parameters.p_services = []"
-                  >
-                    Xóa lựa chọn
-                  </button>
-                  <label v-for="option in multiSelectOptions(activeTab, parameter)" :key="option.value ?? option" class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-xs text-[#000000D9] hover:bg-slate-50">
+                  <label v-for="option in filteredParameterOptions(activeTab, parameter)" :key="option.value ?? option" class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-xs text-[#000000D9] hover:bg-slate-50">
                     <input v-model="activeTab.parameters[parameter.name]" type="checkbox" :value="option.value ?? option" class="h-3.5 w-3.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500" />
-                    <span>{{ option.label ?? option }}</span>
+                    <span :data-no-translate="parameter.options_source ? '' : null">{{ option.label ?? option }}</span>
                   </label>
-                  <div v-if="!multiSelectOptions(activeTab, parameter).length" class="px-2 py-1 text-xs text-slate-400">Không có dịch vụ</div>
+                  <div v-if="!filteredParameterOptions(activeTab, parameter).length" class="px-2 py-1 text-xs text-slate-400">Không tìm thấy dữ liệu</div>
                 </div>
               </details>
 
-              <select v-else-if="parameter.control === 'select'" v-model="activeTab.parameters[parameter.name]" :disabled="isParameterDisabled(activeTab, parameter)" @change="handleReportParameterChange(activeTab, parameter)" class="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400" :class="parameter.required ? 'input-required' : ''">
+              <details
+                v-else-if="isSearchableSelect(activeTab, parameter)"
+                data-report-dropdown="select"
+                :data-dropdown-key="dropdownKey(activeTab, parameter)"
+                @toggle="handleDropdownToggle(activeTab, parameter, $event)"
+                class="relative mt-1 font-normal"
+                :class="isParameterDisabled(activeTab, parameter) ? 'pointer-events-none opacity-60' : ''"
+              >
+                <summary
+                  class="flex h-8 cursor-pointer list-none items-center justify-between gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs text-[#000000D9]"
+                  :class="[
+                    parameter.required ? 'input-required' : '',
+                    isParameterDisabled(activeTab, parameter) ? 'cursor-not-allowed bg-slate-100 text-slate-400' : '',
+                  ]"
+                >
+                  <span class="min-w-0 flex-1 truncate" :class="isSelectEmpty(activeTab, parameter) ? 'text-[#A8B0BF]' : ''" :data-no-translate="parameter.options_source && !isSelectEmpty(activeTab, parameter) ? '' : null">{{ selectedSelectLabel(activeTab, parameter) }}</span>
+                  <span class="flex shrink-0 items-center gap-1.5">
+                    <button
+                      v-if="!isSelectEmpty(activeTab, parameter) && !isParameterDisabled(activeTab, parameter) && (!parameter.required || hasEmptySelectOption(activeTab, parameter))"
+                      type="button"
+                      title="Xóa lựa chọn"
+                      aria-label="Xóa lựa chọn"
+                      class="inline-flex h-4 w-4 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                      @click.stop.prevent="clearSelectValue(activeTab, parameter)"
+                    >
+                      ×
+                    </button>
+                    <span class="text-slate-400">▾</span>
+                  </span>
+                </summary>
+                <div class="absolute z-30 mt-1 max-h-72 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white p-2 shadow-lg">
+                  <input
+                    v-model="dropdownSearch[dropdownKey(activeTab, parameter)]"
+                    type="text"
+                    placeholder="Tìm kiếm..."
+                    class="mb-1.5 h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-normal text-[#000000D9] placeholder:text-[#A8B0BF] outline-none focus:border-sky-400"
+                    @click.stop
+                  />
+                  <button
+                    v-if="!hasEmptySelectOption(activeTab, parameter) && !dropdownSearch[dropdownKey(activeTab, parameter)]"
+                    type="button"
+                    class="flex w-full items-center rounded px-2 py-1.5 text-left text-xs text-[#000000D9] hover:bg-slate-50"
+                    :class="isSelectEmpty(activeTab, parameter) ? 'bg-sky-50 font-semibold text-sky-700' : ''"
+                    @click="chooseSelectOption(activeTab, parameter, '', $event)"
+                  >
+                    -- Chọn --
+                  </button>
+                  <button
+                    v-for="option in filteredParameterOptions(activeTab, parameter)"
+                    :key="option.value ?? option"
+                    type="button"
+                    class="flex w-full items-center rounded px-2 py-1.5 text-left text-xs text-[#000000D9] hover:bg-slate-50"
+                    :class="String(activeTab.parameters[parameter.name] ?? '') === String(option.value ?? option) ? 'bg-sky-50 font-semibold text-sky-700' : ''"
+                    @click="chooseSelectOption(activeTab, parameter, option.value ?? option, $event)"
+                  >
+                    <span class="truncate" :data-no-translate="parameter.options_source ? '' : null">{{ option.label ?? option }}</span>
+                  </button>
+                  <div v-if="!filteredParameterOptions(activeTab, parameter).length" class="px-2 py-1 text-xs text-slate-400">Không tìm thấy dữ liệu</div>
+                </div>
+              </details>
+
+              <select v-else-if="parameter.control === 'select'" v-model="activeTab.parameters[parameter.name]" :disabled="isParameterDisabled(activeTab, parameter)" @change="handleReportParameterChange(activeTab, parameter)" class="mt-1 h-8 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400" :class="parameter.required ? 'input-required' : ''">
                 <option v-if="!hasEmptySelectOption(activeTab, parameter)" value="">-- Chọn --</option>
-                <option v-for="option in activeTab.parameterOptions[parameter.name] || parameter.options || []" :key="option.value ?? option" :value="option.value ?? option">
+                <option v-for="option in selectOptions(activeTab, parameter)" :key="option.value ?? option" :value="option.value ?? option">
                   {{ option.label ?? option }}
                 </option>
               </select>

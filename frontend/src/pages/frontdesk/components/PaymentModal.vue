@@ -9,6 +9,11 @@ import { useUiStore } from '@/stores/ui-store'
 
 const props = defineProps({
   show: Boolean,
+  // Dòng 448: bộ phận thanh toán được chọn. Lễ tân chỉ có FO; module Quản lý cho chọn FO hoặc AC (kế toán hoàn tiền), mặc định FO.
+  departmentOptions: {
+    type: Array,
+    default: () => ['FO']
+  },
   bookingId: {
     type: [String, Number],
     default: ''
@@ -366,6 +371,7 @@ watch(() => props.show, (visible) => {
     errorMsg.value = ''
     addedPayments.value = []
     selectedBankAccount.value = ''
+    department.value = 'FO'
     dateStr.value = props.systemDate || todayDateStr()
     draftPaymentDate.value = dateStr.value
     paymentDateError.value = ''
@@ -528,7 +534,7 @@ const handleSubmit = async () => {
       open_time: timeStr.value,
       shift_id: workShift.value,
       currency: currency.value,
-      department_id: 'FO',
+      department_id: props.departmentOptions.includes(department.value) ? department.value : 'FO',
       ...(isZeroBalanceSettlement.value ? { zero_balance_close: true } : {})
     }
 
@@ -743,7 +749,7 @@ onBeforeUnmount(() => {
               <div class="min-w-0">
                 <label class="block font-semibold text-[#000000D9] mb-0.5 text-xs">Bộ phận</label>
                 <select v-model="department" class="h-8 box-border w-full px-1 bg-white border border-gray-300 rounded text-xs font-semibold focus:outline-none">
-                  <option value="FO">FO</option>
+                  <option v-for="code in departmentOptions" :key="code" :value="code">{{ code }}</option>
                 </select>
               </div>
             </div>

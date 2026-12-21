@@ -2039,7 +2039,8 @@ class PaymentController extends Controller
                     'department_id'     => $departmentId,
                     // Invoice settlement from the Front Desk is still a PMS
                     // payment row, so retain the FO/RC context.
-                    'outlet'            => in_array(strtoupper(trim((string) $departmentId)), ['FO', 'FRONTDESK', 'RECEPTION'], true) ? 'RC' : null,
+                    // Dòng 448: module Quản lý cho chọn bộ phận AC (kế toán hoàn tiền), vẫn là thanh toán PMS -> outlet RC.
+                    'outlet'            => in_array(strtoupper(trim((string) $departmentId)), ['FO', 'FRONTDESK', 'RECEPTION', 'AC'], true) ? 'RC' : null,
                     'payment_id'        => $settlementCode,
                     'invoice_id'        => $salesInvoice->id,
                     'shift'             => $paymentShift,

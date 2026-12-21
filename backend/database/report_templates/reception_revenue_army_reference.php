@@ -322,9 +322,9 @@ return new class
     table-layout: fixed;
     border-collapse: collapse;
     color: #111111;
-    font-family: 'Segoe UI', Arial, sans-serif;
-    font-size: 9px;
-    line-height: 1.25;
+    font-family: Roboto, Arial, sans-serif;
+    font-size: 8.5px;
+    line-height: 1.2;
 }
 .reception-revenue-army-table th,
 .reception-revenue-army-table td {

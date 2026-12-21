@@ -27,6 +27,7 @@ class ReportDatasetEnricher
 
     private readonly NationalityStatisticsDataAdapter $nationalityStatistics;
     private readonly ManagementRevenueStatisticsDataAdapter $managementRevenueStatistics;
+    private readonly RoomForecastDataAdapter $roomForecast;
 
     public function __construct(
         private readonly ArrivingRoomsSummaryService $arrivingRoomsSummary,
@@ -42,6 +43,7 @@ class ReportDatasetEnricher
         ?CompanyOccupancyDataAdapter $companyOccupancy = null,
         ?NationalityStatisticsDataAdapter $nationalityStatistics = null,
         ?ManagementRevenueStatisticsDataAdapter $managementRevenueStatistics = null,
+        ?RoomForecastDataAdapter $roomForecast = null,
     ) {
         $this->paidCompanyDebts = $paidCompanyDebts ?? new PaidCompanyDebtsDataAdapter();
         $this->salesInvoices = $salesInvoices ?? new SalesInvoicesDataAdapter();
@@ -53,6 +55,7 @@ class ReportDatasetEnricher
         $this->companyOccupancy = $companyOccupancy ?? new CompanyOccupancyDataAdapter();
         $this->nationalityStatistics = $nationalityStatistics ?? new NationalityStatisticsDataAdapter();
         $this->managementRevenueStatistics = $managementRevenueStatistics ?? new ManagementRevenueStatisticsDataAdapter();
+        $this->roomForecast = $roomForecast ?? new RoomForecastDataAdapter();
     }
 
     public function enrich(ReportDefinition $reportDefinition, array $data): array
@@ -118,6 +121,9 @@ class ReportDatasetEnricher
         if (in_array($code, ['STARLET_ROOM_FORECAST', 'RPT_STARLET_ROOM_FORECAST'], true)) {
             return $this->enrichStarletTotals($data);
         }
+        if (in_array($code, ['ROOM_FORECAST', 'RPT_ROOM_FORECAST'], true)) {
+            return $this->roomForecast->adapt($data);
+        }
 
         if (isset($data['room_type_summary'])) {
             return $data;
@@ -151,9 +157,16 @@ class ReportDatasetEnricher
         }
 
         $connection = config('database_domains.system_connection', 'mysql_system');
-        $names = DB::connection($connection)->table('users')
-            ->whereIn('username', $usernames)
-            ->pluck('name', 'username');
+        try {
+            if (! Schema::connection($connection)->hasTable('users')) {
+                return $data;
+            }
+            $names = DB::connection($connection)->table('users')
+                ->whereIn('username', $usernames)
+                ->pluck('name', 'username');
+        } catch (Throwable) {
+            return $data;
+        }
 
         foreach ($data['rows'] as &$row) {
             $username = (string) ($row['Username'] ?? '');
@@ -182,9 +195,16 @@ class ReportDatasetEnricher
         }
 
         $connection = config('database_domains.system_connection', 'mysql_system');
-        $names = DB::connection($connection)->table('users')
-            ->whereIn('username', $usernames)
-            ->pluck('name', 'username');
+        try {
+            if (! Schema::connection($connection)->hasTable('users')) {
+                return $data;
+            }
+            $names = DB::connection($connection)->table('users')
+                ->whereIn('username', $usernames)
+                ->pluck('name', 'username');
+        } catch (Throwable) {
+            return $data;
+        }
 
         foreach ($data['rows'] as &$row) {
             if (! empty($row['UserCN']) && isset($names[$row['UserCN']])) {
@@ -254,8 +274,12 @@ class ReportDatasetEnricher
             return $data;
         }
 
-        $roomTotal = 0.0;
-        $grandTotal = 0.0;
+        $preferredOrder = [
+            'Doanh Thu Phòng',
+            'Doanh Thu Giặt Ủi',
+            'Doanh Thu Dịch Vụ',
+        ];
+        $groupTotals = [];
 
         foreach ($data['rows'] ?? [] as $row) {
             $amount = $row['Amount'] ?? null;
@@ -263,17 +287,38 @@ class ReportDatasetEnricher
                 continue;
             }
 
-            $amount = (float) $amount;
-            $grandTotal += $amount;
-            if (strtoupper(trim((string) ($row['DisplayName'] ?? ''))) === 'ROOMREVENUE') {
-                $roomTotal += $amount;
+            $label = trim((string) ($row['NameVI'] ?? ''));
+            if ($label === '') {
+                $displayName = strtoupper(trim((string) ($row['DisplayName'] ?? '')));
+                $label = match ($displayName) {
+                    'ROOMREVENUE' => 'Doanh Thu Phòng',
+                    'LAUNDRYREVENUE' => 'Doanh Thu Giặt Ủi',
+                    default => 'Doanh Thu Dịch Vụ',
+                };
             }
+
+            $groupTotals[$label] = ($groupTotals[$label] ?? 0.0) + (float) $amount;
         }
 
-        $data['revenue_summary'] = [
-            ['GroupName' => 'Doanh Thu Phòng', 'TotalAmount' => round($roomTotal, 2)],
-            ['GroupName' => 'Doanh Thu Dịch Vụ', 'TotalAmount' => round($grandTotal - $roomTotal, 2)],
-        ];
+        $summary = [];
+        foreach ($preferredOrder as $label) {
+            if (array_key_exists($label, $groupTotals)) {
+                $summary[] = ['GroupName' => $label, 'TotalAmount' => round($groupTotals[$label], 2)];
+                unset($groupTotals[$label]);
+            }
+        }
+        foreach ($groupTotals as $label => $total) {
+            $summary[] = ['GroupName' => $label, 'TotalAmount' => round($total, 2)];
+        }
+
+        if ($summary === []) {
+            $summary = [
+                ['GroupName' => 'Doanh Thu Phòng', 'TotalAmount' => 0.0],
+                ['GroupName' => 'Doanh Thu Dịch Vụ', 'TotalAmount' => 0.0],
+            ];
+        }
+
+        $data['revenue_summary'] = $summary;
 
         return $data;
     }
@@ -286,6 +331,46 @@ class ReportDatasetEnricher
         } else {
             $data['parameters']['p_month_label'] = '';
         }
+
+        foreach ($data['rows'] as &$row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $sortOrder = trim((string) ($row['SortOrder'] ?? ''));
+            $isSectionHeader = $sortOrder !== '' && ! str_contains($sortOrder, '-');
+            $row['IsSectionHeader'] = $isSectionHeader ? 1 : 0;
+
+            if ($sortOrder === '3-1') {
+                $row['DateAmountDisplay'] = is_numeric($row['DateAmount'] ?? null)
+                    ? number_format((float) $row['DateAmount'], 2, '.', ',') . '%'
+                    : '0.00%';
+                $row['MonthAmountDisplay'] = is_numeric($row['MonthAmount'] ?? null)
+                    ? number_format((float) $row['MonthAmount'], 2, '.', ',') . '%'
+                    : '0.00%';
+                $row['PlanAmountDisplay'] = is_numeric($row['PlanAmount'] ?? null) && (float) $row['PlanAmount'] !== 0.0
+                    ? number_format((float) $row['PlanAmount'], 2, '.', ',') . '%'
+                    : '';
+            } elseif ($sortOrder === '6-2') {
+                $row['DateAmountDisplay'] = 'Đã hoàn tất';
+                $row['MonthAmountDisplay'] = '';
+                $row['PlanAmountDisplay'] = '';
+            } elseif ($isSectionHeader && ($row['DateAmount'] === null || (float) $row['DateAmount'] === 0.0) && ($row['MonthAmount'] === null || (float) $row['MonthAmount'] === 0.0) && ! in_array($sortOrder, ['1', '2'], true)) {
+                $row['DateAmountDisplay'] = '';
+                $row['MonthAmountDisplay'] = '';
+                $row['PlanAmountDisplay'] = '';
+            } else {
+                $row['DateAmountDisplay'] = is_numeric($row['DateAmount'] ?? null)
+                    ? number_format((float) $row['DateAmount'], 0, '.', ',')
+                    : '';
+                $row['MonthAmountDisplay'] = is_numeric($row['MonthAmount'] ?? null)
+                    ? number_format((float) $row['MonthAmount'], 0, '.', ',')
+                    : '';
+                $row['PlanAmountDisplay'] = is_numeric($row['PlanAmount'] ?? null) && (float) $row['PlanAmount'] !== 0.0
+                    ? number_format((float) $row['PlanAmount'], 0, '.', ',')
+                    : '';
+            }
+        }
+        unset($row);
 
         return $data;
     }

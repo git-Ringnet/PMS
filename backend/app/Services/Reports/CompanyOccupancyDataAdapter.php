@@ -2,6 +2,8 @@
 
 namespace App\Services\Reports;
 
+use Illuminate\Support\Facades\DB;
+
 final class CompanyOccupancyDataAdapter
 {
     public function adapt(array $result): array
@@ -20,8 +22,9 @@ final class CompanyOccupancyDataAdapter
 
             return $row;
         }, $result['rows'] ?? []);
-        $result['rows'] = $rows;
         $params = $result['parameters'] ?? [];
+        $rows = $this->withCompanyDrill($rows, $params);
+        $result['rows'] = $rows;
         $groupBy = strtoupper((string) ($params['p_group_by'] ?? 'COMPANY'));
         $isGrouped = ! in_array($groupBy, ['COMPANY', 'NONE', ''], true);
 
@@ -70,6 +73,7 @@ final class CompanyOccupancyDataAdapter
         foreach ([
             ['name' => 'RmRevenue', 'type' => 'number', 'nullable' => true],
             ['name' => 'Revenue', 'type' => 'number', 'nullable' => true],
+            ['name' => 'CompanyDrill', 'type' => 'string', 'nullable' => true],
         ] as $field) {
             if (! in_array($field['name'], $fieldNames, true)) {
                 $result['fields'][] = $field;
@@ -77,6 +81,69 @@ final class CompanyOccupancyDataAdapter
         }
 
         return $result;
+    }
+
+    /**
+     * Nhấp đúp mã công ty: mở Chi tiết công suất công ty theo công ty đang chọn,
+     * cùng kỳ và bộ lọc. Dòng nhóm theo ngày / thị trường / nguồn khách truyền
+     * thêm ngày / thị trường / nguồn của nhóm. Khách lẻ (không có công ty) không truyền.
+     */
+    private function withCompanyDrill(array $rows, array $params): array
+    {
+        $codes = array_values(array_unique(array_filter(array_map(
+            static fn (array $row): string => (string) ($row['CompanyCode'] ?? ''),
+            $rows
+        ))));
+        if ($codes === []) {
+            return $rows;
+        }
+        // Bộ lọc của báo cáo chi tiết chọn theo id; thủ tục nhận cả mã nên
+        // không tra được id (vd. chạy ngoài ứng dụng) thì truyền mã.
+        try {
+            $companyIds = DB::table('companies')->whereIn('code', $codes)->pluck('id', 'code')->all();
+            $marketIds = DB::table('markets')->pluck('id', 'code')->all();
+        } catch (\Throwable) {
+            $companyIds = array_combine($codes, $codes);
+            $marketIds = [];
+        }
+
+        return array_map(static function (array $row) use ($params, $companyIds, $marketIds): array {
+            $companyId = $companyIds[(string) ($row['CompanyCode'] ?? '')] ?? null;
+            if ($companyId === null || ($row['CompanyCode'] ?? '') === 'WALKIN') {
+                $row['CompanyDrill'] = '';
+
+                return $row;
+            }
+
+            $drill = [
+                'p_from_date' => $params['p_from_date'] ?? '',
+                'p_to_date' => $params['p_to_date'] ?? '',
+                'p_company' => $companyId,
+                'p_area' => $params['p_area'] ?? '',
+                'p_segment' => $params['p_segment'] ?? '',
+                'p_user_sale' => $params['p_user_sale'] ?? '',
+                'p_source_code' => $params['p_source_code'] ?? '',
+            ];
+            foreach (explode('|', (string) ($row['GroupHeaderId'] ?? '')) as $part) {
+                if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $part)) {
+                    $drill['p_from_date'] = $part;
+                    $drill['p_to_date'] = $part;
+                } elseif (str_starts_with($part, 'M:') && $part !== 'M:UNKNOWN') {
+                    $code = substr($part, 2);
+                    $drill['p_segment'] = $marketIds[$code] ?? $code;
+                } elseif (str_starts_with($part, 'S:') && $part !== 'S:UNKNOWN') {
+                    $drill['p_source_code'] = substr($part, 2);
+                }
+            }
+
+            $row['CompanyDrill'] = htmlspecialchars(
+                json_encode(['report' => 'COMPANY_OCCUPANCY_DETAIL', 'parameters' => $drill], JSON_UNESCAPED_UNICODE),
+                ENT_QUOTES,
+                'UTF-8'
+            );
+
+            return $row;
+        }, $rows);
     }
 }
 

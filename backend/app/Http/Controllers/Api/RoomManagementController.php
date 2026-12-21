@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Services\ActivityLogService;
 use App\Services\RoomManagementReportService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -25,10 +26,13 @@ class RoomManagementController extends Controller
     public function report(Request $request): JsonResponse
     {
         try {
-            return response()->json(['data' => $this->build($request)]);
+            $data = $this->build($request);
         } catch (\InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
+        $this->writeLog($request, $data, 'Xem');
+
+        return response()->json(['data' => $data]);
     }
 
     public function export(Request $request): JsonResponse|StreamedResponse
@@ -38,6 +42,8 @@ class RoomManagementController extends Controller
         } catch (\InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
+
+        $this->writeLog($request, $data, 'Xuất file');
 
         $sheet = ($spreadsheet = new Spreadsheet)->getActiveSheet();
         $sheet->setTitle($data['mode'] === 'revenue' ? 'Doanh thu' : 'Thong ke phong');
@@ -122,5 +128,28 @@ class RoomManagementController extends Controller
             $v['cmp_from'] ?? null,
             $v['cmp_to'] ?? null,
         );
+    }
+
+    /** Lịch sử thao tác: xem / xuất file (API GET nên middleware không tự ghi). */
+    private function writeLog(Request $request, array $data, string $verb): void
+    {
+        $date = fn (string $d) => Carbon::parse($d)->format('d-m-Y');
+        $from = $date($request->input('from'));
+        $to = $date($request->input('to'));
+        $name = $data['mode'] === 'revenue' ? 'Doanh thu' : 'Thống kê phòng';
+        $text = "{$verb} quản lý phòng: \"{$name}\" - Từ ngày {$from} - Đến ngày {$to}";
+        if (! empty($data['compare'])) {
+            $text .= " - So sánh {$date($data['compare']['from'])} ~ {$date($data['compare']['to'])}";
+        }
+        if ($data['mode'] === 'revenue' && $request->boolean('not_tax')) {
+            $text .= ' - DT không gồm thuế';
+        }
+
+        ActivityLogService::record('Report', $text, [
+            'force_screen' => 'Quản lý phòng',
+            'module' => 'reports',
+            'target_label' => $name,
+            'new_values' => ['parameters' => $request->only(['mode', 'from', 'to', 'cmp_from', 'cmp_to', 'not_tax'])],
+        ], $request);
     }
 }

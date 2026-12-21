@@ -681,7 +681,10 @@ class ReportDefinitionController extends Controller
             && array_key_exists('CheckoutBookingCode', $data['rows'][0] ?? []);
 
         return $this->renderer->render(
-            $this->markBookingReferences($template->content_html ?? '', $reportDefinition, $cashierCheckout),
+            $this->markCompanyDrill(
+                $this->markBookingReferences($template->content_html ?? '', $reportDefinition, $cashierCheckout),
+                $reportDefinition
+            ),
             $css,
             $data,
             [
@@ -691,6 +694,7 @@ class ReportDefinitionController extends Controller
                 'margin_bottom' => $template->margin_bottom,
                 'margin_left' => $template->margin_left,
                 'margin_right' => $template->margin_right,
+                'translation_scope' => \App\Services\TranslationService::templateScope($template->name),
             ]
         );
     }
@@ -702,30 +706,55 @@ class ReportDefinitionController extends Controller
      */
     private function markBookingReferences(string $html, ?ReportDefinition $reportDefinition = null, bool $cashierCheckout = false): string
     {
-        $fields = ['BookingId', 'BookingCode', 'BookingCode1', 'booking_code', 'CodeBooking', 'MaBooking', 'Booking'];
+        $fields = ['BookingId', 'BookingCode', 'BookingCode1', 'BookingCodeDisplay', 'booking_code', 'CodeBooking', 'MaBooking', 'Booking'];
         if ($reportDefinition?->code === 'BOOKING_LOG_BY_TIME') {
             $fields[] = 'BookingID';
         }
         $pattern = '/\{\{row\.(' . implode('|', $fields) . ')(?:\|[^}]*)?\}\}/';
+        $code = $reportDefinition?->code;
         $extraAttrs = match (true) {
-            $reportDefinition?->code === 'COMPANY_DEBT' => ' data-pms-target="checkout" data-pms-room="{{row.CheckoutRoomId}}" data-pms-room-no="{{row.Room}}"',
-            $cashierCheckout || $reportDefinition?->code === 'SERVICE_REVENUE_DETAIL' => ' data-pms-target="checkout" data-pms-room="{{row.CheckoutRoomId}}"',
+            $code === 'COMPANY_DEBT' => ' data-pms-target="checkout" data-pms-room="{{row.CheckoutRoomId}}" data-pms-room-no="{{row.Room}}"',
+            in_array($code, ['PAID_COMPANY_DEBTS', 'SUMMARY_SERVICE_INVOICES', 'UNPAID_SERVICE_BILLS'], true) => ' data-pms-target="checkout" data-pms-room="{{row.CheckoutRoomId}}"',
+            $cashierCheckout || $code === 'SERVICE_REVENUE_DETAIL' => ' data-pms-target="checkout" data-pms-room="{{row.CheckoutRoomId}}"',
             default => '',
         };
 
-        return preg_replace_callback($pattern, function (array $matches) use ($html, $extraAttrs, $cashierCheckout): string {
+        return preg_replace_callback($pattern, function (array $matches) use ($html, $extraAttrs, $cashierCheckout, $code): string {
             [$placeholder, $offset] = $matches[0];
             $before = substr($html, 0, $offset);
             $lastOpen = strrpos($before, '<');
             if ($lastOpen !== false && $lastOpen > (int) strrpos($before, '>')) {
                 return $placeholder;
             }
-            $reference = $matches[1][0] === 'Booking' ? 'BookingId' : $matches[1][0];
-            if ($cashierCheckout && $reference === 'MaBooking') {
+            $reference = in_array($matches[1][0], ['Booking', 'BookingCodeDisplay'], true) ? 'BookingId' : $matches[1][0];
+            if (($cashierCheckout && $reference === 'MaBooking')
+                || ($code === 'UNPAID_SERVICE_BILLS' && $reference === 'BookingId')) {
                 $reference = 'CheckoutBookingCode';
             }
 
             return '<span class="pms-booking-ref" data-pms-booking="{{row.' . $reference . '}}"' . $extraAttrs . '>' . $placeholder . '</span>';
+        }, $html, -1, $count, PREG_OFFSET_CAPTURE) ?? $html;
+    }
+
+    /**
+     * Công suất công ty: nhấp đúp mã công ty mở Chi tiết công suất công ty
+     * của đúng công ty đó (CompanyDrill do CompanyOccupancyDataAdapter dựng).
+     */
+    private function markCompanyDrill(string $html, ?ReportDefinition $reportDefinition): string
+    {
+        if ($reportDefinition?->code !== 'COMPANY_OCCUPANCY') {
+            return $html;
+        }
+
+        return preg_replace_callback('/\{\{row\.CompanyCode(?:\|[^}]*)?\}\}/', function (array $matches) use ($html): string {
+            [$placeholder, $offset] = $matches[0];
+            $before = substr($html, 0, $offset);
+            $lastOpen = strrpos($before, '<');
+            if ($lastOpen !== false && $lastOpen > (int) strrpos($before, '>')) {
+                return $placeholder;
+            }
+
+            return '<span class="pms-drill-ref" data-pms-drill="{{row.CompanyDrill}}">' . $placeholder . '</span>';
         }, $html, -1, $count, PREG_OFFSET_CAPTURE) ?? $html;
     }
 

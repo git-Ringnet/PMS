@@ -301,9 +301,9 @@ return new class
                     'level' => 1,
                     'className' => 'cashier-shift-subtotal',
                     'cells' => [
-                        ['id' => 'method_subtotal_label', 'type' => 'text', 'content' => 'Tổng', 'colspan' => 7, 'align' => 'right', 'style' => ['fontWeight' => 'bold', 'backgroundColor' => '#d9deea']],
+                        ['id' => 'method_subtotal_label', 'type' => 'text', 'content' => 'Tổng', 'colspan' => 8, 'align' => 'right', 'style' => ['fontWeight' => 'bold', 'backgroundColor' => '#d9deea']],
                         ['id' => 'method_subtotal_amount', 'type' => 'binding', 'binding' => 'group.sum.Amount', 'format' => 'number', 'colspan' => 1, 'align' => 'right', 'style' => ['fontWeight' => 'bold', 'backgroundColor' => '#d9deea']],
-                        ['id' => 'method_subtotal_blank', 'type' => 'text', 'content' => '', 'colspan' => 3, 'align' => 'left', 'style' => ['backgroundColor' => '#d9deea']],
+                        ['id' => 'method_subtotal_blank', 'type' => 'text', 'content' => '', 'colspan' => 2, 'align' => 'left', 'style' => ['backgroundColor' => '#d9deea']],
                     ],
                 ],
                 [
@@ -313,9 +313,9 @@ return new class
                     'level' => 0,
                     'className' => 'cashier-shift-subtotal',
                     'cells' => [
-                        ['id' => 'type_subtotal_label', 'type' => 'text', 'content' => '{{row.ShowDeposit}} Total', 'colspan' => 7, 'align' => 'right', 'style' => ['fontWeight' => 'bold', 'backgroundColor' => '#d9deea']],
+                        ['id' => 'type_subtotal_label', 'type' => 'text', 'content' => '{{row.ShowDeposit}} Total', 'colspan' => 8, 'align' => 'right', 'style' => ['fontWeight' => 'bold', 'backgroundColor' => '#d9deea']],
                         ['id' => 'type_subtotal_amount', 'type' => 'binding', 'binding' => 'group.sum.Amount', 'format' => 'number', 'colspan' => 1, 'align' => 'right', 'style' => ['fontWeight' => 'bold', 'backgroundColor' => '#d9deea']],
-                        ['id' => 'type_subtotal_blank', 'type' => 'text', 'content' => '', 'colspan' => 3, 'align' => 'left', 'style' => ['backgroundColor' => '#d9deea']],
+                        ['id' => 'type_subtotal_blank', 'type' => 'text', 'content' => '', 'colspan' => 2, 'align' => 'left', 'style' => ['backgroundColor' => '#d9deea']],
                     ],
                 ],
                 [
@@ -326,10 +326,10 @@ return new class
                     'className' => 'cashier-shift-grand-total',
                     'cells' => [
                         ['id' => 'grand_count', 'type' => 'text', 'content' => 'Tổng số: {{aggregate.rows.count}}', 'colspan' => 2, 'align' => 'left', 'style' => ['fontWeight' => 'bold', 'backgroundColor' => '#d1d5db']],
-                        ['id' => 'grand_empty_left', 'type' => 'text', 'content' => '', 'colspan' => 4, 'align' => 'left', 'style' => ['backgroundColor' => '#d1d5db']],
+                        ['id' => 'grand_empty_left', 'type' => 'text', 'content' => '', 'colspan' => 5, 'align' => 'left', 'style' => ['backgroundColor' => '#d1d5db']],
                         ['id' => 'grand_label', 'type' => 'text', 'content' => 'Tổng', 'colspan' => 1, 'align' => 'right', 'style' => ['fontWeight' => 'bold', 'backgroundColor' => '#d1d5db']],
                         ['id' => 'grand_amount', 'type' => 'binding', 'binding' => 'aggregate.rows.sum.Amount', 'format' => 'number', 'colspan' => 1, 'align' => 'right', 'style' => ['fontWeight' => 'bold', 'backgroundColor' => '#d1d5db']],
-                        ['id' => 'grand_empty_right', 'type' => 'text', 'content' => '', 'colspan' => 3, 'align' => 'left', 'style' => ['backgroundColor' => '#d1d5db']],
+                        ['id' => 'grand_empty_right', 'type' => 'text', 'content' => '', 'colspan' => 2, 'align' => 'left', 'style' => ['backgroundColor' => '#d1d5db']],
                     ],
                 ],
             ],
@@ -349,12 +349,26 @@ return new class
             $withoutCompany['columns'],
             static fn (array $column): bool => $column['field'] !== 'Company'
         ));
+        foreach ($withoutCompany['columns'] as &$column) {
+            if (($column['field'] ?? '') === 'GuestInfo') {
+                $column['width'] = '21%';
+            } elseif (($column['field'] ?? '') === 'Description') {
+                $column['width'] = '28%';
+            }
+        }
+        unset($column);
         foreach ($withoutCompany['grouping'] as &$group) {
             $group['headerCells'][0]['colspan']--;
         }
         unset($group);
         foreach ($withoutCompany['customRows'] as &$row) {
-            $row['cells'][array_key_last($row['cells'])]['colspan']--;
+            foreach ($row['cells'] as &$cell) {
+                if (in_array($cell['id'] ?? '', ['method_subtotal_label', 'type_subtotal_label', 'grand_empty_left'], true)) {
+                    $cell['colspan']--;
+                    break;
+                }
+            }
+            unset($cell);
         }
         unset($row);
 
@@ -417,26 +431,30 @@ return new class
     public function css(): string
     {
         return <<<'CSS'
-body { font-family: Arial, Helvetica, sans-serif; color: #111827; font-size: 10px; }
+/* pms-number-format:legacy-comma */
+body { font-family: Roboto, "DejaVu Sans", sans-serif; color: #111827; font-size: 12px; }
 .report-header-band { width: 100%; margin-bottom: 5px; }
 .hotel-logo img { max-width: 140px; max-height: 55px; object-fit: contain; }
-.hotel-information { text-align: right; font-size: 9px; line-height: 1.35; }
+.hotel-information { text-align: right; font-size: 12px; line-height: 1.35; }
 .cashier-shift-divider { border: 0; border-top: 1px solid #111111; margin: 3px 0 7px; }
 .cashier-shift-title { text-align: center; font-size: 17px; font-weight: bold; margin: 2px 0 5px; }
-.cashier-shift-filter-summary { display: flex; justify-content: center; gap: 24px; flex-wrap: wrap; font-size: 9.5px; margin: 4px 0 12px; }
+.cashier-shift-filter-summary { display: flex; justify-content: center; gap: 24px; flex-wrap: wrap; font-size: 12px; margin: 4px 0 12px; }
 .cashier-shift-section-title { text-align: center; font-size: 14px; font-weight: bold; margin: 18px 0 8px; }
-.cashier-shift-main-table, .cashier-shift-summary-table { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 0 auto 8px; }
-.cashier-shift-main-table { font-size: 9.5px; }
-.cashier-shift-summary-table { font-size: 9.5px; }
+.cashier-shift-main-table, .cashier-shift-summary-table { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 0 auto 8px; font-size: 12px; }
 .cashier-shift-main-table th, .cashier-shift-main-table td,
-.cashier-shift-summary-table th, .cashier-shift-summary-table td { border: 1px solid #aeb5c0; padding: 4px 5px; vertical-align: middle; overflow-wrap: anywhere; }
-.cashier-shift-main-table thead th, .cashier-shift-summary-table thead th { background: #d9deea; color: #111827; font-weight: bold; text-align: center; }
-.cashier-shift-main-table .pms-group-header td { background: #f3f4f6; font-size: 10px; }
+.cashier-shift-summary-table th, .cashier-shift-summary-table td { border: 1px solid #aeb5c0; padding: 4px 5px; vertical-align: middle; overflow-wrap: anywhere; font-size: 12px !important; }
+.cashier-shift-main-table thead th, .cashier-shift-summary-table thead th { background: #d9deea; color: #111827; font-weight: bold; text-align: center; vertical-align: middle; }
+.cashier-shift-main-table .pms-group-header td { background: #f3f4f6; font-size: 12px; }
 .cashier-shift-main-table .pms-subgroup-header td { background: #ffffff; }
 .cashier-shift-main-table .cashier-shift-subtotal td { background: #d9deea; }
+.cashier-shift-main-table .cashier-shift-subtotal td:nth-child(1),
+.cashier-shift-main-table .cashier-shift-subtotal td:nth-child(2),
+.cashier-shift-main-table .cashier-shift-grand-total td:nth-child(3),
+.cashier-shift-main-table .cashier-shift-grand-total td:nth-child(4),
+.cashier-shift-summary-table .cashier-shift-grand-total td:not(:first-child) { text-align: right; }
 .cashier-shift-main-table .cashier-shift-grand-total td,
 .cashier-shift-summary-table .cashier-shift-grand-total td { background: #d1d5db; font-weight: bold; }
-.cashier-shift-signatures { display: flex; justify-content: space-between; margin: 26px 0 0; text-align: center; page-break-inside: avoid; }
+.cashier-shift-signatures { display: flex; justify-content: space-between; margin: 26px 0 0; text-align: center; font-size: 12px; page-break-inside: avoid; }
 .cashier-shift-signatures > div { width: 30%; }
 @media print { thead { display: table-header-group; } tr { break-inside: avoid; } }
 CSS;

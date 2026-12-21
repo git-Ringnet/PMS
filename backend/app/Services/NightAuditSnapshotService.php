@@ -103,11 +103,7 @@ class NightAuditSnapshotService
             $q->whereNull('room_number')->orWhere('room_number', 'not like', '0%');
         })->count();
 
-        $totalOOO = RoomLock::where('lock_type', 'OOO')
-            ->where('is_active', 1)
-            ->whereDate('start_date', '<=', $dateStr)
-            ->whereDate('end_date', '>=', $dateStr)
-            ->count();
+        $totalOOO = $this->countOooRoomsForDate($dateStr);
 
         $hotelRAV = max(1, $totalPhysicalRooms - $totalOOO);
 
@@ -393,6 +389,11 @@ class NightAuditSnapshotService
                 'guest_qty' => 0,
                 'room_night' => 0,
                 'guest_night' => 0,
+                // Số khách báo cáo chỉ tính người lớn; trẻ em (gồm em bé) để riêng.
+                'adult_qty' => 0,
+                'child_qty' => 0,
+                'adult_night' => 0,
+                'child_night' => 0,
                 'foc_room_nights' => 0,
                 'hu_room_nights' => 0,
                 'room_revenue' => 0.0,
@@ -447,6 +448,8 @@ class NightAuditSnapshotService
                 $group['room_night']++;
                 $guests = (int) ($bill->rnb_adult ?? $bill->booking_room_adults ?? 0) + (int) ($bill->rnb_child ?? $bill->booking_room_children ?? 0);
                 $group['guest_night'] += $guests;
+                $group['adult_night'] += (int) ($bill->rnb_adult ?? $bill->booking_room_adults ?? 0);
+                $group['child_night'] += (int) ($bill->rnb_child ?? $bill->booking_room_children ?? 0) + (int) ($bill->booking_room_babies ?? 0);
                 $rateCode = strtoupper((string) ($bill->rnb_rate_code ?? ''));
                 if ($rateCode === 'HU') {
                     $group['hu_room_nights']++;
@@ -459,6 +462,8 @@ class NightAuditSnapshotService
                     $group['room_ids'][$bill->booking_room_id] = true;
                     $group['room_qty']++;
                     $group['guest_qty'] += (int) ($bill->booking_room_adults ?? 0) + (int) ($bill->booking_room_children ?? 0) + (int) ($bill->booking_room_babies ?? 0);
+                    $group['adult_qty'] += (int) ($bill->booking_room_adults ?? 0);
+                    $group['child_qty'] += (int) ($bill->booking_room_children ?? 0) + (int) ($bill->booking_room_babies ?? 0);
                 }
             }
             unset($group);
@@ -749,15 +754,11 @@ class NightAuditSnapshotService
             $q->whereNull('room_number')->orWhere('room_number', 'not like', '0%');
         })->count();
 
-        $oooRoom = RoomLock::where('lock_type', 'OOO')
-            ->where('is_active', 1)
-            ->whereDate('start_date', '<=', $dateStr)
-            ->whereDate('end_date', '>=', $dateStr)
-            ->count();
+        $oooRoom = $this->countOooRoomsForDate($dateStr);
 
-        $roomAvailable = max(1, $totalPhysicalRooms - $oooRoom);
-        $percentOccupancy = round(($occRooms / $roomAvailable) * 100, 4);
-        $percentOccupancy2 = round((max(0, $occRooms - $houseUse - $focAll) / $roomAvailable) * 100, 4);
+        $roomAvailable = max(0, $totalPhysicalRooms - $oooRoom);
+        $percentOccupancy = $roomAvailable > 0 ? round(($occRooms / $roomAvailable) * 100, 4) : 0;
+        $percentOccupancy2 = $roomAvailable > 0 ? round((max(0, $occRooms - $houseUse - $focAll) / $roomAvailable) * 100, 4) : 0;
 
         NightAuditRoomSalesForecastSnapshot::create([
             'night_audit_run_id'  => $run->id,
@@ -831,12 +832,7 @@ class NightAuditSnapshotService
             $inventory = $classRooms->count();
 
             // OOO locks cho loại phòng này
-            $ooo = RoomLock::whereIn('room_number', $classRooms)
-                ->where('lock_type', 'OOO')
-                ->where('is_active', 1)
-                ->whereDate('start_date', '<=', $dateStr)
-                ->whereDate('end_date', '>=', $dateStr)
-                ->count();
+            $ooo = $this->countOooRoomsForDate($dateStr, $classRooms);
 
             $available = max(0, $inventory - $ooo);
 
@@ -876,6 +872,90 @@ class NightAuditSnapshotService
         }
 
         return count($records);
+    }
+
+    /**
+     * Đếm số phòng vật lý bị khóa OOO (distinct room_number) cho một ngày đóng sổ,
+     * đối chiếu legacy func_058. Giữ các bản ghi vừa được Night Audit tự động mở khóa
+     * (is_active = 2, status = 'Done', unlock_username = 'system') vì phòng vẫn bị khóa
+     * trong đêm đang chốt; loại các phòng mở khóa thủ công sớm trước FrmOOO_DefineLockByTime.
+     */
+    private function countOooRoomsForDate(string $dateStr, ?iterable $roomNumbers = null): int
+    {
+        $roomNumberList = null;
+        if ($roomNumbers !== null) {
+            $roomNumberList = [];
+            foreach ($roomNumbers as $roomNumber) {
+                if ($roomNumber !== null && $roomNumber !== '') {
+                    $roomNumberList[] = (string) $roomNumber;
+                }
+            }
+            if ($roomNumberList === []) {
+                return 0;
+            }
+        }
+
+        $rawCutoff = trim((string) (DB::table('hotel_configs')
+            ->whereRaw('LOWER(name) = ?', ['frmooo_definelockbytime'])
+            ->value('value') ?? ''));
+        $cutoffTime = '23:59:00';
+        if (preg_match('/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/', $rawCutoff, $matches)) {
+            $hour = (int) $matches[1];
+            $minute = (int) $matches[2];
+            $second = isset($matches[3]) ? (int) $matches[3] : 0;
+            if ($hour >= 0 && $hour <= 23 && $minute >= 0 && $minute <= 59 && $second >= 0 && $second <= 59) {
+                $cutoffTime = sprintf('%02d:%02d:%02d', $hour, $minute, $second);
+            }
+        }
+
+        $query = DB::table('room_locks')
+            ->join('rooms', 'rooms.room_number', '=', 'room_locks.room_number')
+            ->whereRaw('COALESCE(rooms.is_internal, 0) = 0')
+            ->whereNotNull('rooms.room_number')
+            ->where('rooms.room_number', 'not like', '0%')
+            ->whereRaw("UPPER(COALESCE(room_locks.lock_type, '')) = 'OOO'")
+            ->whereRaw("LOWER(COALESCE(room_locks.status, '')) NOT IN ('cancelled', 'canceled')")
+            ->whereNotNull('room_locks.start_date')
+            ->whereNotNull('room_locks.end_date')
+            ->whereRaw('DATE(room_locks.start_date) <= ?', [$dateStr])
+            ->whereRaw('DATE(room_locks.end_date) >= ?', [$dateStr])
+            ->where(static function ($q) use ($dateStr, $cutoffTime): void {
+                $q->where('room_locks.is_active', RoomLock::STATUS_ACTIVE)
+                    ->orWhere(static function ($closed) use ($dateStr, $cutoffTime): void {
+                        $closed->where(static function ($statusQuery): void {
+                            $statusQuery->whereIn('room_locks.is_active', [0, RoomLock::STATUS_UNLOCKED])
+                                ->orWhereRaw("LOWER(COALESCE(room_locks.status, '')) IN ('done', '2', 'unlocked')");
+                        })->where(static function ($keepQuery) use ($dateStr, $cutoffTime): void {
+                            // Auto-unlocked by Night Audit during the same closing run
+                            $keepQuery->where(static function ($systemUnlock): void {
+                                $systemUnlock->whereRaw("LOWER(COALESCE(room_locks.unlock_username, '')) = 'system'")
+                                    ->whereRaw("LOWER(COALESCE(room_locks.status, '')) = 'done'")
+                                    ->where('room_locks.is_active', RoomLock::STATUS_UNLOCKED);
+                            })->orWhere(static function ($otherClosed) use ($dateStr, $cutoffTime): void {
+                                // Manually unlocked (with unlocked_at) or legacy imported SP4001 Status=2 (unlocked_at IS NULL)
+                                $otherClosed->where(static function ($unlockCheck) use ($dateStr, $cutoffTime): void {
+                                    $unlockCheck->whereNull('room_locks.unlocked_at')
+                                        ->orWhereRaw('DATE(room_locks.unlocked_at) > ?', [$dateStr])
+                                        ->orWhere(static function ($sameDay) use ($dateStr, $cutoffTime): void {
+                                            $sameDay->whereRaw('DATE(room_locks.unlocked_at) = ?', [$dateStr])
+                                                ->whereRaw('TIME(room_locks.unlocked_at) >= ?', [$cutoffTime]);
+                                        });
+                                })->where(static function ($endCheck) use ($dateStr, $cutoffTime): void {
+                                    $endCheck->whereNotNull('room_locks.unlocked_at')
+                                        ->orWhereRaw('DATE(room_locks.end_date) > ?', [$dateStr])
+                                        ->orWhereRaw("TIME(room_locks.end_date) = '00:00:00'")
+                                        ->orWhereRaw('TIME(room_locks.end_date) >= ?', [$cutoffTime]);
+                                });
+                            });
+                        });
+                    });
+            });
+
+        if ($roomNumberList !== null) {
+            $query->whereIn('room_locks.room_number', $roomNumberList);
+        }
+
+        return (int) $query->distinct('room_locks.room_number')->count('room_locks.room_number');
     }
 
     /**

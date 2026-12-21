@@ -6,6 +6,7 @@ import {
   normalizeText,
   onDictionaryChange,
   refreshDictionary,
+  setActiveScope,
   toSource,
   translateText
 } from './i18n-dictionary'
@@ -31,12 +32,22 @@ let observer = null
 let editAllowed = false
 
 export const isEditMode = ref(false)
-export const editorState = reactive({ open: false, source: '', area: '', route: '', anchor: null, notice: '' })
+export const editorState = reactive({
+  open: false, source: '', area: '', route: '', anchor: null, notice: '',
+  // Task 524: bản dịch sửa tại chỗ mặc định chỉ lưu cho màn hình đang mở
+  scope: '', scopeLabel: '', globalOnly: false
+})
 
 // ─── Dịch DOM ──────────────────────────────────────────────────────────────
 
 function isSkipped(el) {
   return !el || !!el.closest(SKIP_SELECTOR)
+}
+
+// Thanh tiêu đề / menu dùng chung mọi màn hình → chỉ dùng bản dịch chung
+const SHARED_CHROME_SELECTOR = 'header, nav, [data-i18n-shared]'
+function usesScreenScope(el) {
+  return !el.closest(SHARED_CHROME_SELECTOR)
 }
 
 function processText(node) {
@@ -51,7 +62,7 @@ function processText(node) {
   }
 
   const src = ownWrite ? state.src : raw
-  const out = translateText(src)
+  const out = translateText(src, usesScreenScope(parent))
   if (out != null) {
     // <option> không có value thì trình duyệt lấy chữ hiển thị làm giá trị (v-model, submit form)
     // → giữ giá trị là chữ gốc, chỉ đổi chữ hiển thị
@@ -77,7 +88,7 @@ function processAttrs(el) {
     const state = states[attr]
     const ownWrite = state && raw === state.out
     const src = ownWrite ? state.src : raw
-    const out = translateText(src)
+    const out = translateText(src, usesScreenScope(el))
     if (out != null) {
       states[attr] = { src, out }
       attrState.set(el, states)
@@ -128,6 +139,7 @@ function shouldRun() {
 /** Bật/tắt theo dõi DOM tùy theo có từ điển / chế độ dịch, rồi dịch lại toàn màn hình. */
 function sync() {
   if (!document.body) return
+  setActiveScope(screenScope())
   if (shouldRun() && !observer) {
     observer = new MutationObserver(onMutations)
     observer.observe(document.body, {
@@ -184,6 +196,21 @@ export function describeArea(el) {
 
 function currentRoute() {
   return location.pathname + location.search
+}
+
+/**
+ * Phạm vi bản dịch riêng của màn hình đang mở: đường dẫn + tab (vd screen:/frontdesk?tab=checkout).
+ * Các tham số khác (mã booking, id...) không tính, để cùng một màn hình luôn cùng một phạm vi.
+ */
+export function screenScope() {
+  const tab = new URLSearchParams(location.search).get('tab')
+  return 'screen:' + location.pathname + (tab ? `?tab=${tab}` : '')
+}
+
+/** Gọi sau mỗi lần đổi màn hình (router.afterEach): đổi phạm vi thì dịch lại theo bản dịch riêng của màn hình mới. */
+export function refreshScreenScope() {
+  if (!installed || !document.body) return
+  if (setActiveScope(screenScope()) && observer) walk(document.body)
 }
 
 // ─── Ghi nhận chữ & vị trí (chỉ người có quyền sửa bản dịch) ─────────────────
@@ -324,6 +351,9 @@ export function openEditor(source, el) {
   editorState.source = source
   editorState.area = el ? describeArea(el) : ''
   editorState.route = currentRoute()
+  editorState.globalOnly = !!el && !usesScreenScope(el)
+  editorState.scope = editorState.globalOnly ? '' : screenScope()
+  editorState.scopeLabel = pageLabel()
   editorState.anchor = el ? el.getBoundingClientRect().toJSON() : null
   editorState.open = true
 }

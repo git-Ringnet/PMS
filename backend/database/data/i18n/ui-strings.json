@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-17T10:24:50.689Z",
- "count": 6523,
+ "generated_at": "2026-12-18T07:37:02.507Z",
+ "count": 6534,
  "items": [
   {
    "source": "- Bảo mật nâng cao",
@@ -399,16 +399,6 @@
    ]
   },
   {
-   "source": "-- Chọn dịch vụ --",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Báo cáo quản lý › ReportsPage",
-     "route": "/reports"
-    }
-   ]
-  },
-  {
    "source": "-- Chọn Kho Đích --",
    "is_pattern": false,
    "locations": [
@@ -586,6 +576,10 @@
    "source": "-- Tất cả --",
    "is_pattern": false,
    "locations": [
+    {
+     "area": "Báo cáo quản lý › ReportsPage",
+     "route": "/reports"
+    },
     {
      "area": "Cấu hình hệ thống › ActivityLogTab",
      "route": "/system"
@@ -2805,6 +2799,16 @@
    ]
   },
   {
+   "source": "🖥 Dịch riêng ở {0} nơi: {1}",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › LanguageTab",
+     "route": "/system"
+    }
+   ]
+  },
+  {
    "source": "🗑 Xóa",
    "is_pattern": false,
    "locations": [
@@ -3368,6 +3372,10 @@
    "source": "Áp dụng cho",
    "is_pattern": false,
    "locations": [
+    {
+     "area": "Dùng chung › TranslationEditor",
+     "route": "/frontdesk"
+    },
     {
      "area": "F&B › BulkEditOutletActiveModal",
      "route": "/fnb"
@@ -9553,6 +9561,16 @@
    ]
   },
   {
+   "source": "Chỉ màn hình này",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Dùng chung › TranslationEditor",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "chi nhánh",
    "is_pattern": false,
    "locations": [
@@ -12679,12 +12697,32 @@
    ]
   },
   {
+   "source": "Chữ này đang có bản dịch riêng ở {0} màn hình khác, các màn hình đó không đổi theo bản dịch chung.",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Dùng chung › TranslationEditor",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Chữ thường",
    "is_pattern": false,
    "locations": [
     {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Chữ trên thanh tiêu đề / menu dùng chung cho mọi màn hình nên bản dịch áp dụng toàn hệ thống.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Dùng chung › TranslationEditor",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -15261,6 +15299,10 @@
      "route": "/reports"
     },
     {
+     "area": "Báo cáo quản lý › ReportsPageWorkspace.test",
+     "route": "/reports"
+    },
+    {
      "area": "Đặt phòng › CreateRegistrationPage",
      "route": "/reservation"
     }
@@ -15377,6 +15419,16 @@
     {
      "area": "Cấu hình › CompanyTab",
      "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Công ty TNHH Du lịch HKT",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › ReportsPageWorkspace.test",
+     "route": "/reports"
     }
    ]
   },
@@ -15759,6 +15811,16 @@
     {
      "area": "Buồng phòng › OperationHistoryTab",
      "route": "/housekeeping"
+    }
+   ]
+  },
+  {
+   "source": "Ctrl+Enter để lưu.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Dùng chung › TranslationEditor",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -16537,6 +16599,10 @@
     {
      "area": "Lễ tân › FilterServiceModal",
      "route": "/frontdesk"
+    },
+    {
+     "area": "Báo cáo quản lý › ReportsPageWorkspace.test",
+     "route": "/reports"
     },
     {
      "area": "Đặt phòng › BookingPrintPreviewModal",
@@ -25963,6 +26029,10 @@
     {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
+    },
+    {
+     "area": "Báo cáo quản lý › ReportsPageWorkspace.test",
+     "route": "/reports"
     }
    ]
   },
@@ -26207,6 +26277,10 @@
     {
      "area": "Buồng phòng › SearchInvoiceTab",
      "route": "/housekeeping"
+    },
+    {
+     "area": "Báo cáo quản lý › ReportsPageWorkspace.test",
+     "route": "/reports"
     },
     {
      "area": "Thông báo hệ thống › menu-screens",
@@ -31789,10 +31863,6 @@
     {
      "area": "Lễ tân › FilterServiceModal",
      "route": "/frontdesk"
-    },
-    {
-     "area": "Báo cáo quản lý › ReportsPage",
-     "route": "/reports"
     }
    ]
   },
@@ -35645,6 +35715,10 @@
     {
      "area": "Lễ tân › TransferServiceModal",
      "route": "/frontdesk"
+    },
+    {
+     "area": "Báo cáo quản lý › ReportsPage",
+     "route": "/reports"
     }
    ]
   },
@@ -39475,6 +39549,16 @@
    ]
   },
   {
+   "source": "Lưu bản dịch cho",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › LanguageTab",
+     "route": "/system"
+    }
+   ]
+  },
+  {
    "source": "Lưu bảng",
    "is_pattern": false,
    "locations": [
@@ -42265,6 +42349,16 @@
     {
      "area": "Cấu hình › DesignTemplateTab",
      "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Mẫu in & Báo cáo",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › LanguageTab",
+     "route": "/system"
     }
    ]
   },
@@ -48603,7 +48697,17 @@
    ]
   },
   {
-   "source": "Ô để trống sẽ dùng chữ mặc định (chữ mờ trong ô). Ctrl+Enter để lưu.",
+   "source": "Ô để trống sẽ dùng bản dịch chung của hệ thống (chữ mờ trong ô).",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Dùng chung › TranslationEditor",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Ô để trống sẽ dùng chữ mặc định (chữ mờ trong ô).",
    "is_pattern": false,
    "locations": [
     {
@@ -52255,6 +52359,16 @@
     {
      "area": "Cấu hình › SystemDefinition",
      "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Riêng mẫu này",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình hệ thống › LanguageTab",
+     "route": "/system"
     }
    ]
   },
@@ -56433,6 +56547,10 @@
     {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
+    },
+    {
+     "area": "Báo cáo quản lý › ReportsPageWorkspace.test",
+     "route": "/reports"
     }
    ]
   },
@@ -56748,6 +56866,10 @@
     },
     {
      "area": "Báo cáo quản lý › DashboardOverview",
+     "route": "/reports"
+    },
+    {
+     "area": "Báo cáo quản lý › ReportsPageWorkspace.test",
      "route": "/reports"
     },
     {
@@ -63303,6 +63425,10 @@
      "route": "/reports"
     },
     {
+     "area": "Báo cáo quản lý › ReportsPageWorkspace.test",
+     "route": "/reports"
+    },
+    {
      "area": "Cấu hình hệ thống › LanguageTab",
      "route": "/system"
     }
@@ -63667,6 +63793,10 @@
     {
      "area": "Lễ tân › DayCloseNoshowTab",
      "route": "/frontdesk"
+    },
+    {
+     "area": "Báo cáo quản lý › ReportsPageWorkspace.test",
+     "route": "/reports"
     },
     {
      "area": "Đặt phòng › PrintServiceSelectModal",
@@ -64575,6 +64705,16 @@
     {
      "area": "Đặt phòng › SpecialRequestsModal",
      "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Tìm kiếm...",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › ReportsPage",
+     "route": "/reports"
     }
    ]
   },
@@ -65535,6 +65675,20 @@
     {
      "area": "Đặt phòng › BookingNotificationsModal",
      "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Toàn hệ thống",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Dùng chung › TranslationEditor",
+     "route": "/frontdesk"
+    },
+    {
+     "area": "Cấu hình hệ thống › LanguageTab",
+     "route": "/system"
     }
    ]
   },

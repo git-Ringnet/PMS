@@ -24,13 +24,16 @@ class DayUseRoomsReportTest extends TestCase
         $this->assertStringNotContainsString('ALTER TABLE booking_rooms', $migration);
     }
 
-    public function test_template_exposes_three_guest_columns_and_day_groups(): void
+    public function test_template_exposes_unified_guest_column_and_day_groups(): void
     {
         $template = require database_path('report_templates/day_use_rooms_reference.php');
         $html = $template->html();
 
-        foreach (['BÁO CÁO PHÒNG Ở TRONG NGÀY (DAY USE)', 'Người lớn', 'Em bé', 'Trẻ em', 'ArrivalDateSort', 'group.sum.Baby'] as $text) {
+        foreach (['BÁO CÁO PHÒNG Ở TRONG NGÀY (DAY USE)', 'N.Lớn/T.Em', 'row.AdultChild', 'ArrivalDateSort', 'ArrivalDateOnly', 'aggregate.rows.sum.ChildTotal', '<tfoot>'] as $text) {
             $this->assertStringContainsString($text, $html);
+        }
+        foreach (['Người lớn', 'Em bé', 'Trẻ em', 'aggregate.rows.sum.Baby'] as $removed) {
+            $this->assertStringNotContainsString($removed, $html);
         }
     }
 
@@ -54,11 +57,11 @@ class DayUseRoomsReportTest extends TestCase
             'report' => ['generated_by' => 'tester', 'generated_at' => '07/09/2026'],
             'parameters' => ['p_from_date' => '01/09/2026', 'p_to_date' => '07/09/2026'],
             'rows' => [
-                ['STT' => 1, 'BookingId' => 'GAL120', 'Company' => 'BINH DOAN 15', 'Room' => '802', 'RoomType' => 'FOV', 'ArrivalDate' => '02/09/2026 - 16:18', 'DepartureDate' => '02/09/2026 - 16:23', 'Adult' => 3, 'Baby' => 1, 'Child' => 2, 'Rate' => 500000, 'Note' => '', 'RentalRoomId' => 'BR120', 'ArrivalDateSort' => '2026-09-02', 'PeriodGroup' => 'all'],
+                ['BookingId' => 'GAL120', 'Company' => 'BINH DOAN 15', 'Room' => '802', 'RoomType' => 'FOV', 'ArrivalDate' => '02/09/2026 - 16:18', 'DepartureDate' => '02/09/2026 - 16:23', 'Adult' => 3, 'Baby' => 1, 'Child' => 2, 'ChildTotal' => 3, 'AdultChild' => '3/3', 'Rate' => 500000, 'Note' => '', 'RentalRoomId' => 'BR120', 'ArrivalDateSort' => '2026-09-02', 'ArrivalDateOnly' => '02/09/2026', 'PeriodGroup' => 'all'],
             ],
         ]);
 
-        foreach (['GAL120', 'BINH DOAN 15', '500.000', 'Người lớn', 'Em bé', 'Trẻ em'] as $text) {
+        foreach (['GAL120', 'BINH DOAN 15', '500.000', 'N.Lớn/T.Em', '3/3'] as $text) {
             $this->assertStringContainsString($text, $rendered);
         }
         $this->assertStringNotContainsString('{{row.', $rendered);

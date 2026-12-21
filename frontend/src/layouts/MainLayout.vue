@@ -532,12 +532,13 @@ onUnmounted(() => {
   }
 })
 
+// Dòng 448: module Quản lý mở báo cáo trong tab "Báo Cáo" (như /manage/report của hệ thống cũ)
 const reportRoute = (context, code) => context === 'management'
-  ? `/reports?report=${encodeURIComponent(code)}`
+  ? `/reports?tab=reports&report=${encodeURIComponent(code)}`
   : `/${context}?tab=reports&report=${encodeURIComponent(code)}`
 
 const reportModuleRoute = (context) => context === 'management'
-  ? '/reports'
+  ? '/reports?tab=reports'
   : `/${context}?tab=reports`
 
 const reportMenuItem = (context, item) => item.type === 'group'
@@ -600,11 +601,35 @@ const buildDynamicReportMenu = (context = null) => {
   }
 }
 
+// Dòng 448: module Báo cáo quản lý hiển thị mỗi danh mục cấp 1 (Cấu hình menu báo cáo › Báo Cáo Quản Lý)
+// thành một menu trên cùng như hệ thống cũ: BÁO CÁO DOANH THU / BÁO CÁO THỐNG KÊ / BÁO CÁO HỦY/XÓA / QUẢN LÝ.
+const buildManagementReportMenus = () => {
+  const menu = buildDynamicReportMenu('management')
+  const items = menu.dropdown || []
+  if (!items.some(item => item.type === 'group')) return [menu]
+  return items.map((item, index) => item.type === 'group'
+    ? {
+        key: `management-report-group-${index}`,
+        name: String(item.name || '').toLocaleUpperCase('vi'),
+        route: reportModuleRoute('management'),
+        dropdown: item.children?.length ? item.children : undefined,
+        menuOrder: menu.menuOrder + index,
+        reportSlot: true
+      }
+    : {
+        key: `management-report-${item.code}`,
+        name: String(item.name || '').toLocaleUpperCase('vi'),
+        route: item.route,
+        menuOrder: menu.menuOrder + index
+      })
+}
+
 const withDynamicReportMenu = (items, context = null) => {
   const normalized = items
     .map((item, index) => ({ ...item, menuOrder: item.menuOrder ?? index * 10 }))
     .filter(item => !item.reportSlot)
-  normalized.push(buildDynamicReportMenu(context))
+  if (context === 'management') normalized.push(...buildManagementReportMenus())
+  else normalized.push(buildDynamicReportMenu(context))
 
   return normalized.sort((a, b) => a.menuOrder - b.menuOrder)
 }
@@ -1140,14 +1165,14 @@ function handleHeaderBookingSelected(booking) {
       >
         <div
           v-for="(item, index) in menuItems"
-          :key="item.route"
+          :key="item.key || item.route"
           class="relative group py-1 shrink-0"
         >
           <button
             @click="navigateTo(item.route)"
             @contextmenu="openMenuNewTab($event, 'main', item)"
             class="px-1.5 xl:px-2 py-0.5 text-xs font-normal transition-colors cursor-pointer border-none whitespace-nowrap bg-transparent tracking-normal"
-            :class="isActive(item.route)
+            :class="isActive(item.route) && !item.key
               ? (isHeaderBgDark ? 'text-white font-medium border-b-2 border-white' : 'text-gray-900 font-medium border-b-2 border-gray-900/80 dark:text-white dark:border-white')
               : (isHeaderBgDark ? 'text-white/80 hover:text-white font-normal' : 'text-gray-900/75 hover:text-gray-900 dark:text-white/70 dark:hover:text-white font-normal')"
           >
@@ -1609,6 +1634,7 @@ function handleHeaderBookingSelected(booking) {
     <!-- Sub Navigation (Light Theme Tabs) -->
     <div
       v-if="subMenuItems.length > 0"
+      data-i18n-shared
       class="flex items-center gap-1 xl:gap-1.5 h-8.5 xl:h-9 compact-low-h-subnav bg-white border-b border-slate-200 px-2 xl:px-4 shrink-0 overflow-x-auto scrollbar-thin dark:bg-[#000000] dark:border-[#1c1c1c]"
     >
       <button

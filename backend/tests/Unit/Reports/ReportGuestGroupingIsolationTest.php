@@ -78,18 +78,22 @@ class ReportGuestGroupingIsolationTest extends TestCase
         $saved = DB::table('templates')->find($template);
 
         $table = json_decode($saved->content_json, true)['detail'][0];
-        $this->assertSame(['CheckoutDate', 'BookingId'], array_column($table['groups'], 'field'));
-        $this->assertStringContainsString('CheckoutDateDisplay', DB::table('report_data_sources')->find($source)->field_schema);
+        $this->assertSame(['CheckoutDateGroup', 'BookingGroupKey', 'BookingNote'], array_column($table['groups'], 'field'));
+        // Legacy 2026_12_08_010000 migration leaves already-upgraded 10-column templates untouched.
+        $this->assertSame('[]', DB::table('report_data_sources')->find($source)->field_schema);
         $rows = [
-            ['CheckoutDate' => '2026-09-05','CheckoutDateDisplay' => '05/09/2026','BookingId' => 'A','BookingName' => 'Nhóm A','RentalRoomId' => 'R1','Guest' => 'A1'],
-            ['CheckoutDate' => '2026-09-04','CheckoutDateDisplay' => '04/09/2026','BookingId' => 'A','BookingName' => 'Nhóm A','RentalRoomId' => 'R2','Guest' => 'A2'],
-            ['CheckoutDate' => '2026-09-04','CheckoutDateDisplay' => '04/09/2026','BookingId' => 'A','BookingName' => 'Nhóm A','RentalRoomId' => 'R2','Guest' => 'A3'],
+            ['CheckoutDateGroup' => '2026-09-05', 'CheckoutDateDisplay' => '05/09/2026', 'BookingGroupKey' => 'A', 'BookingName' => 'Nhóm A', 'BookingNote' => '', 'RentalRoomId' => 'R1', 'GuestName' => 'A1', 'NumOfDays' => 1, 'RoomNote' => ''],
+            ['CheckoutDateGroup' => '2026-09-04', 'CheckoutDateDisplay' => '04/09/2026', 'BookingGroupKey' => 'A', 'BookingName' => 'Nhóm A', 'BookingNote' => '', 'RentalRoomId' => 'R2', 'GuestName' => 'A2', 'NumOfDays' => 1, 'RoomNote' => ''],
+            ['CheckoutDateGroup' => '2026-09-04', 'CheckoutDateDisplay' => '04/09/2026', 'BookingGroupKey' => 'A', 'BookingName' => 'Nhóm A', 'BookingNote' => '', 'RentalRoomId' => 'R2', 'GuestName' => 'A3', 'NumOfDays' => 1, 'RoomNote' => ''],
         ];
-        $html = app(TemplateRendererService::class)->render($saved->content_html, $saved->css, ['rows' => $rows]);
+        $html = app(TemplateRendererService::class)->render($saved->content_html, $saved->css, [
+            'parameters' => ['p_show_booking' => 1, 'p_show_note' => 0],
+            'rows' => $rows,
+        ]);
         $this->assertSame(1, substr_count($html, 'Ngày trả phòng: 04/09/2026'));
         $this->assertSame(1, substr_count($html, 'Ngày trả phòng: 05/09/2026'));
         $this->assertLessThan(strpos($html, 'Ngày trả phòng: 05/09/2026'), strpos($html, 'Ngày trả phòng: 04/09/2026'));
-        $this->assertMatchesRegularExpression('~<tfoot>.*?Tổng số phòng</td><td[^>]*>2</td>.*?Tổng số khách</td><td[^>]*>3</td>.*?</tfoot>~s', $html);
+        $this->assertMatchesRegularExpression('~<tfoot>.*?Tổng số phòng</b></td><td[^>]*><b>2</b></td>.*?Tổng số khách</b></td><td[^>]*><b>3</b></td>.*?</tfoot>~s', $html);
 
         $migration->down();
         $this->assertSame($old['content_html'], DB::table('templates')->find($template)->content_html);

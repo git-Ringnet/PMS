@@ -42,21 +42,24 @@ export function filterServiceItems(services, filter) {
     if (departmentCodes.size > 0 && !departmentCodes.has(upper(service.department))) return false
 
     const paid = Boolean(service.isPaid || service.paymentCode || Number(service.status) === 2)
-    const hasVat = Boolean(service.invoiceCode || service.vatNo)
+    const hasVat = Boolean(service.vatNo || service.vatId)
     if (filter.displayFilter === 'unpaid' && paid) return false
     if (filter.displayFilter === 'paid' && !paid) return false
     if (filter.displayFilter === 'vat' && !hasVat) return false
-    if (filter.displayFilter === 'unprinted_vat' && (!service.vatNo || service.invoiceCode)) return false
+    if (filter.displayFilter === 'unprinted_vat' && (!service.invoiceCode || hasVat)) return false
     return true
   })
 }
 
-/** Bill đã xóa (Edit=1, Status=3), bỏ dòng âm đối trừ (Pack1 = mã bill gốc). */
+/**
+ * Bill đã xóa (Edit=1, Status=3), bỏ dòng âm đối trừ.
+ * Pack1 ghi hai chiều (bill gốc -> dòng âm, dòng âm -> bill gốc); dòng âm luôn tạo sau nên có Ma lớn hơn Pack1.
+ */
 export function deletedServiceBills(bills) {
   const billIds = new Set(bills.map(bill => String(bill?.Ma ?? '')))
   return bills.filter(bill => (
     Number(bill?.Edit) === 1
     && Number(bill?.Status) === 3
-    && !(bill.Pack1 && billIds.has(String(bill.Pack1)))
+    && !(bill.Pack1 && billIds.has(String(bill.Pack1)) && Number(bill.Pack1) < Number(bill.Ma))
   ))
 }

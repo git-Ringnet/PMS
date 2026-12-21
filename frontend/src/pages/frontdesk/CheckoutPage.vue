@@ -4,6 +4,7 @@ import { checkoutStayStatusLabel } from '@/utils/checkout-stay-status'
 import { checkoutServiceDescription } from '@/utils/checkout-service-description'
 import { ref, computed, onMounted, onUnmounted, onActivated, onDeactivated, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { frontdeskModulePath } from '@/utils/module-route'
 import {
   Plus,
   PlusSquare,
@@ -57,6 +58,10 @@ const isSaleInvoiceReadOnly = computed(() => (
   || String(route.path || '').replace(/\/$/u, '') === '/reservation'
   || String(route.query.module || '').toLowerCase() === 'sale'
   || ['1', 'true'].includes(String(route.query.readOnly || '').toLowerCase())
+))
+// Dòng 448: module Quản lý cho chọn bộ phận thanh toán FO hoặc AC (mặc định FO); Lễ tân chỉ có FO.
+const paymentDepartmentOptions = computed(() => (
+  String(route.path || '').startsWith('/reports') ? ['FO', 'AC'] : ['FO']
 ))
 const loadCheckoutInvoiceCapability = async () => {
   checkoutInvoiceMutationAllowed.value = false
@@ -1595,7 +1600,8 @@ const servicesList = computed(() => {
       tax: hasItemTaxProfile ? (Number(s.tax) || 0) : (linkedBill ? (Number(linkedBill.Tax) || 0) : (Number(s.tax) || 0)),
       serviceCharge: hasItemTaxProfile ? (Number(s.service_charge) || 0) : (linkedBill ? (Number(linkedBill.ServiceCharge) || 0) : (Number(s.service_charge) || 0)),
       invoiceCode: invCode ? String(invCode) : '',
-      vatNo: s.vat_no || '',
+      vatNo: s.vat_no || linkedBill?.VATNumber || '',
+      vatId: linkedBill?.VatId || null,
       accounting: s.accounting || 'Đã ghi',
       userName: billOperatorName(linkedBill) || s.created_by || s.user_name || '',
       guestId: (s.guest_id || s.guestId || s.CustomerId1 || s.customerId1 || s.customer_id_1) ? String(s.guest_id || s.guestId || s.CustomerId1 || s.customerId1 || s.customer_id_1) : null,
@@ -1637,7 +1643,8 @@ const servicesList = computed(() => {
       tax: Number(sb.Tax) || 0,
       serviceCharge: Number(sb.ServiceCharge) || 0,
       invoiceCode: invCode ? String(invCode) : '',
-      vatNo: '',
+      vatNo: sb.VATNumber || '',
+      vatId: sb.VatId || null,
       accounting: 'Đã ghi',
       userName: billOperatorName(sb),
       guestId: serviceBillCurrentGuestId(sb)
@@ -1840,7 +1847,7 @@ const serviceFilterOptions = computed(() => {
     .sort((a, b) => a.code.localeCompare(b.code))
 })
 const serviceDepartmentOptions = computed(() => [...new Set([...servicesList.value, ...deletedServicesList.value].map(service => service.department).filter(Boolean))].sort())
-const serviceFolioOptions = computed(() => [...new Set(servicesList.value.map(service => Number(service.folio)).filter(Number.isFinite))].sort((a, b) => a - b))
+const serviceFolioOptions = computed(() => [...new Set([...servicesList.value, ...deletedServicesList.value].map(service => Number(service.folio)).filter(Number.isFinite))].sort((a, b) => a - b))
 
 const compareServiceDateTime = (left, right) => {
   const leftDate = normalizeServiceDate(left.serviceDate || left.createdAt) || '9999-12-31'
@@ -3875,7 +3882,7 @@ const openRegistrationFromCheckout = () => {
   const isSaleContext = String(route.path || '').startsWith('/reservation')
     || String(route.query.module || '').toLowerCase() === 'sale'
   router.push({
-    path: isSaleContext ? '/reservation' : '/frontdesk',
+    path: isSaleContext ? '/reservation' : frontdeskModulePath(route.path),
     query: { tab: 'create-res', bookingCode: selectedBooking.value.code }
   })
 }
@@ -5237,6 +5244,7 @@ onUnmounted(() => {
       :totalDepositAmount="currentFolioDepositTotal"
       :serviceBillIds="currentFolioUnpaidServiceBillIds"
       :systemDate="systemDate"
+      :departmentOptions="paymentDepartmentOptions"
       @close="showPaymentModal = false" 
       @success="handlePaymentSuccess"
     />

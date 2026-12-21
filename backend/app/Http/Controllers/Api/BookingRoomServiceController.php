@@ -2186,19 +2186,18 @@ class BookingRoomServiceController extends Controller
                     abort(404, 'Không tìm thấy bill dịch vụ cần điều chỉnh.');
                 }
 
-                // Bill mới snapshot thuế/phí mặc định của outlet. Detail giữ tỷ lệ riêng của từng sản phẩm.
-                // Điều chỉnh bill cũ bảo toàn header lịch sử thay vì lấy lại cấu hình hiện hành.
-                $billTaxProfile = $existingServiceBill
+                // Bill mới snapshot thuế/phí mặc định của outlet; nếu outlet đang để 0/0/0 thì fallback sang hotel_services rồi tỷ lệ sản phẩm đầu tiên.
+                // Điều chỉnh bill cũ bảo toàn header lịch sử nếu đã có thuế/phí; nếu bill lịch sử bị 0/0/0 thì tự fallback để khắc phục.
+                $existingTaxProfile = $existingServiceBill
                     ? [
                         'service_charge' => (float) $existingServiceBill->ServiceCharge,
                         'special_tax' => (float) $existingServiceBill->SpecialTax,
                         'tax' => (float) $existingServiceBill->Tax,
                     ]
-                    : [
-                        'service_charge' => (float) $meta['default_service_charge'],
-                        'special_tax' => (float) $meta['default_special_tax'],
-                        'tax' => (float) $meta['default_tax'],
-                    ];
+                    : null;
+                $billTaxProfile = ($existingTaxProfile && ($existingTaxProfile['service_charge'] > 0 || $existingTaxProfile['special_tax'] > 0 || $existingTaxProfile['tax'] > 0))
+                    ? $existingTaxProfile
+                    : $this->resolveNewHousekeepingBillTaxProfile($meta, $items, $products);
                 $effectiveFolio = $isFree ? 3 : $folio;
                 $originalAmount = collect($items)->sum(fn ($item) => (float)($item['original_rate'] ?? $item['price'] ?? 0) * (float)($item['qty'] ?? 1));
                 $billAmount = collect($items)->sum(fn ($item) => (float)($item['total_amount'] ?? $item['net_price'] ?? $item['price'] ?? 0));
@@ -2312,7 +2311,7 @@ class BookingRoomServiceController extends Controller
                     $uniqueSuffix = substr(md5(uniqid(microtime(), true)), 0, 6);
                     $serviceCode  = strtoupper(substr($meta['service'] . '_' . $prodCode . '_' . $uniqueSuffix, 0, 30));
 
-                    $itemTaxProfile = $this->housekeepingItemTaxProfile($item, $products->get($item['id'] ?? null));
+                    $itemTaxProfile = $this->housekeepingItemTaxProfile($item, $products->get($item['id'] ?? null), $billTaxProfile);
                     $taxAmt       = $itemTaxProfile['tax'];
                     $specialTaxAmt = $itemTaxProfile['special_tax'];
                     $svcChargeAmt = $itemTaxProfile['service_charge'];
@@ -3793,13 +3792,67 @@ class BookingRoomServiceController extends Controller
         return $createdBillIds;
     }
 
-    private function housekeepingItemTaxProfile(array $item, ?Product $product): array
+    private function resolveNewHousekeepingBillTaxProfile(array $meta, array $items, $products): array
     {
-        return [
+        $outletProfile = [
+            'service_charge' => (float) ($meta['default_service_charge'] ?? 0),
+            'special_tax' => (float) ($meta['default_special_tax'] ?? 0),
+            'tax' => (float) ($meta['default_tax'] ?? 0),
+        ];
+
+        if ($outletProfile['service_charge'] > 0 || $outletProfile['special_tax'] > 0 || $outletProfile['tax'] > 0) {
+            return $outletProfile;
+        }
+
+        $serviceCode = (string) ($meta['service'] ?? $meta['outlet'] ?? '');
+        if ($serviceCode !== '') {
+            $hotelService = HotelService::where('code', $serviceCode)->first();
+            if ($hotelService) {
+                $serviceProfile = [
+                    'service_charge' => (float) ($hotelService->service_charge ?? 0),
+                    'special_tax' => (float) ($hotelService->special_tax ?? 0),
+                    'tax' => (float) ($hotelService->tax ?? 0),
+                ];
+                if ($serviceProfile['service_charge'] > 0 || $serviceProfile['special_tax'] > 0 || $serviceProfile['tax'] > 0) {
+                    return $serviceProfile;
+                }
+            }
+        }
+
+        foreach ($items as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+            $itemProfile = $this->housekeepingItemTaxProfile($item, $products->get($item['id'] ?? null));
+            if ($itemProfile['service_charge'] > 0 || $itemProfile['special_tax'] > 0 || $itemProfile['tax'] > 0) {
+                return $itemProfile;
+            }
+        }
+
+        return $outletProfile;
+    }
+
+    private function housekeepingItemTaxProfile(array $item, ?Product $product, ?array $fallbackProfile = null): array
+    {
+        $profile = [
             'service_charge' => (float) ($product?->service_charge_percent ?? $item['service_charge'] ?? 0),
             'special_tax' => (float) ($product?->special_tax_percent ?? $item['special_tax'] ?? 0),
             'tax' => (float) ($product?->tax_percent ?? $item['tax'] ?? 0),
         ];
+
+        // Khi điều chỉnh hóa đơn từ Checkout hoặc dòng không gắn Product (id dạng 'adjustment-...') bị gửi 0/0/0,
+        // fallback về thuế/phí header của hóa đơn để không xóa mất ServiceChargeAmount / TaxAmount chi tiết.
+        if (
+            $product === null
+            && $fallbackProfile !== null
+            && $profile['service_charge'] <= 0
+            && $profile['special_tax'] <= 0
+            && $profile['tax'] <= 0
+        ) {
+            return $fallbackProfile;
+        }
+
+        return $profile;
     }
 
     private function setupServiceBillDescription(

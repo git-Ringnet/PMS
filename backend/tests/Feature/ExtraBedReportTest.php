@@ -73,7 +73,7 @@ class ExtraBedReportTest extends TestCase
     {
         $template = file_get_contents(database_path('report_templates/extra_bed_reference.php'));
 
-        foreach (['BÁO CÁO EXTRA BED', 'BookingCode', 'BookingName', 'RoomType', 'ArrivalDate', 'DepartureDate', 'Adults', 'Babies', 'Children', 'RoomRate', 'ExtraBedQuantity', 'ExtraBedRate', 'ExtraBedTotal', 'ServiceDateSort', 'Tổng SL EB'] as $text) {
+        foreach (['BÁO CÁO EXTRA BED', 'BookingCode', 'BookingName', 'RoomType', 'ArrivalDate', 'DepartureDate', 'N.Lớn/T.Em', 'AdultChild', 'RoomRate', 'ExtraBedQuantity', 'ExtraBedRate', 'ExtraBedTotal', 'ServiceDateSort'] as $text) {
             $this->assertStringContainsString($text, $template);
         }
 
@@ -82,7 +82,7 @@ class ExtraBedReportTest extends TestCase
         $content = $method->invoke($definition);
 
         $this->assertSame('ServiceDateSort', $content['detail'][0]['groups'][0]['field']);
-        $this->assertCount(15, $content['detail'][0]['columns']);
+        $this->assertCount(13, $content['detail'][0]['columns']);
     }
 
     public function test_existing_extra_bed_template_is_not_overwritten_by_migration(): void
@@ -125,8 +125,8 @@ class ExtraBedReportTest extends TestCase
         $method = new \ReflectionMethod($definition, 'html');
         $html = $method->invoke($definition);
         $rows = [
-            ['BookingCode' => 'GAL101', 'BookingName' => 'DOAN A', 'Room' => '201', 'Guest' => 'NGUYEN A', 'RoomType' => 'Deluxe', 'ArrivalDate' => '05/09/2026', 'DepartureDate' => '07/09/2026', 'Adults' => 2, 'Babies' => 0, 'Children' => 1, 'RoomRate' => 1200000, 'ServiceDate' => '05/09/2026', 'ServiceDateSort' => '2026-09-05', 'ExtraBedQuantity' => 2, 'ExtraBedRate' => 300000, 'ExtraBedTotal' => 600000],
-            ['BookingCode' => 'GAL102', 'BookingName' => 'LE B', 'Room' => '202', 'Guest' => 'LE B', 'RoomType' => 'Suite', 'ArrivalDate' => '06/09/2026', 'DepartureDate' => '08/09/2026', 'Adults' => 2, 'Babies' => 0, 'Children' => 0, 'RoomRate' => 1800000, 'ServiceDate' => '06/09/2026', 'ServiceDateSort' => '2026-09-06', 'ExtraBedQuantity' => 1, 'ExtraBedRate' => 350000, 'ExtraBedTotal' => 350000],
+            ['BookingCode' => 'GAL101', 'BookingName' => 'DOAN A', 'Room' => '201', 'Guest' => 'NGUYEN A', 'RoomType' => 'Deluxe', 'ArrivalDate' => '05/09/2026', 'DepartureDate' => '07/09/2026', 'AdultChild' => '2/1', 'RoomRate' => 1200000, 'ServiceDate' => '05/09/2026', 'ServiceDateSort' => '2026-09-05', 'ExtraBedQuantity' => 2, 'ExtraBedRate' => 300000, 'ExtraBedTotal' => 600000],
+            ['BookingCode' => 'GAL102', 'BookingName' => 'LE B', 'Room' => '202', 'Guest' => 'LE B', 'RoomType' => 'Suite', 'ArrivalDate' => '06/09/2026', 'DepartureDate' => '08/09/2026', 'AdultChild' => '2/0', 'RoomRate' => 1800000, 'ServiceDate' => '06/09/2026', 'ServiceDateSort' => '2026-09-06', 'ExtraBedQuantity' => 1, 'ExtraBedRate' => 350000, 'ExtraBedTotal' => 350000],
         ];
 
         $rendered = app(TemplateRendererService::class)->render($html, '', [

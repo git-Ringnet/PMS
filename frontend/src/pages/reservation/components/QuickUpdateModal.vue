@@ -417,7 +417,8 @@ const canEditInhouseRateDeparture = computed(() => {
   if (props.currentModule === 'SALE') {
     return props.allowSaleInhouseRateDeparture === true
   }
-  return props.currentModule === 'FO'
+  // Dòng 448: module Quản lý (MANAGE) thao tác giống Lễ tân
+  return props.currentModule === 'FO' || props.currentModule === 'MANAGE'
 })
 
 // Field disabled states. The module prop only narrows the client UI; the

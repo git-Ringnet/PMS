@@ -5,11 +5,12 @@
 - **Use bullet points**: Sử dụng danh sách gạch đầu dòng (bullet points) để trình bày thông tin.
 - **Do not explain unless asked**: Không giải thích dài dòng trừ khi được yêu cầu.
 - **Xử lý dòng lỗi từ Excel của khách**: Khi nhận yêu cầu dạng "làm dòng N", đọc [docs/QUY_TRINH_XU_LY_DONG_EXCEL.md](../docs/QUY_TRINH_XU_LY_DONG_EXCEL.md) trước. Bắt buộc: đọc cả **ảnh** của dòng (`python docs/tools/excel_row_reader.py N`), phân tích nguyên nhân + kế hoạch trước khi sửa, test tái hiện, báo cáo kèm bảng nghiệm thu tay, chỉ commit khi người dùng đồng ý (trên nhánh đang đứng).
-- **Nhật ký tiến độ (DAILY_LOG.md)**: 
-  - Sau khi hoàn thành một nghiệp vụ/tính năng, tự động cập nhật chi tiết vào [.agents/DAILY_LOG.md](file:///c:/Users/Nguyen%20Tho%20Thang/OneDrive/Desktop/PMS/PMS/.agents/DAILY_LOG.md).
-  - Đầu mỗi phiên làm việc mới, đọc file [.agents/DAILY_LOG.md](file:///c:/Users/Nguyen%20Tho%20Thang/OneDrive/Desktop/PMS/PMS/.agents/DAILY_LOG.md) để nắm tiến độ và công việc tiếp theo.
+- **Mở phiên Codex/Gemini**: Đọc [AGENTS.md](../AGENTS.md) và [START.md](../docs/context/START.md). Tại gốc worktree, chạy `python -I -B -X utf8 docs/context/session.py`, truyền mã task hoặc chủ đề trong dấu nháy khi đã biết (ví dụ `python -I -B -X utf8 docs/context/session.py FO-CHK-BULK`). Báo tài liệu bắt buộc bị thiếu và dừng phần việc phụ thuộc.
+- **Nhật ký tiến độ (DAILY_LOG.md)**:
+  - Sau khi hoàn thành một nghiệp vụ/tính năng, cập nhật chi tiết vào [DAILY_LOG.md](DAILY_LOG.md) trong phạm vi được duyệt sửa file chung.
+  - Tra các mục liên quan trực tiếp đến task trong [DAILY_LOG.md](DAILY_LOG.md), [.codex/PROJECT_MEMORY.md](../.codex/PROJECT_MEMORY.md) và tài liệu tab. Dựa vào gợi ý của lệnh mở phiên hoặc tìm theo mã task, chủ đề, symbol. Đọc đủ mục liên quan thay vì đọc toàn bộ hai nhật ký mặc định.
 - **Quy chuẩn đồng bộ giao diện Frontend (FE Design System)**:
-  - Đầu mỗi phiên làm việc hoặc trước khi tạo trang mới, form mới, modal mới hay sửa bất kỳ UI nào, bắt buộc đọc [.codex/docs/frontend_design_system/README.md](file:///c:/Users/Nguyen%20Tho%20Thang/OneDrive/Desktop/PMS/PMS/.codex/docs/frontend_design_system/README.md).
+  - Trước khi tạo hoặc sửa trang, form, modal, bảng hay bất kỳ UI nào, bắt buộc đọc [README.md](../.codex/docs/frontend_design_system/README.md) và [required_fields.md](../.codex/docs/frontend_design_system/required_fields.md) của FE Design System.
   - Nghiêm ngặt tuân thủ: Font Roboto; nội dung đồng nhất 12px (`text-xs`); tiêu đề/nhãn/tổng `semi-bold` (600) `#000000D9`; ô nhập `regular` (400) `#000000D9`; placeholder xám `#A8B0BF`. Cấm dùng cỡ chữ < 12px.
   - Nút chức năng phải dùng đúng class trong `style.css`: Lưu = `.btn-pms-primary`, Đóng = `.btn-pms-close` (nền xanh, icon X, chữ trắng đồng bộ style với nút Lưu), Xóa = `.btn-pms-danger`, Công cụ/Bộ lọc = `.btn-pms-secondary`. Chiều cao toolbar đồng bộ 32px (`h-8`).
   - Trường bắt buộc: Nền vàng nhạt `#FFF8DB`, viền `#F1DD8A`, nhãn có `*` đỏ và chặn lưu khi dữ liệu rỗng.
