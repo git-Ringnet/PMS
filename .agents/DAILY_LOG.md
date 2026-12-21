@@ -10,6 +10,17 @@
 - **Module / Nghiệp vụ**: Tên module (Housekeeping, Booking, Thu ngân, Cài đặt,...)
 
 
+## [2026-12-21] - Báo cáo & Nền tảng Designer (`R636, R637, R624, R525, R581, R593, R612, R630, R631, R632, R633`): Hoàn thiện 11 task, parity SSMS Navy/Army, Excel 2 sheet & UAT `pms_hkt1`
+
+- **Phạm vi**:
+  - Wave 1 (File dùng chung đã duyệt): `ReportDefinitionController.php`, `ReportExportService.php` (PDF DejaVu Sans toàn hệ thống + Excel 2 sheet `Tổng hợp` 8 cột / `Chi tiết` 17 cột cho `SALESPERSON_REVENUE_SUMMARY`), `ReportSpreadsheetExportService.php` (số thực & `%` native mặc định), `TemplateRendererService.php` (số `,`/`.` thống nhất, `.hotel-information` `10.5px`), `NightAuditSnapshotService.php` (`countOooRoomsForDate()` & chặn trùng `room_night`), `SalespersonRevenueDataAdapter.php`, `ReportsPage.vue`, `ReportViewer.vue`, `reportPagination.js`, `SalespersonRevenuePanel.vue` (mới), `TemplateEditorModal.vue`, `router/index.js`, `App.vue`, `ManagementPage.vue`, `FrontDeskPage.vue`, `HousekeepingPage.vue`, `RoomMapPage.vue`.
+  - Wave 2–5: 3 migrations (`2026_12_21_100000`, `110000`, `120000`) & 6 mẫu `*_reference.php`, đổi tên menu `SALESPERSON_REVENUE_SUMMARY` thành `Báo cáo doanh thu theo người bán` và ẩn `SALESPERSON_REVENUE_DETAIL` khỏi menu (`show_in_menu=0, is_active=1`), cập nhật `.codex/docs/database_mapping/tables/booking_rooms.md` và `.codex/docs/reports/tasks_11_reports_completion_2026_12_21.md`.
+  - Dữ liệu UAT & Kiểm thử: tạo `backend/database/testing/seed_uat_11_reports.php` (phi-PII `UAT11_*`, có `--clean`), thêm 4 suite PHPUnit (`Wave1ReportPlatformTest`, `AccommodationDk13Dk14ParityTest`, `Wave3ReportsParityTest`, `CompanyAndSalespersonParityTest`) và 2 suite FE (`SalespersonRevenuePanel.test.js`, `TemplateEditorModalUndoAndConditions.test.js`), mở rộng `ReportsPageWorkspace.test.js`; đồng bộ `ui-strings.json`, thêm 31 khóa `[en]` vào `en.json` và chạy `i18n:sync`.
+- **Kiểm chứng**:
+  - Migrations: áp thành công trên đủ 18 DB (`pms_hkt1..4`, `pms_parity_clone_navy/army/dtx`, ...) và kiểm `up -> down -> up`.
+  - SSMS Parity: Navy (`DK14=DK13=262`, `TWO_PERIOD=576/249,505,954`, `SERVICE_DETAIL=1/200,000`, `DUE_OUT=4/4`, `COMPANY_OCC=15 cty/48 RN/2 FOC/22,788,250 RM/200,000 Oth` = 0đ lệch, quá khứ `2026-09-05` fallback `56 RN/29,274,231`, `SALESPERSON StayNight sys` `Rev=22,988,250/NoTax=22,973,435` = 0đ lệch `sp_158`); Army (`DK14=DK13=100`, `DUE_OUT=4/4`, `TWO_PERIOD=190/197,595,922`, `SALESPERSON Arrival sys` `KD2/2 RN/1,500,660` = 0đ lệch `sp_158`).
+  - Automated & Build: PHPUnit `72/72` passed (`513` assertions), Frontend `node --test` `29/29` passed, Excel audit `0` `%` chuỗi & `0` ô tiền chuỗi + 2 sheet `Tổng hợp`/`Chi tiết`, `npm run build` (`8.04s`). Chưa commit.
+
 ## [2026-12-19] - 44 báo cáo Lễ tân (`TC_BC_LT_01, 03–06, 08–12`): Hoàn thiện Waves 0–6 tiếp nối phiên Codex `01a286f2`
 
 - **Phạm vi**:

@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-18T07:37:02.507Z",
- "count": 6534,
+ "generated_at": "2026-12-21T05:44:25.356Z",
+ "count": 6568,
  "items": [
   {
    "source": "- Bảo mật nâng cao",
@@ -5017,6 +5017,26 @@
    ]
   },
   {
+   "source": "Bạn không có quyền xem hóa đơn phòng.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › ReportsPage",
+     "route": "/reports"
+    }
+   ]
+  },
+  {
+   "source": "Bạn không có quyền xem thông tin đăng ký.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › ReportsPage",
+     "route": "/reports"
+    }
+   ]
+  },
+  {
    "source": "Bạn không có quyền xóa cọc phát sinh ở ngày cũ (RuleUserCorrectOrPostBillPaymentOldDay)! Chỉ được xóa cọc có ngày = ngày hệ thống.",
    "is_pattern": false,
    "locations": [
@@ -5251,6 +5271,16 @@
     {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Bảng tương tác",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › ReportsPage",
+     "route": "/reports"
     }
    ]
   },
@@ -9281,6 +9311,16 @@
    ]
   },
   {
+   "source": "Chế độ lọc",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
+    }
+   ]
+  },
+  {
    "source": "Chế độ tách phòng: Giữ phím Ctrl và kéo thanh màu trắng để chọn vị trí cắt, sau đó bấm Split.",
    "is_pattern": false,
    "locations": [
@@ -10909,6 +10949,16 @@
    ]
   },
   {
+   "source": "Chọn điều kiện và bấm “Xem” để tải dữ liệu doanh thu theo người bán.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
+    }
+   ]
+  },
+  {
    "source": "Chọn đơn vị chi nhánh...",
    "is_pattern": false,
    "locations": [
@@ -11350,6 +11400,10 @@
     },
     {
      "area": "Báo cáo quản lý › HousekeepingInvoiceFilters",
+     "route": "/reports"
+    },
+    {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
      "route": "/reports"
     }
    ]
@@ -13809,6 +13863,16 @@
    ]
   },
   {
+   "source": "Chưa phân công",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
+    }
+   ]
+  },
+  {
    "source": "Chưa phân khu vực",
    "is_pattern": false,
    "locations": [
@@ -15241,6 +15305,16 @@
    ]
   },
   {
+   "source": "Công Suất (%)",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
+    }
+   ]
+  },
+  {
    "source": "Công suất dự kiến",
    "is_pattern": false,
    "locations": [
@@ -15323,6 +15397,10 @@
     {
      "area": "Lễ tân › GeneralSearchPage",
      "route": "/frontdesk"
+    },
+    {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
     },
     {
      "area": "Đặt phòng › CheckInPage",
@@ -16997,11 +17075,41 @@
    ]
   },
   {
+   "source": "Doanh Thu Khác",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
+    }
+   ]
+  },
+  {
+   "source": "Doanh Thu Không Bao Gồm Thuế",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
+    }
+   ]
+  },
+  {
    "source": "Doanh thu phòng",
    "is_pattern": false,
    "locations": [
     {
      "area": "Báo cáo quản lý › DashboardOverview",
+     "route": "/reports"
+    }
+   ]
+  },
+  {
+   "source": "Doanh Thu Phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
      "route": "/reports"
     }
    ]
@@ -22315,6 +22423,10 @@
    "is_pattern": false,
    "locations": [
     {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
+    },
+    {
      "area": "Đặt phòng › ShiftWorkPage",
      "route": "/reservation"
     }
@@ -25715,6 +25827,26 @@
    ]
   },
   {
+   "source": "Giá Phòng Trung Bình",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
+    }
+   ]
+  },
+  {
+   "source": "Giá Phòng Trung Bình (Không FOC Và Giảm Giá)",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
+    }
+   ]
+  },
+  {
    "source": "Giá phòng trung bình (ko b/g HU)",
    "is_pattern": false,
    "locations": [
@@ -27795,6 +27927,10 @@
     {
      "area": "F&B › SelectPromotionItemsModal",
      "route": "/fnb"
+    },
+    {
+     "area": "Báo cáo quản lý › ReportsPage",
+     "route": "/reports"
     }
    ]
   },
@@ -28205,6 +28341,26 @@
     {
      "area": "F&B › AddProductModal",
      "route": "/fnb"
+    }
+   ]
+  },
+  {
+   "source": "Hoàn tác",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Hoàn tác (Ctrl+Z)",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
     }
    ]
   },
@@ -32033,6 +32189,16 @@
    ]
   },
   {
+   "source": "Không có dữ liệu phù hợp trong khoảng thời gian đã chọn.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
+    }
+   ]
+  },
+  {
    "source": "Không có dữ liệu tồn kho trùng khớp",
    "is_pattern": false,
    "locations": [
@@ -32048,6 +32214,16 @@
    "locations": [
     {
      "area": "Báo cáo quản lý › DashboardOverview",
+     "route": "/reports"
+    }
+   ]
+  },
+  {
+   "source": "Không có đăng ký chi tiết cho người bán này.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
      "route": "/reports"
     }
    ]
@@ -35535,6 +35711,16 @@
    ]
   },
   {
+   "source": "Không thể xuất hình ảnh báo cáo.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › ReportsPage",
+     "route": "/reports"
+    }
+   ]
+  },
+  {
    "source": "Không thể xuất lịch sử thao tác",
    "is_pattern": false,
    "locations": [
@@ -35715,6 +35901,10 @@
     {
      "area": "Lễ tân › TransferServiceModal",
      "route": "/frontdesk"
+    },
+    {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
     },
     {
      "area": "Báo cáo quản lý › ReportsPage",
@@ -36777,6 +36967,26 @@
     {
      "area": "Cấu hình hệ thống › BranchManageTab",
      "route": "/system"
+    }
+   ]
+  },
+  {
+   "source": "Làm lại",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Làm lại (Ctrl+Y)",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
     }
    ]
   },
@@ -40771,6 +40981,10 @@
      "route": "/frontdesk"
     },
     {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
+    },
+    {
      "area": "Đặt phòng › AvailabilityDetailModal",
      "route": "/reservation"
     },
@@ -43311,6 +43525,26 @@
    ]
   },
   {
+   "source": "Mở rộng chi tiết",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
+    }
+   ]
+  },
+  {
+   "source": "Mở rộng điều kiện báo cáo",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › ReportsPage",
+     "route": "/reports"
+    }
+   ]
+  },
+  {
    "source": "Mở rộng menu",
    "is_pattern": false,
    "locations": [
@@ -43337,6 +43571,10 @@
     {
      "area": "F&B › PartyPage",
      "route": "/fnb"
+    },
+    {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
     }
    ]
   },
@@ -44207,6 +44445,10 @@
      "route": "/frontdesk"
     },
     {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
+    },
+    {
      "area": "Đặt phòng › CheckInPage",
      "route": "/reservation"
     },
@@ -44463,6 +44705,10 @@
     {
      "area": "Lễ tân › GeneralSearchPage",
      "route": "/frontdesk"
+    },
+    {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
     },
     {
      "area": "Đặt phòng › CheckInPage",
@@ -45709,6 +45955,10 @@
    "is_pattern": false,
    "locations": [
     {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
+    },
+    {
      "area": "Đặt phòng › CreateRegistrationPage",
      "route": "/reservation"
     }
@@ -45725,6 +45975,10 @@
     {
      "area": "Lễ tân › GeneralSearchPage",
      "route": "/frontdesk"
+    },
+    {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
     }
    ]
   },
@@ -45991,6 +46245,10 @@
      "route": "/frontdesk"
     },
     {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
+    },
+    {
      "area": "Đặt phòng › CreateRegistrationPage",
      "route": "/reservation"
     },
@@ -46149,6 +46407,10 @@
     {
      "area": "Buồng phòng › LostAndFound",
      "route": "/housekeeping"
+    },
+    {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
     }
    ]
   },
@@ -46399,6 +46661,16 @@
     {
      "area": "Đặt phòng › CopyModal",
      "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Nhấn dấu cộng ở từng dòng người bán để xem chi tiết đăng ký tương ứng.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
     }
    ]
   },
@@ -46949,6 +47221,16 @@
     {
      "area": "Đặt phòng › GuestInfoModal",
      "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Nhấp đúp để mở đăng ký",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
     }
    ]
   },
@@ -49153,6 +49435,16 @@
    ]
   },
   {
+   "source": "Phân Loại Khách",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
+    }
+   ]
+  },
+  {
    "source": "Phân Quyền",
    "is_pattern": false,
    "locations": [
@@ -50829,6 +51121,16 @@
     {
      "area": "Đặt phòng › AvailableRoomsPage",
      "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Phòng Miễn Phí",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
     }
    ]
   },
@@ -56869,6 +57171,10 @@
      "route": "/reports"
     },
     {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
+    },
+    {
      "area": "Báo cáo quản lý › ReportsPageWorkspace.test",
      "route": "/reports"
     },
@@ -57201,6 +57507,16 @@
     {
      "area": "Lễ tân › GeneralSearchPage",
      "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Tất cả trang (PNG)",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › ReportsPage",
+     "route": "/reports"
     }
    ]
   },
@@ -57797,6 +58113,10 @@
     {
      "area": "Lễ tân › GeneralSearchPage",
      "route": "/frontdesk"
+    },
+    {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
     },
     {
      "area": "Đặt phòng › RoomMapPage",
@@ -59803,6 +60123,16 @@
    ]
   },
   {
+   "source": "Theo đêm phòng ở",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
+    }
+   ]
+  },
+  {
    "source": "Theo giờ",
    "is_pattern": false,
    "locations": [
@@ -59829,6 +60159,16 @@
     {
      "area": "F&B › AddPartyModal",
      "route": "/fnb"
+    }
+   ]
+  },
+  {
+   "source": "Theo ngày đến",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
     }
    ]
   },
@@ -62979,6 +63319,26 @@
    ]
   },
   {
+   "source": "Thu gọn chi tiết",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
+    }
+   ]
+  },
+  {
+   "source": "Thu gọn điều kiện báo cáo",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › ReportsPage",
+     "route": "/reports"
+    }
+   ]
+  },
+  {
    "source": "Thu gọn menu",
    "is_pattern": false,
    "locations": [
@@ -63005,6 +63365,10 @@
     {
      "area": "F&B › PartyPage",
      "route": "/fnb"
+    },
+    {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
     }
    ]
   },
@@ -64713,6 +65077,10 @@
    "is_pattern": false,
    "locations": [
     {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
+    },
+    {
      "area": "Báo cáo quản lý › ReportsPage",
      "route": "/reports"
     }
@@ -65993,6 +66361,10 @@
    "is_pattern": false,
    "locations": [
     {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
+    },
+    {
      "area": "Đặt phòng › CheckInPage",
      "route": "/reservation"
     },
@@ -66265,6 +66637,16 @@
     {
      "area": "Buồng phòng › InventoryTab",
      "route": "/housekeeping"
+    }
+   ]
+  },
+  {
+   "source": "Tổng nhóm ({0} đăng ký)",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
     }
    ]
   },
@@ -66883,6 +67265,16 @@
    ]
   },
   {
+   "source": "Trang hiện tại (PNG)",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › ReportsPage",
+     "route": "/reports"
+    }
+   ]
+  },
+  {
    "source": "Trang kế tiếp",
    "is_pattern": false,
    "locations": [
@@ -67265,6 +67657,10 @@
     {
      "area": "Lễ tân › GeneralSearchPage",
      "route": "/frontdesk"
+    },
+    {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
     },
     {
      "area": "Đặt phòng › CreateRegistrationPage",
@@ -72637,6 +73033,10 @@
      "route": "/housekeeping"
     },
     {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
+    },
+    {
      "area": "Trang khác › RoomManagementPage",
      "route": "/"
     },
@@ -72771,6 +73171,16 @@
     {
      "area": "Đặt phòng › LockRoomPage",
      "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Xem mẫu in",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
     }
    ]
   },
@@ -73588,6 +73998,16 @@
    "locations": [
     {
      "area": "Cấu hình › CompanyTab",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Xóa cột",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
     }
    ]
@@ -74427,6 +74847,10 @@
     {
      "area": "Buồng phòng › SearchableSelect",
      "route": "/housekeeping"
+    },
+    {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
     },
     {
      "area": "Báo cáo quản lý › ReportsPage",
@@ -75589,6 +76013,10 @@
     {
      "area": "Buồng phòng › OperationHistoryTab",
      "route": "/housekeeping"
+    },
+    {
+     "area": "Báo cáo quản lý › SalespersonRevenuePanel",
+     "route": "/reports"
     },
     {
      "area": "Đặt phòng › GuestInfoModal",
