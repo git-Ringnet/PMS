@@ -17,6 +17,7 @@ import { calculateRoomPlanBookingAmounts, calculateRoomPlanPaymentAmounts, calcu
 import { resolveRoomPlanStatusIcon } from '@/utils/room-plan-room-status.js'
 import { resolveRateCodePrice } from '@/utils/rate-code-pricing.js'
 import SingleDatePicker from '@/components/SingleDatePicker.vue'
+import SearchSelect from '@/components/SearchSelect.vue'
 import { getRoomPlanDateRange, setRoomPlanDateRange } from './room-plan-view-state.js'
 import { roomPlanStayRange, markRoomPlanConflicts } from '@/utils/room-plan-conflicts.js'
 import { resolveRoomPlanDayUseLayout, arrangeRoomPlanRowItems } from '@/utils/room-plan-day-use-layout.js'
@@ -273,6 +274,9 @@ const quickBookingUseConfiguredPricePerRoom = ref(false)
 const quickBookingRateSource = ref('standard')
 const quickBookingHasManualRate = ref(false)
 const quickBookingRateInput = ref('')
+// Task 638: ô gõ để tìm cho Market Segment / Source Code của form đặt nhanh.
+const marketSearchOptions = computed(() => (allMarkets.value || []).map(m => ({ value: m.id, label: m.name, matchValue: false })))
+const customerSourceSearchOptions = computed(() => (allCustomerSources.value || []).map(x => ({ value: x.id, label: x.name, matchValue: false })))
 const quickBookingForm = ref({
   company: '',
   companyId: null,
@@ -6298,29 +6302,11 @@ function getRoomStatusIconName(item) {
           <div class="grid grid-cols-2 gap-4">
             <div class="flex flex-col gap-1.5">
               <label class="font-semibold text-[#000000D9] text-left w-full block">Market Segment <span class="text-red-500">*</span></label>
-              <select 
-                v-model="quickBookingForm.marketId" 
-                class="w-full border border-[#F1DD8A] rounded-lg bg-[#FFF8DB] px-3 py-2 font-normal cursor-pointer focus:outline-none focus:ring-1 focus:ring-amber-400"
-                :class="quickBookingForm.marketId === null ? 'text-[#A8B0BF]' : 'text-[#000000D9]'"
-              >
-                <option :value="null" disabled class="text-[#A8B0BF]">— Chọn thị trường —</option>
-                <option v-for="m in allMarkets" :key="m.id" :value="m.id" class="text-[#000000D9]">
-                  {{ m.name }}
-                </option>
-              </select>
+              <SearchSelect v-model="quickBookingForm.marketId" :options="marketSearchOptions" variant="form" required :empty-value="null" placeholder="— Chọn thị trường —" />
             </div>
             <div class="flex flex-col gap-1.5">
               <label class="font-semibold text-[#000000D9] text-left w-full block">Source Code <span class="text-red-500">*</span></label>
-              <select 
-                v-model="quickBookingForm.customerSourceId" 
-                class="w-full border border-[#F1DD8A] rounded-lg bg-[#FFF8DB] px-3 py-2 font-normal cursor-pointer focus:outline-none focus:ring-1 focus:ring-amber-400"
-                :class="quickBookingForm.customerSourceId === null ? 'text-[#A8B0BF]' : 'text-[#000000D9]'"
-              >
-                <option :value="null" disabled class="text-[#A8B0BF]">— Chọn nguồn khách —</option>
-                <option v-for="s in allCustomerSources" :key="s.id" :value="s.id" class="text-[#000000D9]">
-                  {{ s.name }}
-                </option>
-              </select>
+              <SearchSelect v-model="quickBookingForm.customerSourceId" :options="customerSourceSearchOptions" variant="form" required :empty-value="null" placeholder="— Chọn nguồn khách —" />
             </div>
           </div>
 

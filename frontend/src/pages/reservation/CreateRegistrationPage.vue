@@ -40,6 +40,7 @@ import {
   normalizeChildBreakfastConfig,
 } from '@/utils/booking-room-services'
 import LoadingOverlay from '@/components/LoadingOverlay.vue'
+import SearchSelect from '@/components/SearchSelect.vue'
 import TimePicker24h from '@/components/TimePicker24h.vue'
 import SingleDatePicker from '@/components/SingleDatePicker.vue'
 import CopyModal from './components/CopyModal.vue'
@@ -219,6 +220,13 @@ const companies = ref([])
 const paymentMethods = ref([])
 const registrationStatuses = ref([])
 const users = ref([])
+// Task 638: danh sách cho ô gõ để tìm; value là id nội bộ nên không dùng để khớp khi gõ (matchValue: false).
+const companyOptions = computed(() => companies.value.map(c => ({ value: c.id, label: `[${c.code}] ${c.name}`, matchValue: false })))
+const paymentMethodOptions = computed(() => paymentMethods.value.map(pm => ({ value: pm.id, label: pm.name, matchValue: false })))
+const marketOptions = computed(() => markets.value.map(m => ({ value: m.id, label: m.name, matchValue: false })))
+const customerSourceOptions = computed(() => customerSources.value.map(s => ({ value: s.id, label: s.name, matchValue: false })))
+const salesPersonOptions = computed(() => users.value.map(u => ({ value: u.username || u.name, label: u.name || u.username, matchValue: false })))
+const bookerOptions = computed(() => bookers.value.map(b => ({ value: b.id, label: b.name, matchValue: false })))
 const roomClasses = ref([])
 const roomForms = ref([])
 const roomRateCodes = ref([])
@@ -9978,60 +9986,14 @@ defineExpose({
                         <label class="block text-[11px] text-slate-600 font-bold">
                           <i class="fa-solid fa-building text-slate-400 mr-1"></i>Công ty <span class="text-red-500">*</span>
                         </label>
-                        <div class="relative w-full flex items-center group">
-                          <select 
-                            v-model="modalForm.companyId"
-                            required
-                            @change="handleCompanyChange"
-                            class="w-full bg-[#FFF8DB] border border-[#F1DD8A] rounded-lg pl-2.5 pr-8 py-1 focus:outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-200 text-xs h-[34px] cursor-pointer appearance-none transition-all"
-                            :class="modalForm.companyId ? 'font-normal text-[#000000D9]' : 'font-normal text-[#A8B0BF]'"
-                          >
-                            <option :value="null" disabled>Công ty</option>
-                            <option v-for="c in companies" :key="c.id" :value="c.id">[{{ c.code }}] {{ c.name }}</option>
-                          </select>
-                          <span class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none group-hover:opacity-0 transition-opacity">
-                            <i class="fa-solid fa-chevron-down text-[10px]"></i>
-                          </span>
-                          <button 
-                            v-if="modalForm.companyId"
-                            type="button"
-                            @click.stop="modalForm.companyId = null; handleCompanyChange()"
-                            class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500 bg-transparent border-none p-0 cursor-pointer text-xs select-none opacity-0 group-hover:opacity-100 transition-opacity"
-                            style="z-index: 10;"
-                            title="Xóa chọn"
-                          >
-                            <i class="fa-solid fa-xmark"></i>
-                          </button>
-                        </div>
+                        <SearchSelect v-model="modalForm.companyId" :options="companyOptions" variant="form" required :empty-value="null" placeholder="Công ty" class="w-full" @change="handleCompanyChange" />
                       </div>
 
                       <div class="sm:col-span-5 flex flex-col gap-1">
                         <label class="block text-[11px] text-slate-600 font-bold">
                           <i class="fa-regular fa-credit-card text-slate-400 mr-1"></i>Phương thức thanh toán
                         </label>
-                        <div class="relative w-full flex items-center group">
-                          <select 
-                            v-model="modalForm.paymentMethodId"
-                            class="w-full border border-slate-300 rounded-lg pl-2.5 pr-8 py-1 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-xs bg-white h-[34px] appearance-none cursor-pointer transition-all"
-                            :class="modalForm.paymentMethodId ? 'font-normal text-[#000000D9]' : 'font-normal text-[#A8B0BF]'"
-                          >
-                            <option :value="null" disabled>Phương thức thanh toán</option>
-                            <option v-for="pm in paymentMethods" :key="pm.id" :value="pm.id">{{ pm.name }}</option>
-                          </select>
-                          <span class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none group-hover:opacity-0 transition-opacity">
-                            <i class="fa-solid fa-chevron-down text-[10px]"></i>
-                          </span>
-                          <button 
-                            v-if="modalForm.paymentMethodId"
-                            type="button"
-                            @click.stop="modalForm.paymentMethodId = null"
-                            class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500 bg-transparent border-none p-0 cursor-pointer text-xs select-none opacity-0 group-hover:opacity-100 transition-opacity"
-                            style="z-index: 10;"
-                            title="Xóa chọn"
-                          >
-                            <i class="fa-solid fa-xmark"></i>
-                          </button>
-                        </div>
+                        <SearchSelect v-model="modalForm.paymentMethodId" :options="paymentMethodOptions" variant="form" :empty-value="null" placeholder="Phương thức thanh toán" class="w-full" />
                       </div>
                     </div>
 
@@ -10041,91 +10003,21 @@ defineExpose({
                         <label class="block text-xs text-[#000000D9] font-semibold">
                           <i class="fa-solid fa-globe text-slate-400 mr-1"></i>Thị trường <span class="text-red-500">*</span>
                         </label>
-                        <div class="relative w-full flex items-center group">
-                          <select 
-                            v-model="modalForm.marketId"
-                            required
-                            aria-required="true"
-                            class="input-required w-full border rounded-lg pl-2.5 pr-8 py-1 focus:outline-none focus:border-[#eab308] focus:ring-2 focus:ring-amber-100 text-xs h-[34px] cursor-pointer appearance-none transition-all"
-                            :class="modalForm.marketId ? 'font-normal text-[#000000D9]' : 'font-normal text-[#A8B0BF]'"
-                          >
-                            <option :value="null" disabled>Thị trường</option>
-                            <option v-for="m in markets" :key="m.id" :value="m.id">{{ m.name }}</option>
-                          </select>
-                          <span class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none group-hover:opacity-0 transition-opacity">
-                            <i class="fa-solid fa-chevron-down text-[10px]"></i>
-                          </span>
-                          <button 
-                            v-if="modalForm.marketId"
-                            type="button"
-                            @click.stop="modalForm.marketId = null"
-                            class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500 bg-transparent border-none p-0 cursor-pointer text-xs select-none opacity-0 group-hover:opacity-100 transition-opacity"
-                            style="z-index: 10;"
-                            title="Xóa chọn"
-                          >
-                            <i class="fa-solid fa-xmark"></i>
-                          </button>
-                        </div>
+                        <SearchSelect v-model="modalForm.marketId" :options="marketOptions" variant="form" required :empty-value="null" placeholder="Thị trường" class="w-full" />
                       </div>
 
                       <div class="flex flex-col gap-1">
                         <label class="block text-xs text-[#000000D9] font-semibold">
                           <i class="fa-solid fa-tags text-slate-400 mr-1"></i>Nguồn khách <span class="text-red-500">*</span>
                         </label>
-                        <div class="relative w-full flex items-center group">
-                          <select 
-                            v-model="modalForm.customerSourceId"
-                            required
-                            aria-required="true"
-                            class="input-required w-full border rounded-lg pl-2.5 pr-8 py-1 focus:outline-none focus:border-[#eab308] focus:ring-2 focus:ring-amber-100 text-xs h-[34px] cursor-pointer appearance-none transition-all"
-                            :class="modalForm.customerSourceId ? 'font-normal text-[#000000D9]' : 'font-normal text-[#A8B0BF]'"
-                          >
-                            <option :value="null" disabled>Nguồn khách</option>
-                            <option v-for="s in customerSources" :key="s.id" :value="s.id">{{ s.name }}</option>
-                          </select>
-                          <span class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none group-hover:opacity-0 transition-opacity">
-                            <i class="fa-solid fa-chevron-down text-[10px]"></i>
-                          </span>
-                          <button 
-                            v-if="modalForm.customerSourceId"
-                            type="button"
-                            @click.stop="modalForm.customerSourceId = null"
-                            class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500 bg-transparent border-none p-0 cursor-pointer text-xs select-none opacity-0 group-hover:opacity-100 transition-opacity"
-                            style="z-index: 10;"
-                            title="Xóa chọn"
-                          >
-                            <i class="fa-solid fa-xmark"></i>
-                          </button>
-                        </div>
+                        <SearchSelect v-model="modalForm.customerSourceId" :options="customerSourceOptions" variant="form" required :empty-value="null" placeholder="Nguồn khách" class="w-full" />
                       </div>
 
                       <div class="flex flex-col gap-1">
                         <label class="block text-[11px] text-slate-600 font-bold">
                           <i class="fa-solid fa-user-tie text-slate-400 mr-1"></i>Người bán
                         </label>
-                        <div class="relative w-full flex items-center group">
-                          <select 
-                            v-model="modalForm.salesPerson"
-                            class="w-full border border-slate-300 rounded-lg pl-2.5 pr-8 py-1 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-xs bg-white h-[34px] appearance-none cursor-pointer transition-all"
-                            :class="modalForm.salesPerson ? 'font-normal text-[#000000D9]' : 'font-normal text-[#A8B0BF]'"
-                          >
-                            <option value="" disabled>Người bán</option>
-                            <option v-for="u in users" :key="u.id" :value="u.username || u.name">{{ u.name || u.username }}</option>
-                          </select>
-                          <span class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none group-hover:opacity-0 transition-opacity">
-                            <i class="fa-solid fa-chevron-down text-[10px]"></i>
-                          </span>
-                          <button 
-                            v-if="modalForm.salesPerson"
-                            type="button"
-                            @click.stop="modalForm.salesPerson = ''"
-                            class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500 bg-transparent border-none p-0 cursor-pointer text-xs select-none opacity-0 group-hover:opacity-100 transition-opacity"
-                            style="z-index: 10;"
-                            title="Xóa chọn"
-                          >
-                            <i class="fa-solid fa-xmark"></i>
-                          </button>
-                        </div>
+                        <SearchSelect v-model="modalForm.salesPerson" :options="salesPersonOptions" variant="form" empty-value="" placeholder="Người bán" class="w-full" />
                       </div>
                     </div>
                   </div>
@@ -10147,30 +10039,7 @@ defineExpose({
                         <i class="fa-solid fa-user text-slate-400 mr-1"></i>Người đặt phòng
                       </label>
                       <div class="flex space-x-2 h-[34px]">
-                        <div class="relative flex-1 flex items-center group">
-                          <select 
-                            v-model="modalForm.bookerId"
-                            @change="handleBookerChange"
-                            class="w-full border border-slate-300 rounded-lg pl-2.5 pr-8 py-1 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-xs bg-white h-[34px] cursor-pointer appearance-none transition-all"
-                            :class="modalForm.bookerId ? 'font-normal text-[#000000D9]' : 'font-normal text-[#A8B0BF]'"
-                          >
-                            <option :value="null" disabled>Người đặt phòng</option>
-                            <option v-for="b in bookers" :key="b.id" :value="b.id">{{ b.name }}</option>
-                          </select>
-                          <span class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none group-hover:opacity-0 transition-opacity">
-                            <i class="fa-solid fa-chevron-down text-[10px]"></i>
-                          </span>
-                          <button 
-                            v-if="modalForm.bookerId"
-                            type="button" 
-                            @click.stop="modalForm.bookerId = null; handleBookerChange()"
-                            class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500 bg-transparent border-none p-0 cursor-pointer text-xs select-none opacity-0 group-hover:opacity-100 transition-opacity"
-                            style="z-index: 10;"
-                            title="Xóa chọn"
-                          >
-                            <i class="fa-solid fa-xmark"></i>
-                          </button>
-                        </div>
+                        <div class="relative flex-1 flex items-center group"><SearchSelect v-model="modalForm.bookerId" :options="bookerOptions" variant="form" :empty-value="null" placeholder="Người đặt phòng" class="w-full" @change="handleBookerChange" /></div>
                         <button type="button" @click="showBookerQuickAdd = true" data-testid="booker-quick-add-btn" class="bg-slate-100 border border-slate-300 px-3 rounded-lg text-slate-600 hover:bg-slate-200 transition cursor-pointer flex-shrink-0 flex items-center gap-1 text-xs font-bold shadow-2xs" title="Thêm / xem thông tin người đặt">
                           <i class="fa-solid fa-user-plus text-xs"></i>
                         </button>

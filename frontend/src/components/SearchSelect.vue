@@ -9,6 +9,10 @@ const props = defineProps({
   options: { type: Array, default: () => [] },
   placeholder: { type: String, default: '-- Chọn --' },
   disabled: { type: Boolean, default: false },
+  // Task 638: kiểu ô của form (cao 34px, bo 8px); required = nền vàng nhạt; emptyValue = giá trị khi bấm xóa nhanh.
+  variant: { type: String, default: 'table' },
+  required: { type: Boolean, default: false },
+  emptyValue: { type: [String, Number], default: '' },
 })
 const emit = defineEmits(['update:modelValue', 'change'])
 
@@ -61,8 +65,8 @@ function onOutside(event) {
   closeList()
 }
 function choose(option) {
-  const value = option ? option.value : ''
-  if (String(value) !== String(props.modelValue ?? '')) {
+  const value = option ? option.value : props.emptyValue
+  if (String(value ?? '') !== String(props.modelValue ?? '')) {
     emit('update:modelValue', value)
     emit('change', value)
   }
@@ -104,7 +108,7 @@ onBeforeUnmount(closeList)
       ref="inputRef"
       type="text"
       class="table-input search-select-input"
-      :class="modelValue ? 'has-clear' : ''"
+      :class="[modelValue ? 'has-clear' : '', variant === 'form' ? 'is-form' : '', required ? 'is-required' : '']"
       :value="inputText"
       :placeholder="open ? 'Gõ để tìm...' : placeholder"
       :disabled="disabled"
@@ -156,5 +160,9 @@ onBeforeUnmount(closeList)
 }
 .search-select-input:focus { outline: none; border-color: #2F6FED; box-shadow: 0 0 0 2px rgba(47, 111, 237, 0.15); }
 .search-select-input.has-clear { padding-right: 36px; }
+.search-select-input.is-form { height: 34px; min-height: 34px; border-radius: 8px; padding-left: 10px; }
+.search-select-input.is-form::placeholder { color: #A8B0BF; }
+.search-select-input.is-required { background-color: #FFF8DB; border-color: #F1DD8A; }
+.search-select-input.is-required:focus { border-color: #eab308; box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.25); }
 .search-select-input:disabled { background-color: #f1f5f9; cursor: not-allowed; }
 </style>
