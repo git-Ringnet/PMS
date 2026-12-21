@@ -20,7 +20,7 @@ import { appendTableColumn, moveTableColumn } from '@/utils/report-table-columns
 import { 
   X, Save, Play, RefreshCw, FileText, Layers, History, Settings,
   Plus, Trash2, ArrowUp, ArrowDown, ChevronRight, Check, RotateCcw,
-  AlignLeft, AlignCenter, AlignRight, AlignJustify, Bold
+  AlignLeft, AlignCenter, AlignRight, AlignJustify, Bold, Undo2, Redo2
 } from '@lucide/vue'
 
 const props = defineProps({
@@ -114,11 +114,12 @@ const historyEntries = ref([])
 const historyIndex = ref(-1)
 const historyReady = ref(false)
 const restoringHistory = ref(false)
+const hasPendingHistory = ref(false)
 let historyTimer = null
 let generatedIdSequence = 0
 
-const canUndo = computed(() => historyIndex.value > 0)
-const canRedo = computed(() => historyIndex.value >= 0 && historyIndex.value < historyEntries.value.length - 1)
+const canUndo = computed(() => historyIndex.value > 0 || (hasPendingHistory.value && historyReady.value))
+const canRedo = computed(() => !hasPendingHistory.value && historyIndex.value >= 0 && historyIndex.value < historyEntries.value.length - 1)
 
 const createDesignerId = type => `${String(type || 'block').replace(/[^a-z0-9-]/gi, '-')}_${Date.now()}_${++generatedIdSequence}`
 
@@ -221,6 +222,7 @@ const designerState = () => ({
 const resetDesignerHistory = () => {
   if (!template.value) return
   clearTimeout(historyTimer)
+  hasPendingHistory.value = false
   historyEntries.value = [createDesignerSnapshot(designerState())]
   historyIndex.value = 0
   historyReady.value = true
@@ -228,6 +230,7 @@ const resetDesignerHistory = () => {
 
 const recordDesignerHistory = () => {
   if (!historyReady.value || restoringHistory.value || !template.value) return
+  hasPendingHistory.value = false
   const result = pushDesignerSnapshot(
     historyEntries.value,
     historyIndex.value,
@@ -240,12 +243,21 @@ const recordDesignerHistory = () => {
 
 const scheduleDesignerHistory = () => {
   if (!historyReady.value || restoringHistory.value) return
+  hasPendingHistory.value = true
   clearTimeout(historyTimer)
   historyTimer = setTimeout(recordDesignerHistory, 350)
 }
 
+const commitDesignerHistory = () => {
+  if (!historyReady.value || restoringHistory.value || !template.value) return
+  clearTimeout(historyTimer)
+  recordDesignerHistory()
+}
+
 const restoreDesignerSnapshot = snapshot => {
   if (!snapshot || !template.value) return
+  clearTimeout(historyTimer)
+  hasPendingHistory.value = false
   restoringHistory.value = true
   const state = parseDesignerSnapshot(snapshot)
   blocks.value = {
@@ -262,6 +274,23 @@ const restoreDesignerSnapshot = snapshot => {
   template.value.css = state.css || ''
   template.value.report_data_source_id = state.dataSourceId || null
   template.value.parameter_defaults = state.parameterDefaults || {}
+  const uiSchema = Array.isArray(selectedReportDefinition.value?.parameter_ui_schema)
+    ? selectedReportDefinition.value.parameter_ui_schema
+    : []
+  let conditionDefaultChanged = false
+  reportConditionControls.value.forEach(control => {
+    if (Object.prototype.hasOwnProperty.call(template.value.parameter_defaults, control.name)) {
+      const restoredVal = Boolean(template.value.parameter_defaults[control.name])
+      const schemaParam = uiSchema.find(item => item?.name === control.name)
+      if (schemaParam && Boolean(schemaParam.default) !== restoredVal) {
+        schemaParam.default = restoredVal
+        conditionDefaultChanged = true
+      }
+    }
+  })
+  if (conditionDefaultChanged) {
+    reportConditionConfigurationDirty.value = true
+  }
   selectedBlockId.value = null
   quickFormatTarget.value = null
   compileHtml()
@@ -1145,21 +1174,38 @@ const reportConditionEffectLabel = (parameter) => {
 }
 
 const togglePreviewReportCondition = (parameter) => {
-  if (!template.value) return
+  if (!template.value || !parameter?.name) return
 
-  const nextValue = !Boolean(template.value.parameter_defaults?.[parameter.name])
+  template.value.parameter_defaults = template.value.parameter_defaults || {}
+  const nextValue = !Boolean(template.value.parameter_defaults[parameter.name])
   template.value.parameter_defaults[parameter.name] = nextValue
 
-  const selectionGroupKey = reportConditionSelectionGroupKey(parameter)
-  if (!nextValue || parameter.selection_group?.mode !== 'single' || selectionGroupKey === '') return
+  const uiSchema = Array.isArray(selectedReportDefinition.value?.parameter_ui_schema)
+    ? selectedReportDefinition.value.parameter_ui_schema
+    : []
+  const schemaParam = uiSchema.find(item => item?.name === parameter.name)
+  if (schemaParam) {
+    schemaParam.default = nextValue
+  }
 
-  reportConditionControls.value
-    .filter(candidate => candidate.name !== parameter.name)
-    .filter(candidate => candidate.selection_group?.mode === 'single')
-    .filter(candidate => reportConditionSelectionGroupKey(candidate) === selectionGroupKey)
-    .forEach(candidate => {
-      template.value.parameter_defaults[candidate.name] = false
-    })
+  const selectionGroupKey = reportConditionSelectionGroupKey(parameter)
+  if (nextValue && parameter.selection_group?.mode === 'single' && selectionGroupKey !== '') {
+    reportConditionControls.value
+      .filter(candidate => candidate.name !== parameter.name)
+      .filter(candidate => candidate.selection_group?.mode === 'single')
+      .filter(candidate => reportConditionSelectionGroupKey(candidate) === selectionGroupKey)
+      .forEach(candidate => {
+        template.value.parameter_defaults[candidate.name] = false
+        const peerSchemaParam = uiSchema.find(item => item?.name === candidate.name)
+        if (peerSchemaParam) {
+          peerSchemaParam.default = false
+        }
+      })
+  }
+
+  reportConditionConfigurationDirty.value = true
+  scheduleDesignerHistory()
+  commitDesignerHistory()
 }
 
 const saveReportConditionConfiguration = async () => {
@@ -2520,29 +2566,83 @@ const addTableColumn = (block) => {
   if (Array.isArray(block.topHeader) && block.topHeader.length) {
     block.topHeader.push({ id: `top_header_${Date.now()}`, columnId: column.id, content: String(block.columns.length), align: 'center' })
   }
+  tableGroups(block).forEach(group => {
+    if (Array.isArray(group.headerCells) && group.headerCells.length) {
+      group.headerCells = alignGroupHeaderCells(group.headerCells, block.columns.length)
+    }
+  })
+  syncLegacyGroupFields(block)
+  if (block.groupFooter) {
+    block.groupFooter = alignGroupFooterHtml(block.groupFooter, block.columns)
+  }
   compileHtml()
+  commitDesignerHistory()
 }
 
 const shiftTableColumn = (block, colIdx, direction) => {
   const target = colIdx + direction
   const { moved, skippedRows } = moveTableColumn(block, colIdx, target)
   if (!moved) return
+  tableCustomRows(block).forEach(row => {
+    row.cells = alignCustomRowCells(row.cells, block.columns)
+  })
+  if (block.groupFooter) {
+    block.groupFooter = alignGroupFooterHtml(block.groupFooter, block.columns)
+  }
   selectedDetailCellKeys.value = []
   selectedDetailCellTargets.value = []
   compileHtml()
+  commitDesignerHistory()
   if (skippedRows.length) {
     uiStore.showToast(`Đã đổi vị trí cột. Các hàng có ô gộp cần kiểm tra lại: ${skippedRows.join(', ')}`, 'warning')
   }
 }
 
 const deleteTableColumn = (block, colIdx) => {
-  if (block.columns.length <= 1) {
+  if (!Array.isArray(block?.columns) || block.columns.length <= 1) {
     uiStore.showToast('Không thể xóa cột cuối cùng của bảng', 'warning')
     return
   }
-  block.columns.splice(colIdx, 1)
-  if (Array.isArray(block.topHeader) && block.topHeader.length) block.topHeader.splice(colIdx, 1)
+  const previousColumnCount = block.columns.length
+  const [removedColumn] = block.columns.splice(colIdx, 1)
+  const alignOptions = { removedIndex: colIdx, removedColumn, previousColumnCount }
+
+  if (Array.isArray(block.topHeader) && block.topHeader.length) {
+    if (block.hasTwoTierHeader === true) {
+      let cursor = 0
+      for (let i = 0; i < block.topHeader.length; i++) {
+        const span = Math.max(1, Number(block.topHeader[i].colspan) || 1)
+        if (colIdx >= cursor && colIdx < cursor + span) {
+          if (span > 1) block.topHeader[i].colspan = span - 1
+          else block.topHeader.splice(i, 1)
+          break
+        }
+        cursor += span
+      }
+    } else if (colIdx < block.topHeader.length) {
+      block.topHeader.splice(colIdx, 1)
+    }
+  }
+
+  tableCustomRows(block).forEach(row => {
+    row.cells = alignCustomRowCells(row.cells, block.columns, alignOptions)
+  })
+
+  tableGroups(block).forEach(group => {
+    if (Array.isArray(group.headerCells) && group.headerCells.length) {
+      group.headerCells = alignGroupHeaderCells(group.headerCells, block.columns.length, alignOptions)
+    }
+  })
+  syncLegacyGroupFields(block)
+
+  if (block.groupFooter) {
+    block.groupFooter = alignGroupFooterHtml(block.groupFooter, block.columns, alignOptions)
+  }
+
+  selectedDetailCellKeys.value = []
+  selectedDetailCellTargets.value = []
   compileHtml()
+  commitDesignerHistory()
 }
 
 // Compile blocks JSON structures to plain HTML
@@ -2656,6 +2756,337 @@ const tableColumnRuntimeAttributes = (block, columnId) => {
   return ` data-pms-column-id="${column.id}"${visibleBy}`
 }
 
+const extractTableColumnField = (col) => {
+  if (!col) return ''
+  if (col.field) return String(col.field).trim()
+  const val = String(col.value || '').trim().replace(/\|.*$/, '')
+  return val.replace(/^(?:row|item)\./i, '')
+}
+
+const extractSummaryCellTargetField = (cell) => {
+  if (!cell) return ''
+  if (cell.aggregateField) return String(cell.aggregateField).trim()
+  const binding = String(cell.binding || '').trim().replace(/\|.*$/, '')
+  const bindingMatch = binding.match(/(?:^|\.)(?:sum|avg|min|max|distinct|distinct_count|count)\.([A-Za-z0-9_]+)$/i)
+    || binding.match(/^(?:row|item)\.([A-Za-z0-9_]+)$/i)
+  if (bindingMatch) return bindingMatch[1]
+  const content = String(cell.content || '')
+  const contentMatch = content.match(/\{\{\s*(?:(?:group|aggregate\.[^.\s}]+)\.(?:sum|avg|min|max|distinct|distinct_count|count)|row|item)\.([A-Za-z0-9_]+)(?:\|[^}]*)?\s*\}\}/i)
+  return contentMatch ? contentMatch[1] : ''
+}
+
+const findTableColumnIndexByField = (field, columns, preferredColumnId = '') => {
+  const target = String(field || '').trim().toLowerCase()
+  if (!target || !Array.isArray(columns) || !columns.length) return -1
+  if (preferredColumnId) {
+    const byId = columns.findIndex(col => col?.id === preferredColumnId && extractTableColumnField(col).toLowerCase() === target)
+    if (byId >= 0) return byId
+  }
+  const exact = columns.findIndex(col => extractTableColumnField(col).toLowerCase() === target)
+  if (exact >= 0) return exact
+  if (target.startsWith('group') && target.length > 5) {
+    const stripped = target.slice(5)
+    const strippedMatches = columns
+      .map((col, idx) => ({ idx, field: extractTableColumnField(col).toLowerCase() }))
+      .filter(item => item.field === stripped)
+    if (strippedMatches.length === 1) return strippedMatches[0].idx
+  }
+  return -1
+}
+
+const isBlankSummaryCell = (cell) => (cell?.type || 'text') === 'text'
+  && String(cell?.content || '').replace(/<[^>]*>/g, '').replace(/&nbsp;/gi, '').trim() === ''
+
+const cloneSummaryFillerCell = (templateCell, colspan, columnId, idSuffix) => ({
+  id: `aligned_cell_${idSuffix}`,
+  type: 'text',
+  content: '',
+  binding: '',
+  aggregateField: '',
+  colspan: Math.max(1, colspan),
+  columnId: columnId || '',
+  align: templateCell?.align || 'left',
+  format: '',
+  className: templateCell?.className || '',
+  backgroundColor: templateCell?.backgroundColor || '',
+  color: templateCell?.color || '',
+  borderColor: templateCell?.borderColor || '',
+  fontSize: templateCell?.fontSize || '',
+  fontWeight: templateCell?.fontWeight || '',
+  ...(templateCell?.style ? { style: { ...templateCell.style } } : {}),
+  ...(templateCell?._rawAttrs ? { _rawAttrs: templateCell._rawAttrs } : {}),
+})
+
+const alignGroupHeaderCells = (headerCells, visibleColumnCount, options = {}) => {
+  if (!Array.isArray(headerCells) || !headerCells.length) return []
+  const targetCount = Math.max(1, visibleColumnCount)
+  const cloned = headerCells.map(cell => ({ ...cell, colspan: Math.max(1, Number(cell?.colspan) || 1) }))
+  if (cloned.length === 1) {
+    cloned[0].colspan = targetCount
+    cloned[0].autoColspan = true
+    return cloned
+  }
+
+  const autoIdx = cloned.findIndex(cell => cell.autoColspan)
+  if (autoIdx >= 0) {
+    const fixedSpan = cloned.reduce((sum, cell, idx) => idx === autoIdx ? sum : sum + cell.colspan, 0)
+    cloned[autoIdx].colspan = Math.max(1, targetCount - fixedSpan)
+    return cloned
+  }
+
+  const currentTotal = cloned.reduce((sum, cell) => sum + cell.colspan, 0)
+  if (currentTotal === targetCount) return cloned
+
+  if (options.removedIndex != null && options.previousColumnCount === currentTotal) {
+    let cursor = 0
+    for (let i = 0; i < cloned.length; i++) {
+      const span = cloned[i].colspan
+      if (options.removedIndex >= cursor && options.removedIndex < cursor + span) {
+        if (span > 1) {
+          cloned[i].colspan = span - 1
+        } else if (cloned.length > 1) {
+          cloned.splice(i, 1)
+        }
+        return cloned
+      }
+      cursor += span
+    }
+  }
+
+  const delta = targetCount - currentTotal
+  if (delta > 0) {
+    cloned[cloned.length - 1].colspan += delta
+    return cloned
+  }
+
+  let need = -delta
+  for (let i = cloned.length - 1; i >= 0 && need > 0; i--) {
+    const reducible = Math.min(need, cloned[i].colspan - 1)
+    if (reducible > 0) {
+      cloned[i].colspan -= reducible
+      need -= reducible
+    }
+  }
+  while (need > 0 && cloned.length > 1) {
+    cloned.pop()
+    need -= 1
+  }
+  if (cloned.length === 1) cloned[0].colspan = targetCount
+  return cloned
+}
+
+const alignCustomRowCells = (cells, visibleColumns, options = {}) => {
+  if (!Array.isArray(cells) || !cells.length || !Array.isArray(visibleColumns) || !visibleColumns.length) {
+    return Array.isArray(cells) ? cells : []
+  }
+  const colCount = visibleColumns.length
+  const spanOf = cell => Math.max(1, Number(cell?.colspan) || 1)
+  const visibleColumnIdSet = new Set(visibleColumns.map(col => col?.id).filter(Boolean))
+
+  let cursor = 0
+  const meta = cells.map((cell, index) => {
+    const span = spanOf(cell)
+    const start = cursor
+    cursor += span
+    const targetField = extractSummaryCellTargetField(cell)
+    const matchedColIdx = targetField
+      ? findTableColumnIndexByField(targetField, visibleColumns, cell?.columnId || '')
+      : -1
+    return { cell, index, span, start, targetField, isFieldCell: Boolean(targetField), matchedColIdx }
+  })
+  const currentSpan = cursor
+
+  const hasOrphanedNonTextFieldCell = meta.some(item => item.isFieldCell && item.matchedColIdx === -1 && (item.cell?.type || 'text') !== 'text')
+  const hasRemovedFieldMatch = options.removedColumn && meta.some(item => {
+    const removedField = extractTableColumnField(options.removedColumn).toLowerCase()
+    return item.isFieldCell && removedField && item.targetField.toLowerCase() === removedField
+  })
+  const allMatchedInPlace = meta.every(item => item.matchedColIdx < 0 || item.start === item.matchedColIdx)
+  if (currentSpan === colCount && allMatchedInPlace && !hasOrphanedNonTextFieldCell && !hasRemovedFieldMatch && options.removedIndex == null) {
+    return cells
+  }
+
+  const matchedFieldEntries = meta.filter(item => item.matchedColIdx >= 0)
+  const hadAnyFieldCell = meta.some(item => item.isFieldCell)
+
+  if (matchedFieldEntries.length > 0) {
+    const slotMap = new Map()
+    matchedFieldEntries.forEach(item => {
+      if (!slotMap.has(item.matchedColIdx)) {
+        slotMap.set(item.matchedColIdx, {
+          ...item.cell,
+          colspan: 1,
+          columnId: visibleColumns[item.matchedColIdx]?.id || item.cell?.columnId || '',
+        })
+      }
+    })
+
+    const firstFieldIndex = meta.findIndex(item => item.isFieldCell)
+    const leadingEntries = firstFieldIndex > 0 ? meta.slice(0, firstFieldIndex) : []
+    const trailingEntries = firstFieldIndex >= 0 ? meta.slice(firstFieldIndex + 1) : []
+
+    trailingEntries.forEach(item => {
+      if (item.isFieldCell || item.span !== 1 || isBlankSummaryCell(item.cell)) return
+      const colId = item.cell?.columnId
+      if (!colId || !visibleColumnIdSet.has(colId)) return
+      const colIdx = visibleColumns.findIndex(col => col?.id === colId)
+      if (colIdx >= 0 && !slotMap.has(colIdx)) {
+        slotMap.set(colIdx, { ...item.cell, colspan: 1, columnId: colId })
+      }
+    })
+
+    const blankCells = meta.filter(item => isBlankSummaryCell(item.cell)).map(item => item.cell)
+    const trailingBlankTemplate = blankCells.length ? blankCells[blankCells.length - 1] : null
+    const gapBlankTemplate = blankCells.find(c => c !== trailingBlankTemplate) || trailingBlankTemplate
+    const sortedSlots = [...slotMap.keys()].sort((a, b) => a - b)
+    const firstSlot = sortedSlots[0]
+    const aligned = []
+
+    if (firstSlot > 0) {
+      const leadingNonBlank = leadingEntries.filter(item => !isBlankSummaryCell(item.cell))
+      if (leadingEntries.length > 1 && leadingNonBlank.length === 1 && leadingNonBlank.length < leadingEntries.length) {
+        const labelEntry = leadingNonBlank[0]
+        const beforeLabel = leadingEntries.indexOf(labelEntry)
+        if (firstSlot === 1) {
+          aligned.push({ ...labelEntry.cell, colspan: 1, columnId: visibleColumns[0]?.id || '' })
+        } else if (beforeLabel > 0) {
+          aligned.push(cloneSummaryFillerCell(leadingEntries[0].cell, firstSlot - 1, visibleColumns[0]?.id || '', 'lead_blank'))
+          aligned.push({ ...labelEntry.cell, colspan: 1, columnId: visibleColumns[firstSlot - 1]?.id || '' })
+        } else {
+          aligned.push({ ...labelEntry.cell, colspan: firstSlot, columnId: visibleColumns[0]?.id || '' })
+        }
+      } else if (leadingNonBlank.length >= 1) {
+        aligned.push({ ...leadingNonBlank[0].cell, colspan: firstSlot, columnId: visibleColumns[0]?.id || '' })
+      } else {
+        const leadTemplate = leadingEntries[0]?.cell || gapBlankTemplate
+        aligned.push(cloneSummaryFillerCell(leadTemplate, firstSlot, visibleColumns[0]?.id || '', 'lead'))
+      }
+    }
+
+    let colCursor = firstSlot
+    sortedSlots.forEach((slotIdx, sIdx) => {
+      if (slotIdx > colCursor) {
+        aligned.push(cloneSummaryFillerCell(gapBlankTemplate, slotIdx - colCursor, visibleColumns[colCursor]?.id || '', `gap_${sIdx}`))
+      }
+      aligned.push(slotMap.get(slotIdx))
+      colCursor = slotIdx + 1
+    })
+
+    if (colCursor < colCount) {
+      aligned.push(cloneSummaryFillerCell(trailingBlankTemplate || gapBlankTemplate, colCount - colCursor, visibleColumns[colCursor]?.id || '', 'trail'))
+    }
+
+    return aligned
+  }
+
+  if (hadAnyFieldCell && matchedFieldEntries.length === 0) {
+    const labelEntry = meta.find(item => !item.isFieldCell && !isBlankSummaryCell(item.cell))
+    if (labelEntry) {
+      return [{ ...labelEntry.cell, colspan: colCount, columnId: visibleColumns[0]?.id || '' }]
+    }
+    return [cloneSummaryFillerCell(cells[0], colCount, visibleColumns[0]?.id || '', 'all')]
+  }
+
+  const next = cells.map(cell => ({ ...cell, colspan: spanOf(cell) }))
+  if (options.removedIndex != null && options.previousColumnCount === currentSpan) {
+    let pos = 0
+    for (let i = 0; i < next.length; i++) {
+      const span = next[i].colspan
+      if (options.removedIndex >= pos && options.removedIndex < pos + span) {
+        if (span > 1) {
+          next[i].colspan = span - 1
+        } else if (next.length > 1) {
+          next.splice(i, 1)
+        }
+        break
+      }
+      pos += span
+    }
+  }
+
+  const nextSpan = next.reduce((sum, cell) => sum + cell.colspan, 0)
+  if (next.length === 1) {
+    next[0].colspan = colCount
+    next[0].columnId = visibleColumns[0]?.id || ''
+    return next
+  }
+
+  const delta = colCount - nextSpan
+  if (delta > 0) {
+    const lastCell = next[next.length - 1]
+    if (isBlankSummaryCell(lastCell)) {
+      lastCell.colspan += delta
+    } else {
+      const wideCell = next.find(cell => cell.colspan > 1) || next.find(cell => (cell.type || 'text') === 'text')
+      if (wideCell) wideCell.colspan += delta
+      else next.push(cloneSummaryFillerCell(lastCell, delta, visibleColumns[nextSpan]?.id || '', 'pad'))
+    }
+  } else if (delta < 0) {
+    let need = -delta
+    for (let i = next.length - 1; i >= 0 && need > 0; i--) {
+      if (isBlankSummaryCell(next[i]) && next[i].colspan > 1) {
+        const cut = Math.min(need, next[i].colspan - 1)
+        next[i].colspan -= cut
+        need -= cut
+      }
+    }
+    for (let i = 0; i < next.length && need > 0; i++) {
+      if (next[i].colspan > 1) {
+        const cut = Math.min(need, next[i].colspan - 1)
+        next[i].colspan -= cut
+        need -= cut
+      }
+    }
+    for (let i = next.length - 1; i >= 0 && need > 0 && next.length > 1; i--) {
+      if (isBlankSummaryCell(next[i])) {
+        need -= next[i].colspan
+        next.splice(i, 1)
+      }
+    }
+    while (need > 0 && next.length > 1) {
+      need -= next.pop().colspan
+    }
+    if (next.length === 1) next[0].colspan = colCount
+  }
+
+  let colPos = 0
+  next.forEach(cell => {
+    cell.columnId = visibleColumns[colPos]?.id || ''
+    colPos += cell.colspan
+  })
+  return next
+}
+
+const alignGroupFooterHtml = (groupFooterHtml, visibleColumns, options = {}) => {
+  const raw = String(groupFooterHtml || '')
+  if (!raw.trim() || !Array.isArray(visibleColumns) || !visibleColumns.length) return raw
+  const matches = [...raw.matchAll(/<td\b([^>]*)>([\s\S]*?)<\/td>/gi)]
+  if (!matches.length) return raw
+
+  const parsedCells = matches.map((match, idx) => {
+    const attrs = match[1] || ''
+    const spanMatch = attrs.match(/\bcolspan\s*=\s*["']?(\d+)["']?/i)
+    const colspan = Math.max(1, Number(spanMatch?.[1]) || 1)
+    const cleanAttrs = attrs.replace(/\s*\bcolspan\s*=\s*["']?\d+["']?/gi, '')
+    return {
+      id: `gf_${idx}`,
+      type: 'text',
+      content: match[2] || '',
+      colspan,
+      _rawAttrs: cleanAttrs,
+    }
+  })
+
+  const aligned = alignCustomRowCells(parsedCells, visibleColumns, options)
+  if (aligned === parsedCells) return raw
+
+  return aligned.map(cell => {
+    const attrs = cell._rawAttrs || ''
+    const colspanAttr = cell.colspan > 1 ? ` colspan="${cell.colspan}"` : ''
+    return `<td${colspanAttr}${attrs}>${cell.content || ''}</td>`
+  }).join('')
+}
+
 const compileBlockToHtml = (b) => {
   if (b.visible === false) return ''
   b = { ...b, ...normalizeBlockVisibility(b) }
@@ -2700,6 +3131,8 @@ const compileBlockToHtml = (b) => {
       blockHtml += '  <!-- empty image block -->\n'
     }
   } else if (b.type === 'table') {
+    const visibleColumns = (b.columns || []).filter(col => col?.visible !== false)
+    const visibleColumnCount = Math.max(1, visibleColumns.length)
     const tableStyle = b.tableStyle || 'grid'
     let thStyle = 'padding: 6px 8px;'
     let tdStyle = 'padding: 6px 8px;'
@@ -2720,6 +3153,14 @@ const compileBlockToHtml = (b) => {
 
     const tableClass = b.tableClassName ? ` class="${b.tableClassName}"` : ''
     blockHtml += `  <table${tableClass} style="width: 100%; border-collapse: collapse; border: none;">\n`
+    if (visibleColumns.length) {
+      blockHtml += '    <colgroup>\n'
+      visibleColumns.forEach(col => {
+        const colWidth = normalizeCssDimension(col.width) || 'auto'
+        blockHtml += `      <col${tableColumnRuntimeAttributes(b, col.id)} style="width: ${colWidth};">\n`
+      })
+      blockHtml += '    </colgroup>\n'
+    }
     blockHtml += '    <thead>\n'
     const hasTwoTierHeader = b.hasTwoTierHeader === true && Array.isArray(b.topHeader) && b.topHeader.length
     if (hasTwoTierHeader) {
@@ -2731,14 +3172,19 @@ const compileBlockToHtml = (b) => {
       blockHtml += '      </tr>\n'
     }
     blockHtml += '      <tr>\n'
-    b.columns.forEach(col => {
+    visibleColumns.forEach(col => {
+      const colWidth = normalizeCssDimension(col.width) || 'auto'
       const headerStyle = mergeConfiguredStyles({ textAlign: col.align || 'left', fontWeight: 'bold' }, col.headerStyle)
-      blockHtml += `        <th${tableColumnRuntimeAttributes(b, col.id)} style="${thStyle} width: ${col.width || 'auto'}; ${styleObjectToCss(headerStyle, true)}">${contentForTextStyle(col.header, headerStyle)}</th>\n`
+      blockHtml += `        <th${tableColumnRuntimeAttributes(b, col.id)} style="${thStyle} width: ${colWidth}; ${styleObjectToCss(headerStyle, true)}">${contentForTextStyle(col.header, headerStyle)}</th>\n`
     })
     blockHtml += '      </tr>\n'
     if (!hasTwoTierHeader && b.topHeader && Array.isArray(b.topHeader) && b.topHeader.length) {
       blockHtml += '      <tr class="index-row">\n'
-      b.topHeader.forEach(cell => {
+      const visibleColIds = new Set(visibleColumns.map(col => col.id).filter(Boolean))
+      const topHeaderCells = visibleColIds.size
+        ? b.topHeader.filter(cell => !cell.columnId || visibleColIds.has(cell.columnId))
+        : b.topHeader.slice(0, visibleColumns.length)
+      topHeaderCells.forEach(cell => {
         blockHtml += `        <th${tableColumnRuntimeAttributes(b, cell.columnId)} style="${thStyle} text-align: ${cell.align || 'center'}; font-weight: bold;">${cell.content || ''}</th>\n`
       })
       blockHtml += '      </tr>\n'
@@ -2753,11 +3199,14 @@ const compileBlockToHtml = (b) => {
     const compileCustomRow = (row, className, attributes = '') => {
       const rowClass = row.className ? ` ${row.className}` : ''
       const visibleBy = row.enabledBy ? ` data-visible-by="${row.enabledBy}"` : ''
+      const alignedCells = alignCustomRowCells(row.cells || [], visibleColumns)
       let rowHtml = `      <tr class="${className}${rowClass}"${attributes}${visibleBy}>\n`
-      row.cells.forEach(cell => {
+      alignedCells.forEach(cell => {
+        const span = Math.max(1, Number(cell.colspan) || 1)
         const cellClass = cell.className ? ` class="${cell.className}"` : ''
         const resolvedStyle = mergeConfiguredStyles({ textAlign: cell.align || 'left', fontWeight: 'bold' }, customTableCellTextStyle(cell))
-        rowHtml += `        <td${tableColumnRuntimeAttributes(b, cell.columnId)} colspan="${Math.max(1, Number(cell.colspan) || 1)}"${cellClass} style="${tdStyle} ${styleObjectToCss(resolvedStyle, true)}">${contentForTextStyle(customCellContent(cell, b.dataSource || 'rows'), resolvedStyle)}</td>\n`
+        const colAttrs = span === 1 ? tableColumnRuntimeAttributes(b, cell.columnId) : ''
+        rowHtml += `        <td${colAttrs} colspan="${span}"${cellClass} style="${tdStyle} ${styleObjectToCss(resolvedStyle, true)}">${contentForTextStyle(customCellContent(cell, b.dataSource || 'rows'), resolvedStyle)}</td>\n`
       })
       return rowHtml + '      </tr>\n'
     }
@@ -2767,14 +3216,17 @@ const compileBlockToHtml = (b) => {
         const enabledBy = group.enabledBy ? ` data-group-enabled-by="${group.enabledBy}"` : ''
         const className = group.className ? ` class="${group.className}"` : ''
         const label = group.label || `Nhóm: {{row.${group.field}}}`
-        const cells = Array.isArray(group.headerCells) && group.headerCells.length
-          ? group.headerCells.map(cell => {
+        const alignedHeaderCells = Array.isArray(group.headerCells) && group.headerCells.length
+          ? alignGroupHeaderCells(group.headerCells, visibleColumnCount)
+          : []
+        const cells = alignedHeaderCells.length
+          ? alignedHeaderCells.map(cell => {
               const cellClass = cell.className ? ` class="${cell.className}"` : ''
               const resolvedStyle = mergeConfiguredStyles({ textAlign: cell.align || 'left', fontWeight: 'bold' }, customTableCellTextStyle(cell))
               const autoColspan = cell.autoColspan ? ' data-pms-auto-colspan="1"' : ''
               return `<td${autoColspan} colspan="${Math.max(1, Number(cell.colspan) || 1)}"${cellClass} style="${tdStyle} ${styleObjectToCss(resolvedStyle, true)}">${contentForTextStyle(customCellContent(cell, b.dataSource || 'rows'), resolvedStyle)}</td>`
             }).join('')
-          : `<td data-pms-auto-colspan="1" colspan="${Math.max(1, b.columns.length)}"${className}>${label}</td>`
+          : `<td data-pms-auto-colspan="1" colspan="${visibleColumnCount}"${className}>${label}</td>`
         blockHtml += `      <tr class="pms-group-header${group.className ? ` ${group.className}` : ''}" data-group-level="${index}" data-group-field="${group.field}" data-group-sort="${group.sort || 'ASC'}"${enabledBy}>${cells}</tr>\n`
       })
     } else {
@@ -2782,7 +3234,7 @@ const compileBlockToHtml = (b) => {
     }
 
     blockHtml += `      <tr class="pms-detail-row"${groups.length ? '' : ` data-source="${b.dataSource}"`}>\n`
-    b.columns.forEach(col => {
+    visibleColumns.forEach(col => {
       const modifier = col.format === 'number' ? '|number' : (col.format === 'percent' ? '|percent' : '')
       const detailStyle = mergeConfiguredStyles({ textAlign: col.align || 'left' }, col.cellStyle)
       const colClass = col.className ? ` class="${col.className}"` : (col.field === 'CompanyCode' ? ' class="company-code"' : '')
@@ -2798,11 +3250,29 @@ const compileBlockToHtml = (b) => {
     })
     groupCustomRows.forEach(row => { blockHtml += compileCustomRow(row, 'pms-group-custom-row', ` data-group-level="${Math.max(0, Number(row.level) || 0)}"`) })
     const hasOuterGroupCustomRow = groupCustomRows.some(row => Math.max(0, Number(row.level) || 0) === 0)
-    if (groups.length && b.groupFooter && !hasOuterGroupCustomRow) blockHtml += `      <tr class="pms-group-footer">${b.groupFooter}</tr>\n`
+    if (groups.length && b.groupFooter && !hasOuterGroupCustomRow) {
+      blockHtml += `      <tr class="pms-group-footer">${alignGroupFooterHtml(b.groupFooter, visibleColumns)}</tr>\n`
+    }
     blockHtml += '    </tbody>\n'
-    if (tableCustomRowsOnly.length) {
+    const extraFooterRows = []
+    if (!tableCustomRowsOnly.length) {
+      if (b.summaryRow && Array.isArray(b.summaryRow.cells)) {
+        extraFooterRows.push(b.summaryRow)
+      } else if (Array.isArray(b.summaryRow)) {
+        extraFooterRows.push({ cells: b.summaryRow })
+      }
+      if (b.footer && Array.isArray(b.footer.cells)) {
+        extraFooterRows.push(b.footer)
+      } else if (Array.isArray(b.footer)) {
+        b.footer.forEach(item => {
+          if (item && Array.isArray(item.cells)) extraFooterRows.push(item)
+        })
+      }
+    }
+    const footerRows = tableCustomRowsOnly.length ? tableCustomRowsOnly : extraFooterRows
+    if (footerRows.length) {
       blockHtml += '    <tfoot>\n'
-      tableCustomRowsOnly.forEach(row => { blockHtml += compileCustomRow(row, 'pms-custom-row') })
+      footerRows.forEach(row => { blockHtml += compileCustomRow(row, 'pms-custom-row') })
       blockHtml += '    </tfoot>\n'
     }
     blockHtml += '  </table>\n'
@@ -3325,7 +3795,16 @@ const isEditableTarget = target => target instanceof HTMLElement
   && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
 
 const onDesignerKeydown = event => {
-  if (!props.isOpen || activeTab.value !== 'design') return
+  if (!props.isOpen) return
+  if (event.key === 'Escape') {
+    if (showSaveModal.value) {
+      showSaveModal.value = false
+    } else {
+      handleClose()
+    }
+    return
+  }
+  if (activeTab.value !== 'design') return
   const modifier = event.ctrlKey || event.metaKey
   const key = event.key.toLowerCase()
 
@@ -3439,6 +3918,12 @@ const selectBand = (band) => {
 
         <!-- Action buttons -->
         <div class="flex items-center gap-2">
+          <button type="button" :disabled="!canUndo" @click="undoDesigner" class="btn-pms-secondary h-8" title="Hoàn tác (Ctrl+Z)">
+            <Undo2 class="w-4 h-4" /> Hoàn tác
+          </button>
+          <button type="button" :disabled="!canRedo" @click="redoDesigner" class="btn-pms-secondary h-8" title="Làm lại (Ctrl+Y)">
+            <Redo2 class="w-4 h-4" /> Làm lại
+          </button>
           <button @click="showSaveModal = true" class="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white text-xs font-black rounded-xl shadow-sm hover:shadow-md transition-all cursor-pointer flex items-center gap-1.5 uppercase">
             <Save class="w-4 h-4" /> Lưu phiên bản
           </button>
@@ -3911,7 +4396,7 @@ const selectBand = (band) => {
                           <thead>
                             <tr class="font-bold">
                               <th v-for="(col, colIdx) in b.columns" :key="colIdx" @click.stop="selectDetailCell($event, b, 'header', { col, colIdx })" class="relative group/th" :class="{ 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'header', colIdx)) }" :style="getTableHeaderStyle(b, col)">
-                                <input type="text" v-model="col.header" :style="styleObjectToCss(mergeConfiguredStyles({ textAlign: col.align || 'left', fontWeight: 'bold' }, col.headerStyle), true)" class="w-full bg-transparent border-none text-slate-800 focus:ring-1 focus:ring-sky-500 rounded px-1 py-0.5" />
+                                <input type="text" v-model="col.header" @input="compileHtml" :style="styleObjectToCss(mergeConfiguredStyles({ textAlign: col.align || 'left', fontWeight: 'bold' }, col.headerStyle), true)" class="w-full bg-transparent border-none text-slate-800 focus:ring-1 focus:ring-sky-500 rounded px-1 py-0.5" />
                                 <button @click.stop="deleteTableColumn(b, colIdx)" class="absolute top-1.5 right-1 hidden group-hover/th:flex w-4 h-4 bg-red-100 hover:bg-red-200 text-red-600 rounded text-[9px] border-none cursor-pointer items-center justify-center font-bold">×</button>
                                 <div class="absolute bottom-0.5 left-1/2 -translate-x-1/2 hidden group-hover/th:flex gap-0.5">
                                   <button type="button" @click.stop="shiftTableColumn(b, colIdx, -1)" :disabled="colIdx === 0" class="w-4 h-4 bg-sky-100 hover:bg-sky-200 text-sky-700 rounded text-[9px] border-none cursor-pointer flex items-center justify-center font-bold disabled:opacity-30 disabled:cursor-not-allowed" title="Chuyển cột sang trái">◀</button>
@@ -3932,7 +4417,7 @@ const selectBand = (band) => {
                           <tbody>
                             <tr v-for="(group, groupIndex) in tableGroups(b)" :key="`preview-group-${group.id}`" class="bg-amber-50 text-amber-700" :style="{ paddingLeft: `${groupIndex * 12}px` }">
                               <template v-if="group.headerCells?.length">
-                                <td v-for="cell in group.headerCells" :key="cell.id" @click.stop="selectDetailCell($event, b, 'group-cell', { cell })" :colspan="cell.colspan" class="border-b border-amber-200 px-2 py-1 font-bold" :class="[cell.className, { 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'group-cell', cell.id)) }]" :style="getCustomTableCellStyle(b, cell, {})"><span :style="tablePreviewContentStyle">{{ customCellContent(cell, b.dataSource) }}</span></td>
+                                <td v-for="cell in group.headerCells" :key="cell.id" @click.stop="selectDetailCell($event, b, 'group-cell', { cell })" :colspan="(cell.autoColspan || group.headerCells.length === 1) ? b.columns.length : cell.colspan" class="border-b border-amber-200 px-2 py-1 font-bold" :class="[cell.className, { 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'group-cell', cell.id)) }]" :style="getCustomTableCellStyle(b, cell, {})"><span :style="tablePreviewContentStyle">{{ customCellContent(cell, b.dataSource) }}</span></td>
                               </template>
                               <td v-else :colspan="b.columns.length + 1" @click.stop="selectTableGroup(b, group)" class="cursor-pointer border-b border-amber-200 px-2 py-1 text-left font-bold" :class="selectedTableGroupId === group.id ? 'selected-detail-cell' : ''" title="Chọn cấp nhóm để cấu hình">
                                 {{ groupHeaderPreview(group) }}
@@ -4219,7 +4704,7 @@ const selectBand = (band) => {
                           <thead>
                             <tr class="font-bold">
                               <th v-for="(col, colIdx) in b.columns" :key="colIdx" @click.stop="selectDetailCell($event, b, 'header', { col, colIdx })" class="relative group/th" :class="{ 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'header', colIdx)) }" :style="getTableHeaderStyle(b, col)">
-                                <input type="text" v-model="col.header" :style="styleObjectToCss(mergeConfiguredStyles({ textAlign: col.align || 'left', fontWeight: 'bold' }, col.headerStyle), true)" class="w-full bg-transparent border-none text-slate-800 focus:ring-1 focus:ring-sky-500 rounded px-1 py-0.5" />
+                                <input type="text" v-model="col.header" @input="compileHtml" :style="styleObjectToCss(mergeConfiguredStyles({ textAlign: col.align || 'left', fontWeight: 'bold' }, col.headerStyle), true)" class="w-full bg-transparent border-none text-slate-800 focus:ring-1 focus:ring-sky-500 rounded px-1 py-0.5" />
                                 <button @click.stop="deleteTableColumn(b, colIdx)" class="absolute top-1.5 right-1 hidden group-hover/th:flex w-4 h-4 bg-red-100 hover:bg-red-200 text-red-600 rounded text-[9px] border-none cursor-pointer items-center justify-center font-bold">×</button>
                                 <div class="absolute bottom-0.5 left-1/2 -translate-x-1/2 hidden group-hover/th:flex gap-0.5">
                                   <button type="button" @click.stop="shiftTableColumn(b, colIdx, -1)" :disabled="colIdx === 0" class="w-4 h-4 bg-sky-100 hover:bg-sky-200 text-sky-700 rounded text-[9px] border-none cursor-pointer flex items-center justify-center font-bold disabled:opacity-30 disabled:cursor-not-allowed" title="Chuyển cột sang trái">◀</button>
@@ -4240,7 +4725,7 @@ const selectBand = (band) => {
                           <tbody>
                             <tr v-for="(group, groupIndex) in tableGroups(b)" :key="`preview-group-${group.id}`" class="bg-amber-50 text-amber-700" :style="{ paddingLeft: `${groupIndex * 12}px` }">
                               <template v-if="group.headerCells?.length">
-                                <td v-for="cell in group.headerCells" :key="cell.id" @click.stop="selectDetailCell($event, b, 'group-cell', { cell })" :colspan="cell.colspan" class="border-b border-amber-200 px-2 py-1 font-bold" :class="[cell.className, { 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'group-cell', cell.id)) }]" :style="getCustomTableCellStyle(b, cell, {})"><span :style="tablePreviewContentStyle">{{ customCellContent(cell, b.dataSource) }}</span></td>
+                                <td v-for="cell in group.headerCells" :key="cell.id" @click.stop="selectDetailCell($event, b, 'group-cell', { cell })" :colspan="(cell.autoColspan || group.headerCells.length === 1) ? b.columns.length : cell.colspan" class="border-b border-amber-200 px-2 py-1 font-bold" :class="[cell.className, { 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'group-cell', cell.id)) }]" :style="getCustomTableCellStyle(b, cell, {})"><span :style="tablePreviewContentStyle">{{ customCellContent(cell, b.dataSource) }}</span></td>
                               </template>
                               <td v-else :colspan="b.columns.length + 1" @click.stop="selectTableGroup(b, group)" class="cursor-pointer border-b border-amber-200 px-2 py-1 text-left font-bold" :class="selectedTableGroupId === group.id ? 'selected-detail-cell' : ''" title="Chọn cấp nhóm để cấu hình">
                                 {{ groupHeaderPreview(group) }}
@@ -4551,7 +5036,7 @@ const selectBand = (band) => {
                           <thead>
                             <tr class="font-bold">
                               <th v-for="(col, colIdx) in b.columns" :key="colIdx" @click.stop="selectDetailCell($event, b, 'header', { col, colIdx })" class="relative group/th" :class="{ 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'header', colIdx)) }" :style="getTableHeaderStyle(b, col)">
-                                <input type="text" v-model="col.header" :style="styleObjectToCss(mergeConfiguredStyles({ textAlign: col.align || 'left', fontWeight: 'bold' }, col.headerStyle), true)" class="w-full bg-transparent border-none text-slate-800 focus:ring-1 focus:ring-sky-500 rounded px-1 py-0.5" />
+                                <input type="text" v-model="col.header" @input="compileHtml" :style="styleObjectToCss(mergeConfiguredStyles({ textAlign: col.align || 'left', fontWeight: 'bold' }, col.headerStyle), true)" class="w-full bg-transparent border-none text-slate-800 focus:ring-1 focus:ring-sky-500 rounded px-1 py-0.5" />
                                 <button @click.stop="deleteTableColumn(b, colIdx)" class="absolute top-1.5 right-1 hidden group-hover/th:flex w-4 h-4 bg-red-100 hover:bg-red-200 text-red-600 rounded text-[9px] border-none cursor-pointer items-center justify-center font-bold">×</button>
                                 <div class="absolute bottom-0.5 left-1/2 -translate-x-1/2 hidden group-hover/th:flex gap-0.5">
                                   <button type="button" @click.stop="shiftTableColumn(b, colIdx, -1)" :disabled="colIdx === 0" class="w-4 h-4 bg-sky-100 hover:bg-sky-200 text-sky-700 rounded text-[9px] border-none cursor-pointer flex items-center justify-center font-bold disabled:opacity-30 disabled:cursor-not-allowed" title="Chuyển cột sang trái">◀</button>
@@ -4572,7 +5057,7 @@ const selectBand = (band) => {
                           <tbody>
                             <tr v-for="(group, groupIndex) in tableGroups(b)" :key="`preview-group-${group.id}`" class="bg-amber-50 text-amber-700" :style="{ paddingLeft: `${groupIndex * 12}px` }">
                               <template v-if="group.headerCells?.length">
-                                <td v-for="cell in group.headerCells" :key="cell.id" @click.stop="selectDetailCell($event, b, 'group-cell', { cell })" :colspan="cell.colspan" class="border-b border-amber-200 px-2 py-1 font-bold" :class="[cell.className, { 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'group-cell', cell.id)) }]" :style="getCustomTableCellStyle(b, cell, {})"><span :style="tablePreviewContentStyle">{{ customCellContent(cell, b.dataSource) }}</span></td>
+                                <td v-for="cell in group.headerCells" :key="cell.id" @click.stop="selectDetailCell($event, b, 'group-cell', { cell })" :colspan="(cell.autoColspan || group.headerCells.length === 1) ? b.columns.length : cell.colspan" class="border-b border-amber-200 px-2 py-1 font-bold" :class="[cell.className, { 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'group-cell', cell.id)) }]" :style="getCustomTableCellStyle(b, cell, {})"><span :style="tablePreviewContentStyle">{{ customCellContent(cell, b.dataSource) }}</span></td>
                               </template>
                               <td v-else :colspan="b.columns.length + 1" @click.stop="selectTableGroup(b, group)" class="cursor-pointer border-b border-amber-200 px-2 py-1 text-left font-bold" :class="selectedTableGroupId === group.id ? 'selected-detail-cell' : ''" title="Chọn cấp nhóm để cấu hình">
                                 {{ groupHeaderPreview(group) }}
@@ -5143,8 +5628,8 @@ const selectBand = (band) => {
               <!-- 4. Table Block column and fields mapping configuration -->
               <div v-else-if="selectedBlock.type === 'table' && !selectedBlock.isNew" class="flex flex-col gap-3">
                 <div class="flex flex-col gap-1">
-                  <span class="text-[10px] font-bold text-slate-400 uppercase">Nguồn dữ liệu bảng lặp:</span>
-                  <select v-model="selectedBlock.dataSource" class="w-full text-xs border border-slate-200 rounded-lg p-2 focus:outline-sky-500 font-semibold">
+                  <span class="text-xs font-semibold text-[#000000D9]">Nguồn dữ liệu bảng lặp:</span>
+                  <select v-model="selectedBlock.dataSource" @change="compileHtml" class="w-full h-8 text-xs border border-slate-200 rounded-lg px-2 focus:outline-sky-500 font-normal text-[#000000D9]">
                     <option v-for="source in fieldList.lists" :key="source.value" :value="source.value">{{ source.label }} [{{ source.value }}]</option>
                   </select>
                 </div>
@@ -5323,7 +5808,7 @@ const selectBand = (band) => {
                         </button>
                       </div>
                       <!-- Delete Column -->
-                      <button @click="selectedBlock.columns.splice(cIdx, 1)" class="absolute top-2 right-2 text-slate-400 hover:text-red-600 border-none bg-transparent cursor-pointer">
+                      <button type="button" @click="deleteTableColumn(selectedBlock, cIdx)" class="absolute top-2 right-2 text-slate-400 hover:text-red-600 border-none bg-transparent cursor-pointer" title="Xóa cột">
                         <Trash2 class="w-3.5 h-3.5" />
                       </button>
                       
@@ -5364,8 +5849,8 @@ const selectBand = (band) => {
 
                       <!-- Col Width -->
                       <div class="flex flex-col gap-0.5">
-                        <span class="text-[9px] font-bold text-slate-400">Độ rộng (%):</span>
-                        <input type="text" v-model="col.width" @input="compileHtml" class="text-[11px] border border-slate-200 rounded px-1.5 py-0.5 font-mono" placeholder="20% hoặc auto" />
+                        <span class="text-xs font-semibold text-[#000000D9]">Độ rộng (%):</span>
+                        <input type="text" v-model="col.width" @input="compileHtml" class="h-8 text-xs border border-slate-200 rounded px-2 font-mono text-[#000000D9]" placeholder="20% hoặc auto" />
                       </div>
 
                       <div class="flex flex-col gap-0.5 border-t border-slate-100 pt-2">
