@@ -9,6 +9,27 @@
 - **Ngày ghi**: `YYYY-MM-DD`
 - **Module / Nghiệp vụ**: Tên module (Housekeeping, Booking, Thu ngân, Cài đặt,...)
 
+
+## [2026-12-19] - 44 báo cáo Lễ tân (`TC_BC_LT_01, 03–06, 08–12`): Hoàn thiện Waves 0–6 tiếp nối phiên Codex `01a286f2`
+
+- **Phạm vi**:
+  - Giữ nguyên 0 sửa đổi ở file runtime dùng chung, không chạm `COMPANY_OCCUPANCY*` (`TC_BC_LT_02`), không chạm `TC_BC_LT_07`, không sửa SP `SALESPERSON_*` (phụ thuộc `rpt_company_occupancy_items`).
+  - Áp 7 migration của Codex (`2026_12_19_010000..041000` + `HkInvoiceProcedures.php`) và thêm 3 migration mới (`2026_12_19_200000`, `210000`, `220000`), cập nhật 3 mẫu `*_reference.php` (`daily_summary_reference.php`, `reception_cashier_shift_reference.php`, `expected_room_revenue_reference.php`), sửa `OooLockHistoryReportTest.php:29`, thêm `TcBcLt44ReportsParityTest.php`, tạo `.codex/docs/reports/tc_bc_lt_44_completion_2026_12_18.md` và `.codex/docs/hardcoded/tc_bc_lt_44_config_defaults.md`.
+- **Kiểm chứng**:
+  - Migrations: `UP/DOWN/RE-UP` đạt trên `pms_parity_clone_navy`; `421` migrations (`0` lỗi) trên cả `pms_hkt1..4` và `pms_parity_clone_army/navy/dtx`.
+  - SSMS parity: `MINIBAR` Army `289/14,580,000` (`Ma=824` → `free`), `EXPECTED_ROOM_REV` Navy `21,489,550`, `CANCEL_BILL` Navy `22/3,088,560`, `CANCEL_PAY` Navy `19/27,520,530` (khử 8 cặp hai chiều trùng), `DAILY_SUMMARY` Navy `22/22` (`ADR 552,396`), `RETURNING_GUESTS` Navy `236/434,580,943`, `DK13` `1,424`, `STARLET` Navy `1,225,666,262` (Army lệch `1` đ), `DEPOSITS_SALE` `FO` `130` cọc `non_dpr=0`.
+  - UAT & Export & Tests: `44/44` live `execute()` PASS (`miss_sample=0`, `unres=0`, `NaN=0`), fixture `UAT44_` (`bookings 99401..99404` trên `pms_hkt1`) PASS, export `30/30` HTTP `200` (`openpyxl` `10/10` XLSX `str_num=0, bad=0`), PHPUnit Feature `66 passed / 2 skipped / 0 failed` (`669 assertions`), `ExpectedRoomRevenueSplitBillTest` `1/1` sau `200000`, `Unit/Reports` `124/129` (5 lỗi có sẵn), `npm run build` (`12.41s`), `route:list` (`567` dòng), `i18n:sync --missing=en` (`0` chuỗi mới thiếu); đã xóa 6 DB tạm `pms_qa44_*`. Chưa commit.
+
+## [2026-12-19] - Báo cáo phòng Lễ tân (`TC_BC_LT_07`): Hoàn thiện parity SSMS (`D1–D10`), nạp `SP7003`/`SP7005`, UAT fixture & export `pms_hkt1..4`
+
+- **Phạm vi**:
+  - File dùng chung đã duyệt: `2026_12_16_100000_fix_day_use_posted_room_counted_twice.php` (`D9`), `NightAuditSnapshotService.php` (`countOooRoomsForDate()`), `RoomForecastDataAdapter.php` (`D6`), `ReportDefinitionController.php` (`BookingCodeDisplay` trong `markBookingReferences()`), `import_ssms_to_mysql.php` (`--only-snapshots` nạp `SP7003`/`SP7005`), `.codex/docs/database_mapping/TABLE_MAP.md` & `tables/*.md`.
+  - Thêm 4 migrations (`2026_12_19_100000`, `110000`, `120000`, `130000`) và cập nhật 6 mẫu `*_reference.php` (`complimentary_rooms` 11 cột, `day_use_rooms` 9 cột gộp `N.Lớn/T.Em`, `departing_rooms`, `expected_breakfast_detail`, `room_status_history`, `supplementary_services`); áp dụng đủ `D1–D10` (giữ nguyên `NO_SHOW` `D10` & `room_forecast_reference.php`). Thêm `NightAuditRoomLockSnapshotTest.php`, cập nhật 4 feature test, thêm 1 khóa `[en]` vào `en.json` (`7255 -> 7256`, diff 1 dòng LF) + `i18n:sync`, bổ sung Mục 6 vào `.codex/docs/reports/tc_bc_lt_07_completion_2026_12_18.md`.
+- **Kiểm chứng**:
+  - Migrations: `411` migrations (`0` lỗi) trên `pms_hkt1..4` và `pms_parity_clone_army/navy/dtx` (test `UP/DOWN/RE-UP` trên `navy`). Không đụng/migrate các file untracked `2026_12_19_010000..041000` ngoài phạm vi.
+  - Snapshot `SP7003`/`SP7005`: Army `106`/`536`, Navy `168`/`1,518`, DTX `321`/`3,161`. Đối chiếu SSMS `33/33` `OK` (`ROOM_FORECAST` DTX `3/3` & `1,437ms`/30d, Navy `11/15` & Army `4/6` `0` lệch tài chính/phòng/`BF=0`, `WEEKLY` khớp `FORECAST`, `EXPECTED_BREAKFAST` Army `67=67` / `142=142`, `COMPLIMENTARY` Navy `46=46` / Army `17=17`, `EXTRA_BED` DTX `~5,000ms -> 205ms`, `ROOM_MOVES` `5=5`, `NO_SHOW_BY_DAY` `35=35`, `ROOM_STATUS_HISTORY` `338=338`; `NO_SHOW` `20` vs `24` giữ nguyên theo `D10`).
+  - UAT live & export: `44/44` execute (`22` mẫu × 2 DB, `0` `{{`, `0` `Tổng số dòng`, `0` cột `E.Bé`), `48/48` export PDF/XLSX/DOCX, `openpyxl` `16/16` XLSX (`suspect_dates=0`, `2/2`/`2/1` giữ chuỗi `s`), fixture `UAT_TC07_` trên `pms_hkt1` `18/18` PASS (giữ lại để nghiệm thu tay), PHPUnit `74/74` + `NightAuditRoomLockSnapshotTest` `3/3` + `NightAuditTest` `36/36` + chạy lại `17/20` (`3` skipped MySQL-only), `npm run build` (`8.14s`), `route:list` (`567` dòng). Chờ HKT nghiệm thu tay trên UI; chưa commit.
+
 ## [2026-12-18] - Báo cáo: Công suất công ty / Chi tiết công suất công ty số khách chỉ tính người lớn (khách xác nhận)
 
 - **Lỗi**: CSCT "SL Khách" = người lớn + trẻ em + em bé, Chi tiết "Đêm khách" = người lớn + trẻ em -> lệch (vd CTY0001 OTA 01–05/09: 116 / 110).
@@ -26,6 +47,7 @@
 - **Đúng**: công ty, thị trường, nguồn khách (khớp 3 báo cáo, cộng lại = 89 đêm / 69,437,500). Khu vực: Khu A 84 đêm, 5 đêm còn lại là phòng chưa xếp số phòng (booking 23, 32) nên không thuộc khu nào, như hệ thống cũ (lọc theo khu của phòng).
 - **Lỗi**: "Chọn người dùng" phần hôm nay / tương lai khớp nếu `sales_person` HOẶC người tạo trùng, còn số chụp lấy `sales_person`, trống mới lấy người tạo -> lọc testuser ra cả GAL9 (hkm), GAL26 (thaovy); cộng các người dùng 92 đêm > 89.
 - **Sửa**: migration `2026_12_18_100000_company_occupancy_user_sale_filter_like_snapshot` sửa phần live của CSCT và Chi tiết theo cách của số chụp. Chỉ sửa 2 báo cáo này, không sinh lại `rpt_company_occupancy_items` (Doanh thu theo người bán giữ nguyên; báo cáo này luôn gọi items với người dùng rỗng nên số không đổi). Sau sửa: thaovy 8 + hkm 5 + testuser 76 = 89. Mục 2, 3 file truy vấn gửi khách sửa theo (không commit). Rollback / chạy lại được; đã migrate hkt1..4.
+
 
 ## [2026-12-18] - Báo cáo phòng Lễ tân (`TC_BC_LT_07`): Hoàn thiện 20/20 báo cáo, vá MySQL 8, đối chiếu SSMS & UAT `pms_hkt1..4`
 
@@ -8718,3 +8740,5 @@
 - 615: Sơ đồ phòng, phòng trống có khách đến ngày mai vẫn có "Giao phòng nhanh" (+ "Đăng ký"); Giao phòng nhanh gọi `GET /api/availability/room-conflict` trước khi lưu, trùng giai đoạn thì báo "Phòng X đã được đặt bởi đăng ký khác hoặc đang bị khóa, không thể cập nhật thông tin". Util `room-map-tomorrow.js`; test `Row615RoomConflictTest`, `room-map-tomorrow-quick-assign-615.test.js`.
 - 544: lọc "TT Phòng" ở danh sách Sơ đồ phòng: Sẵn sàng (không icon) / Lau dọn (ngôi sao, gồm cả phòng đang ở chờ dọn) / Bẩn (chổi) / OOO / OOS / Ưu tiên / DND; bỏ "Sạch" và nhánh `booking_status=checkout`. Helper `matchesRoomStatusFilter` (`hk-room-status.js`); test `room-map-status-filter-544.test.js`.
 - 410 (Tìm kiếm chung): phòng đã chuyển hiển thị theo phòng gốc của chuỗi chuyển (số phòng, hạng, ngày đến, số người, giá), ngày đi/trạng thái theo phòng cuối, số đêm từ ngày đến gốc (`GeneralSearchProjectionService::rootRoom`); Tình trạng lưu trú chọn nhiều (`stay_status=arrival,cancel`, OR; component `MultiCheckSelect.vue`); Điều kiện nâng cao bỏ khung, 7 cột (2 hàng), nhãn 12px. Tổng tiền phòng gán rate code (GAL16: 24,460,000 thay vì 12,760,000): `InvoiceFolioAmountService::masterServiceTotal` cộng thêm dòng tiền phòng kế hoạch chưa post (is_room=0) trùng với bill RM đã post ở Phiếu Tổng; nay bỏ dòng chưa post. Test `test_row410_rate_code_master_room_charges_are_not_counted_twice`.
+
+- 18/12 (Quản lý phòng): ghi Lịch sử thao tác cho Xem / Xuất file (màn "Quản lý phòng", hành động Report).

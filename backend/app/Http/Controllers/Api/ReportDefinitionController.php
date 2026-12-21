@@ -706,7 +706,7 @@ class ReportDefinitionController extends Controller
      */
     private function markBookingReferences(string $html, ?ReportDefinition $reportDefinition = null, bool $cashierCheckout = false): string
     {
-        $fields = ['BookingId', 'BookingCode', 'BookingCode1', 'booking_code', 'CodeBooking', 'MaBooking', 'Booking'];
+        $fields = ['BookingId', 'BookingCode', 'BookingCode1', 'BookingCodeDisplay', 'booking_code', 'CodeBooking', 'MaBooking', 'Booking'];
         if ($reportDefinition?->code === 'BOOKING_LOG_BY_TIME') {
             $fields[] = 'BookingID';
         }
@@ -726,7 +726,7 @@ class ReportDefinitionController extends Controller
             if ($lastOpen !== false && $lastOpen > (int) strrpos($before, '>')) {
                 return $placeholder;
             }
-            $reference = $matches[1][0] === 'Booking' ? 'BookingId' : $matches[1][0];
+            $reference = in_array($matches[1][0], ['Booking', 'BookingCodeDisplay'], true) ? 'BookingId' : $matches[1][0];
             if (($cashierCheckout && $reference === 'MaBooking')
                 || ($code === 'UNPAID_SERVICE_BILLS' && $reference === 'BookingId')) {
                 $reference = 'CheckoutBookingCode';

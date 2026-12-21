@@ -103,15 +103,25 @@ return new class
     public function css(): string
     {
         return <<<'CSS'
-body { font-family: Arial, Helvetica, sans-serif; color: #111; font-size: 11px; }
+/* pms-number-format:legacy-comma */
+body { font-family: Roboto, "DejaVu Sans", sans-serif; color: #111; font-size: 12px; }
 .hotel-header { display: flex; justify-content: space-between; align-items: flex-start; min-height: 54px; }
 .hotel-logo img { max-width: 130px; max-height: 50px; object-fit: contain; }
-.hotel-information { text-align: right; font-size: 11px; line-height: 1.4; }
+.hotel-information { text-align: right; font-size: 12px; line-height: 1.4; }
 .report-title { text-align: center; font-size: 20px; font-weight: bold; margin: 8px 0; }
 .report-date { text-align: center; font-size: 12px; margin: 0 0 10px; }
-.expected-room-revenue-table { width: 100%; table-layout: fixed; border-collapse: collapse; border: 1px solid #aeb5c0; font-size: 10.5px; }
+.expected-room-revenue-table { width: 100%; table-layout: fixed; border-collapse: collapse; border: 1px solid #aeb5c0; font-size: 12px; }
 .expected-room-revenue-table th, .expected-room-revenue-table td { border: 1px solid #aeb5c0; padding: 3px 4px; vertical-align: middle; overflow-wrap: anywhere; }
-.expected-room-revenue-table thead th { background: #d9deea; text-align: center; font-weight: bold; }
+.expected-room-revenue-table thead th { background: #d9deea; text-align: center; vertical-align: middle; font-weight: bold; }
+.expected-room-revenue-table tbody td:nth-child(1),
+.expected-room-revenue-table tbody td:nth-child(2),
+.expected-room-revenue-table tbody td:nth-child(4),
+.expected-room-revenue-table tbody td:nth-child(5),
+.expected-room-revenue-table tbody td:nth-child(6),
+.expected-room-revenue-table tbody td:nth-child(7) { text-align: center; }
+.expected-room-revenue-table tbody td:nth-child(9),
+.expected-room-revenue-table tfoot td:nth-child(1),
+.expected-room-revenue-table tfoot td:nth-child(2) { text-align: right; }
 .expected-room-revenue-table tfoot td { background: #d9deea; font-weight: bold; }
 @media print { thead { display: table-header-group; } tr { break-inside: avoid; } }
 CSS;

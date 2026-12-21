@@ -16,13 +16,23 @@ return new class
             $css = $def['css'];
             $existing = (string) ($row->css ?? '');
             if (str_contains($existing, 'pms-xl-css:015500') && ! str_contains($css, 'pms-xl-css:015500')) {
-                $css = "/* pms-xl-css:015500 */\n" . $css;
+                $css = str_replace(
+                    "/* pms-number-format:legacy-comma */\n",
+                    "/* pms-number-format:legacy-comma */\n/* pms-xl-css:015500 */\n",
+                    $css
+                );
             }
-            if (str_contains($existing, 'pms-number-format:legacy-comma') && ! str_contains($css, 'pms-number-format:legacy-comma')) {
+            if (! str_contains($css, 'pms-number-format:legacy-comma')) {
                 $css = "/* pms-number-format:legacy-comma */\n" . $css;
             }
 
             DB::table('templates')->where('id', $row->id)->update([
+                'page_size' => $def['page_size'],
+                'page_orientation' => $def['page_orientation'],
+                'margin_top' => $def['margin_top'],
+                'margin_right' => $def['margin_right'],
+                'margin_bottom' => $def['margin_bottom'],
+                'margin_left' => $def['margin_left'],
                 'content_json' => json_encode($def['content_json'], JSON_UNESCAPED_UNICODE),
                 'content_html' => $def['content_html'],
                 'css' => $css,
@@ -34,6 +44,13 @@ return new class
     public function definition(): array
     {
         return [
+            'report' => 'DAY_USE_ROOMS_STANDARD',
+            'page_size' => 'A4',
+            'page_orientation' => 'landscape',
+            'margin_top' => 6,
+            'margin_right' => 5,
+            'margin_bottom' => 6,
+            'margin_left' => 5,
             'content_json' => $this->contentJson(),
             'content_html' => $this->html(),
             'css' => $this->css(),
@@ -71,6 +88,7 @@ return new class
                 'dataSource' => 'rows',
                 'tableType' => 'dynamic',
                 'tableStyle' => 'grid',
+                'tableClassName' => 'day-use-table',
                 'isNew' => false,
                 'groupBy' => 'ArrivalDateSort',
                 'groups' => [[
@@ -83,18 +101,18 @@ return new class
                 'columns' => $this->columns(),
                 'customRows' => [[
                     'id' => 'day_use_report_total',
+                    'enabledBy' => 'aggregate.rows.count',
                     'scope' => 'table',
+                    'level' => 0,
                     'position' => 'after',
                     'className' => 'report-total-row',
                     'cells' => [
-                        ['id' => 'day_use_total_label', 'type' => 'text', 'content' => 'Tổng toàn bộ:', 'colspan' => 2, 'align' => 'left'],
-                        ['id' => 'day_use_total_rooms', 'type' => 'binding', 'binding' => 'aggregate.rows.distinct_count.RentalRoomId', 'colspan' => 1, 'align' => 'center'],
-                        ['id' => 'day_use_total_spacer', 'type' => 'text', 'content' => '', 'colspan' => 3, 'align' => 'left'],
-                        ['id' => 'day_use_total_adult', 'type' => 'binding', 'binding' => 'aggregate.rows.sum.Adult', 'colspan' => 1, 'align' => 'center'],
-                        ['id' => 'day_use_total_baby', 'type' => 'binding', 'binding' => 'aggregate.rows.sum.Baby', 'colspan' => 1, 'align' => 'center'],
-                        ['id' => 'day_use_total_child', 'type' => 'binding', 'binding' => 'aggregate.rows.sum.Child', 'colspan' => 1, 'align' => 'center'],
-                        ['id' => 'day_use_total_rate', 'type' => 'binding', 'binding' => 'aggregate.rows.sum.Rate', 'colspan' => 1, 'align' => 'right', 'format' => 'number'],
-                        ['id' => 'day_use_total_note_empty', 'type' => 'text', 'content' => '', 'colspan' => 1, 'align' => 'left'],
+                        ['id' => 'day_use_total_label', 'type' => 'text', 'content' => 'Tổng toàn bộ:', 'colspan' => 2, 'align' => 'left', 'className' => 'total-label', 'style' => ['fontWeight' => 'bold', 'backgroundColor' => '#d9e1ec']],
+                        ['id' => 'day_use_total_rooms', 'type' => 'binding', 'binding' => 'aggregate.rows.distinct_count.RentalRoomId', 'colspan' => 1, 'align' => 'center', 'valueType' => 'number', 'className' => 'total-value', 'style' => ['fontWeight' => 'bold', 'backgroundColor' => '#d9e1ec']],
+                        ['id' => 'day_use_total_spacer', 'type' => 'text', 'content' => '', 'colspan' => 3, 'align' => 'left', 'style' => ['backgroundColor' => '#d9e1ec']],
+                        ['id' => 'day_use_total_guests', 'type' => 'text', 'content' => '{{aggregate.rows.sum.Adult|number}}/{{aggregate.rows.sum.ChildTotal|number}}', 'colspan' => 1, 'align' => 'center', 'valueType' => 'string', 'className' => 'total-value', 'style' => ['fontWeight' => 'bold', 'backgroundColor' => '#d9e1ec']],
+                        ['id' => 'day_use_total_rate', 'type' => 'binding', 'binding' => 'aggregate.rows.sum.Rate', 'colspan' => 1, 'align' => 'right', 'format' => 'number', 'valueType' => 'number', 'className' => 'total-value total-rate', 'style' => ['fontWeight' => 'bold', 'backgroundColor' => '#d9e1ec']],
+                        ['id' => 'day_use_total_note_empty', 'type' => 'text', 'content' => '', 'colspan' => 1, 'align' => 'left', 'style' => ['backgroundColor' => '#d9e1ec']],
                     ],
                 ]],
             ]],
@@ -105,17 +123,15 @@ return new class
     private function columns(): array
     {
         return [
-            ['header' => 'Mã ĐK', 'value' => 'row.BookingId', 'width' => '8%', 'align' => 'center'],
-            ['header' => 'Công ty', 'value' => 'row.Company', 'width' => '14%', 'align' => 'left'],
-            ['header' => 'Phòng', 'value' => 'row.Room', 'width' => '6%', 'align' => 'center'],
-            ['header' => 'Loại phòng', 'value' => 'row.RoomType', 'width' => '8%', 'align' => 'center'],
-            ['header' => 'Ngày đến', 'value' => 'row.ArrivalDate', 'width' => '12%', 'align' => 'center'],
-            ['header' => 'Ngày đi', 'value' => 'row.DepartureDate', 'width' => '12%', 'align' => 'center'],
-            ['header' => 'Người lớn', 'value' => 'row.Adult', 'width' => '6%', 'align' => 'center'],
-            ['header' => 'Em bé', 'value' => 'row.Baby', 'width' => '5%', 'align' => 'center'],
-            ['header' => 'Trẻ em', 'value' => 'row.Child', 'width' => '5%', 'align' => 'center'],
-            ['header' => 'Giá phòng', 'value' => 'row.Rate', 'width' => '10%', 'align' => 'right', 'format' => 'number'],
-            ['header' => 'Ghi chú', 'value' => 'row.Note', 'width' => '14%', 'align' => 'left'],
+            ['header' => 'Mã ĐK', 'value' => 'row.BookingId', 'width' => '9%', 'align' => 'center'],
+            ['header' => 'Công Ty', 'value' => 'row.Company', 'width' => '17%', 'align' => 'left'],
+            ['header' => 'Phòng', 'value' => 'row.Room', 'width' => '7%', 'align' => 'center'],
+            ['header' => 'Loại Phòng', 'value' => 'row.RoomType', 'width' => '9%', 'align' => 'center'],
+            ['header' => 'Ngày Đến', 'value' => 'row.ArrivalDate', 'width' => '12%', 'align' => 'center'],
+            ['header' => 'Ngày Đi', 'value' => 'row.DepartureDate', 'width' => '12%', 'align' => 'center'],
+            ['header' => 'N.Lớn/T.Em', 'value' => 'row.AdultChild', 'width' => '8%', 'align' => 'center', 'valueType' => 'string'],
+            ['header' => 'Giá Phòng', 'value' => 'row.Rate', 'width' => '10%', 'align' => 'right', 'format' => 'number'],
+            ['header' => 'Ghi Chú', 'value' => 'row.Note', 'width' => '16%', 'align' => 'left'],
         ];
     }
 
@@ -155,8 +171,9 @@ return new class
   <p class="report-period">Ngày: {{parameters.p_from_date}} &nbsp;~&nbsp; {{parameters.p_to_date}}</p>
 </div>
 </div>
-
-<table class="day-use-table"><thead><tr><th>Mã ĐK</th><th>Công ty</th><th>Phòng</th><th>Loại phòng</th><th>Ngày đến</th><th>Ngày đi</th><th>Người lớn</th><th>Em bé</th><th>Trẻ em</th><th>Giá phòng</th><th>Ghi chú</th></tr></thead><tbody class="pms-grouped-rows" data-source="rows" data-group-configured="1" data-group-by="ArrivalDateSort"><tr class="pms-group-header date-group-row" data-group-level="0" data-group-field="ArrivalDateSort" data-group-sort="ASC"><td colspan="11" class="date-row" data-pms-value-type="string" data-pms-xl-mig="015500">Ngày đến: {{row.ArrivalDateOnly}}</td></tr><tr class="pms-detail-row"><td class="col-center" data-pms-value-type="string" data-pms-xl-mig="015500">{{row.BookingId}}</td><td class="col-left" data-pms-value-type="string" data-pms-xl-mig="015500">{{row.Company}}</td><td class="col-center" data-pms-value-type="string" data-pms-xl-mig="015500">{{row.Room}}</td><td class="col-center" data-pms-value-type="string" data-pms-xl-mig="015500">{{row.RoomType}}</td><td class="col-center" data-pms-value-type="string" data-pms-xl-mig="015500">{{row.ArrivalDate}}</td><td class="col-center" data-pms-value-type="string" data-pms-xl-mig="015500">{{row.DepartureDate}}</td><td class="col-center" data-pms-value-type="number" data-pms-xl-mig="015500">{{row.Adult}}</td><td class="col-center" data-pms-value-type="number" data-pms-xl-mig="015500">{{row.Baby}}</td><td class="col-center" data-pms-value-type="number" data-pms-xl-mig="015500">{{row.Child}}</td><td class="col-right" data-pms-value-type="number" data-pms-xl-mig="015500">{{row.Rate|number}}</td><td class="col-left" data-pms-value-type="string" data-pms-xl-mig="015500">{{row.Note}}</td></tr></tbody><tfoot><tr class="report-total-row"><td colspan="2" class="total-label" data-pms-value-type="string" data-pms-xl-mig="015500">Tổng toàn bộ:</td><td class="total-value" data-pms-value-type="number" data-pms-xl-mig="015500">{{aggregate.rows.distinct_count.RentalRoomId}}</td><td colspan="3"></td><td class="total-value" data-pms-value-type="number" data-pms-xl-mig="015500">{{aggregate.rows.sum.Adult}}</td><td class="total-value" data-pms-value-type="number" data-pms-xl-mig="015500">{{aggregate.rows.sum.Baby}}</td><td class="total-value" data-pms-value-type="number" data-pms-xl-mig="015500">{{aggregate.rows.sum.Child}}</td><td class="total-value total-rate" data-pms-value-type="number" data-pms-xl-mig="015500">{{aggregate.rows.sum.Rate|number}}</td><td></td></tr></tfoot></table>
+<div class="report-detail-band">
+<table class="day-use-table"><colgroup><col style="width:9%"><col style="width:17%"><col style="width:7%"><col style="width:9%"><col style="width:12%"><col style="width:12%"><col style="width:8%"><col style="width:10%"><col style="width:16%"></colgroup><thead><tr><th>Mã ĐK</th><th>Công Ty</th><th>Phòng</th><th>Loại Phòng</th><th>Ngày Đến</th><th>Ngày Đi</th><th>N.Lớn/T.Em</th><th>Giá Phòng</th><th>Ghi Chú</th></tr></thead><tbody class="pms-grouped-rows" data-source="rows" data-group-configured="1" data-group-by="ArrivalDateSort"><tr class="pms-group-header date-group-row" data-group-level="0" data-group-field="ArrivalDateSort" data-group-sort="ASC"><td colspan="9" class="date-row" data-pms-value-type="string" data-pms-xl-mig="015500">Ngày đến: {{row.ArrivalDateOnly}}</td></tr><tr class="pms-detail-row"><td class="col-center" data-pms-value-type="string" data-pms-xl-mig="015500">{{row.BookingId}}</td><td class="col-left" data-pms-value-type="string" data-pms-xl-mig="015500">{{row.Company}}</td><td class="col-center" data-pms-value-type="string" data-pms-xl-mig="015500">{{row.Room}}</td><td class="col-center" data-pms-value-type="string" data-pms-xl-mig="015500">{{row.RoomType}}</td><td class="col-center" data-pms-value-type="string" data-pms-xl-mig="015500">{{row.ArrivalDate}}</td><td class="col-center" data-pms-value-type="string" data-pms-xl-mig="015500">{{row.DepartureDate}}</td><td class="col-center" data-pms-value-type="string" data-pms-xl-mig="015500">{{row.AdultChild}}</td><td class="col-right" data-pms-value-type="number" data-pms-xl-mig="015500">{{row.Rate|number}}</td><td class="col-left" data-pms-value-type="string" data-pms-xl-mig="015500">{{row.Note}}</td></tr></tbody><tfoot><tr class="pms-custom-row report-total-row" data-visible-by="aggregate.rows.count"><td colspan="2" class="total-label" data-pms-value-type="string" data-pms-xl-mig="015500">Tổng toàn bộ:</td><td class="total-value" data-pms-value-type="number" data-pms-xl-mig="015500">{{aggregate.rows.distinct_count.RentalRoomId}}</td><td colspan="3"></td><td class="total-value" data-pms-value-type="string" data-pms-xl-mig="015500">{{aggregate.rows.sum.Adult|number}}/{{aggregate.rows.sum.ChildTotal|number}}</td><td class="total-value total-rate" data-pms-value-type="number" data-pms-xl-mig="015500">{{aggregate.rows.sum.Rate|number}}</td><td></td></tr></tfoot></table>
+</div>
 HTML;
     }
 
@@ -172,16 +189,15 @@ h1 { text-align: center; font-size: 18px; margin: 5px 0; }
 .report-period { text-align: center; margin: 4px 0 10px; }
 .day-use-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .day-use-table th, .day-use-table td { border: 1px solid #b8c0cc; padding: 4px; vertical-align: middle; overflow-wrap: break-word; word-break: normal; }
-.day-use-table th { background: #d9e1ec; text-align: center; font-weight: 700; }
-.day-use-table th:nth-child(1) { width: 8%; }
-.day-use-table th:nth-child(2) { width: 14%; }
-.day-use-table th:nth-child(3) { width: 6%; }
-.day-use-table th:nth-child(4) { width: 8%; }
+.day-use-table th { background: #d9e1ec; text-align: center; vertical-align: middle; font-weight: 700; }
+.day-use-table th:nth-child(1) { width: 9%; }
+.day-use-table th:nth-child(2) { width: 17%; }
+.day-use-table th:nth-child(3) { width: 7%; }
+.day-use-table th:nth-child(4) { width: 9%; }
 .day-use-table th:nth-child(5), .day-use-table th:nth-child(6) { width: 12%; }
-.day-use-table th:nth-child(7) { width: 6%; }
-.day-use-table th:nth-child(8), .day-use-table th:nth-child(9) { width: 5%; }
-.day-use-table th:nth-child(10) { width: 10%; }
-.day-use-table th:nth-child(11) { width: 14%; }
+.day-use-table th:nth-child(7) { width: 8%; }
+.day-use-table th:nth-child(8) { width: 10%; }
+.day-use-table th:nth-child(9) { width: 16%; }
 .day-use-table td.date-row { color: #dc2626; font-weight: 700; background: #fff; text-align: left; }
 .day-use-table td.col-left { text-align: left; }
 .day-use-table td.col-center { text-align: center; }
@@ -190,6 +206,7 @@ h1 { text-align: center; font-size: 18px; margin: 5px 0; }
 .day-use-table tfoot .total-label { text-align: left; }
 .day-use-table tfoot .total-value { text-align: center; }
 .day-use-table tfoot .total-rate { text-align: right; white-space: nowrap; }
+.report-header-band table, .report-detail-band table, .report-footer-band table { margin-top: 0; margin-bottom: 0; }
 @media print { thead { display: table-header-group; } tr { break-inside: avoid; } }
 CSS;
     }

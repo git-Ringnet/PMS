@@ -52,7 +52,7 @@ HTML;
                 $hu = array_sum(array_column($rows, 'HouseUse'));
                 $foc = array_sum(array_column($rows, 'FOCAll'));
                 $sales = array_sum(array_column($rows, 'RoomSales'));
-                $rm = array_sum(array_column($rows, 'RM')) + array_sum(array_column($rows, 'RMDay'));
+                $rm = array_sum(array_column($rows, 'RM'));
                 $rev = array_sum(array_column($rows, 'Revenue'));
                 $avail = array_sum(array_column($rows, 'RoomAvible'));
                 $num = $includeOther ? $rev : $rm;
@@ -169,6 +169,10 @@ HTML;
             '2026_12_18_100000_complete_tc_bc_lt_07_wave1_room_lists.php',
             '2026_12_18_110000_complete_tc_bc_lt_07_wave2_stays_and_guests.php',
             '2026_12_18_120000_complete_tc_bc_lt_07_wave3_breakfast_and_forecast.php',
+            '2026_12_19_100000_seed_missing_tc_bc_lt_07_hotel_configs.php',
+            '2026_12_19_110000_fix_tc_bc_lt_07_forecast_weekly_breakfast_parity.php',
+            '2026_12_19_120000_fix_tc_bc_lt_07_stays_guests_room_lists_parity.php',
+            '2026_12_19_130000_polish_tc_bc_lt_07_templates.php',
         ];
 
         $violations = [];
@@ -190,5 +194,20 @@ HTML;
         }
 
         $this->assertSame([], $violations, implode("\n", $violations));
+    }
+
+    public function test_mark_booking_references_wraps_booking_code_display_for_drilldown(): void
+    {
+        $controller = app(\App\Http\Controllers\Api\ReportDefinitionController::class);
+        $method = new \ReflectionMethod($controller, 'markBookingReferences');
+
+        $html = '<td>{{row.BookingCodeDisplay}}</td><td title="{{row.BookingCodeDisplay}}">x</td>';
+        $marked = $method->invoke($controller, $html);
+
+        $this->assertStringContainsString(
+            '<span class="pms-booking-ref" data-pms-booking="{{row.BookingId}}">{{row.BookingCodeDisplay}}</span>',
+            $marked
+        );
+        $this->assertStringContainsString('title="{{row.BookingCodeDisplay}}"', $marked);
     }
 }
