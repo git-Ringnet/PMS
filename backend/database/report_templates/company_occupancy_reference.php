@@ -239,18 +239,24 @@ return new class
         }
         $html .= '<tr class="pms-detail-row"'.($groups === [] ? ' data-source="'.htmlspecialchars((string) ($block['dataSource'] ?? 'rows'), ENT_QUOTES, 'UTF-8').'"' : '').'>';
         foreach ($columns as $column) {
-            $value = 'row.'.($column['field'] ?? '');
-            if (($column['format'] ?? '') === 'number') $value .= '|number';
-            if (($column['format'] ?? '') === 'percent') $value .= '|percent';
-            $html .= '<td'.$this->columnRuntimeAttributes($column).' class="'.htmlspecialchars((string) ($column['align'] ?? 'left'), ENT_QUOTES, 'UTF-8').'">{{'.$value.'}}</td>';
+            $field = (string) ($column['field'] ?? '');
+            $format = (string) ($column['format'] ?? '');
+            $value = 'row.'.$field;
+            if ($format === 'number') $value .= '|number';
+            if ($format === 'percent') $value .= '|percent';
+            $valueType = in_array($format, ['number', 'percent'], true) ? ' data-pms-value-type="number"' : ($field === 'CompanyCode' ? ' data-pms-value-type="text"' : '');
+            $noTranslate = $field === 'CompanyName' ? ' data-no-translate' : '';
+            $html .= '<td'.$this->columnRuntimeAttributes($column).' class="'.htmlspecialchars((string) ($column['align'] ?? 'left'), ENT_QUOTES, 'UTF-8').'"'.$valueType.$noTranslate.'>{{'.$value.'}}</td>';
         }
         $html .= '</tr>';
         foreach (array_filter($customRows, static fn (array $row): bool => ($row['scope'] ?? 'table') === 'group') as $row) {
             $enabledBy = ! empty($row['enabledBy']) ? ' data-visible-by="'.htmlspecialchars((string) $row['enabledBy'], ENT_QUOTES, 'UTF-8').'"' : '';
             $html .= '<tr class="pms-group-custom-row '.htmlspecialchars((string) ($row['className'] ?? ''), ENT_QUOTES, 'UTF-8').'" data-group-level="'.max(0, (int) ($row['level'] ?? 0)).'"'.$enabledBy.'>';
             foreach ($row['cells'] ?? [] as $cell) {
-                $content = ($cell['type'] ?? '') === 'binding' ? '{{'.($cell['binding'] ?? '').(! empty($cell['format']) ? '|'.$cell['format'] : '').'}}' : (string) ($cell['content'] ?? '');
-                $html .= '<td'.$this->linkedColumnRuntimeAttributes($columns, $cell).' colspan="'.max(1, (int) ($cell['colspan'] ?? 1)).'" class="'.htmlspecialchars((string) ($cell['align'] ?? 'left'), ENT_QUOTES, 'UTF-8').'">'.$content.'</td>';
+                $fmt = (string) ($cell['format'] ?? '');
+                $content = ($cell['type'] ?? '') === 'binding' ? '{{'.($cell['binding'] ?? '').($fmt !== '' ? '|'.$fmt : '').'}}' : (string) ($cell['content'] ?? '');
+                $valueType = in_array($fmt, ['number', 'percent'], true) ? ' data-pms-value-type="number"' : '';
+                $html .= '<td'.$this->linkedColumnRuntimeAttributes($columns, $cell).' colspan="'.max(1, (int) ($cell['colspan'] ?? 1)).'" class="'.htmlspecialchars((string) ($cell['align'] ?? 'left'), ENT_QUOTES, 'UTF-8').'"'.$valueType.'>'.$content.'</td>';
             }
             $html .= '</tr>';
         }
@@ -258,9 +264,11 @@ return new class
         foreach (array_filter($customRows, static fn (array $row): bool => ($row['scope'] ?? 'table') !== 'group') as $row) {
             $html .= '<tfoot><tr class="total">';
             foreach ($row['cells'] ?? [] as $cell) {
-                $content = ($cell['type'] ?? '') === 'binding' ? '{{'.($cell['binding'] ?? '').(! empty($cell['format']) ? '|'.$cell['format'] : '').'}}' : (string) ($cell['content'] ?? '');
+                $fmt = (string) ($cell['format'] ?? '');
+                $content = ($cell['type'] ?? '') === 'binding' ? '{{'.($cell['binding'] ?? '').($fmt !== '' ? '|'.$fmt : '').'}}' : (string) ($cell['content'] ?? '');
                 $align = ! empty($cell['align']) ? ' class="'.htmlspecialchars((string) $cell['align'], ENT_QUOTES, 'UTF-8').'"' : '';
-                $html .= '<td'.$this->linkedColumnRuntimeAttributes($columns, $cell).' colspan="'.max(1, (int) ($cell['colspan'] ?? 1)).'"'.$align.'>'.$content.'</td>';
+                $valueType = in_array($fmt, ['number', 'percent'], true) ? ' data-pms-value-type="number"' : '';
+                $html .= '<td'.$this->linkedColumnRuntimeAttributes($columns, $cell).' colspan="'.max(1, (int) ($cell['colspan'] ?? 1)).'"'.$align.$valueType.'>'.$content.'</td>';
             }
             $html .= '</tr></tfoot>';
         }
@@ -270,11 +278,11 @@ return new class
 
     public function css(): string
     {
-        return '.report-header{display:flex;justify-content:space-between;align-items:flex-start;min-height:54px}.hotel-logo img{max-width:115px;max-height:52px;object-fit:contain}.hotel-information{text-align:left;font-size:9px;line-height:1.8;color:#000;margin-top:7px}.header-date{display:inline-block;margin-left:80px}h1{text-align:center;font-size:19px;font-weight:bold;margin:8px 0 4px;color:#000}.period{text-align:center;font-size:10px;margin:0 0 10px;color:#000}.company-occupancy-table{width:100%!important;table-layout:fixed;border-collapse:collapse;font-size:8.5px;border:1px solid #aeb5c0!important}.company-occupancy-table th,.company-occupancy-table td{border:1px solid #aeb5c0!important;padding:3px 2px;vertical-align:middle}.company-occupancy-table th{background:#d9deea!important;text-align:center;font-weight:bold;color:#000}.company-occupancy-table .index-row th{font-size:8px;padding:2px 1px}.company-occupancy-table td.right{text-align:right}.company-occupancy-table td.left{text-align:left}.company-occupancy-table tfoot td{background:#d9deea!important;font-weight:bold}.report-note{font-size:8.5px;margin-top:10px;line-height:1.45;color:#000}.report-note p{margin:1px 0}@media print{thead{display:table-header-group}tr{break-inside:avoid}}';
+        return '.report-header{display:flex;justify-content:space-between;align-items:flex-start;min-height:54px}.hotel-logo img{max-width:115px;max-height:52px;object-fit:contain}.hotel-information{text-align:right;font-size:10.5px;line-height:1.6;color:#000;margin-top:4px}.header-date{display:inline-block;margin-left:36px}h1{text-align:center;font-size:16px;font-weight:bold;margin:8px 0 4px;color:#000}.period{text-align:center;font-size:11px;margin:0 0 10px;color:#000}.company-occupancy-table{width:100%!important;table-layout:fixed;border-collapse:collapse;font-size:9.5px;border:1px solid #aeb5c0!important}.company-occupancy-table th,.company-occupancy-table td{border:1px solid #aeb5c0!important;padding:3px 2px;vertical-align:middle}.company-occupancy-table th{background:#d9deea!important;text-align:center;vertical-align:middle;font-weight:bold;color:#000}.company-occupancy-table .index-row th{font-size:9.5px;padding:2px 1px}.company-occupancy-table td.right{text-align:right}.company-occupancy-table td.left{text-align:left}.company-occupancy-table tfoot td{background:#d9deea!important;font-weight:bold}.report-note{font-size:10px;margin-top:10px;line-height:1.45;color:#000}.report-note p{margin:1px 0}@media print{thead{display:table-header-group}tr{break-inside:avoid}}';
     }
 
     private function reportCss(): string
     {
-        return $this->css().'body{font-family:Roboto,Arial,sans-serif!important;font-size:12px!important}';
+        return $this->css().'body{font-family:Roboto,"DejaVu Sans",Arial,sans-serif!important;font-size:10.5px!important}';
     }
 };
