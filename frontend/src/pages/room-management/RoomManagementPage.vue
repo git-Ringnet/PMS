@@ -96,13 +96,33 @@ function switchMode() {
   load()
 }
 
+// Khoảng so sánh mặc định là cùng kỳ năm trước và đi theo khoảng chính, cho đến khi người dùng tự chọn.
+const cmpCustom = ref(false)
+
+function previousYear(ymd) {
+  const [y, m, d] = ymd.split('-').map(Number)
+  const lastDay = new Date(y - 1, m, 0).getDate() // 29/02 lùi về 28/02
+  return `${y - 1}-${String(m).padStart(2, '0')}-${String(Math.min(d, lastDay)).padStart(2, '0')}`
+}
+
+function syncCompare() {
+  if (cmpCustom.value) return
+  cmpFrom.value = previousYear(fromDate.value)
+  cmpTo.value = previousYear(toDate.value)
+}
+
+function onRangeChange() {
+  syncCompare()
+  load()
+}
+
+function onCompareChange() {
+  cmpCustom.value = true
+  load()
+}
+
 function toggleCompare() {
-  if (useCompare.value && !cmpFrom.value) {
-    // Mặc định: cùng khoảng ngày của năm trước
-    const shift = (ymd) => `${Number(ymd.slice(0, 4)) - 1}${ymd.slice(4)}`
-    cmpFrom.value = shift(fromDate.value)
-    cmpTo.value = shift(toDate.value)
-  }
+  if (useCompare.value) syncCompare()
 }
 
 onMounted(async () => {
@@ -132,7 +152,7 @@ onMounted(async () => {
         <span class="rm-switch-label">{{ mode === 'statistics' ? 'Thống kê phòng' : 'Doanh thu' }}</span>
       </button>
 
-      <DateRangePicker v-model:startDate="fromDate" v-model:endDate="toDate" :system-date="systemDate" apply-label="Xem" @change="load" />
+      <DateRangePicker v-model:startDate="fromDate" v-model:endDate="toDate" :system-date="systemDate" apply-label="Xem" @change="onRangeChange" />
 
       <label class="rm-check" :class="{ 'rm-disabled': mode === 'statistics' }" :title="mode === 'statistics' ? 'Chỉ dùng khi xem Doanh thu' : ''">
         <input v-model="notTax" type="checkbox" :disabled="mode === 'statistics'" @change="load" />
@@ -146,7 +166,7 @@ onMounted(async () => {
           <input v-model="useCompare" type="checkbox" data-testid="rm-compare" @change="toggleCompare(); load()" />
           <span>Khoảng thời gian</span>
         </label>
-        <DateRangePicker v-if="useCompare" v-model:startDate="cmpFrom" v-model:endDate="cmpTo" :system-date="systemDate" @change="load" />
+        <DateRangePicker v-if="useCompare" v-model:startDate="cmpFrom" v-model:endDate="cmpTo" :system-date="systemDate" apply-label="Xem" @change="onCompareChange" />
       </template>
     </div>
 
