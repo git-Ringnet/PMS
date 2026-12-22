@@ -148,18 +148,19 @@ return new class
 
     private function summaryHtml(): string
     {
-        return '<div class="tr-summary"><div class="tr-notes"><div>* MTD: Month to date / Đầu tháng đến ngày xem</div><div>* YTD: Year to date / Đầu năm đến ngày xem</div><div>* CTM: Balance to month / Công nợ trong tháng</div><div>* Nhấp đúp vào số tiền để xem báo cáo doanh thu dịch vụ chi tiết</div></div><table class="tr-fees"><tr><td class="tr-fee-label">Phí phục vụ</td><td class="num">{{revenue.sum.ServiceCharge|number}}</td></tr><tr><td class="tr-fee-label">Phí VAT</td><td class="num">{{revenue.sum.Tax|number}}</td></tr><tr><td class="tr-fee-label">Số tiền đã thanh toán</td><td class="num">{{revenue.sum.Total|number}}</td></tr></table></div>';
+        return '<div class="tr-summary"><div class="tr-notes"><div>* MTD: Month to date / Đầu tháng đến ngày xem</div><div>* YTD: Year to date / Đầu năm đến ngày xem</div><div>* CTM: Balance to month / Công nợ trong tháng</div><div>* Nhấp đúp vào số tiền để xem báo cáo doanh thu dịch vụ chi tiết</div></div><table class="tr-fees"><tr><td class="tr-fee-label">Phí phục vụ</td><td class="num">{{revenue.sum.ServiceCharge|number}}</td></tr><tr><td class="tr-fee-label">Phí VAT</td><td class="num">{{revenue.sum.Tax|number}}</td></tr><tr><td class="tr-fee-label">Tổng doanh thu</td><td class="num">{{revenue.sum.Total|number}}</td></tr></table></div>';
     }
 
     private function chartHtml(): string
     {
-        return '<div class="tr-chart"><div class="tr-chart-image">{{revenue.chart_svg}}</div><table class="tr-legend"><tbody><tr class="pms-detail-row" data-source="revenue.chart_legend"><td><span class="tr-swatch" style="background:{{item.Color}}"></span>{{item.Label}}: {{item.Percent}}</td></tr></tbody></table></div>';
+        return '<div class="tr-chart" data-pms-keep-together="1"><div class="tr-chart-image">{{revenue.chart_image}}</div><table class="tr-legend"><tbody><tr class="pms-detail-row" data-source="revenue.chart_legend"><td><span class="tr-swatch" style="background:{{item.Color}}"></span>{{item.Label}}: {{item.Percent}}</td></tr></tbody></table></div>';
     }
 
     public function css(): string
     {
         return <<<'CSS'
-body { font-family: Roboto, Arial, sans-serif; color: #111827; font-size: 12px; }
+/* pms-number-format:en-us-decimal */
+body { font-family: Roboto, "DejaVu Sans", Arial, sans-serif; color: #111827; font-size: 12px; }
 .tr-header { display: flex; justify-content: space-between; align-items: flex-end; min-height: 60px; }
 .hotel-logo img { max-width: 130px; max-height: 60px; object-fit: contain; }
 .tr-meta { width: auto !important; margin-left: auto; border-collapse: collapse; font-size: 12px; }
@@ -184,7 +185,7 @@ body { font-family: Roboto, Arial, sans-serif; color: #111827; font-size: 12px; 
 .tr-fees td { border: 1px solid #9ca3af; padding: 3px 4px; }
 .tr-fee-label { background: #d9deea; font-weight: bold; }
 .tr-fees td.num { text-align: right; font-weight: bold; }
-.tr-chart { display: flex; justify-content: center; align-items: center; gap: 28px; margin-top: 14px; break-inside: avoid; }
+.tr-chart { display: flex; justify-content: center; align-items: center; gap: 28px; margin-top: 14px; page-break-inside: avoid; break-inside: avoid; }
 .tr-legend { width: auto !important; border: 1px solid #d1d5db; border-collapse: collapse; font-size: 12px; }
 .tr-legend td { border: 0 !important; }
 .tr-legend tbody { display: grid; grid-template-columns: repeat(2, auto); column-gap: 18px; padding: 6px 8px; }

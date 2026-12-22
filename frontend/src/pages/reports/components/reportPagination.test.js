@@ -304,3 +304,279 @@ test('paginateReportDocument pushes data-pms-keep-together block intact when it 
   assert.equal(body.children.indexOf(spacer), keepIdx - 1)
   assert.equal(body.children[keepIdx].children.length, 1)
 })
+
+function attachBlockQuerySelector(node) {
+  node.querySelector = selector => {
+    const tags = new Set(
+      String(selector)
+        .split(',')
+        .map(part => part.trim().toUpperCase())
+        .filter(Boolean),
+    )
+    const walk = current => {
+      for (const child of current.children) {
+        if (tags.has(child.tagName)) return child
+        const nested = walk(child)
+        if (nested) return nested
+      }
+      return null
+    }
+    return walk(node)
+  }
+  for (const child of node.children) attachBlockQuerySelector(child)
+}
+
+function collectSpacers(root) {
+  const found = []
+  const walk = node => {
+    for (const child of node.children) {
+      if (child.classList.contains('pms-page-spacer')) found.push(child)
+      walk(child)
+    }
+  }
+  walk(root)
+  return found
+}
+
+function createTotalRevenueChartMockDoc({
+  bodyPadding = 30,
+  dataRowCount = 17,
+  dataRowHeight = 28,
+  chartDisplay = 'flex',
+  legendRowCount = 18,
+  keepTogether = true,
+}) {
+  const doc = {
+    createElement: tag => {
+      const el = createMockElement(tag, doc)
+      attachBlockQuerySelector(el)
+      return el
+    },
+    documentElement: { scrollHeight: 0 },
+  }
+
+  const body = createMockElement('body', doc)
+  body._computed = {
+    paddingTop: `${bodyPadding}px`,
+    paddingBottom: `${bodyPadding}px`,
+    display: 'block',
+    position: 'static',
+  }
+
+  const dataTable = createMockElement('table', doc)
+  dataTable.className = 'tr-table'
+  const thead = createMockElement('thead', doc)
+  const headRow = createMockElement('tr', doc)
+  headRow._rect.height = 44
+  headRow.appendChild(createMockElement('th', doc))
+  headRow.appendChild(createMockElement('th', doc))
+  thead.appendChild(headRow)
+
+  const tbody = createMockElement('tbody', doc)
+  for (let i = 0; i < dataRowCount; i += 1) {
+    const tr = createMockElement('tr', doc)
+    tr._rect.height = dataRowHeight
+    tr.appendChild(createMockElement('td', doc))
+    tr.appendChild(createMockElement('td', doc))
+    tbody.appendChild(tr)
+  }
+  dataTable.appendChild(thead)
+  dataTable.appendChild(tbody)
+
+  const summary = createMockElement('div', doc)
+  summary.className = 'tr-summary'
+  summary._computed = { display: 'flex', position: 'static' }
+  summary._rect.height = 68
+
+  const chart = createMockElement('div', doc)
+  chart.className = 'tr-chart'
+  if (keepTogether) chart.setAttribute('data-pms-keep-together', '1')
+  chart._computed = { display: chartDisplay, position: 'static' }
+
+  const chartImage = createMockElement('div', doc)
+  chartImage.className = 'tr-chart-image'
+  chartImage._computed = { display: chartDisplay === 'table' ? 'table-cell' : 'block', position: 'static' }
+  chartImage._rect.height = 180
+  const img = createMockElement('img', doc)
+  img.className = 'total-revenue-pie'
+  img._rect.height = 180
+  chartImage.appendChild(img)
+
+  const legendTable = createMockElement('table', doc)
+  legendTable.className = 'tr-legend'
+  legendTable._computed = { display: chartDisplay === 'table' ? 'table-cell' : 'table', position: 'static' }
+  const legendTbody = createMockElement('tbody', doc)
+  legendTbody._computed = {
+    display: chartDisplay === 'table' ? 'table-row-group' : 'grid',
+    position: 'static',
+  }
+  const legendRowHeight = 18
+  for (let i = 0; i < legendRowCount; i += 1) {
+    const tr = createMockElement('tr', doc)
+    tr._rect.height = legendRowHeight
+    tr.appendChild(createMockElement('td', doc))
+    legendTbody.appendChild(tr)
+  }
+  legendTable.appendChild(legendTbody)
+
+  chart.appendChild(chartImage)
+  chart.appendChild(legendTable)
+
+  body.appendChild(dataTable)
+  body.appendChild(summary)
+  body.appendChild(chart)
+  attachBlockQuerySelector(body)
+  doc.body = body
+
+  doc._relayout = () => {
+    let y = bodyPadding
+    for (const child of body.children) {
+      if (child.classList.contains('pms-page-spacer')) {
+        const h = parseFloat(child.style.getPropertyValue('height') || '0')
+        child._rect = { top: y, height: h }
+        y += h
+        continue
+      }
+      if (child === dataTable) {
+        const start = y
+        for (const section of [thead, tbody]) {
+          const secStart = y
+          for (const tr of section.children) {
+            const h = tr.classList.contains('pms-page-spacer')
+              ? parseFloat(tr.firstElementChild?.style.getPropertyValue('height') || '0')
+              : tr._rect.height
+            tr._rect = { top: y, height: h }
+            y += h
+          }
+          section._rect = { top: secStart, height: y - secStart }
+        }
+        dataTable._rect = { top: start, height: y - start }
+        continue
+      }
+      if (child === chart) {
+        const chartTop = y
+        chartImage._rect = { top: chartTop, height: 180 }
+        img._rect = { top: chartTop, height: 180 }
+        let ly = chartTop
+        if (chartDisplay === 'table') {
+          for (const tr of legendTbody.children) {
+            const h = tr.classList.contains('pms-page-spacer')
+              ? parseFloat(tr.firstElementChild?.style.getPropertyValue('height') || '0')
+              : tr._rect.height
+            tr._rect = { top: ly, height: h }
+            ly += h
+          }
+        } else {
+          // 2-column grid layout for the 18 legend items (~195px total height)
+          const rows = legendTbody.children
+          const gridRows = Math.ceil(rows.length / 2)
+          for (let i = 0; i < rows.length; i += 1) {
+            const rowIdx = Math.floor(i / 2)
+            rows[i]._rect = { top: chartTop + 6 + rowIdx * 20, height: 20 }
+          }
+          ly = chartTop + 12 + gridRows * 20
+        }
+        const legendH = ly - chartTop
+        legendTbody._rect = { top: chartTop, height: legendH }
+        legendTable._rect = { top: chartTop, height: legendH }
+        const chartH = Math.max(180, legendH)
+        chart._rect = { top: chartTop, height: chartH }
+        y += chartH
+        continue
+      }
+      child._rect = { top: y, height: child._rect.height }
+      y += child._rect.height
+    }
+    doc.documentElement.scrollHeight = y + bodyPadding
+  }
+
+  doc.querySelectorAll = selector => {
+    const matches = []
+    const walk = node => {
+      for (const child of node.children) {
+        if (selector === '.pms-page-spacer' && child.classList.contains('pms-page-spacer')) matches.push(child)
+        else if (
+          selector === '.pms-page-spacer, .pms-page-repeat'
+          && (child.classList.contains('pms-page-spacer') || child.classList.contains('pms-page-repeat'))
+        ) matches.push(child)
+        else if (selector === '[data-pms-split-table]' && child.hasAttribute('data-pms-split-table')) matches.push(child)
+        else if (selector === '[data-pms-split-section]' && child.hasAttribute('data-pms-split-section')) matches.push(child)
+        walk(child)
+      }
+    }
+    walk(body)
+    return matches
+  }
+
+  doc.defaultView = {
+    scrollY: 0,
+    getComputedStyle: el => ({
+      display: 'block',
+      position: 'static',
+      ...(el._computed || {}),
+      getPropertyValue: prop => (el._computed || {})[prop] || '',
+    }),
+  }
+
+  doc._relayout()
+  return { doc, body, dataTable, chart, legendTbody }
+}
+
+for (const chartDisplay of ['flex', 'table']) {
+  test(`Task 595: paginateReportDocument moves .tr-chart (display:${chartDisplay}) intact onto page 2 with zero inner spacers`, () => {
+    const paper = paperMetrics({ page_size: 'A4', page_orientation: 'landscape' })
+    const gap = 16
+    const bodyPadding = 30
+    const { doc, body, chart, legendTbody } = createTotalRevenueChartMockDoc({
+      bodyPadding,
+      dataRowCount: 17,
+      dataRowHeight: 28,
+      chartDisplay,
+      legendRowCount: 18,
+      keepTogether: true,
+    })
+
+    const usableHeight = paper.height - bodyPadding * 2
+    assert.ok(chart.getBoundingClientRect().height <= usableHeight, 'chart must fit within one page usable height')
+    assert.ok(chart.getBoundingClientRect().bottom > paper.height - bodyPadding, 'chart must overflow page 1 initially')
+
+    const result = paginateReportDocument(doc, paper, gap)
+    assert.equal(result.pageCount, 2)
+
+    const allSpacers = collectSpacers(body)
+    assert.equal(allSpacers.length, 1, 'exactly one spacer must be inserted before .tr-chart')
+    const spacer = allSpacers[0]
+    assert.equal(spacer.tagName, 'DIV')
+
+    const chartIdx = body.children.indexOf(chart)
+    assert.equal(body.children.indexOf(spacer), chartIdx - 1, 'spacer must sit directly before .tr-chart')
+    assert.equal(collectSpacers(chart).length, 0, 'zero spacers may be inserted inside .tr-chart')
+    assert.equal(collectSpacers(legendTbody).length, 0, 'zero spacers may be inserted inside .tr-legend tbody')
+
+    const expectedPage2Top = paper.height + gap + bodyPadding
+    assert.ok(
+      Math.abs(chart.getBoundingClientRect().top - expectedPage2Top) < 1,
+      `expected .tr-chart top (${chart.getBoundingClientRect().top}) to align with page 2 top margin (${expectedPage2Top})`,
+    )
+  })
+}
+
+test('Task 595: paginateReportDocument keeps 1-day Total Revenue report with .tr-chart on page 1 with zero spacers', () => {
+  const paper = paperMetrics({ page_size: 'A4', page_orientation: 'landscape' })
+  const gap = 16
+  const bodyPadding = 30
+  const { doc, body, chart } = createTotalRevenueChartMockDoc({
+    bodyPadding,
+    dataRowCount: 6,
+    dataRowHeight: 24,
+    chartDisplay: 'flex',
+    legendRowCount: 18,
+    keepTogether: true,
+  })
+
+  assert.ok(chart.getBoundingClientRect().bottom <= paper.height - bodyPadding, 'short report must fit on page 1')
+
+  const result = paginateReportDocument(doc, paper, gap)
+  assert.equal(result.pageCount, 1)
+  assert.equal(collectSpacers(body).length, 0)
+})
