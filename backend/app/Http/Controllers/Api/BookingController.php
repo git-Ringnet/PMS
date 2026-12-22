@@ -854,16 +854,54 @@ class BookingController extends Controller
 
                         $paymentMethodInput = $dep['paymentMethodId'] ?? $booking->payment_method_id;
                         $paymentMethod = is_numeric($paymentMethodInput)
-                            ? PaymentMethod::find($paymentMethodInput)
-                            : PaymentMethod::where('code', $paymentMethodInput)->first();
+                            ? (PaymentMethod::find($paymentMethodInput) ?: PaymentMethod::where('code', (string) $paymentMethodInput)->first())
+                            : PaymentMethod::where('code', (string) $paymentMethodInput)->first();
+                        if (!$paymentMethod) {
+                            abort(422, 'Hình thức thanh toán không hợp lệ.');
+                        }
+                        if ($paymentMethod->is_inactive) {
+                            abort(422, 'Hình thức "' . $paymentMethod->name . '" đã ngừng sử dụng.');
+                        }
+                        if (in_array((int) $paymentMethod->payment_group, [4, 5], true)
+                            || $paymentMethod->is_free
+                            || strtoupper((string) $paymentMethod->code) === 'AC') {
+                            abort(422, 'Hình thức "' . $paymentMethod->name . '" không được dùng cho đặt cọc / thanh toán trước. Chỉ chấp nhận Tiền mặt, Thẻ/CK hoặc Voucher.');
+                        }
+
                         $bankAccountId = $dep['bankAccountId'] ?? $dep['bank_account_id'] ?? null;
                         $bankAccount = $this->resolveDepositBankAccount($bankAccountId);
+                        $rawTime = trim((string) ($dep['time'] ?? ''));
+                        if ($rawTime === '') {
+                            $parsedTime = now();
+                        } else {
+                            $parsedTime = null;
+                            foreach (['H:i:s', 'H:i', 'G:i:s', 'G:i'] as $timeFormat) {
+                                try {
+                                    $candidate = Carbon::createFromFormat('!' . $timeFormat, $rawTime);
+                                    if ($candidate !== false && $candidate->format($timeFormat) === $rawTime) {
+                                        $parsedTime = $candidate;
+                                        break;
+                                    }
+                                } catch (\Throwable) {
+                                    // Thử định dạng giờ hợp lệ tiếp theo.
+                                }
+                            }
+                            if (!$parsedTime) {
+                                abort(422, 'Giờ đặt cọc không hợp lệ.');
+                            }
+                        }
+                        $openTime = $parsedTime->format('H:i:s');
+                        $resolvedShift = \App\Services\ActivityLogService::shiftAt($parsedTime->format('H:i'));
+                        if ($resolvedShift === '') {
+                            $resolvedShift = trim((string) (\App\Models\SystemDateRoll::latest('id')->value('shift') ?? ''));
+                        }
 
                         \App\Models\Payment::create([
                             'booking_id'        => $booking->id,
                             'company_id'        => $booking->company_id,
                             'date'              => $paymentDate,
-                            'open_time'         => !empty($dep['time']) ? $dep['time'] . ':00' : now()->format('H:i:s'),
+                            'open_time'         => $openTime,
+                            'shift'             => $resolvedShift !== '' ? $resolvedShift : null,
                             'guest_display'     => $booking->booking_code . ' - ' . $booking->booking_name,
                             'description'       => $dep['note'] ?? 'Đặt cọc',
                             'amount'            => $dep['amount'],
@@ -871,7 +909,7 @@ class BookingController extends Controller
                             'pack2'             => \App\Models\Payment::PACK2_DEPOSIT,
                             // Cọc tạo cùng đăng ký luôn là cọc chung của Master tại Folio 1.
                             'folio_id'          => 1,
-                            'payment_method_id' => $paymentMethod?->code ?? $paymentMethodInput,
+                            'payment_method_id' => $paymentMethod->code,
                             'debit_account'     => $dep['debit_account'] ?? $bankAccount?->accounting_account,
                             'bank_account_id'   => $bankAccount?->id,
                             'department_id'     => $depositDepartmentId,
@@ -882,9 +920,16 @@ class BookingController extends Controller
                         ]);
                     }
 
-                    // Sync tổng cọc vào payment_value
+                    // Sync tổng cọc & thanh toán trước vào payment_value (đồng bộ PaymentController::bookingDepositAndAdvanceTotal)
                     $totalDeposit = \App\Models\Payment::where('booking_id', $booking->id)
-                        ->where('pack2', \App\Models\Payment::PACK2_DEPOSIT)
+                        ->where(function ($query) {
+                            $query->where(function ($deposit) {
+                                $deposit->where('pack2', \App\Models\Payment::PACK2_DEPOSIT)
+                                    ->where(function ($pack4) {
+                                        $pack4->whereNull('pack4')->orWhere('pack4', '!=', 'PY');
+                                    });
+                            })->orWhere('pack4', \App\Models\Payment::PACK4_ADVANCE);
+                        })
                         ->where('edit_flag', 0)
                         ->whereNull('deleted_at')
                         ->sum('amount');

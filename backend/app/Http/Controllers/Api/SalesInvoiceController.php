@@ -82,9 +82,14 @@ class SalesInvoiceController extends Controller
             $query->where('ca', (string) $request->input('ca'));
         }
 
-        // Lọc theo trạng thái (1: Hiệu lực, 0: Đã hủy)
-        if ($request->has('status') && $request->input('status') !== '' && $request->input('status') !== 'all') {
-            $query->where('status', (int) $request->input('status'));
+        // Lọc theo trạng thái (1: Hiệu lực, 0/3/4: Đã hủy). Mặc định loại hóa đơn đã hủy (status 3, 4) khỏi danh sách và tổng hợp (kể cả khi ?status= bị ConvertEmptyStringsToNull đổi thành null).
+        $statusParam = $request->input('status');
+        if ($statusParam !== null && $statusParam !== '' && $statusParam !== 'all') {
+            $query->where('status', (int) $statusParam);
+        } elseif ($statusParam !== 'all') {
+            $query->where(function ($q) {
+                $q->whereNull('status')->orWhereNotIn('status', [3, 4]);
+            });
         }
 
         // Tính toán thống kê tổng hợp trước khi phân trang

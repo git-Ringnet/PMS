@@ -688,6 +688,80 @@ class BookingRoomServiceController extends Controller
         ]);
     }
 
+    private function negateAmount(float $value): float
+    {
+        $negated = -$value;
+
+        return abs($negated) < 0.0000001 ? 0.0 : $negated;
+    }
+
+    /**
+     * BILL-001: Đảo dấu chính xác Amount và chỉ đảo các cột tiền quy đổi/tổng gốc khi != null
+     * (tránh biến NULL thành 0 làm hỏng COALESCE(TotalAmount0, Amount) trong báo cáo).
+     */
+    private function negateMirroredBillAmounts(ServiceBill $source, ServiceBill $reversal): void
+    {
+        $reversal->Amount = $this->negateAmount((float) $source->Amount);
+        foreach (['TotalAmount0', 'TotalAmount1', 'TotalAmount2', 'BillExchangeAmount', 'ConvertAmount', 'ConvertAmount2'] as $column) {
+            $value = $source->getAttribute($column);
+            if ($value !== null) {
+                $reversal->setAttribute($column, $this->negateAmount((float) $value));
+            }
+        }
+    }
+
+    private function negateMirroredDetailAmounts(ServiceBillDetail $source, ServiceBillDetail $reversal): void
+    {
+        $reversal->Amount = $this->negateAmount((float) $source->Amount);
+        foreach ([
+            'ServiceChargeAmount', 'SpecialTaxAmount', 'TaxAmount',
+            'DetailBillOriginalAmount', 'OriginalAmount', 'DiscountAmount', 'IncreaseAmount',
+            'BillExchangeAmount', 'DetailBillTotalAmount',
+            'DetailBillServiceChargeAmount', 'DetailBillSpecialTaxAmount', 'DetailBillTaxAmount',
+        ] as $column) {
+            $value = $source->getAttribute($column);
+            if ($value !== null) {
+                $reversal->setAttribute($column, $this->negateAmount((float) $value));
+            }
+        }
+    }
+
+    private function hasVatInvoice(ServiceBill $bill): bool
+    {
+        return $bill->VatId !== null || trim((string) ($bill->VATNumber ?? '')) !== '';
+    }
+
+    /**
+     * HK-001: Xác định ca làm việc theo giờ thao tác (fallback SystemDateRoll -> '1') cho cả Payment.shift (string) và BillShift (int).
+     *
+     * @return array{shift_str: string, shift_int: ?int}
+     */
+    private function resolveHousekeepingShift(?string $time = null): array
+    {
+        $hhmm = substr($time ?: now()->format('H:i'), 0, 5);
+        $shiftStr = trim((string) \App\Services\ActivityLogService::shiftAt($hhmm));
+        if ($shiftStr === '') {
+            $shiftStr = trim((string) (SystemDateRoll::latest('id')->value('shift') ?? ''));
+        }
+        if ($shiftStr === '') {
+            $shiftStr = '1';
+        }
+
+        $shiftInt = null;
+        if (is_numeric($shiftStr)) {
+            $shiftInt = (int) $shiftStr;
+        } elseif (preg_match('/(\d+)/', $shiftStr, $matches)) {
+            $shiftInt = (int) $matches[1];
+        } else {
+            $shiftInt = 1;
+        }
+
+        return [
+            'shift_str' => $shiftStr,
+            'shift_int' => $shiftInt,
+        ];
+    }
+
     private function stampReversalLineAtSystemDate(ServiceBill $negative): void
     {
         $date = Carbon::parse($this->avService->getSystemDate())->startOfDay();
@@ -727,7 +801,7 @@ class BookingRoomServiceController extends Controller
                 }
                 foreach ($bills as $bill) {
                     $this->ensureFoCanCancelBill($bill);
-                    if ($bill->PaymentId !== null || $bill->VatId !== null || (int) $bill->Status !== 1 || (int) $bill->Edit === 1) {
+                    if ($bill->PaymentId !== null || $this->hasVatInvoice($bill) || (int) $bill->Status !== 1 || (int) $bill->Edit === 1) {
                         abort(422, 'Chỉ được xóa dịch vụ Master chưa thanh toán và chưa xuất hóa đơn VAT.');
                     }
                     $serviceDate = Carbon::parse($bill->Date ?: $bill->CreatedDate ?: now())->startOfDay();
@@ -737,7 +811,7 @@ class BookingRoomServiceController extends Controller
                     $logCancelled[] = $this->billLogInfo($bill);
                     $description = trim(($bill->DescriptionServive ?: $bill->ServiceId) . ' (Correct : ' . trim($validated['reason']) . ')');
                     $negative = $bill->replicate();
-                    $negative->Amount = -abs((float) $bill->Amount);
+                    $this->negateMirroredBillAmounts($bill, $negative);
                     $negative->DescriptionServive = $description;
                     $negative->Edit = 1; $negative->Status = 3; $negative->Pack1 = (string) $bill->Ma;
                     $this->stampReversalLineAtSystemDate($negative);
@@ -747,10 +821,9 @@ class BookingRoomServiceController extends Controller
                     $this->reverseHousekeepingBills($bill, $negative, trim($validated['reason']));
                     ServiceBillDetail::where('BillServiceId', $bill->Ma)->delete();
                     RoomNightBill::where('bill_id', $bill->Ma)->delete();
-                    $this->releaseSetupServicesOfCancelledBill(
-                        $bill,
-                        BookingRoomService::where('service_bill_id', $bill->Ma)->lockForUpdate()->get()
-                    );
+                    $masterServices = BookingRoomService::where('service_bill_id', $bill->Ma)->lockForUpdate()->get();
+                    $released = $this->releaseSetupServicesOfCancelledBill($bill, $masterServices);
+                    $masterServices->reject(fn (BookingRoomService $service) => $released->contains($service->id))->each->delete();
                 }
             });
             $this->logCancelledBills($logCancelled, $validated['reason'], $request);
@@ -816,7 +889,7 @@ class BookingRoomServiceController extends Controller
                 $billServices = $selectedServicesByBill->get($billId, collect());
                 $bill = $bills->get($billId) ?: ServiceBill::whereKey($billId)->lockForUpdate()->firstOrFail();
                 $this->ensureFoCanCancelBill($bill);
-                if ($bill->PaymentId !== null || $bill->VatId !== null || (int) $bill->Status !== 1 || (int) $bill->Edit === 1) {
+                if ($bill->PaymentId !== null || $this->hasVatInvoice($bill) || (int) $bill->Status !== 1 || (int) $bill->Edit === 1) {
                     abort(422, 'Chỉ được xóa dịch vụ chưa thanh toán và chưa xuất hóa đơn VAT.');
                 }
 
@@ -841,7 +914,7 @@ class BookingRoomServiceController extends Controller
                 $logCancelled[] = $this->billLogInfo($bill);
                 $description = trim(($bill->DescriptionServive ?: $bill->ServiceId) . ' (Correct : ' . trim($validated['reason']) . ')');
                 $negative = $bill->replicate();
-                $negative->Amount = -abs((float) $bill->Amount);
+                $this->negateMirroredBillAmounts($bill, $negative);
                 $negative->DescriptionServive = $description;
                 $negative->Edit = 1;
                 $negative->Status = 3;
@@ -1180,7 +1253,7 @@ class BookingRoomServiceController extends Controller
                 $positive->Folio = '1'; $positive->DescriptionServive = $rawDesc;
                 $positive->Edit = 0; $positive->Status = 1; $positive->Pack1 = null; $positive->UpdatedDate = now(); $positive->save();
                 $negative = $bill->replicate();
-                $negative->Amount = -abs((float) $bill->Amount);
+                $this->negateMirroredBillAmounts($bill, $negative);
                 $negative->Edit = 1;
                 $negative->Status = 4;
                 $negative->Pack1 = (string) $positive->Ma;
@@ -1189,7 +1262,7 @@ class BookingRoomServiceController extends Controller
                 $bill->Edit = 1; $bill->Status = 4; $bill->UpdatedDate = now(); $bill->save();
                 $this->relinkHousekeepingBillsAfterTransfer((int) $bill->Ma, (int) $positive->Ma);
                 $details = ServiceBillDetail::where('BillServiceId', $bill->Ma)->get();
-                foreach ($details as $detail) { $p = $detail->replicate(); $p->BillServiceId = $positive->Ma; $p->save(); $n = $detail->replicate(); $n->BillServiceId = $negative->Ma; $n->Amount = -abs((float) $detail->Amount); $n->save(); }
+                foreach ($details as $detail) { $p = $detail->replicate(); $p->BillServiceId = $positive->Ma; $p->save(); $n = $detail->replicate(); $n->BillServiceId = $negative->Ma; $this->negateMirroredDetailAmounts($detail, $n); $n->save(); }
                 $services->each(function (BookingRoomService $service) use ($targetRoom, $targetGuest, $positive) { $copy = $service->replicate(); $service->delete(); if (!$targetRoom) return; $copy->booking_room_id = $targetRoom->id; $copy->guest_id = $targetGuest?->guest_id; $copy->service_bill_id = $positive->Ma; $copy->folio = 1; $copy->note = mb_substr((string)$positive->DescriptionServive, 0, 950); $copy->service_name = mb_substr((string)($service->service_name ?: $positive->DescriptionServive), 0, 950); $copy->posted_at = $service->posted_at; $copy->created_at = $service->created_at; $copy->deleted_at = null; $copy->save(); });
 
                 if ($services->isEmpty() && $targetRoom) {
@@ -1495,7 +1568,7 @@ class BookingRoomServiceController extends Controller
                 $positive->save();
 
                 $negative = $bill->replicate();
-                $negative->Amount = -abs((float) $bill->Amount);
+                $this->negateMirroredBillAmounts($bill, $negative);
                 $negative->Edit = 1;
                 $negative->Status = 4;
                 $negative->Pack1 = (string) $positive->Ma;
@@ -1514,7 +1587,7 @@ class BookingRoomServiceController extends Controller
                     $positiveDetail->save();
                     $negativeDetail = $detail->replicate();
                     $negativeDetail->BillServiceId = $negative->Ma;
-                    $negativeDetail->Amount = -abs((float) $detail->Amount);
+                    $this->negateMirroredDetailAmounts($detail, $negativeDetail);
                     $negativeDetail->save();
                 }
 
@@ -1674,7 +1747,7 @@ class BookingRoomServiceController extends Controller
                 $positive->save();
 
                 $negative = $bill->replicate();
-                $negative->Amount = -abs((float) $bill->Amount);
+                $this->negateMirroredBillAmounts($bill, $negative);
                 $negative->Edit = 1;
                 $negative->Status = 4;
                 $negative->Pack1 = (string) $positive->Ma;
@@ -1694,7 +1767,7 @@ class BookingRoomServiceController extends Controller
 
                     $negativeDetail = $detail->replicate();
                     $negativeDetail->BillServiceId = $negative->Ma;
-                    $negativeDetail->Amount = -abs((float) $detail->Amount);
+                    $this->negateMirroredDetailAmounts($detail, $negativeDetail);
                     $negativeDetail->save();
                 }
 
@@ -2199,16 +2272,155 @@ class BookingRoomServiceController extends Controller
                     ? $existingTaxProfile
                     : $this->resolveNewHousekeepingBillTaxProfile($meta, $items, $products);
                 $effectiveFolio = $isFree ? 3 : $folio;
-                $originalAmount = collect($items)->sum(fn ($item) => (float)($item['original_rate'] ?? $item['price'] ?? 0) * (float)($item['qty'] ?? 1));
-                $billAmount = collect($items)->sum(fn ($item) => (float)($item['total_amount'] ?? $item['net_price'] ?? $item['price'] ?? 0));
-                $discountAmount = collect($items)->sum(fn ($item) => (float)($item['discount_amount'] ?? 0));
+                $billTime = now()->format('H:i');
+                $shiftInfo = $this->resolveHousekeepingShift($billTime);
 
+                // HK-001: Chuẩn hóa tính toán item trước khi ghi header để ép 0đ phía server khi is_free=true
+                // (vẫn giữ BillOriginalAmount/BillDiscount=100%/BillDiscountAmount cho Task 545 & báo cáo Free)
+                // và tính đủ tiền thuế/phí + BillTotalAmount (NET, 0 khi miễn phí).
+                $preparedItems = [];
+                $originalAmount = 0.0;
+                $billAmount = 0.0;
+                $discountAmount = 0.0;
+                $billServicesChargeAmount = 0.0;
+                $billSpecialTaxAmount = 0.0;
+                $billTaxAmount = 0.0;
+
+                foreach ($items as $index => $item) {
+                    $pName = $item['name'] ?? ($item['product']['name'] ?? 'Sản phẩm buồng phòng');
+                    $qty = floatval($item['qty'] ?? 1);
+                    $unitRate = (float) ($item['original_rate'] ?? $item['price'] ?? 0);
+                    $lineOriginal = round($unitRate * $qty, 2);
+                    $itemNetPrice = $isFree ? 0.0 : floatval($item['net_price'] ?? ($item['price'] ?? 0));
+                    $itemLineAmount = $isFree
+                        ? 0.0
+                        : (isset($item['total_amount']) && $item['total_amount'] !== ''
+                            ? (float) $item['total_amount']
+                            : round($itemNetPrice * $qty, 2));
+                    $itemDiscountPct = $isFree ? 100.0 : (float) ($item['discount_pct'] ?? 0);
+                    $itemDiscountAmt = $isFree ? $lineOriginal : (float) ($item['discount_amount'] ?? 0);
+                    $itemIncreasePct = $isFree ? 0.0 : (float) ($item['increase_pct'] ?? 0);
+                    $itemIncreaseAmt = $isFree ? 0.0 : (float) ($item['increase_amount'] ?? 0);
+
+                    $itemTaxProfile = $this->housekeepingItemTaxProfile($item, $products->get($item['id'] ?? null), $billTaxProfile);
+                    $bd = TaxBreakdownService::breakdown(
+                        $itemLineAmount,
+                        $itemTaxProfile['service_charge'],
+                        $itemTaxProfile['special_tax'],
+                        $itemTaxProfile['tax'],
+                        $qty
+                    );
+
+                    $originalAmount += $lineOriginal;
+                    $billAmount += $itemLineAmount;
+                    $discountAmount += $itemDiscountAmt;
+                    $billServicesChargeAmount += (float) $bd['service_charge_amount'];
+                    $billSpecialTaxAmount += (float) $bd['special_tax_amount'];
+                    $billTaxAmount += (float) $bd['tax_amount'];
+
+                    $preparedItems[] = [
+                        'index' => $index,
+                        'item' => $item,
+                        'name' => $pName,
+                        'qty' => $qty,
+                        'unit_rate' => $unitRate,
+                        'net_price' => $itemNetPrice,
+                        'line_amount' => $itemLineAmount,
+                        'discount_pct' => $itemDiscountPct,
+                        'discount_amount' => $itemDiscountAmt,
+                        'increase_pct' => $itemIncreasePct,
+                        'increase_amount' => $itemIncreaseAmt,
+                        'tax_profile' => $itemTaxProfile,
+                        'breakdown' => $bd,
+                    ];
+                }
+
+                $originalAmount = round($originalAmount, 2);
+                $billAmount = $isFree ? 0.0 : round($billAmount, 2);
+                $discountAmount = $isFree ? $originalAmount : round($discountAmount, 2);
+                $billServicesChargeAmount = round($billServicesChargeAmount, 2);
+                $billSpecialTaxAmount = round($billSpecialTaxAmount, 2);
+                $billTaxAmount = round($billTaxAmount, 2);
+                $billDiscountPct = $originalAmount > 0 ? ($discountAmount / $originalAmount) * 100 : ($isFree ? 100.0 : 0.0);
+
+                $existingClPayments = collect();
                 if ($existingServiceBill) {
                     if (!$this->serviceBillBelongsToRoom($existingServiceBill, $room)) {
                         abort(422, 'Bill dịch vụ không thuộc phòng đang được điều chỉnh.');
                     }
+                    if ((int) $existingServiceBill->Edit === 1 || in_array((int) $existingServiceBill->Status, [3, 4], true)) {
+                        abort(422, 'Không thể điều chỉnh bill dịch vụ đã hủy hoặc đã chuyển.');
+                    }
+                    if ($this->hasVatInvoice($existingServiceBill)) {
+                        abort(422, 'Không thể điều chỉnh bill dịch vụ đã xuất hóa đơn VAT.');
+                    }
+                    if (filled($existingServiceBill->InvoiceId)) {
+                        abort(422, 'Không thể điều chỉnh bill dịch vụ đã thanh toán.');
+                    }
+                    if (filled($existingServiceBill->PaymentId)) {
+                        $activePaymentsForBill = Payment::where('payment_id', $existingServiceBill->PaymentId)
+                            ->where('edit_flag', 0)
+                            ->whereNull('deleted_at')
+                            ->lockForUpdate()
+                            ->get();
+                        $clCodes = PaymentMethod::where('is_free', true)
+                            ->pluck('code')
+                            ->map(fn ($code) => strtoupper((string) $code))
+                            ->push('CL')
+                            ->unique()
+                            ->all();
+                        $onlyFreeClPayments = $activePaymentsForBill->isNotEmpty()
+                            && $activePaymentsForBill->every(fn (Payment $p) => in_array(strtoupper((string) $p->payment_method_id), $clCodes, true));
+                        if (!$onlyFreeClPayments) {
+                            abort(422, 'Không thể điều chỉnh bill dịch vụ đã thanh toán.');
+                        }
+                        $existingClPayments = $activePaymentsForBill;
+                    }
 
                     $serviceBill = $existingServiceBill;
+                    $reopeningFromFree = !$isFree && $existingClPayments->isNotEmpty();
+                    if ($reopeningFromFree) {
+                        $sysDateForRev = $this->avService->getSystemDate();
+                        foreach ($existingClPayments as $oldClPayment) {
+                            $revDesc = mb_substr(rtrim((string) $oldClPayment->description) . ' Correct: Bỏ miễn phí bill buồng phòng', 0, 255);
+                            $clReversal = Payment::create([
+                                'booking_id' => $oldClPayment->booking_id,
+                                'booking_room_id' => $oldClPayment->booking_room_id,
+                                'company_id' => $oldClPayment->company_id,
+                                'date' => $sysDateForRev,
+                                'open_time' => now()->format('H:i:s'),
+                                'shift' => $shiftInfo['shift_str'],
+                                'guest_display' => $oldClPayment->guest_display,
+                                'description' => $revDesc,
+                                'reason' => 'Bỏ miễn phí bill buồng phòng',
+                                'amount' => 0.0,
+                                'total_amount_before_split' => 0.0,
+                                'guest_id' => $oldClPayment->guest_id,
+                                'folio_id' => $oldClPayment->folio_id,
+                                'pack2' => $oldClPayment->pack2,
+                                'pack4' => $oldClPayment->pack4,
+                                'payment_method_id' => $oldClPayment->payment_method_id,
+                                'currency' => $oldClPayment->currency,
+                                'department_id' => $oldClPayment->department_id,
+                                'outlet' => $oldClPayment->outlet,
+                                'reversal_ref' => $oldClPayment->id,
+                                'status' => Payment::STATUS_DELETED,
+                                'edit_flag' => 1,
+                                'created_by' => $user,
+                            ]);
+                            $oldClPayment->update([
+                                'status' => Payment::STATUS_DELETED,
+                                'edit_flag' => 1,
+                                'description' => $revDesc,
+                                'payment_id' => null,
+                                'reversal_ref' => $clReversal->id,
+                                'updated_by' => $user,
+                            ]);
+                            $oldClPayment->delete();
+                        }
+                        $existingClPayments = collect();
+                    }
+
                     $serviceBill->update([
                         'Date' => $serviceDateCarbon->startOfDay(),
                         'Guest' => $guestName,
@@ -2219,9 +2431,10 @@ class BookingRoomServiceController extends Controller
                         'SpecialTax' => $billTaxProfile['special_tax'],
                         'Tax' => $billTaxProfile['tax'],
                         'Folio' => (string)$effectiveFolio,
-                        'Status' => $isFree ? 2 : $serviceBill->Status,
+                        'PaymentId' => $reopeningFromFree ? null : $serviceBill->PaymentId,
+                        'Status' => $isFree ? 2 : ($reopeningFromFree ? 1 : $serviceBill->Status),
                         'UpdatedDate' => now(),
-                        'UpdatedHour' => now()->format('H:i'),
+                        'UpdatedHour' => $billTime,
                         'updated_at' => now(),
                     ]);
 
@@ -2229,25 +2442,35 @@ class BookingRoomServiceController extends Controller
                     if ($bill) {
                         $bill->update([
                             'BillOriginalAmount' => $originalAmount,
-                        'BillDiscountAmount' => $isFree ? $originalAmount : $discountAmount,
+                            'BillServicesChargeAmount' => $billServicesChargeAmount,
+                            'BillSpecialTaxAmount' => $billSpecialTaxAmount,
+                            'BillTaxAmount' => $billTaxAmount,
+                            'BillTotalAmount' => $billAmount,
+                            'BillDiscountAmount' => $discountAmount,
                             'BillAmount' => $billAmount,
                             'BillServicesCharge' => $billTaxProfile['service_charge'],
                             'BillSpecialTax' => $billTaxProfile['special_tax'],
                             'BillTax' => $billTaxProfile['tax'],
-                            'BillDiscount' => $originalAmount > 0 ? (($isFree ? $originalAmount : $discountAmount) / $originalAmount) * 100 : 0,
+                            'BillDiscount' => $billDiscountPct,
+                            'FOCType' => $isFree ? 1 : 0,
+                            'BillTime' => $bill->BillTime ?: $billTime,
+                            'BillShift' => $bill->BillShift ?? $shiftInfo['shift_int'],
                             'BillNote' => $request->note,
                             'Date' => $serviceDateCarbon->startOfDay(),
                             'RoomNo' => $room->room_number,
-                            'Status' => $isFree ? 2 : $bill->Status,
+                            'Status' => $isFree ? 2 : ($reopeningFromFree ? 1 : $bill->Status),
                             'UpdatedDate' => now(),
                             'updated_at' => now(),
                         ]);
                     } else {
                         $bill = HousekeepingServiceBill::create([
                             'BookingId' => $booking?->id, 'GuestId' => $guestId, 'BillOriginalAmount' => $originalAmount,
-                            'BillDiscountAmount' => $isFree ? $originalAmount : $discountAmount, 'BillAmount' => $billAmount,
-                            'BillDiscount' => $originalAmount > 0 ? (($isFree ? $originalAmount : $discountAmount) / $originalAmount) * 100 : 0,
+                            'BillServicesChargeAmount' => $billServicesChargeAmount, 'BillSpecialTaxAmount' => $billSpecialTaxAmount,
+                            'BillTaxAmount' => $billTaxAmount, 'BillTotalAmount' => $billAmount,
+                            'BillDiscountAmount' => $discountAmount, 'BillAmount' => $billAmount,
+                            'BillDiscount' => $billDiscountPct,
                             'BillServicesCharge' => $billTaxProfile['service_charge'], 'BillSpecialTax' => $billTaxProfile['special_tax'], 'BillTax' => $billTaxProfile['tax'],
+                            'FOCType' => $isFree ? 1 : 0, 'BillTime' => $billTime, 'BillShift' => $shiftInfo['shift_int'],
                             'BillNote' => $request->note, 'Status' => $isFree ? 2 : 1, 'Outlet' => $meta['outlet'],
                             'Date' => $serviceDateCarbon->startOfDay(), 'Department' => $department,
                             'RoomNo' => $room->room_number, 'BillServiceId' => $serviceBill->Ma,
@@ -2260,7 +2483,7 @@ class BookingRoomServiceController extends Controller
                     ServiceBillDetail::where('BillServiceId', $serviceBill->Ma)->delete();
                 } else {
                     $serviceBill = ServiceBill::create([
-                        'Date' => $serviceDateCarbon->startOfDay(), 'OpenTime' => now()->format('H:i'),
+                        'Date' => $serviceDateCarbon->startOfDay(), 'OpenTime' => $billTime,
                         'Guest' => $guestName, 'DepartmentId' => $department, 'ServiceId' => $meta['service'],
                         'DescriptionServive' => $groupTitle, 'Quantity' => 1, 'Amount' => $billAmount,
                         'ServiceCharge' => $billTaxProfile['service_charge'], 'SpecialTax' => $billTaxProfile['special_tax'], 'Tax' => $billTaxProfile['tax'],
@@ -2274,9 +2497,12 @@ class BookingRoomServiceController extends Controller
                     ]);
                     $bill = HousekeepingServiceBill::create([
                         'BookingId' => $booking?->id, 'GuestId' => $guestId, 'BillOriginalAmount' => $originalAmount,
-                        'BillDiscountAmount' => $isFree ? $originalAmount : $discountAmount, 'BillAmount' => $billAmount,
-                        'BillDiscount' => $originalAmount > 0 ? (($isFree ? $originalAmount : $discountAmount) / $originalAmount) * 100 : 0,
+                        'BillServicesChargeAmount' => $billServicesChargeAmount, 'BillSpecialTaxAmount' => $billSpecialTaxAmount,
+                        'BillTaxAmount' => $billTaxAmount, 'BillTotalAmount' => $billAmount,
+                        'BillDiscountAmount' => $discountAmount, 'BillAmount' => $billAmount,
+                        'BillDiscount' => $billDiscountPct,
                         'BillServicesCharge' => $billTaxProfile['service_charge'], 'BillSpecialTax' => $billTaxProfile['special_tax'], 'BillTax' => $billTaxProfile['tax'],
+                        'FOCType' => $isFree ? 1 : 0, 'BillTime' => $billTime, 'BillShift' => $shiftInfo['shift_int'],
                         'BillNote' => $request->note, 'Status' => $isFree ? 2 : 1, 'Outlet' => $meta['outlet'],
                         'Date' => $serviceDateCarbon->startOfDay(), 'Department' => $department,
                         'RoomNo' => $room->room_number, 'BillServiceId' => $serviceBill->Ma,
@@ -2284,56 +2510,74 @@ class BookingRoomServiceController extends Controller
                     ]);
                 }
 
-                $payment = null;
                 if ($isFree) {
-                    $payment = Payment::create([
-                        'booking_id' => $booking?->id, 'booking_room_id' => $room->id, 'guest_id' => $guestId,
-                        'company_id' => $booking?->company_id, 'date' => $serviceDateCarbon->toDateString(),
-                        'open_time' => now()->format('H:i:s'), 'guest_display' => trim(($booking?->booking_code ?: '') . ' - ' . $guestName, ' -'),
-                        'description' => $complimentaryMethod->name ?: $complimentaryMethod->code, 'amount' => 0, 'total_amount_before_split' => 0,
-                        'pack4' => 'PY', 'folio_id' => 3, 'payment_method_id' => $complimentaryMethod->code,
-                        'department_id' => $department, 'outlet' => $meta['outlet'], 'status' => Payment::STATUS_PAID,
-                        'edit_flag' => 0, 'shift' => '1', 'created_by' => $user,
-                    ]);
-                    // Mã thanh toán lấy lũy tiến từ bảng mã thanh toán (payment_sequences) như thanh toán thường,
-                    // không dùng id tự tăng của bảng payments (trùng với mã đã cấp cho phòng khác).
-                    $settlementCode = app(\App\Services\PaymentSettlementCodeService::class)->next();
-                    $payment->update(['payment_id' => $settlementCode]);
-                    $serviceBill->update(['Folio' => '3', 'PaymentId' => $settlementCode, 'Status' => 2]);
-                    $bill->update(['Status' => 2]);
+                    $existingClPayment = filled($serviceBill->PaymentId)
+                        ? Payment::where('payment_id', $serviceBill->PaymentId)
+                            ->where('payment_method_id', $complimentaryMethod->code)
+                            ->where('edit_flag', 0)
+                            ->whereNull('deleted_at')
+                            ->lockForUpdate()
+                            ->first()
+                        : null;
+
+                    if ($existingClPayment) {
+                        $existingClPayment->update([
+                            'guest_id' => $guestId,
+                            'date' => $serviceDateCarbon->toDateString(),
+                            'guest_display' => trim(($booking?->booking_code ?: '') . ' - ' . $guestName, ' -'),
+                            'department_id' => $department,
+                            'outlet' => $meta['outlet'],
+                            'updated_by' => $user,
+                        ]);
+                        $serviceBill->update(['Folio' => '3', 'Status' => 2]);
+                        $bill->update(['Status' => 2]);
+                    } else {
+                        $payment = Payment::create([
+                            'booking_id' => $booking?->id, 'booking_room_id' => $room->id, 'guest_id' => $guestId,
+                            'company_id' => $booking?->company_id, 'date' => $serviceDateCarbon->toDateString(),
+                            'open_time' => now()->format('H:i:s'), 'guest_display' => trim(($booking?->booking_code ?: '') . ' - ' . $guestName, ' -'),
+                            'description' => $complimentaryMethod->name ?: $complimentaryMethod->code, 'amount' => 0, 'total_amount_before_split' => 0,
+                            'pack4' => 'PY', 'folio_id' => 3, 'payment_method_id' => $complimentaryMethod->code,
+                            'department_id' => $department, 'outlet' => $meta['outlet'], 'status' => Payment::STATUS_PAID,
+                            'edit_flag' => 0, 'shift' => $shiftInfo['shift_str'], 'created_by' => $user,
+                        ]);
+                        // Mã thanh toán lấy lũy tiến từ bảng mã thanh toán (payment_sequences) như thanh toán thường,
+                        // không dùng id tự tăng của bảng payments (trùng với mã đã cấp cho phòng khác).
+                        $settlementCode = app(\App\Services\PaymentSettlementCodeService::class)->next();
+                        $payment->update(['payment_id' => $settlementCode]);
+                        $serviceBill->update(['Folio' => '3', 'PaymentId' => $settlementCode, 'Status' => 2]);
+                        $bill->update(['Status' => 2]);
+                    }
                 }
 
-                foreach ($items as $index => $item) {
-                    $pName        = $item['name'] ?? ($item['product']['name'] ?? 'Sản phẩm buồng phòng');
-                    $qty          = floatval($item['qty'] ?? 1);
-                    $netPrice     = floatval($item['net_price'] ?? ($item['price'] ?? 0));
-                    $prodCode     = $item['code'] ?? ($item['id'] ?? 'P');
-                    $uniqueSuffix = substr(md5(uniqid(microtime(), true)), 0, 6);
-                    $serviceCode  = strtoupper(substr($meta['service'] . '_' . $prodCode . '_' . $uniqueSuffix, 0, 30));
-
-                    $itemTaxProfile = $this->housekeepingItemTaxProfile($item, $products->get($item['id'] ?? null), $billTaxProfile);
-                    $taxAmt       = $itemTaxProfile['tax'];
-                    $specialTaxAmt = $itemTaxProfile['special_tax'];
-                    $svcChargeAmt = $itemTaxProfile['service_charge'];
+                foreach ($preparedItems as $prepared) {
+                    $index = $prepared['index'];
+                    $item = $prepared['item'];
+                    $pName = $prepared['name'];
+                    $qty = $prepared['qty'];
+                    $netPrice = $prepared['net_price'];
+                    $itemLineAmount = $prepared['line_amount'];
+                    $svcChargeAmt = $prepared['tax_profile']['service_charge'];
+                    $specialTaxAmt = $prepared['tax_profile']['special_tax'];
+                    $taxAmt = $prepared['tax_profile']['tax'];
+                    $bd = $prepared['breakdown'];
 
                     $createdRecords[] = [
                         'name' => $pName,
                         'qty' => $qty,
                         'price' => $netPrice,
-                        'total_amount' => $qty * $netPrice,
+                        'total_amount' => $itemLineAmount,
                     ];
 
                     HousekeepingServiceBillDetail::create([
                         'BillId' => $bill->Ma, 'DetailId' => $index + 1,
                         'MaProduct' => is_numeric($item['id'] ?? null) ? $item['id'] : null,
                         'ProductGroupId' => $item['product_group_id'] ?? null, 'Product' => $pName,
-                        'Rate' => $item['original_rate'] ?? $item['price'] ?? 0, 'Quantity' => $qty,
-                        'Discount' => $isFree ? 100 : ($item['discount_pct'] ?? 0), 'DiscountAmount' => $isFree ? ((float) ($item['original_rate'] ?? $item['price'] ?? 0) * $qty) : ($item['discount_amount'] ?? 0),
-                        'Increase' => $item['increase_pct'] ?? 0, 'IncreaseAmount' => $item['increase_amount'] ?? 0,
-                        'TotalAmount' => $item['total_amount'] ?? $item['net_price'] ?? 0, 'Note' => $request->note,
+                        'Rate' => $prepared['unit_rate'], 'Quantity' => $qty,
+                        'Discount' => $prepared['discount_pct'], 'DiscountAmount' => $prepared['discount_amount'],
+                        'Increase' => $prepared['increase_pct'], 'IncreaseAmount' => $prepared['increase_amount'],
+                        'TotalAmount' => $itemLineAmount, 'Note' => $request->note,
                     ]);
-                    $itemLineAmount = (float)($item['total_amount'] ?? $item['net_price'] ?? 0);
-                    $bd = TaxBreakdownService::breakdown($itemLineAmount, $svcChargeAmt, $specialTaxAmt, $taxAmt, $qty);
 
                     ServiceBillDetail::create([
                         'BillServiceId' => $serviceBill->Ma, 'Ma' => $index + 1,
@@ -2346,7 +2590,7 @@ class BookingRoomServiceController extends Controller
                         'Amount' => $itemLineAmount, 'Currency' => 'VND', 'Exchange' => 1,
                         'DetailBillOriginalAmount' => $bd['net_total'],
                         'OriginalAmount' => $bd['net_total'],
-                        'DiscountAmount' => $item['discount_amount'] ?? 0, 'IncreaseAmount' => $item['increase_amount'] ?? 0,
+                        'DiscountAmount' => $prepared['discount_amount'], 'IncreaseAmount' => $prepared['increase_amount'],
                     ]);
                 }
             }
@@ -2497,14 +2741,25 @@ class BookingRoomServiceController extends Controller
 
     private function reverseHousekeepingBills(ServiceBill $source, ServiceBill $negative, string $reason): void
     {
+        $opTime = substr((string) ($negative->OpenTime ?: now()->format('H:i')), 0, 5);
+        $shiftInfo = $this->resolveHousekeepingShift($opTime);
+        $opDate = $negative->Date ?: Carbon::parse($this->avService->getSystemDate())->startOfDay();
+        $opUser = $negative->Username ?: (Auth::user()?->username ?: 'system');
+        $opUserId = $negative->user_id ?? Auth::id();
+
         foreach (HousekeepingServiceBill::where('BillServiceId', $source->Ma)->lockForUpdate()->get() as $bill) {
             $negativeBill = $bill->replicate();
             $negativeBill->BillServiceId = $negative->Ma;
             foreach (['BillOriginalAmount', 'BillServicesChargeAmount', 'BillSpecialTaxAmount', 'BillTaxAmount', 'BillTotalAmount', 'BillDiscountAmount', 'BillAmount'] as $field) {
                 if ($bill->getAttribute($field) !== null) {
-                    $negativeBill->setAttribute($field, -(float) $bill->getAttribute($field));
+                    $negativeBill->setAttribute($field, $this->negateAmount((float) $bill->getAttribute($field)));
                 }
             }
+            $negativeBill->Date = $opDate;
+            $negativeBill->BillTime = $opTime;
+            $negativeBill->BillShift = $shiftInfo['shift_int'];
+            $negativeBill->BillUsername = $opUser;
+            $negativeBill->user_id = $opUserId;
             $negativeBill->BillNote = trim(($bill->BillNote ?: '') . ' (Correct : ' . $reason . ')');
             $negativeBill->BillEdit = 1;
             $negativeBill->Status = 3;
@@ -2516,7 +2771,7 @@ class BookingRoomServiceController extends Controller
                 $negativeDetail->BillId = $negativeBill->Ma;
                 // Reverse quantity and line amounts; the unit price stays unchanged.
                 foreach (['Quantity', 'DiscountAmount', 'IncreaseAmount', 'TotalAmount'] as $field) {
-                    $negativeDetail->setAttribute($field, -(float) $detail->getAttribute($field));
+                    $negativeDetail->setAttribute($field, $this->negateAmount((float) $detail->getAttribute($field)));
                 }
                 $negativeDetail->Deleted = 1;
                 $negativeDetail->save();
@@ -2566,7 +2821,7 @@ class BookingRoomServiceController extends Controller
             $reason = trim($validated['reason']);
             $description = trim(($serviceBill->DescriptionServive ?: $serviceBill->ServiceId) . ' (Correct : ' . $reason . ')');
             $negativeServiceBill = $serviceBill->replicate();
-            $negativeServiceBill->Amount = -abs((float) $serviceBill->Amount);
+            $this->negateMirroredBillAmounts($serviceBill, $negativeServiceBill);
             $negativeServiceBill->DescriptionServive = $description;
             $negativeServiceBill->Edit = 1;
             $negativeServiceBill->Status = 3;
@@ -2863,7 +3118,7 @@ class BookingRoomServiceController extends Controller
             return response()->json(['success' => false, 'message' => 'Ngày điều chỉnh phải trong thời gian ở và không được sau ngày hệ thống.', 'data' => ['arrival_date' => $arrivalDate->toDateString(), 'departure_date' => $departureDate->toDateString(), 'system_date' => $systemDate->toDateString()]], 422);
         }
         $original = ServiceBill::where('RegisterId1', $booking->id)->where('RentalRoomId1', $room->id)->where('ServiceId', 'RM')->excludeSupplementalRoomCharge()->whereDate('Date', $date)->where('Edit', 0)->latest('Ma')->first();
-        if ($original && ($original->PaymentId !== null || $original->VatId !== null)) return response()->json(['success' => false, 'message' => 'Chỉ điều chỉnh bill tiền phòng chưa thanh toán và chưa xuất VAT.'], 422);
+        if ($original && ($original->PaymentId !== null || $this->hasVatInvoice($original))) return response()->json(['success' => false, 'message' => 'Chỉ điều chỉnh bill tiền phòng chưa thanh toán và chưa xuất VAT.'], 422);
 
         $result = DB::transaction(fn () => $this->applyRoomRateAdjustment($booking, $room, $date, $original, $data));
         return response()->json(['success' => true, 'message' => 'Đã điều chỉnh tiền phòng.', 'data' => $result]);
@@ -2925,7 +3180,7 @@ class BookingRoomServiceController extends Controller
             }
             foreach ($roomDates as $date) {
                 $original = ServiceBill::where('RegisterId1', $booking->id)->where('RentalRoomId1', $room->id)->where('ServiceId', 'RM')->excludeSupplementalRoomCharge()->whereDate('Date', $date)->where('Edit', 0)->latest('Ma')->first();
-                if ($original && ($original->PaymentId !== null || $original->VatId !== null)) {
+                if ($original && ($original->PaymentId !== null || $this->hasVatInvoice($original))) {
                     return response()->json(['success' => false, 'message' => "Phòng {$roomLabel} ngày {$date->format('d/m/Y')}: chỉ điều chỉnh bill tiền phòng chưa thanh toán và chưa xuất VAT."], 422);
                 }
                 $items[] = [$room, $date, $original];
@@ -2952,9 +3207,10 @@ class BookingRoomServiceController extends Controller
             if ($original) {
                 $original->update(['Edit' => 1, 'Status' => 3, 'IsAdjustment' => true, 'UpdatedDate' => now(), 'DescriptionServive' => trim(($original->DescriptionServive ?: 'Dịch vụ phòng nghỉ') . ' (Điều chỉnh: ' . $reason . ')')]);
                 $negative = $original->replicate();
-                $negative->Amount = -$oldAmount; $negative->Edit = 1; $negative->Status = 3; $negative->PaymentId = null; $negative->VatId = null;
+                $this->negateMirroredBillAmounts($original, $negative); $negative->Edit = 1; $negative->Status = 3; $negative->PaymentId = null; $negative->VatId = null;
                 $negative->Pack1 = (string) $original->Ma; $negative->AdjustmentBillId = $original->Ma; $negative->IsAdjustment = true;
                 /* Task 459 (note 09/12): dòng âm là bản đảo của bill gốc nên mang đúng mô tả bill gốc (replicate sau khi đã ghi chú điều chỉnh). */ $this->stampReversalLineAtSystemDate($negative); $negative->save();
+                $original->Pack1 = (string) $negative->Ma; $original->save();
                 ServiceBillDetail::where('BillServiceId', $original->Ma)->delete(); BookingRoomService::where('service_bill_id', $original->Ma)->delete(); RoomNightBill::where('bill_id', $original->Ma)->delete();
             }
             $roomService = HotelService::where('code', 'RM')->first();
