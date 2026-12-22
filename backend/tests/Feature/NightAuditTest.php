@@ -850,7 +850,7 @@ class NightAuditTest extends TestCase
         $nextDateStr = Carbon::parse($sysDateStr)->addDay()->toDateString();
         $departure = Carbon::parse($sysDateStr)->addDays(3)->toDateString();
 
-        $makeRoom = function (string $id, string $number, float $roomRate, ?float $nightRate) use ($sysDateStr, $departure) {
+        $makeRoom = function (string $id, string $number, float $roomRate, ?float $nightRate, ?string $rateCode = null, float $basePrice = 0) use ($sysDateStr, $departure) {
             Room::updateOrCreate(['room_number' => $number], [
                 'room_class_id' => 1, 'room_form_id' => 1, 'floor' => '1', 'room_status_code' => 'occupied_ready',
             ]);
@@ -862,6 +862,7 @@ class NightAuditTest extends TestCase
                 'id' => $id, 'booking_id' => $booking->id, 'room_class_id' => 1, 'room_number' => $number,
                 'arrival_date' => $sysDateStr, 'departure_date' => $departure,
                 'status' => BookingRoom::STATUS_CHECKED_IN, 'rate' => $roomRate,
+                'rate_code' => $rateCode, 'base_price' => $basePrice,
             ]);
             if ($nightRate !== null) {
                 BookingRoomService::create([
@@ -874,10 +875,13 @@ class NightAuditTest extends TestCase
             return $room;
         };
 
-        $freeNight = $makeRoom('G3710001', '111', 540000, 0);       // first night set to 0
-        $discounted = $makeRoom('G3710002', '112', 540000, 300000); // night set below the room rate
-        $plain = $makeRoom('G3710003', '113', 540000, null);        // no nightly row: room rate
-        $unset = $makeRoom('G3710004', '114', 0, 0);                // no price on room or night: old fallback chain
+        $freeNight = $makeRoom('G3710001', '111', 540000, 0);                        // first night set to 0
+        $discounted = $makeRoom('G3710002', '112', 540000, 300000);                  // night set below the room rate
+        $plain = $makeRoom('G3710003', '113', 540000, null);                         // no nightly row: room rate
+        $explicitZero = $makeRoom('G3710004', '114', 0, 0);                          // explicit 0 on both room and night: stays 0 (no StandardRate fallback)
+        $focWithBase = $makeRoom('G3710005', '115', 0, null, 'FOC', 850000);         // FOC with base_price > 0: stays 0
+        $focPrefix = $makeRoom('G3710006', '116', 540000, 540000, 'FOC_OWNER', 850000); // FOC* prefix: stays 0
+        $huRoom = $makeRoom('G3710007', '117', 0, null, 'HU', 850000);               // HU with base_price > 0: stays 0
 
         $this->actingAs($this->user)->postJson('/api/night-audit/run', [
             'occupied_to_dirty' => true, 'empty_to_inspect' => true,
@@ -889,10 +893,13 @@ class NightAuditTest extends TestCase
         $this->assertSame(0.0, $amount($freeNight));
         $this->assertSame(300000.0, $amount($discounted));
         $this->assertSame(540000.0, $amount($plain));
-        // 0 on both room and night still means "no price": standard rate of the class.
+        // HKT feedback 22/12: explicit 0 VND rooms, FOC*, and HU* must NEVER fall back to base_price/StandardRate.
         $standardRate = (float) \App\Models\StandardRate::where('room_class_id', 1)->value('room_price');
         $this->assertGreaterThan(0, $standardRate);
-        $this->assertSame($standardRate, $amount($unset));
+        $this->assertSame(0.0, $amount($explicitZero));
+        $this->assertSame(0.0, $amount($focWithBase));
+        $this->assertSame(0.0, $amount($focPrefix));
+        $this->assertSame(0.0, $amount($huRoom));
         $this->assertSame(1, ServiceBill::where('RentalRoomId1', $freeNight->id)->where('ServiceId', 'RM')->count());
         $this->assertSame($nextDateStr, Carbon::parse(SystemDateRoll::latest('id')->first()->system_date)->toDateString());
     }

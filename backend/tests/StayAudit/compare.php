@@ -90,7 +90,7 @@ function queryReports(int $day): array
 
     return [
         'actual' => $rooms(1, 1), 'forecast' => $rooms(0, 1), 'roomDetail' => $rooms(0, 0),
-        'guests' => callReport('rpt_inhouse_guests', [$d, $d, null, null, 0, 0, 0]),
+        'guests' => callReport('rpt_inhouse_guests', [$d, $d, null, null, 0, 0, 0, 0]),
         'meal' => $bf(0), 'mealDetail' => $bf(1),
     ];
 }

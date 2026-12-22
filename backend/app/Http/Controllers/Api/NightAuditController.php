@@ -859,9 +859,33 @@ class NightAuditController extends Controller
                 $notifyStep(5, 'POST_ROOM_CHARGE', 'Post Room Charge', 36);
                 $snapshotService->markStepRunning($steps['POST_BILLS']);
 
+                $sysDateStr = $systemDate->toDateString();
+                // Đồng bộ điều kiện lọc với NightAuditSnapshotService::stayAvailableRoomsQuery() và rpt_room_forecast:
+                // loại booking đã hủy/no-show/xóa mềm/không tính khả dụng (COALESCE(is_availability, 1) = 1),
+                // phòng đến sau ngày hệ thống, và phòng qua đêm đã tới/qua ngày trả phòng (nhưng giữ Day-Use cả ở room/booking).
                 $inhouseRooms = BookingRoom::where('status', BookingRoom::STATUS_CHECKED_IN)
                     ->stayOnly()
+                    ->whereHas('booking', static function ($b): void {
+                        $b->whereNull('deleted_at')
+                            ->whereNotIn('status', [Booking::STATUS_DELETED, Booking::STATUS_NO_SHOW])
+                            ->where(static function ($rsQ): void {
+                                $rsQ->whereNull('registration_status_id')
+                                    ->orWhereDoesntHave('registrationStatus')
+                                    ->orWhereHas('registrationStatus', static fn ($rs) => $rs->where('is_availability', 1));
+                            });
+                    })
                     ->where('status', '!=', BookingRoom::STATUS_MOVED)
+                    ->whereDate('arrival_date', '<=', $sysDateStr)
+                    ->where(static function ($q) use ($sysDateStr): void {
+                        $q->whereDate('departure_date', '>', $sysDateStr)
+                            ->orWhere(static function ($du) use ($sysDateStr): void {
+                                $du->whereDate('departure_date', '=', $sysDateStr)
+                                    ->where(static function ($duFlag): void {
+                                        $duFlag->where('is_day_use', true)
+                                            ->orWhereHas('booking', static fn ($b) => $b->where('is_day_use', true));
+                                    });
+                            });
+                    })
                     ->get();
                 $postedBillsCount = 0;
 
@@ -1318,23 +1342,33 @@ class NightAuditController extends Controller
         $currentGuestName = $guestName;
 
         // 1. Xác định giá phòng
-        $rate = 0;
+        $rate = 0.0;
         $rmService = BookingRoomService::where('booking_room_id', $room->id)
             ->where('service_code', BookingRoomService::CODE_ROOM ?? 'RM')
             ->whereDate('service_date', $date->toDateString())
             ->first();
 
-        // Dòng 371: giá RM đã setup cho đêm này (booking_room_services) được ưu tiên,
-        // kể cả đêm tặng 0đ. 0đ chỉ được coi là "chưa có giá" khi giá phòng chung cũng 0.
+        // Phản hồi HKT 22/12 + Dòng 371:
+        // - Mã giá FOC*/HU* luôn tính 0đ (không rơi xuống base_price/RoomRatePlan/StandardRate).
+        // - Giá RM đã setup theo đêm (booking_room_services) được ưu tiên tuyệt đối, kể cả 0đ.
+        // - Giá phòng đặt trực tiếp trên booking_rooms (kể cả 0đ cho phòng miễn phí không gắn mã FOC)
+        //   được tôn trọng; chỉ fallback base_price -> RoomRatePlan -> StandardRate khi rate thực sự NULL.
+        $rateCodeUpper = strtoupper(trim((string) ($room->rate_code ?? '')));
+        $isComplimentaryRateCode = str_starts_with($rateCodeUpper, 'FOC')
+            || str_starts_with($rateCodeUpper, 'HU');
+
         $hasExplicitNightRate = false;
-        if ($rmService && $rmService->rate !== null
-            && ((float) $rmService->rate > 0 || (float) $room->rate > 0)) {
+        if ($isComplimentaryRateCode) {
+            $rate = 0.0;
+            $hasExplicitNightRate = true;
+        } elseif ($rmService && $rmService->rate !== null) {
             $rate = (float) $rmService->rate;
             $hasExplicitNightRate = true;
-        } elseif ((float)$room->rate > 0) {
-            $rate = (float)$room->rate;
-        } elseif ((float)$room->base_price > 0) {
-            $rate = (float)$room->base_price;
+        } elseif ($room->rate !== null) {
+            $rate = (float) $room->rate;
+            $hasExplicitNightRate = true;
+        } elseif ((float) $room->base_price > 0) {
+            $rate = (float) $room->base_price;
         }
 
         // Tra cứu giá từ rate code
@@ -1692,8 +1726,8 @@ class NightAuditController extends Controller
             return 1;
         }
 
-        return (int) (HotelConfig::where('name', 'IsRoomNightRoomDayUse')->value('value') ?? '1') === 1
-            ? 1
-            : 0;
+        $raw = strtolower(trim((string) (HotelConfig::whereRaw('LOWER(name) = ?', ['isroomnightroomdayuse'])->value('value') ?? '0')));
+
+        return in_array($raw, ['1', 'true', 'yes'], true) ? 1 : 0;
     }
 }
