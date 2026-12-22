@@ -281,7 +281,7 @@ return new class
     {
         return <<<'CSS'
 /* pms-number-format:legacy-comma */
-body { font-family: Arial, Helvetica, sans-serif; color: #111111; font-size: 9px; }
+body { font-family: Roboto, "DejaVu Sans", Arial, Helvetica, sans-serif; color: #111111; font-size: 9px; }
 .report-header-band { width: 100%; margin-bottom: 4px; }
 .hotel-logo img { max-width: 120px; max-height: 50px; object-fit: contain; }
 .hotel-information { text-align: right; font-size: 9.5px; line-height: 1.5; }

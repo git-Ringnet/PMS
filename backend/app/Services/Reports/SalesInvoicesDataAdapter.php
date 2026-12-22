@@ -48,7 +48,7 @@ final class SalesInvoicesDataAdapter
             $splitTotal = abs($cash) + abs($card) + abs($voucher) + abs($city) + abs($dpCash) + abs($dpCard);
             if ((! $hasSplit || $splitTotal == 0.0) && $amount != 0) {
                 $method = strtoupper((string) ($processed['PaymentMethod'] ?? ''));
-                if (str_contains($method, 'CA') || str_contains($method, 'TIỀN MẶT')) {
+                if (str_contains($method, 'CA') || str_contains($method, 'TM') || str_contains($method, 'TIỀN MẶT')) {
                     $cash = $amount;
                 } elseif (str_contains($method, 'BT') || str_contains($method, 'CD') || str_contains($method, 'THẺ') || str_contains($method, 'CK')) {
                     $card = $amount;
@@ -124,7 +124,7 @@ final class SalesInvoicesDataAdapter
                     $bankCashier += $bankCardVal;
                     $cardCashier += $creditCardVal;
                 } elseif ($card != 0.0) {
-                    if (str_contains($method, 'BT') || str_contains($method, 'BANK') || str_contains($method, 'CHUYỂN KHOẢN')) {
+                    if (str_contains($method, 'BT') || str_contains($method, 'CK') || str_contains($method, 'BANK') || str_contains($method, 'CHUYỂN KHOẢN')) {
                         $bankCashier += $card;
                     } else {
                         $cardCashier += $card;
@@ -135,13 +135,13 @@ final class SalesInvoicesDataAdapter
                     $bankDeposit += $dpBankVal;
                     $cardDeposit += $dpCreditVal;
                 } elseif ($dpCard != 0.0) {
-                    if (str_contains($method, 'BT') || str_contains($method, 'BANK') || str_contains($method, 'CHUYỂN KHOẢN')) {
+                    if (str_contains($method, 'BT') || str_contains($method, 'CK') || str_contains($method, 'BANK') || str_contains($method, 'CHUYỂN KHOẢN')) {
                         $bankDeposit += $dpCard;
                     } else {
                         $cardDeposit += $dpCard;
                     }
                 }
-            } elseif (str_contains($method, 'BT') || str_contains($method, 'BANK') || str_contains($method, 'CHUYỂN KHOẢN')) {
+            } elseif (str_contains($method, 'BT') || str_contains($method, 'CK') || str_contains($method, 'BANK') || str_contains($method, 'CHUYỂN KHOẢN')) {
                 $bankCashier += $card;
                 $bankDeposit += $dpCard;
             } else {

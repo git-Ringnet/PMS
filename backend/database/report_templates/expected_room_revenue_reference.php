@@ -30,15 +30,15 @@ return new class
         return [
             ['STT', 'STT', '4%', 'center', 'text'],
             ['BookingCode', 'Mã BK', '8%', 'center', 'text'],
-            ['Guest', 'Khách', '16%', 'left', 'text'],
+            ['Guest', 'Khách', '14%', 'left', 'text'],
             ['Room', 'Phòng', '6%', 'center', 'text'],
-            ['ArrivalDate', 'Ngày Đến', '8%', 'center', 'text'],
-            ['DepartureDate', 'Ngày Đi', '8%', 'center', 'text'],
-            ['ServiceId', 'Dịch Vụ', '6%', 'center', 'text'],
-            ['ServiceName', 'Mô Tả Dịch Vụ', '16%', 'left', 'text'],
-            ['RateTotal', 'Tổng', '9%', 'right', 'number'],
+            ['ArrivalDate', 'Ngày Đến', '10%', 'center', 'text'],
+            ['DepartureDate', 'Ngày Đi', '10%', 'center', 'text'],
+            ['ServiceId', 'Dịch Vụ', '5%', 'center', 'text'],
+            ['ServiceName', 'Mô Tả Dịch Vụ', '15%', 'left', 'text'],
+            ['RateTotal', 'Tổng', '10%', 'right', 'number'],
             ['Company', 'Công Ty', '10%', 'left', 'text'],
-            ['NoteBooking', 'Ghi Chú', '9%', 'left', 'text'],
+            ['NoteBooking', 'Ghi Chú', '8%', 'left', 'text'],
         ];
     }
 
@@ -113,11 +113,11 @@ body { font-family: Roboto, "DejaVu Sans", sans-serif; color: #111; font-size: 1
 .expected-room-revenue-table { width: 100%; table-layout: fixed; border-collapse: collapse; border: 1px solid #aeb5c0; font-size: 12px; }
 .expected-room-revenue-table th, .expected-room-revenue-table td { border: 1px solid #aeb5c0; padding: 3px 4px; vertical-align: middle; overflow-wrap: anywhere; }
 .expected-room-revenue-table thead th { background: #d9deea; text-align: center; vertical-align: middle; font-weight: bold; }
+.expected-room-revenue-table tbody td:nth-child(5),
+.expected-room-revenue-table tbody td:nth-child(6) { text-align: center; white-space: nowrap; }
 .expected-room-revenue-table tbody td:nth-child(1),
 .expected-room-revenue-table tbody td:nth-child(2),
 .expected-room-revenue-table tbody td:nth-child(4),
-.expected-room-revenue-table tbody td:nth-child(5),
-.expected-room-revenue-table tbody td:nth-child(6),
 .expected-room-revenue-table tbody td:nth-child(7) { text-align: center; }
 .expected-room-revenue-table tbody td:nth-child(9),
 .expected-room-revenue-table tfoot td:nth-child(1),

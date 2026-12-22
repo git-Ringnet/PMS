@@ -10,6 +10,15 @@ use Dompdf\Dompdf;
 use Dompdf\Options;
 use Illuminate\Http\Response;
 use Illuminate\Support\Str;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Style\Alignment;
+use PhpOffice\PhpSpreadsheet\Style\Border;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PhpOffice\PhpWord\PhpWord;
 use PhpOffice\PhpWord\Element\Section;
 use PhpOffice\PhpWord\Shared\Converter;
@@ -43,16 +52,16 @@ class ReportExportService
 
         return match ($format) {
             'pdf' => $this->pdf($template, $html, $fileBase, $normalizedCode),
-            'xlsx' => $this->spreadsheet($template, $data, $html, $fileBase),
+            'xlsx' => $normalizedCode === 'SALESPERSON_REVENUE_SUMMARY'
+                ? $this->exportSalespersonTwoSheetXlsx($template, $data, $fileBase)
+                : $this->spreadsheet($template, $data, $html, $fileBase),
             'docx' => $this->word($template, $data, $fileBase, $wordHtml, $normalizedCode),
         };
     }
 
     private function pdf(Template $template, string $html, string $fileBase, string $reportCode = ''): Response
     {
-        if (in_array($reportCode, self::TC_BC_LT_11_CODES, true)) {
-            $html = $this->preparePdfHtmlForTcBcLt11($html, $reportCode);
-        }
+        $html = $this->preparePdfHtml($html, $reportCode);
 
         if (substr_count($html, '<tr') > 400) {
             @ini_set('memory_limit', '1024M');
@@ -76,8 +85,13 @@ class ReportExportService
 
     private function preparePdfHtmlForTcBcLt11(string $html, string $reportCode = ''): string
     {
+        return $this->preparePdfHtml($html, $reportCode);
+    }
+
+    private function preparePdfHtml(string $html, string $reportCode = ''): string
+    {
         $normalized = preg_replace(
-            '/font-family\s*:\s*[^;}"]*(?:Arial|Helvetica|Roboto)[^;}"]*/i',
+            '/font-family\s*:\s*[^;}"]*(?:Arial|Helvetica|Roboto|Times New Roman|Times|Tahoma|Calibri|Verdana|Segoe UI)[^;}"]*/i',
             'font-family: "DejaVu Sans", sans-serif',
             $html
         ) ?? $html;
@@ -87,17 +101,27 @@ class ReportExportService
         }
 
         $pdfCss = <<<'CSS'
-<style id="tc-bc-lt-11-pdf-override">
+<style id="pms-pdf-override">
 body, body *, table, th, td, div, span, p, h1, h2, h3, b, strong {
     font-family: "DejaVu Sans", sans-serif !important;
 }
-.hotel-header, .report-header-grid {
+.hotel-header, .report-header-grid, .hotel-header-band {
     display: table !important;
     width: 100% !important;
     table-layout: fixed !important;
 }
-.hotel-header > div, .report-header-grid > div {
+.hotel-header > div, .report-header-grid > div, .hotel-header-band > div {
     display: table-cell !important;
+    vertical-align: top !important;
+}
+.signatures {
+    display: table !important;
+    width: 100% !important;
+    table-layout: fixed !important;
+}
+.signatures > span, .signatures > div {
+    display: table-cell !important;
+    text-align: center !important;
     vertical-align: top !important;
 }
 .tr-meta, .tr-fees, .tr-legend {
@@ -165,6 +189,426 @@ CSS;
         }
 
         return $this->legacySpreadsheet($template, $data, $fileBase);
+    }
+
+    private function exportSalespersonTwoSheetXlsx(Template $template, array $data, string $fileBase): StreamedResponse
+    {
+        $spreadsheet = $this->buildSalespersonTwoSheetWorkbook($template, $data);
+
+        return response()->streamDownload(function () use ($spreadsheet): void {
+            (new Xlsx($spreadsheet))->save('php://output');
+        }, $fileBase.'.xlsx', ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
+    }
+
+    public function buildSalespersonTwoSheetWorkbook(Template $template, array $data): Spreadsheet
+    {
+        $params = is_array($data['parameters'] ?? null) ? $data['parameters'] : [];
+        $fromDate = $this->formatDisplayDate($params['p_from_date'] ?? '');
+        $toDate = $this->formatDisplayDate($params['p_to_date'] ?? '');
+        $filterMode = (string) ($params['p_filter_mode'] ?? '1');
+        $modeLabel = in_array(strtolower($filterMode), ['2', 'stay', 'room_night'], true)
+            ? 'Theo đêm phòng ở'
+            : 'Theo ngày đến';
+        $periodLine = sprintf('Từ ngày: %s - Đến ngày: %s | Chế độ lọc: %s', $fromDate, $toDate, $modeLabel);
+
+        $spreadsheet = new Spreadsheet();
+        $spreadsheet->getDefaultStyle()->getFont()->setName('Roboto')->setSize(10);
+
+        // Sheet 1: Tổng hợp
+        $summarySheet = $spreadsheet->getActiveSheet();
+        $summarySheet->setTitle('Tổng hợp');
+        $this->populateSalespersonSummarySheet($summarySheet, $template, $data, $periodLine);
+
+        // Sheet 2: Chi tiết
+        $detailSheet = $spreadsheet->createSheet();
+        $detailSheet->setTitle('Chi tiết');
+        $this->populateSalespersonDetailSheet($detailSheet, $template, $data, $periodLine);
+
+        $spreadsheet->setActiveSheetIndex(0);
+
+        return $spreadsheet;
+    }
+
+    private function populateSalespersonSummarySheet(Worksheet $sheet, Template $template, array $data, string $periodLine): void
+    {
+        $headers = [
+            'Người Bán',
+            'Đêm Phòng',
+            'Phòng Miễn Phí',
+            'Công Suất (%)',
+            'Giá Phòng Trung Bình (Không FOC Và Giảm Giá)',
+            'Giá Phòng Trung Bình',
+            'Doanh Thu',
+            'Doanh Thu Không Bao Gồm Thuế',
+        ];
+        $lastCol = Coordinate::stringFromColumnIndex(count($headers)); // H
+
+        $sheet->setCellValue('A1', 'BÁO CÁO DOANH THU THEO NGƯỜI BÁN');
+        $sheet->mergeCells("A1:{$lastCol}1");
+        $sheet->getStyle('A1')->applyFromArray([
+            'font' => ['bold' => true, 'size' => 14, 'color' => ['rgb' => '0F172A']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
+        ]);
+        $sheet->getRowDimension(1)->setRowHeight(24);
+
+        $sheet->setCellValue('A2', $periodLine);
+        $sheet->mergeCells("A2:{$lastCol}2");
+        $sheet->getStyle('A2')->applyFromArray([
+            'font' => ['italic' => true, 'size' => 10, 'color' => ['rgb' => '334155']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
+        ]);
+        $sheet->getRowDimension(2)->setRowHeight(18);
+        $sheet->getRowDimension(3)->setRowHeight(6);
+
+        $headerRow = 4;
+        foreach ($headers as $idx => $label) {
+            $col = Coordinate::stringFromColumnIndex($idx + 1);
+            $sheet->setCellValueExplicit("{$col}{$headerRow}", $label, DataType::TYPE_STRING);
+        }
+        $sheet->getStyle("A{$headerRow}:{$lastCol}{$headerRow}")->applyFromArray([
+            'font' => ['bold' => true, 'size' => 10, 'color' => ['rgb' => '0F172A']],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'E2E8F0']],
+            'alignment' => [
+                'horizontal' => Alignment::HORIZONTAL_CENTER,
+                'vertical' => Alignment::VERTICAL_CENTER,
+                'wrapText' => true,
+            ],
+            'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '94A3B8']]],
+        ]);
+        $sheet->getRowDimension($headerRow)->setRowHeight(28);
+
+        $rows = is_array($data['rows'] ?? null) ? $data['rows'] : [];
+        $currentRow = $headerRow + 1;
+
+        $sumRoomNights = 0.0;
+        $sumFoc = 0.0;
+        $sumTotalRev = 0.0;
+        $sumRevWithoutTax = 0.0;
+        $sumRoomRev = 0.0;
+        $sumOriginalAmount = 0.0;
+        $sumOccRate = 0.0;
+        $weightedActualAdrNum = 0.0;
+        $weightedRackAdrNum = 0.0;
+        $weightedPaidNights = 0.0;
+        $hasRoomRev = false;
+        $hasOriginalAmount = false;
+        $capacity = 0.0;
+
+        foreach ($rows as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $salesperson = trim((string) ($row['SalesPersonName'] ?? $row['SalesPersonCode'] ?? '')) ?: 'Chưa phân công';
+            $rn = (float) ($row['RoomNights'] ?? 0);
+            $foc = (float) ($row['FocRoomNights'] ?? 0);
+            $hu = (float) ($row['HuRoomNights'] ?? 0);
+            $paid = max(0.0, $rn - $foc - $hu);
+            $occRate = (float) ($row['OccupancyRate'] ?? 0);
+            $rackAdr = (float) ($row['RackADR'] ?? 0);
+            $actualAdr = (float) ($row['ActualADR'] ?? 0);
+            $totalRev = (float) ($row['TotalRevenue'] ?? 0);
+            $revWithoutTax = (float) ($row['RevWithoutTax'] ?? $totalRev);
+
+            $sumRoomNights += $rn;
+            $sumFoc += $foc;
+            $sumTotalRev += $totalRev;
+            $sumRevWithoutTax += $revWithoutTax;
+            $sumOccRate += $occRate;
+            $weightedActualAdrNum += $actualAdr * $rn;
+            $weightedRackAdrNum += $rackAdr * $paid;
+            $weightedPaidNights += $paid;
+            if (array_key_exists('RoomRevenue', $row)) {
+                $hasRoomRev = true;
+                $sumRoomRev += (float) ($row['RoomRevenue'] ?? 0);
+            }
+            if (array_key_exists('OriginalAmount', $row)) {
+                $hasOriginalAmount = true;
+                $sumOriginalAmount += (float) ($row['OriginalAmount'] ?? 0);
+            }
+            if ($capacity <= 0 && isset($row['RoomAvailable']) && is_numeric($row['RoomAvailable'])) {
+                $capacity = (float) $row['RoomAvailable'];
+            }
+
+            $sheet->setCellValueExplicit("A{$currentRow}", $salesperson, DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("B{$currentRow}", $rn, DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit("C{$currentRow}", $foc, DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit("D{$currentRow}", $occRate / 100.0, DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit("E{$currentRow}", $rackAdr, DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit("F{$currentRow}", $actualAdr, DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit("G{$currentRow}", $totalRev, DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit("H{$currentRow}", $revWithoutTax, DataType::TYPE_NUMERIC);
+
+            $sheet->getStyle("B{$currentRow}:C{$currentRow}")->getNumberFormat()->setFormatCode('#,##0');
+            $sheet->getStyle("D{$currentRow}")->getNumberFormat()->setFormatCode('0.00%');
+            $sheet->getStyle("E{$currentRow}:H{$currentRow}")->getNumberFormat()->setFormatCode('#,##0');
+
+            $sheet->getStyle("A{$currentRow}:{$lastCol}{$currentRow}")->applyFromArray([
+                'alignment' => ['vertical' => Alignment::VERTICAL_CENTER],
+                'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'CBD5E1']]],
+            ]);
+            $sheet->getStyle("A{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
+            $sheet->getStyle("B{$currentRow}:{$lastCol}{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+            $sheet->getRowDimension($currentRow)->setRowHeight(20);
+            $currentRow++;
+        }
+
+        $totals = is_array($data['totals'] ?? null) ? $data['totals'] : [];
+        $totalRoomNights = array_key_exists('RoomNights', $totals) ? (float) $totals['RoomNights'] : $sumRoomNights;
+        $totalFoc = array_key_exists('FocRoomNights', $totals) ? (float) $totals['FocRoomNights'] : $sumFoc;
+        $totalOccRate = array_key_exists('OccupancyRate', $totals)
+            ? (float) $totals['OccupancyRate']
+            : ($capacity > 0 ? round(($sumRoomNights * 100.0) / $capacity, 2) : round($sumOccRate, 2));
+        $totalRackAdr = array_key_exists('RackADR', $totals)
+            ? (float) $totals['RackADR']
+            : ($weightedPaidNights > 0
+                ? round(($hasOriginalAmount ? $sumOriginalAmount : $weightedRackAdrNum) / $weightedPaidNights, 0)
+                : 0.0);
+        $totalActualAdr = array_key_exists('ActualADR', $totals)
+            ? (float) $totals['ActualADR']
+            : ($sumRoomNights > 0
+                ? round(($hasRoomRev ? $sumRoomRev : $weightedActualAdrNum) / $sumRoomNights, 0)
+                : 0.0);
+        $totalRev = array_key_exists('TotalRevenue', $totals) ? (float) $totals['TotalRevenue'] : round($sumTotalRev, 0);
+        $totalRevWithoutTax = array_key_exists('RevWithoutTax', $totals) ? (float) $totals['RevWithoutTax'] : round($sumRevWithoutTax, 0);
+
+        $sheet->setCellValueExplicit("A{$currentRow}", 'Tổng cộng', DataType::TYPE_STRING);
+        $sheet->setCellValueExplicit("B{$currentRow}", $totalRoomNights, DataType::TYPE_NUMERIC);
+        $sheet->setCellValueExplicit("C{$currentRow}", $totalFoc, DataType::TYPE_NUMERIC);
+        $sheet->setCellValueExplicit("D{$currentRow}", $totalOccRate / 100.0, DataType::TYPE_NUMERIC);
+        $sheet->setCellValueExplicit("E{$currentRow}", $totalRackAdr, DataType::TYPE_NUMERIC);
+        $sheet->setCellValueExplicit("F{$currentRow}", $totalActualAdr, DataType::TYPE_NUMERIC);
+        $sheet->setCellValueExplicit("G{$currentRow}", $totalRev, DataType::TYPE_NUMERIC);
+        $sheet->setCellValueExplicit("H{$currentRow}", $totalRevWithoutTax, DataType::TYPE_NUMERIC);
+
+        $sheet->getStyle("B{$currentRow}:C{$currentRow}")->getNumberFormat()->setFormatCode('#,##0');
+        $sheet->getStyle("D{$currentRow}")->getNumberFormat()->setFormatCode('0.00%');
+        $sheet->getStyle("E{$currentRow}:H{$currentRow}")->getNumberFormat()->setFormatCode('#,##0');
+
+        $sheet->getStyle("A{$currentRow}:{$lastCol}{$currentRow}")->applyFromArray([
+            'font' => ['bold' => true, 'size' => 10, 'color' => ['rgb' => '0F172A']],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'E2E8F0']],
+            'alignment' => ['vertical' => Alignment::VERTICAL_CENTER],
+            'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '94A3B8']]],
+        ]);
+        $sheet->getStyle("A{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
+        $sheet->getStyle("B{$currentRow}:{$lastCol}{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+        $sheet->getRowDimension($currentRow)->setRowHeight(22);
+
+        $this->finalizeSalespersonSheetLayout($sheet, $template, count($headers), $currentRow);
+    }
+
+    private function populateSalespersonDetailSheet(Worksheet $sheet, Template $template, array $data, string $periodLine): void
+    {
+        $headers = [
+            'Người Bán',
+            'Mã ĐK',
+            'Tên Đăng Ký',
+            'Công Ty',
+            'Phân Loại Khách',
+            'Ngày Đến',
+            'Ngày Đi',
+            'Đêm Phòng',
+            'Người Tạo',
+            'Giá Phòng Trung Bình (Không FOC Và Giảm Giá)',
+            'Giá Phòng Trung Bình',
+            'Doanh Thu Phòng',
+            'Doanh Thu F&B',
+            'Doanh Thu Khác',
+            'Doanh Thu',
+            'Người Lớn',
+            'Trẻ Em',
+        ];
+        $lastCol = Coordinate::stringFromColumnIndex(count($headers)); // Q
+
+        $sheet->setCellValue('A1', 'CHI TIẾT DOANH THU THEO NGƯỜI BÁN');
+        $sheet->mergeCells("A1:{$lastCol}1");
+        $sheet->getStyle('A1')->applyFromArray([
+            'font' => ['bold' => true, 'size' => 14, 'color' => ['rgb' => '0F172A']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
+        ]);
+        $sheet->getRowDimension(1)->setRowHeight(24);
+
+        $sheet->setCellValue('A2', $periodLine);
+        $sheet->mergeCells("A2:{$lastCol}2");
+        $sheet->getStyle('A2')->applyFromArray([
+            'font' => ['italic' => true, 'size' => 10, 'color' => ['rgb' => '334155']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
+        ]);
+        $sheet->getRowDimension(2)->setRowHeight(18);
+        $sheet->getRowDimension(3)->setRowHeight(6);
+
+        $headerRow = 4;
+        foreach ($headers as $idx => $label) {
+            $col = Coordinate::stringFromColumnIndex($idx + 1);
+            $sheet->setCellValueExplicit("{$col}{$headerRow}", $label, DataType::TYPE_STRING);
+        }
+        $sheet->getStyle("A{$headerRow}:{$lastCol}{$headerRow}")->applyFromArray([
+            'font' => ['bold' => true, 'size' => 10, 'color' => ['rgb' => '0F172A']],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'E2E8F0']],
+            'alignment' => [
+                'horizontal' => Alignment::HORIZONTAL_CENTER,
+                'vertical' => Alignment::VERTICAL_CENTER,
+                'wrapText' => true,
+            ],
+            'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '94A3B8']]],
+        ]);
+        $sheet->getRowDimension($headerRow)->setRowHeight(28);
+
+        $detailRows = is_array($data['detail_rows'] ?? null) ? $data['detail_rows'] : [];
+        $currentRow = $headerRow + 1;
+
+        $sumRoomNights = 0.0;
+        $sumPaidNights = 0.0;
+        $weightedRackNum = 0.0;
+        $sumRoomRev = 0.0;
+        $sumFbRev = 0.0;
+        $sumOtherRev = 0.0;
+        $sumTotalRev = 0.0;
+        $sumAdults = 0.0;
+        $sumChildren = 0.0;
+
+        foreach ($detailRows as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $salesperson = trim((string) ($row['SalesPersonName'] ?? $row['SalesPersonCode'] ?? '')) ?: 'Chưa phân công';
+            $bookingCode = (string) ($row['BookingCode'] ?? '');
+            $bookingName = (string) ($row['BookingName'] ?? '');
+            $companyName = (string) ($row['CompanyName'] ?? '');
+            $marketSegment = (string) ($row['MarketSegment'] ?? '');
+            $arrivalDate = $this->formatDisplayDate($row['ArrivalDate'] ?? '');
+            $departureDate = $this->formatDisplayDate($row['DepartureDate'] ?? '');
+            $rn = (float) ($row['RoomNights'] ?? 0);
+            $foc = (float) ($row['FocRoomNights'] ?? 0);
+            $hu = (float) ($row['HuRoomNights'] ?? 0);
+            $paid = max(0.0, $rn - $foc - $hu);
+            $creator = (string) ($row['UserCreatedName'] ?? $row['UserCreated'] ?? '');
+            $arrOriginal = (float) ($row['ArrOriginal'] ?? $row['RackADR'] ?? 0);
+            $arr = (float) ($row['Arr'] ?? $row['ActualADR'] ?? 0);
+            $roomRev = (float) ($row['RoomRevenue'] ?? 0);
+            $fbRev = (float) ($row['FbRevenue'] ?? 0);
+            $otherRev = (float) ($row['OtherRevenue'] ?? 0);
+            $totalRev = (float) ($row['TotalRevenue'] ?? 0);
+            $adults = (float) ($row['Adults'] ?? 0);
+            $children = (float) ($row['Children'] ?? 0);
+
+            $sumRoomNights += $rn;
+            $sumPaidNights += $paid;
+            $weightedRackNum += $arrOriginal * $paid;
+            $sumRoomRev += $roomRev;
+            $sumFbRev += $fbRev;
+            $sumOtherRev += $otherRev;
+            $sumTotalRev += $totalRev;
+            $sumAdults += $adults;
+            $sumChildren += $children;
+
+            $sheet->setCellValueExplicit("A{$currentRow}", $salesperson, DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("B{$currentRow}", $bookingCode, DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("C{$currentRow}", $bookingName, DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("D{$currentRow}", $companyName, DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("E{$currentRow}", $marketSegment, DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("F{$currentRow}", $arrivalDate, DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("G{$currentRow}", $departureDate, DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("H{$currentRow}", $rn, DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit("I{$currentRow}", $creator, DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("J{$currentRow}", $arrOriginal, DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit("K{$currentRow}", $arr, DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit("L{$currentRow}", $roomRev, DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit("M{$currentRow}", $fbRev, DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit("N{$currentRow}", $otherRev, DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit("O{$currentRow}", $totalRev, DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit("P{$currentRow}", $adults, DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit("Q{$currentRow}", $children, DataType::TYPE_NUMERIC);
+
+            $sheet->getStyle("H{$currentRow}")->getNumberFormat()->setFormatCode('#,##0');
+            $sheet->getStyle("J{$currentRow}:Q{$currentRow}")->getNumberFormat()->setFormatCode('#,##0');
+
+            $sheet->getStyle("A{$currentRow}:{$lastCol}{$currentRow}")->applyFromArray([
+                'alignment' => ['vertical' => Alignment::VERTICAL_CENTER],
+                'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'CBD5E1']]],
+            ]);
+            $sheet->getStyle("A{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
+            $sheet->getStyle("B{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle("C{$currentRow}:D{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
+            $sheet->getStyle("E{$currentRow}:G{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle("H{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+            $sheet->getStyle("I{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
+            $sheet->getStyle("J{$currentRow}:Q{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+            $sheet->getRowDimension($currentRow)->setRowHeight(20);
+            $currentRow++;
+        }
+
+        $detailTotals = is_array($data['detail_totals'] ?? null) ? $data['detail_totals'] : [];
+        $totalRackAdr = array_key_exists('RackADR', $detailTotals)
+            ? (float) $detailTotals['RackADR']
+            : ($sumPaidNights > 0 ? round($weightedRackNum / $sumPaidNights, 0) : 0.0);
+        $totalActualAdr = array_key_exists('ActualADR', $detailTotals)
+            ? (float) $detailTotals['ActualADR']
+            : ($sumRoomNights > 0 ? round($sumRoomRev / $sumRoomNights, 0) : 0.0);
+
+        $sheet->setCellValueExplicit("A{$currentRow}", 'Tổng cộng', DataType::TYPE_STRING);
+        $sheet->mergeCells("A{$currentRow}:G{$currentRow}");
+        $sheet->setCellValueExplicit("H{$currentRow}", $sumRoomNights, DataType::TYPE_NUMERIC);
+        $sheet->setCellValueExplicit("I{$currentRow}", '', DataType::TYPE_STRING);
+        $sheet->setCellValueExplicit("J{$currentRow}", $totalRackAdr, DataType::TYPE_NUMERIC);
+        $sheet->setCellValueExplicit("K{$currentRow}", $totalActualAdr, DataType::TYPE_NUMERIC);
+        $sheet->setCellValueExplicit("L{$currentRow}", round($sumRoomRev, 0), DataType::TYPE_NUMERIC);
+        $sheet->setCellValueExplicit("M{$currentRow}", round($sumFbRev, 0), DataType::TYPE_NUMERIC);
+        $sheet->setCellValueExplicit("N{$currentRow}", round($sumOtherRev, 0), DataType::TYPE_NUMERIC);
+        $sheet->setCellValueExplicit("O{$currentRow}", round($sumTotalRev, 0), DataType::TYPE_NUMERIC);
+        $sheet->setCellValueExplicit("P{$currentRow}", $sumAdults, DataType::TYPE_NUMERIC);
+        $sheet->setCellValueExplicit("Q{$currentRow}", $sumChildren, DataType::TYPE_NUMERIC);
+
+        $sheet->getStyle("H{$currentRow}")->getNumberFormat()->setFormatCode('#,##0');
+        $sheet->getStyle("J{$currentRow}:Q{$currentRow}")->getNumberFormat()->setFormatCode('#,##0');
+
+        $sheet->getStyle("A{$currentRow}:{$lastCol}{$currentRow}")->applyFromArray([
+            'font' => ['bold' => true, 'size' => 10, 'color' => ['rgb' => '0F172A']],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'E2E8F0']],
+            'alignment' => ['vertical' => Alignment::VERTICAL_CENTER],
+            'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '94A3B8']]],
+        ]);
+        $sheet->getStyle("A{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
+        $sheet->getStyle("H{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+        $sheet->getStyle("J{$currentRow}:Q{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+        $sheet->getRowDimension($currentRow)->setRowHeight(22);
+
+        $this->finalizeSalespersonSheetLayout($sheet, $template, count($headers), $currentRow);
+    }
+
+    private function finalizeSalespersonSheetLayout(Worksheet $sheet, Template $template, int $columnCount, int $lastRow): void
+    {
+        $lastCol = Coordinate::stringFromColumnIndex($columnCount);
+        for ($colIdx = 1; $colIdx <= $columnCount; $colIdx++) {
+            $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($colIdx))->setAutoSize(true);
+        }
+
+        $sheet->getPageSetup()
+            ->setPaperSize(PageSetup::PAPERSIZE_A4)
+            ->setOrientation(PageSetup::ORIENTATION_LANDSCAPE)
+            ->setFitToPage(true)
+            ->setFitToWidth(1)
+            ->setFitToHeight(0)
+            ->setPrintArea("A1:{$lastCol}{$lastRow}");
+
+        $sheet->getPageMargins()
+            ->setTop(($template->margin_top ?? 10) / 25.4)
+            ->setBottom(($template->margin_bottom ?? 10) / 25.4)
+            ->setLeft(($template->margin_left ?? 10) / 25.4)
+            ->setRight(($template->margin_right ?? 10) / 25.4);
+    }
+
+    private function formatDisplayDate(mixed $value): string
+    {
+        $raw = trim((string) $value);
+        if ($raw === '') {
+            return '';
+        }
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})/', $raw, $matches)) {
+            return "{$matches[3]}/{$matches[2]}/{$matches[1]}";
+        }
+
+        return $raw;
     }
 
     /**

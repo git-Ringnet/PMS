@@ -397,8 +397,8 @@ WHERE COALESCE(sb.Edit, 0) = 0 AND COALESCE(sb.Status, 1) <> 3
   AND (sb.PaymentId IS NULL OR NOT EXISTS (
         SELECT 1 FROM payments p
         INNER JOIN payment_methods pm ON (pm.code = p.payment_method_id OR CAST(pm.id AS CHAR) = p.payment_method_id)
-        WHERE (p.id = sb.PaymentId OR p.legacy_id = sb.PaymentId)
-          AND COALESCE(p.edit_flag, 0) = 0 AND p.deleted_at IS NULL AND COALESCE(pm.is_free, 0) = 1))
+        WHERE (p.payment_id = sb.PaymentId OR (p.legacy_id IS NOT NULL AND p.legacy_id = sb.PaymentId))
+          AND COALESCE(p.edit_flag, 0) = 0 AND p.deleted_at IS NULL AND COALESCE(p.status, 0) NOT IN (3, 4) AND COALESCE(pm.is_free, 0) = 1))
 GROUP BY dt, svc, dept, bill_svc, outlet, day_use, fb_outlet, is_paid
 SQL, [$scanFrom->toDateString(), $scanTo->toDateString()]);
 

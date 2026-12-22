@@ -186,7 +186,7 @@ function closeFab(e) {
       <div class="flex-1 overflow-hidden relative">
         <LoadingOverlay :show="isTabLoading" />
         <Transition name="hk-tab" mode="out-in">
-          <KeepAlive :include="['PrintTasksTab', 'ActivityLogTab', 'RoomMapPage', 'LockRoomPage']" :max="4">
+          <KeepAlive :include="['PrintTasksTab', 'ActivityLogTab', 'RoomMapPage', 'LockRoomPage', 'ReportsPage']" :max="5">
             <component
               :is="activeComponent"
               :key="activeTabKey"

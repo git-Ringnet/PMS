@@ -1,9 +1,23 @@
 // Phân trang HTML báo cáo trong iframe xem trước để hiển thị/in theo từng trang giấy.
 export const PIXELS_PER_MILLIMETRE = 96 / 25.4
 export const PAGE_GAP = 16
-export const DEFAULT_ZOOM_SETTING = '125'
+export const DEFAULT_ZOOM_SETTING = '120'
 export const ZOOM_STEP = 5
-export const ZOOM_LEVELS = [50, 75, 100, 125, 150, 200]
+export const ZOOM_LEVELS = [50, 75, 100, 120, 125, 150, 200]
+export const MIN_ZOOM_PERCENT = 50
+export const MAX_ZOOM_PERCENT = 300
+
+export function normalizeZoomSetting(val) {
+  if (val === null || val === undefined || typeof val === 'boolean') return DEFAULT_ZOOM_SETTING
+  const raw = String(val).trim().toLowerCase()
+  if (!raw) return DEFAULT_ZOOM_SETTING
+  if (raw === 'width' || raw === 'page') return raw
+  const numeric = Number(raw)
+  if (!Number.isFinite(numeric) || numeric < MIN_ZOOM_PERCENT || numeric > MAX_ZOOM_PERCENT) {
+    return DEFAULT_ZOOM_SETTING
+  }
+  return String(Math.round(numeric))
+}
 
 const PAPER_SIZES = {
   A3: [297, 420],

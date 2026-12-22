@@ -32,7 +32,7 @@ const activeContentProps = computed(() => (
 </script>
 
 <template>
-  <KeepAlive :include="['RoomMapPage', 'ActivityLogTab']" :max="2">
+  <KeepAlive :include="['RoomMapPage', 'ActivityLogTab', 'ReportsPage']" :max="4">
     <component :is="activeContentComponent" :key="activeContentKey" v-bind="activeContentProps" />
   </KeepAlive>
 </template>
