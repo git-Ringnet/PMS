@@ -214,6 +214,12 @@ class Booking extends Model
         return $this->hasMany(Payment::class);
     }
 
+    /** Thanh toán / cọc đã xóa, chỉ dùng cho bộ lọc "Đã xoá" trên Hóa đơn. */
+    public function deletedPayments()
+    {
+        return $this->hasMany(Payment::class)->deletedOriginals()->orderBy('id');
+    }
+
     public function serviceBills()
     {
         return $this->hasMany(ServiceBill::class, 'RegisterId1', 'id');

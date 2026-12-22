@@ -161,7 +161,11 @@ const topGroups = [
   { key: 'market', label: 'Thị trường' },
   { key: 'nationality', label: 'Quốc tịch' },
 ]
-const topRows = computed(() => forecastWindow.value?.top?.[topGroup.value] || [])
+const topRows = computed(() => {
+  const rows = forecastWindow.value?.top?.[topGroup.value] || []
+  const max = Math.max(1, ...rows.map(row => row.room_nights))
+  return rows.map(row => ({ ...row, width: Math.round((row.room_nights / max) * 100) }))
+})
 
 // ── Popup chi tiết ──
 const popup = ref(null)
@@ -269,14 +273,14 @@ defineExpose({ reload: loadOverview })
             <div class="act-tile">
               <button type="button" class="act-detail" @click="openPopup('arrivals')">Chi tiết</button>
               <div class="act-label"><LogIn class="h-4 w-4" /> Phòng đến</div>
-              <div class="act-value">{{ formatNumber(activity.arrivals_pending) }} <span class="act-total">/ {{ formatNumber(activity.arrivals_total) }}</span></div>
+              <div class="act-value">{{ formatNumber(activity.arrivals_checked_in) }} <span class="act-total">/ {{ formatNumber(activity.arrivals_total) }}</span></div>
               <div class="act-sub">Đã nhận phòng: {{ formatNumber(activity.arrivals_checked_in) }}</div>
               <div class="progress"><div class="progress-fill bg-[#1BAF7A]" :style="{ width: `${percentOf(activity.arrivals_checked_in, activity.arrivals_total)}%` }"></div></div>
             </div>
             <div class="act-tile">
               <button type="button" class="act-detail" @click="openPopup('departures')">Chi tiết</button>
               <div class="act-label"><DoorOpen class="h-4 w-4" /> Phòng đi</div>
-              <div class="act-value">{{ formatNumber(activity.departures_pending) }} <span class="act-total">/ {{ formatNumber(activity.departures_total) }}</span></div>
+              <div class="act-value">{{ formatNumber(activity.departures_checked_out) }} <span class="act-total">/ {{ formatNumber(activity.departures_total) }}</span></div>
               <div class="act-sub">Đã trả phòng: {{ formatNumber(activity.departures_checked_out) }}</div>
               <div class="progress"><div class="progress-fill bg-[#E8A33D]" :style="{ width: `${percentOf(activity.departures_checked_out, activity.departures_total)}%` }"></div></div>
             </div>
@@ -431,9 +435,10 @@ defineExpose({ reload: loadOverview })
           <div class="flex flex-col gap-2.5">
             <div v-for="(row, index) in topRows" :key="row.name" class="flex items-center gap-2">
               <span class="top-rank">{{ index + 1 }}</span>
-              <span class="w-44 shrink-0 truncate" :title="row.name" data-no-translate>{{ row.name }}</span>
-              <div class="h-2 flex-1 overflow-hidden rounded bg-slate-200"><div class="h-full rounded" :style="{ width: `${row.share}%`, background: CURRENT_COLOR }"></div></div>
-              <span class="w-14 shrink-0 text-right font-semibold tabular-nums">{{ row.share }}%</span>
+              <span v-if="row.name" class="w-44 shrink-0 truncate" :title="row.name" data-no-translate>{{ row.name }}</span>
+              <span v-else class="w-44 shrink-0 truncate">Không xác định</span>
+              <div class="h-2 flex-1 overflow-hidden rounded bg-slate-200"><div class="h-full rounded" :style="{ width: `${row.width}%`, background: CURRENT_COLOR }"></div></div>
+              <span class="w-14 shrink-0 text-right font-semibold tabular-nums">{{ formatPercent(row.occupancy_rate) }}</span>
               <span class="w-16 shrink-0 text-right tabular-nums text-slate-500">{{ formatNumber(row.room_nights) }} đêm</span>
             </div>
             <div v-if="!topRows.length" class="py-4 text-center text-slate-400">Chưa có dữ liệu trong kỳ.</div>

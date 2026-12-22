@@ -171,6 +171,21 @@ class Payment extends Model
         return $url;
     }
 
+    /**
+     * Dòng gốc của thanh toán / cọc đã xóa (bị xóa mềm), không lấy dòng âm đối trừ và dòng đã chuyển.
+     * Bản ghi trước task 228 không có status riêng: dòng đã chuyển nhận biết qua dòng âm "[TRANSFER OUT ...]".
+     */
+    public function scopeDeletedOriginals($query)
+    {
+        return $query->onlyTrashed()
+            ->where('payments.edit_flag', 1)
+            ->where('payments.status', '!=', self::STATUS_TRANSFERRED)
+            ->whereNotExists(fn ($reversal) => $reversal->selectRaw('1')
+                ->from('payments as reversal')
+                ->whereColumn('reversal.id', 'payments.reversal_ref')
+                ->where('reversal.description', 'like', '[TRANSFER OUT%'));
+    }
+
     // =========================================
     // HELPERS
     // =========================================

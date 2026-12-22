@@ -10,6 +10,7 @@
 - **Module / Nghiệp vụ**: Tên module (Housekeeping, Booking, Thu ngân, Cài đặt,...)
 
 
+
 ## [2026-12-21] - Báo cáo & Nền tảng Designer (`R636, R637, R624, R525, R581, R593, R612, R630, R631, R632, R633`): Hoàn thiện 11 task, parity SSMS Navy/Army, Excel 2 sheet & UAT `pms_hkt1`
 
 - **Phạm vi**:
@@ -20,6 +21,7 @@
   - Migrations: áp thành công trên đủ 18 DB (`pms_hkt1..4`, `pms_parity_clone_navy/army/dtx`, ...) và kiểm `up -> down -> up`.
   - SSMS Parity: Navy (`DK14=DK13=262`, `TWO_PERIOD=576/249,505,954`, `SERVICE_DETAIL=1/200,000`, `DUE_OUT=4/4`, `COMPANY_OCC=15 cty/48 RN/2 FOC/22,788,250 RM/200,000 Oth` = 0đ lệch, quá khứ `2026-09-05` fallback `56 RN/29,274,231`, `SALESPERSON StayNight sys` `Rev=22,988,250/NoTax=22,973,435` = 0đ lệch `sp_158`); Army (`DK14=DK13=100`, `DUE_OUT=4/4`, `TWO_PERIOD=190/197,595,922`, `SALESPERSON Arrival sys` `KD2/2 RN/1,500,660` = 0đ lệch `sp_158`).
   - Automated & Build: PHPUnit `72/72` passed (`513` assertions), Frontend `node --test` `29/29` passed, Excel audit `0` `%` chuỗi & `0` ô tiền chuỗi + 2 sheet `Tổng hợp`/`Chi tiết`, `npm run build` (`8.04s`). Chưa commit.
+
 
 ## [2026-12-19] - 44 báo cáo Lễ tân (`TC_BC_LT_01, 03–06, 08–12`): Hoàn thiện Waves 0–6 tiếp nối phiên Codex `01a286f2`
 
@@ -41,6 +43,13 @@
   - Snapshot `SP7003`/`SP7005`: Army `106`/`536`, Navy `168`/`1,518`, DTX `321`/`3,161`. Đối chiếu SSMS `33/33` `OK` (`ROOM_FORECAST` DTX `3/3` & `1,437ms`/30d, Navy `11/15` & Army `4/6` `0` lệch tài chính/phòng/`BF=0`, `WEEKLY` khớp `FORECAST`, `EXPECTED_BREAKFAST` Army `67=67` / `142=142`, `COMPLIMENTARY` Navy `46=46` / Army `17=17`, `EXTRA_BED` DTX `~5,000ms -> 205ms`, `ROOM_MOVES` `5=5`, `NO_SHOW_BY_DAY` `35=35`, `ROOM_STATUS_HISTORY` `338=338`; `NO_SHOW` `20` vs `24` giữ nguyên theo `D10`).
   - UAT live & export: `44/44` execute (`22` mẫu × 2 DB, `0` `{{`, `0` `Tổng số dòng`, `0` cột `E.Bé`), `48/48` export PDF/XLSX/DOCX, `openpyxl` `16/16` XLSX (`suspect_dates=0`, `2/2`/`2/1` giữ chuỗi `s`), fixture `UAT_TC07_` trên `pms_hkt1` `18/18` PASS (giữ lại để nghiệm thu tay), PHPUnit `74/74` + `NightAuditRoomLockSnapshotTest` `3/3` + `NightAuditTest` `36/36` + chạy lại `17/20` (`3` skipped MySQL-only), `npm run build` (`8.14s`), `route:list` (`567` dòng). Chờ HKT nghiệm thu tay trên UI; chưa commit.
 
+## [2026-12-18] - Dashboard Tổng quan: dòng 621, 635
+
+- **621**: thẻ Phòng đến / Phòng đi in số chờ / tổng -> đổi thành số đã đến, đã đi / tổng (0/2, 0/1) như Sơ đồ phòng (`DashboardOverview.vue`).
+- **635**: khối Dự đoán bán phòng đã khớp báo cáo `rpt_room_forecast`, không sửa. Top 5 trước tự đếm đêm phòng bằng SQL riêng (không dùng số chụp Sang ngày, bỏ sót phòng đã trả còn bill tiền phòng) và % là tỷ trọng đêm -> nay lấy đêm phòng + công suất từ `rpt_company_occupancy_items` (`DashboardOverviewService::occupancyNights`). Quốc tịch: chia cùng tập đêm phòng theo khách chính của phòng.
+- **Quốc tịch ở Chi tiết công suất công ty**: phần hôm nay / tương lai ghi cứng `VNM` -> migration `2026_12_18_130000_company_occupancy_detail_live_nationality` lấy quốc tịch khách của đăng ký như số chụp Sang ngày (chưa khai vẫn hiện VNM). Chỉ cột Quốc Tịch đổi; Công suất công ty không có cột này, thủ tục giữ nguyên. Mới chạy trên hkt1, deploy cần chạy migration. Dữ liệu mẫu hkt1: GAL34 (JPN), GAL35 (KOR + VNM).
+- **Kiểm chứng** hkt1, ngày hệ thống 04/09: Công ty / Thị trường khớp báo cáo Công suất công ty ở Ngày (8, 2 đêm; 4.42%, 1.10%), Tháng (25, 13), Năm (25, 13). Test: `DashboardTopOccupancyTest`, `dashboard-overview-621-635.test.js`.
+
 ## [2026-12-18] - Báo cáo: Công suất công ty / Chi tiết công suất công ty số khách chỉ tính người lớn (khách xác nhận)
 
 - **Lỗi**: CSCT "SL Khách" = người lớn + trẻ em + em bé, Chi tiết "Đêm khách" = người lớn + trẻ em -> lệch (vd CTY0001 OTA 01–05/09: 116 / 110).
@@ -58,7 +67,6 @@
 - **Đúng**: công ty, thị trường, nguồn khách (khớp 3 báo cáo, cộng lại = 89 đêm / 69,437,500). Khu vực: Khu A 84 đêm, 5 đêm còn lại là phòng chưa xếp số phòng (booking 23, 32) nên không thuộc khu nào, như hệ thống cũ (lọc theo khu của phòng).
 - **Lỗi**: "Chọn người dùng" phần hôm nay / tương lai khớp nếu `sales_person` HOẶC người tạo trùng, còn số chụp lấy `sales_person`, trống mới lấy người tạo -> lọc testuser ra cả GAL9 (hkm), GAL26 (thaovy); cộng các người dùng 92 đêm > 89.
 - **Sửa**: migration `2026_12_18_100000_company_occupancy_user_sale_filter_like_snapshot` sửa phần live của CSCT và Chi tiết theo cách của số chụp. Chỉ sửa 2 báo cáo này, không sinh lại `rpt_company_occupancy_items` (Doanh thu theo người bán giữ nguyên; báo cáo này luôn gọi items với người dùng rỗng nên số không đổi). Sau sửa: thaovy 8 + hkm 5 + testuser 76 = 89. Mục 2, 3 file truy vấn gửi khách sửa theo (không commit). Rollback / chạy lại được; đã migrate hkt1..4.
-
 
 ## [2026-12-18] - Báo cáo phòng Lễ tân (`TC_BC_LT_07`): Hoàn thiện 20/20 báo cáo, vá MySQL 8, đối chiếu SSMS & UAT `pms_hkt1..4`
 
@@ -302,6 +310,7 @@
   - Chrome CDP E2E trên `/reservation?tab=room-map`, `/frontdesk?tab=room-map`, `/housekeeping?tab=room-map`, chế độ `Tương lai` (`31/08/2026`), đóng modal bằng phím `Esc` và giao diện tiếng Anh (`STATISTICS`) đều đạt (`0` lỗi HTTP/console/runtime).
 
 ## [2026-12-14] - Dòng 526: Chính Sách Giá Rate Code, RateSetup & Giữ Giá Booking (`BookingController`, `CreateRegistrationPage`, `RateSetup`, `UpgradeModal`, `RoomMoveModal`)
+
 - **Ngày ghi**: `2026-12-14`
 - **Module / Nghiệp vụ**: Reservation / Rate Code Pricing & Config (`RateSetup`)
 - **Vấn đề xử lý (Dòng 526)**:
@@ -340,7 +349,6 @@
 - **Kiểm chứng**:
   - PHPUnit (`ProductExcelImportExportTest` 7/7, `ModuleScreenPermissionTest` 11/11 / 97 assertions), Node tests (`18/18`), `vite build`, và E2E trình duyệt (Chrome CDP) đều đạt kèm ảnh nghiệm thu.
 
-
 ## [2026-12-08] - Báo cáo Lễ tân & Điều hành (`TC_BC_LT_01`–`TC_BC_LT_12`, `D300–D370`)
 
 - **Phạm vi & Nguyên tắc**: Triển khai hoàn thiện toàn bộ lỗi cô lập của nhóm báo cáo Lễ tân/Housekeeping/Công nợ (`2026_12_08_013000`–`015500`) và tạo mới 6 báo cáo còn thiếu (`D365`–`D370`: `2026_12_08_016000`–`018500`) cùng 6 reference templates và tài liệu `.codex/docs/reports/`. Không sửa các file dùng chung và không migrate trực tiếp `pms_hkt1..4`.
@@ -369,6 +377,7 @@
   - `pms_parity_clone_navy`: `3,191` bookings, `6,237` booking_rooms, `12,537` guests, `362` booking_children, `16,929` service_bills, `35,893` service_bill_details, `4,701` payments, `1,000` housekeeping_service_bills, `1,085` housekeeping_service_bill_details (`RegisterId1 +16,813`, `RegisterID2 +3,758`).
   - `pms_parity_clone_dtx`: `8,235` bookings, `12,150` booking_rooms, `22,894` guests, `1,616` booking_children, `39,004` service_bills, `79,465` service_bill_details, `11,280` payments, `2,514` housekeeping_service_bills, `2,832` housekeeping_service_bill_details (`RegisterId1 +37,768`, `RegisterID2 +7,188`).
 - **Kiểm tra đối chiếu**: dry-run `services:backfill-legacy-register-ids` = `0` dòng ở cả 3 DB; `pms_hkt1.bookings = 0` và `pms_system.users = 5` không bị ảnh hưởng; các procedure báo cáo đạt mốc (`LT04_SSI_ARMY_RANGE_DEL_GRP=625` / `621` / `170`, `LT04_SSI_NAVY_RANGE=176` / `173`, `LT03_MB_ARMY_FOC_UNPAID=362`, `LT09_NA_DTX_SYSDATE=101`, `LT09_NA_ARMY_SYSDATE=5`, `LT09_NA_NAVY_SYSDATE=48`, `LT10_RRS_NAVY_ALL=1` với `25/04/2026`, `SUP_HK_BR_DTX_DISC100_CL=3`).
+
 ## [2026-12-10] - Vai trò & Phân quyền: task 597-603 (note 10/12), chưa commit
 
 - Một chức năng còn một ô: bỏ dòng Nhận/trả phòng, Thao tác nhanh trên sơ đồ, Thanh toán & thu tiền, Chuyển phòng, Xử lý No-show, Trạng thái phòng (BP), 3 ô Post/Hủy/In bill BP. Quyền cũ phía sau tự tính theo ô còn lại khi lưu (app/Support/PermissionMerge.php).
@@ -399,7 +408,6 @@
 - Kéo chuyển bill / cọc / thanh toán trước sang khách khác trong cùng phòng: `handleRoomDrop` trước đây bỏ qua mọi lần thả vào cùng phòng -> chỉ bỏ qua khi thả đúng khách đang xem (backend đã hỗ trợ sẵn target_guest_id). +1 test backend (chuyển bill cùng phòng sang Guest 2), +1 test frontend.
 - 494: lọc dịch vụ vẫn hoạt động; note sắp xếp cột / giữ sau đăng xuất đã sửa 03/12 (de4b86dc, task 476).
 - Xóa dịch vụ tiền phòng xóa luôn `room_night_bills` (SP3004): đã sửa 04/12 (f37583ed). DB local còn 27 dòng SP3004 của bill đã xóa trước bản sửa (chưa dọn).
-
 
 ## [2026-12-04] - Hóa đơn load realtime, mã thanh toán bill miễn phí, Room map vị trí chính xác chiều Dọc (task 434, 567, 569, 570)
 
@@ -463,7 +471,7 @@
 
 - Nguyên nhân: `CheckoutRoleConfigService::canTransferPastDateToAnotherBooking` đòi thêm công tắc `Bill_TransBillPastDateToAnotherBK = 1` (bên mình tự thêm, mặc định 0, khách không biết) ngoài thông số role -> phân quyền role vẫn bị chặn 403.
 - Sửa: chỉ theo thông số role `RoleUserAllowTransBillPastDateToAnotherBK` đúng mô tả khách. Giữ nguyên: bill/cọc ngày < ngày hệ thống sang booking khác mới cần role; cùng ngày hệ thống hoặc trong nội bộ phòng/master của booking thì chuyển bình thường. Áp dụng cho chuyển dịch vụ phòng, bill Master sang booking khác và chuyển cọc/thanh toán trước.
-- Kiểm thử: `BookingRoomServiceFolioTest` +5 ca (2 ca đỏ 403 trước khi sửa); nhóm Folio/VirtualRoom/PaymentDeposit/CheckoutRestore/RoleConfig 113/113. UI localhost: bill EB 02/09 (ngày HT 03/09) GAL8-205 -> GAL11-306: không role -> 403 "Không có quyền chuyển bill ngày cũ sang Booking khác"; role super_admin (công tắc Bill_ = 0) -> chuyển được; đã chuyển về và trả thông số về rỗng.
+- Kiểm thử: `BookingRoomServiceFolioTest` +5 ca (2 ca đỏ 403 trước khi sửa); nhóm Folio/VirtualRoom/PaymentDeposit/CheckoutRestore/RoleConfig 113/113. UI localhost: bill EB 02/09 (ngày HT 03/09) GAL8-205 -> GAL11-306: không role -> 403 "Không có quyền chuyển bill ngày cũ sang Booking khác"; role super*admin (công tắc Bill* = 0) -> chuyển được; đã chuyển về và trả thông số về rỗng.
 
 ## [2026-11-29] - Hóa đơn - Phòng ảo: bill buồng phòng và chuyển bill qua lại phòng khách ở (note 27/11)
 
@@ -511,7 +519,6 @@
   - `test_data_verify.sql`: Đối soát số dòng, tổng tiền theo outlet và các ca biên (chuyển phòng, chuyển master, bù trừ correct).
   - `test_data_cleanup.sql`: Xóa sạch 100% dữ liệu thử nghiệm `TCBC_TEST_`.
 
-
 ## [2026-11-23] - Báo cáo: Thu thập bằng chứng, khảo sát UX/UI, SQL và đối soát TC_BC_LT_03 (9 Báo cáo Housekeeping)
 
 - **Mục tiêu**: Thu thập toàn bộ bằng chứng nghiệp vụ, UX/UI, Stored Procedures, API Network payload và dữ liệu thực tế cho nhóm 9 báo cáo Housekeeping (`LAUNDRY_INVOICES`, `BREAKAGE_INVOICES`, `MINIBAR_INVOICES`, `LAUNDRY_INVOICES_BY_PRODUCT`, `BREAKAGE_INVOICES_BY_PRODUCT`, `MINIBAR_INVOICES_BY_PRODUCT`, `LAUNDRY_FREE_INVOICES`, `BREAKAGE_FREE_INVOICES`, `MINIBAR_FREE_INVOICES`).
@@ -537,7 +544,6 @@
     - 3 Báo cáo Miễn phí: LA Free = 300.000 đ; BR Free = 240.000 đ; MB Free = 50.000 đ.
 - **Tài liệu tổng hợp**:
   - Đã xuất bản báo cáo đối chiếu toàn diện 16 phần tại [.codex/docs/reports/tc_bc_lt_03_full_legacy_new_comparison.md](file:///c:/Users/Nguyen%20Tho%20Thang/OneDrive/Desktop/PMS/PMS/.codex/docs/reports/tc_bc_lt_03_full_legacy_new_comparison.md).
-
 
 ## [2026-11-23] - Báo cáo: Hoàn thiện TC_BC_LT_02 (Công suất công ty & Chi tiết công suất công ty)
 
@@ -872,7 +878,7 @@
 ## [2026-10-30] - Báo cáo dự đoán bán phòng: lỗi chạy, bộ lọc Khu vực, bảng tràn trang
 
 - Lỗi "Không thể chạy báo cáo" lúc 18:33: không tái hiện được (server chạy xong cả 5 lần bấm, trình duyệt sạch chạy đúng); thêm console.error trong executeTab (ReportsPage) để lần sau thấy lỗi thật.
-- Store rpt_room_forecast trong file migration 2026_09_24_100000 (đang có thay đổi chưa commit của người khác: bảng chi tiết RM/EB/ER, 20 cột) chưa từng chạy lên DB và có lỗi: hotel_settings.system_date không tồn tại → đổi sang dòng mới nhất system_date_rolls; hàm gộp lồng SUM(...MAX(pb._)...) → bỏ, group theo cột posted_bills; subquery bữa sáng theo sb.Ma → bảng dẫn xuất bfd; tạo store khi tắt ONLY_FULL_GROUP_BY (store lưu sql_mode lúc tạo; subquery tương quan er._ trong SUM bị chế độ này từ chối).
+- Store rpt*room_forecast trong file migration 2026_09_24_100000 (đang có thay đổi chưa commit của người khác: bảng chi tiết RM/EB/ER, 20 cột) chưa từng chạy lên DB và có lỗi: hotel_settings.system_date không tồn tại → đổi sang dòng mới nhất system_date_rolls; hàm gộp lồng SUM(...MAX(pb.*)...) → bỏ, group theo cột posted*bills; subquery bữa sáng theo sb.Ma → bảng dẫn xuất bfd; tạo store khi tắt ONLY_FULL_GROUP_BY (store lưu sql_mode lúc tạo; subquery tương quan er.* trong SUM bị chế độ này từ chối).
 - SỰ CỐ: chạy bản store lỗi đầu tiên làm MariaDB local crash (mysqld.dmp 18:55:49); MySQL tự khởi động lại 18:56:30, InnoDB phục hồi sạch (19 trang redo), dữ liệu đọc bình thường.
 - Phòng MP: bỏ điều kiện rate_code IS NULL (23 phòng có giá nhưng không mã giá bị tính miễn phí → công suất/giá TB w/o HU,FOC = 0).
 - Thêm bộ lọc Khu vực (p_area theo rooms.area, như @Area của sp_099); có lọc khu vực thì phòng có thể bán quá khứ tính từ phòng + OOO thay vì snapshot toàn khách sạn. Chi nhánh vẫn ẩn (store chạy trên DB chi nhánh hiện tại).
@@ -8530,7 +8536,7 @@
 
 - Kiểm trên DB hkt1 (rollback): 4 loại phòng đến = đi trong ngày (đặt chưa check-in có/không day use, day use đã check-in, đã check-out) thẻ và danh sách khớp; trả muộn, day use quá hạn cũng khớp.
 - Lỗi thật trên dữ liệu có sẵn: 31/08 thẻ Đã đi 5, danh sách 6 (phòng 107: lượt 30→31 và lượt trong ngày 31→31); 01/09 thẻ 3, danh sách 4 (phòng 106: lượt 31→01 và day use 01→01). `RoomOccupancyStatisticsService::summarize` gộp theo số phòng nên một phòng có 2 lượt đi/đến trong ngày chỉ tính 1.
-- Sửa: Đến/Đi (dự kiến, đã gán, đã đến, chưa trả, đã trả) đếm theo từng lượt ở như legacy sp_178 (count(*) SP2100); Đang ở/dự kiến cuối ngày/công suất vẫn đếm mỗi phòng vật lý một lần.
+- Sửa: Đến/Đi (dự kiến, đã gán, đã đến, chưa trả, đã trả) đếm theo từng lượt ở như legacy sp_178 (count(\*) SP2100); Đang ở/dự kiến cuối ngày/công suất vẫn đếm mỗi phòng vật lý một lần.
 - Test `test_same_room_with_two_stays_in_one_day_counts_each_departure_and_arrival` (đỏ trước khi sửa); full backend so với code gốc không có ca lỗi mới (1244 đạt). Dashboard dùng chung hàm nên số Đến/Đi cũng đếm theo lượt.
 
 ## [2026-11-26] - Room map › popup Thống kê (Công suất): sửa các mục đã rõ nguyên nhân
@@ -8569,6 +8575,7 @@
 - Chưa giải thích: "DT bình quân / Tổng phòng có thể bán" ảnh cũ = 65.177.000/130 (tổng - OOS); đang theo sp_136 (chia tổng - OOO).
 
 ## 07/12/2026 — Nhóm phân quyền (473, 471)
+
 - 473-b: tab Hóa đơn (`/frontdesk?tab=checkout`, `/reservation?tab=checkout`) chỉ cần `fo.bill.view` (trước đó quyền thanh toán/trả phòng cũng vào được) — `screen-permissions.js`.
 - 473-a/c: tách component dùng chung `PermissionMatrix.vue` + `utils/permission-matrix.js` cho "Vai trò & Phân quyền" và "Sửa ứng dụng → Cấu hình" (tách Đặt phòng/Lễ tân, ô Được truy cập phân hệ, ô tìm, dòng mô tả ô Thêm/Xóa/Sửa).
 - 471: quyền module FB chuyển sang ứng dụng POS (seeder + migration `2026_12_07_100000_move_fb_permissions_to_pos_application`); Super Admin đã gán vị trí chỉ vào ứng dụng được gán (+SYS); HomePage/auth-store/hasApplication không còn bỏ qua cho Super Admin. Seeder gán PMS+POS cho Super Admin, POS cho vị trí FB.
@@ -8577,19 +8584,22 @@
 - Còn lại: 574, 575 (cần plan), 534.
 - 574/579 (07/12): thêm 6 màn hình chính (Sơ đồ phòng, Phòng trống, Kế hoạch phòng, Tìm kiếm chung, Quản lý phòng, D.S công việc) vào danh mục quyền, chỉ có quyền Xem; tab tương ứng ở Lễ tân/Đặt phòng kiểm theo quyền mới (vào module không chọn tab = tab Sơ đồ phòng). API `GET/PUT/DELETE /permission-screens`, cột `permissions.is_custom` (chỉ xóa được màn tự thêm), nút "Quản lý màn hình" ở Vai trò & Phân quyền. Migration `2026_12_07_110000_*` cấp sẵn quyền Xem mới cho vai trò đang vào Lễ tân/Đặt phòng. Đổi tên màn `fo.frontdesk` thành "Lễ tân - vào module".
 - 579: test thực tế role bỏ hết Sales: module Sales chặn đúng; chỗ lọt là các tab dùng chung (Phòng trống, Kế hoạch phòng, Quản lý phòng) chưa có quyền -> đã xử lý bằng 574.
-- 534: upload ảnh outlet Minibar trên local hiển thị đúng ở Cấu hình, sau F5, Tạo menu, Thêm dịch vụ buồng. Ảnh sản phẩm /storage/products/* 403 do file không có trên local (data ảo).
+- 534: upload ảnh outlet Minibar trên local hiển thị đúng ở Cấu hình, sau F5, Tạo menu, Thêm dịch vụ buồng. Ảnh sản phẩm /storage/products/\* 403 do file không có trên local (data ảo).
 - Test seed: users t579, t579f, t473 (PmsPass@123), role t579_role/t473_fos (seed_579.php, seed_579b.php, seed_473.php, có `clean`).
 
 ## 07/12 - Task 575 (cấu hình menu module, chỉ xem chặn cả API)
+
 - Backend: bảng module_menu_items (migration 2026_12_07_120000), ModuleMenuItemController, middleware RejectViewOnlyScreenWrites (header X-Screen-Mode: view-only → 403 VIEW_ONLY_SCREEN), test Row575ModuleMenuTest.
 - Frontend: utils/module-menu.js, ModuleMenuConfig.vue (Cấu hình → Cấu hình menu), canOpenScreen, MainLayout (menu + banner chỉ xem), http.js (header + toast), HousekeepingPage mượn tab available/search.
 - i18n en.json đã bổ sung. FE test 11 mới pass; build OK; BE 21 fail cũ.
 
 ## 07/12 - Task 404 (mất trạng thái khi về / hoặc /system)
+
 - App.vue: MainLayout giữ sống (v-show) sau lần vào đầu, KeepAlive không bị hủy khi ghé trang noLayout; về trang đăng nhập thì hủy. Playwright t404c: 6 ca đều giữ nguyên bộ lọc/tick/ngày.
 
 ## 07/12 - Test nghiệm thu TC_HT_03/04, TC_LT_22, TC_DP_16
-- Seed tcfom (Lễ tân, CN1, không hóa đơn/đặt cọc/trả phòng/đặt phòng), tcsale (Đặt phòng, CN1+CN2). Script pw/tc_api.py (14/14 đạt), pw/tc_ui.py (7/7 đạt), ảnh 0712/tc_*.
+
+- Seed tcfom (Lễ tân, CN1, không hóa đơn/đặt cọc/trả phòng/đặt phòng), tcsale (Đặt phòng, CN1+CN2). Script pw/tc*api.py (14/14 đạt), pw/tc_ui.py (7/7 đạt), ảnh 0712/tc*\*.
 
 ## [2026-12-07] - Cấu hình hệ thống › Mã giá phòng: sửa giá loại giá chỉ áp dụng từ ngày điều chỉnh (task 526 note 04/12)
 
@@ -8605,7 +8615,9 @@
 - Test: `frontend/tests/report-table-column-move.test.js` 5/5; 2 ca `TemplateEditorModal*.test.js` rớt sẵn trước khi sửa. Chưa UAT trình duyệt.
 - Bổ sung (cùng ngày): thêm cột bị co về 0 (tiêu đề không hiện, dữ liệu lệch) do tổng độ rộng % các cột cũ đã 100% còn cột mới `auto`. Thêm `appendTableColumn`: thu nhỏ các cột % theo tỉ lệ nhường chỗ cho cột mới; hàng tùy chỉnh đủ cột → thêm ô trống cho cột mới; tiêu đề nhóm (không tự gộp) đủ cột → nới ô cuối thêm 1 cột. Test 7/7, build đạt.
 - Bổ sung 2: ô "Biến dữ liệu ánh xạ" của ô dữ liệu đang chọn đổi từ ô gõ tay sang danh sách trường Store; panel trái thêm nhóm "Trường Dữ Liệu Của Dòng (Store)", bấm trường khi đang chọn ô bảng lặp → gán cho cột (ô hàng tùy chỉnh: binding/trường cộng/chèn nội dung). Test 8/8, build đạt.
+
 ## 08/12/2026 – Phân quyền màn hình (sau call khách)
+
 - Bỏ form "Thêm màn hình" nhập mã/đường dẫn; nút "Quản lý màn hình" → "Danh mục màn hình" (chỉ Đổi tên + checkbox Đang dùng = ẩn thay xóa; Xóa chỉ cho màn tự thêm).
 - Nhãn module tiếng Việt (MGMT = Báo cáo quản lý, HK, CONFIG, PMS, SYSTEM, FB).
 - Bảng phân quyền dạng cây: Màn hình → "Chức năng trong màn hình (n)" + chọn tất cả.
@@ -8615,15 +8627,17 @@
 - Tiếp: Sơ đồ phòng → Đặt phòng → Buồng phòng → Kho → Cấu hình. Chưa commit.
 
 ## 08/12/2026 (chiều) – Làm lại phân quyền màn hình theo góp ý (thay bản sáng)
+
 - Lõi chung `backend/app/Support/ScreenFeatures.php` (thay InvoiceFeatures): 55 quyền chức năng cho 6 màn: Hóa đơn (15), Sơ đồ phòng (11), Đặt phòng (16), Post bill HK (3), Phân công (4), Kho (6). Middleware `EnforceScreenFeatures` (nhóm route api) chặn 403 theo X-Screen; FE http gửi X-Screen=room-map khi không có tab.
 - Migration `2026_12_08_100000_add_screen_feature_permissions` (thay add_invoice_feature_permissions, local đã rollback bản cũ) cấp sẵn chức năng theo quyền cũ.
 - Bảng phân quyền: 1 dòng/màn (Xem/Thêm/Sửa/Xóa + cột "Chức năng trong màn hình" dạng ô tích ngang + Tất cả).
 - "Thêm màn hình" trở lại: chọn từ menu (AddMenuScreenModal + utils/menu-screens.js), tự cấp Xem cho vai trò đang vào được; /me trả screen_paths, router chặn đúng màn thêm.
 - Directive `v-feature` (tô xám + chặn bấm + tooltip); áp cho Sơ đồ phòng, Đặt phòng, HK (post bill, tra cứu, phân công, kho, đồ thất lạc), Cấu hình (Thêm/Sửa/Xóa ~22 tab, quyền system.setting cũ vẫn được).
 - API cấu hình store/update/destroy xét đúng quyền Thêm/Sửa/Xóa (RequireWritePermission).
-- Test: BE ScreenFeaturePermissionTest 10 + Row574 8 pass; full 22F/28E (=baseline, lỗi 565 do fallback X-Module đã sửa). FE 635 pass/6 cũ; build OK. Ảnh .agents/scratch/pw/0812/v2_*.png. Chưa commit.
+- Test: BE ScreenFeaturePermissionTest 10 + Row574 8 pass; full 22F/28E (=baseline, lỗi 565 do fallback X-Module đã sửa). FE 635 pass/6 cũ; build OK. Ảnh .agents/scratch/pw/0812/v2\_\*.png. Chưa commit.
 
 ### 08/12/2026 (tối) – Phân quyền màn hình, góp ý lần 2: bảng theo menu + mẫu vai trò
+
 - Bảng phân quyền xếp đúng theo menu (Lễ tân / Đặt phòng / Buồng phòng → mục menu → việc được làm). Gộp Thêm/Sửa/Xóa cũ vào chức năng (tự bật quyền cũ khi tích chức năng tương ứng – FEATURE_LINKS). Mục dùng chung ghi "Dùng chung với …"; mục menu chưa có quyền riêng có nút "Phân quyền riêng" (thay hộp "Thêm màn hình", đã xóa AddMenuScreenModal.vue).
 - Mẫu vai trò (utils/role-templates.js): 7 mẫu, chọn khi tạo vai trò hoặc nút "Áp mẫu vai trò"; nhãn "Chưa lưu", hỏi trước khi đổi vai trò khi chưa lưu.
 - File mới: utils/permission-menu-matrix.js, utils/role-templates.js, tests/permission-menu-matrix.test.js. Không đổi backend / dữ liệu lưu.
@@ -8632,40 +8646,47 @@
 - (tối, góp ý lần 3) Bỏ hẳn mẫu vai trò (xóa role-templates.js, nút Áp mẫu, ô chọn mẫu, bản dịch). FE 639 pass / 6 fail cũ, build OK. Chờ khách gửi ảnh phân quyền dự án cũ để chốt: tách Sales/Lễ tân, màn Minibar/Giặt ủi/Đền bù… có quyền riêng, nút "Thêm màn hình". HUONG_DAN_PHAN_QUYEN.md chưa cập nhật.
 
 ### 08/12/2026 (khuya) – Phân quyền màn hình, góp ý lần 3: theo khung hệ thống cũ của khách
+
 - Bảng chia theo phân hệ (Lễ tân / Đặt phòng (Sales) / Buồng phòng / ...), mỗi màn: Xem / Thêm / Sửa / Xóa + "Chức năng khác"; bỏ "Phân quyền riêng", bỏ mẫu vai trò.
 - Backend: `ModuleScreens` (bản quyền riêng theo phân hệ: `permissions.alias_of/alias_scope`, tiền tố `sales.` / `hkm.`), `User::hasPermission` đổi mã theo X-Module + X-Screen; Minibar/Giặt ủi/Đền bù/Tra cứu hóa đơn có quyền riêng (`hk.minibar.*`...); quyền vào Sales `fo.reservation.view`; `/login` `/me` trả `permission_aliases`; API `POST permission-screens/module` ("+ Thêm màn hình" chọn từ danh sách, tự thêm vào menu phân hệ).
 - Migration `2026_12_09_100000_add_module_screen_permissions` (copy quyền cũ sang cả 2 phân hệ). Seeder RbacMatrixSeeder gọi `ModuleScreens::sync(true)`.
 - FE: `permission-scope.js`, auth-store scoping, `PermissionMatrix.vue` + `AddModuleScreenModal.vue` mới, `menu-screens.js` / `permission-menu-matrix.js` viết lại.
-- Test: FE 640 pass (6 lỗi cũ), build OK; BE ModuleScreenPermissionTest 6/6, full 21F+28E = baseline; Playwright tc_v4.py (admin + tcletan) OK, ảnh `.agents/scratch/pw/0812/v4_*.png`.
+- Test: FE 640 pass (6 lỗi cũ), build OK; BE ModuleScreenPermissionTest 6/6, full 21F+28E = baseline; Playwright tc*v4.py (admin + tcletan) OK, ảnh `.agents/scratch/pw/0812/v4*\*.png`.
 - Hướng dẫn khách: `.agents/HUONG_DAN_PHAN_QUYEN.md` (viết lại).
 
 ### 08/12/2026 – Task 503 note 8/12 (Sang ngày, late check-in tính phí tất cả)
+
 - Late check-in "Tính phí tất cả" chưa post phụ thu ăn sáng trẻ em: `lateCheckIn` không gọi `ChildBreakfastService::postForDate`, và hàm này còn chặn đêm ngoài khoảng lưu trú (ngày đến đã dời sang hôm sau).
 - Sửa: `postForDate(..., $toMaster, $ignoreStayWindow)`; `lateCheckIn` all_charged gọi với (true, true) → bill BD đêm noshow về master.
 - Test: NightAuditTest 33/33 (thêm 2 test row_503 note 8/12). Playwright `t503b.py` (seed `seed_503b.php`, NV35 phòng 203): master có RM 500k + EB 200k + BD 90k. Chưa commit.
 
 ### 08/12/2026 – Task 571 note 07/12 (Thông tin khách)
+
 - Loại giấy tờ, tạm trú, loại khách, tỉnh thành, quận huyện (khách lớn + trẻ em) đổi `<select>` → `SearchSelect` (gõ tìm không dấu). Đổi tỉnh/quận vẫn nạp lại quận/phường qua `@change`.
 - Ô Họ tên / Số giấy tờ không viền: `GuestSuggestInput` root là fragment nên CSS scoped `.table-input` không gắn vào input → thêm `.suggest-cell :deep(.table-input)`.
 - Test: search-select-571 8/8, FE 642/648 (6 lỗi cũ), build OK. Playwright `t571d.py` (NV14): gõ tìm 6 cột OK, chuỗi tỉnh→quận→phường OK. Chưa commit.
 
 ### 08/12/2026 – Task 580 (Đăng ký – Thông tin người đặt phòng)
+
 - Icon cạnh ô Người đặt phòng (trước đây không có @click) mở `BookerQuickAddModal.vue` (giống modal Cấu hình › Người đặt phòng); lưu xong thêm vào danh sách, tự chọn và điền SĐT/email liên hệ (`utils/booker-contact.js`).
 - `BookerController@update`: sửa người đặt → cập nhật `bookings.contact_name/email/phone` của booking gắn người đó (chỉ ô còn giữ giá trị cũ hoặc trống; ô lễ tân sửa riêng giữ nguyên).
 - Lưu màn đăng ký vốn đã ghi `contact_*` (test xác nhận, không đổi).
-- Test: Row580BookerContactTest 4/4, FE booker-quick-add-580 4/4, build OK. Playwright `t580.py` NV14: POST bookers 201 → ô liên hệ tự điền → PUT bookings 200 → DB contact_* đúng; PUT bookers → contact_* đổi theo. Đã trả NV14 về như cũ, xóa booker TEST580. Chưa commit.
+- Test: Row580BookerContactTest 4/4, FE booker-quick-add-580 4/4, build OK. Playwright `t580.py` NV14: POST bookers 201 → ô liên hệ tự điền → PUT bookings 200 → DB contact*\* đúng; PUT bookers → contact*\* đổi theo. Đã trả NV14 về như cũ, xóa booker TEST580. Chưa commit.
 
 ### 08/12/2026 – Task 526 Th note 4/12 (Mã giá phòng – sửa giá loại giá CT)
+
 - Giá 1 ngày = giá hiện tại của loại giá gán ngày đó (không có lịch sử) → sửa CT thì mọi ngày CT, kể cả trước ngày điều chỉnh, đổi theo.
 - Sửa: migration `2026_12_09_120000_add_period_to_room_rate_daily_mappings` (cột `Period` giá chụp theo ngày). `saveRatePlan` đổi giá → chụp giá cũ vào các ngày dùng loại giá đó < ngày hệ thống (chưa có giá chụp). `saveDailyMappings` giữ giá chụp nếu ngày giữ loại giá, đổi loại giá thì bỏ. Đọc giá ưu tiên giá chụp: `RoomRateDailyMapping::effectivePeriod`, BookingController, BookingRoomStayChargeService, FE `rate-code-pricing.js`, lưới RateSetup (`rate-matrix.js` buildSnapshotMatrices/dailyMappingCellPrice); lưu loại giá xong nạp lại lịch ngày.
 - Test: Row526RatePlanEffectiveDateTest 5/5, FE rate-code-snapshot-526 3/3; liên quan 178 pass; full BE 21F+28E = baseline; FE 649/655 (6 lỗi cũ); build OK. Playwright `t526d.py`: 02/09 (CT, quá khứ) giữ 750k, 05-06/09 lên 760k, TT không đổi; đã trả ROH về như cũ. Migration đã chạy riêng trên pms_hkt1 (--path). Chưa commit.
 
 ### 09/12/2026 – Gộp "Thêm màn hình" vào Vai trò & Phân quyền (task 574 ý xóa màn, task 575 chỉ xem)
+
 - "+ Thêm màn hình" có Chế độ Đầy đủ / Chỉ xem; dòng màn mở ở phân hệ khác có ô chế độ; màn đã thêm có nút Gỡ (xóa quyền + gỡ khỏi menu).
 - Bỏ màn Cấu hình › Cấu hình menu (ModuleMenuConfig.vue). Màn đã mở ở Cấu hình menu cũ được tạo bản quyền riêng và cấp cho vai trò đang có quyền gốc (`ModuleScreens::syncMenuItems`, chạy trong sync/migration).
 - Test: BE 34/34 nhóm phân quyền; FE 650 pass (6 lỗi cũ); build OK; Playwright tc_v5.py OK.
 
 ## 09/12 — Phân quyền: màn "Chỉ Xem" không còn thao tác được + nút xám khi thiếu quyền
+
 - BE: room-locks (khóa/sửa/mở khóa) bắt quyền `fo.room_lock.create|edit|delete`; thêm alias Sales `sales.fo.room_lock` và dòng "Khóa phòng" ở Lễ tân; payments sửa/xóa/tách/chuyển folio theo `fo.payment.edit|delete` (+ deposit); xóa khách khỏi phòng theo `fo.guest.delete|fo.booking.edit`.
 - FE: `v-feature` phản ứng (xám + tooltip "Bạn không có quyền"); `refreshPermissions` tự nạp lại quyền khi quay lại cửa sổ (focus/visibility, 15s) và khi API trả 403 → admin đổi quyền, nhân viên không cần đăng nhập lại.
 - Nút đã gắn guard: LockRoomPage (8), RoomPlanPage, RoomMapPage (khóa OOO/OOS), GuestInfoModal (Sửa/Lưu bảng/Scan/Nhập Excel).
@@ -8675,18 +8696,22 @@
 - 09/12 (bổ sung): làm nốt ô quyền có chức năng thật — Tạo menu (`hk.create_menu.edit`: 8 nút FE + API products/product-categories, RequireWritePermission::SINGLE_WRITE), Công ty/đại lý (Lưu theo Thêm/Sửa, Nhập Excel), Xuất lịch sử thao tác (`mgmt.activity_log.export` FE + API), Xuất báo cáo buồng phòng (`hk.report.create` FE), ghi chú Danh sách công việc. Test BE ModuleScreenPermissionTest 11/11, FE 653 pass. Ô không có chức năng tương ứng trong hệ thống (Allotment thêm/sửa/xóa, No-show, Chuyển phòng xem/sửa/xóa, Thao tác nhanh sơ đồ, xóa hồ sơ khách, xóa/sửa log...) giữ nguyên, báo khách.
 
 ### 09/12/2026 – Task 580 bổ sung: bấm lại icon Người đặt phòng hiện thông tin người đang chọn để sửa
-- Hộp người đặt nhận người đang chọn: có -> đổ sẵn tên/email/sđt/địa chỉ/ghi chú và lưu bằng PUT /bookers/{id} (BE tự đồng bộ bookings.contact_*); chưa chọn -> thêm mới như cũ.
+
+- Hộp người đặt nhận người đang chọn: có -> đổ sẵn tên/email/sđt/địa chỉ/ghi chú và lưu bằng PUT /bookers/{id} (BE tự đồng bộ bookings.contact\_\*); chưa chọn -> thêm mới như cũ.
 - Test: FE booker-quick-add-580 5/5, build OK; Playwright t580b.py: mở lại thấy đủ thông tin, sửa tên -> PUT 200, DB đổi tên. Đã xóa dữ liệu TEST580.
 
 ### 09/12/2026 – Task 577: Nhận phòng nhanh (Sơ đồ phòng)
+
 - QuickAssignModal: thêm công tắc Ăn sáng cạnh Ở theo giờ (mặc định theo thông số DefaultBreakfast, gửi breakfast từng phòng); tên khách mặc định Guest 1; Giá phòng / Tăng-giảm giá / Giá thêm giường hiện dấu , hàng nghìn (utils/money-input.js).
 - Test: FE quick-assign-577 4/4, build OK; Playwright t577.py: công tắc bật theo thông số, giá 650,000, tắt ăn sáng -> booking_rooms.breakfast=0, booking_name Guest 1. Đã xóa booking test, trả phòng 801 về vacant_clean.
 
 ### 09/12/2026 – Task 552: tách lại tiền ăn sáng ngày cũ theo khách đã ở đêm đó
+
 - NightAuditController::splitOldServices: người lớn mỗi đêm lấy từ booking_room_guests (ChildBreakfastService::adultsForNight; khách check out sớm vẫn tính cho các đêm trước ngày rời), phòng chưa gán khách thì dùng booking_rooms.adults như cũ; trẻ em lọc theo booking_room_children (chưa đến / đã check out trước đêm đó thì bỏ).
 - Test: NightAuditTest 3 test row_552 mới (73 pass nhóm liên quan); full BE 21F+28E = baseline, FE 6 lỗi cũ.
 
 ### 10/12/2026 – Task 322, 531, 325 (sửa) và 383, 555 (xác minh)
+
 - 322: Xem đêm mọi phòng đến = đi trong ngày (có/không tick Ở theo giờ) chiếm nửa ô, nhiều lượt chia nhau; Xem ngày vẽ line theo giờ; day use đã check out vẫn hiện trên lưới nhưng không đếm OCC / không báo trùng.
 - 531: thanh lịch sử trong ngày (đã chuyển phòng / đã check out) bị ẩn khi số phòng đó có đăng ký mới (utils/room-plan-day-use-layout.js: arrangeRoomPlanRowItems).
 - 325: log ghi lúc tiền tố trống (02-03/12) chỉ có số -> hiển thị kèm tiền tố hiện hành ở cột Mã ĐK và mô tả; lọc theo mã tìm được cả các dòng này.
@@ -8694,6 +8719,7 @@
 - Test: FE 677/683 (6 lỗi cũ), BE 19F+28E (không có lỗi mới), build OK. Ảnh: .agents/scratch/pw/1210/.
 
 ## 11/12 - Task 606, 568, 608
+
 - 606: cột "Ngày thao tác" + lọc từ/đến ngày + lọc nhanh theo ngày thực tế (created_at), không theo ngày hệ thống. Mẫu in & Chứng từ ghi log riêng (`app/Support/TemplateLogText.php`): thêm/sửa/xóa/sao chép/mặc định/khôi phục phiên bản/đổi thiết kế của vị trí in; render/upload-image không ghi log.
 - 568: thêm log check out từng khách, trẻ em, khôi phục phòng/khách/đăng ký; in hóa đơn ghi "In Hóa Đơn ..." (action Report); đổi màu nền chỉ lưu khi thả chuột, 1 dòng "cũ -> mới". Ý tiền tố mã booking đã xử lý ở 325.
 - 608: Trả phòng nhận realtime của booking khác thì cập nhật ngầm, chỉ hiện vòng quay khi trùng booking đang mở. Quay lại Phòng trống / Kế hoạch phòng / Tạo đăng ký / D.S công việc hiện ngay dữ liệu cũ rồi tải ngầm (`utils/screen-cache.js`; riêng Đăng ký bỏ bản nhớ khi có thao tác ghi hoặc reservation.updated).
@@ -8701,27 +8727,29 @@
 - 404: chạy lại pw/t404c.py đạt 18/18, không sửa.
 
 ## 11/12 - Task 577, 578, 572
+
 - 577 (note 10/12): Nhận phòng nhanh đặt tên đăng ký "Walkin Guest", tên khách trong phòng vẫn "Guest 1".
 - 578: tạo đăng ký từ Kế hoạch phòng không bật cứng ăn sáng nữa: có mã giá theo IncludeBF, không thì theo DefaultBreakfast.
 - 572 (note 11/12): nút "In hóa đơn" ở màn Hóa đơn không mở menu (openPrintMenu thiếu $event, lỗi từ commit phân quyền 22ff506f). Phiếu đăng ký khách in theo thiết kế gán ở REGISTRATION_CARD (`utils/registration-card-template.js`), chưa gán thì mẫu mặc định. Màn Mẫu in ghi rõ vị trí đang dùng mẫu mặc định; Deposit/Invoice/Room Morning Worksheet/Breakfast Ticket chưa áp dụng thiết kế.
-- Test: FE 711/717 (6 lỗi cũ), build OK; Playwright pw/e577n.py, e578.py, e572*.py, ảnh pw/1211/.
+- Test: FE 711/717 (6 lỗi cũ), build OK; Playwright pw/e577n.py, e578.py, e572\*.py, ảnh pw/1211/.
 - 572: ô Deposit ghi "Chưa có chức năng in phiếu cọc" (phần mềm chưa có nút in phiếu cọc).
 
 ## 11/12 - Task 613, 591, 586
+
 - 613: màn Thêm DV buồng phòng không còn hiện khách đã check out (status 2); phòng đã trả mở từ màn Hóa đơn vẫn lấy được khách.
 - 591: Sơ đồ phòng > Đã đến hiện cả phòng đã check out trong ngày (day use); phòng đã trả không có ô tick Hủy nhận phòng.
 - 586: menu Báo cáo tự giãn theo tên dài, không xuống dòng.
 
-
 ### 14/12/2026 – Kế hoạch phòng: Hiển thị phòng Day Use theo trạng thái ở và trả phòng
+
 - `room-plan-day-use-layout.js`: `resolveRoomPlanDayUseLayout` nhận thêm `status`; chỉ thu gọn dạng line theo giờ khi Day Use đã checkout (`status = 2`), giữ `status = 0` (chưa ở) và `status = 1` (đang ở) trả `null` để hiển thị đầy đủ 1 ô như booking dài ngày (`Xem đêm` `[0, 1]`, `Xem ngày` `[0.5, 1.5]`).
 - `RoomPlanPage.vue`:
   - Gỡ lọc ẩn `isCheckedOutDayUseBooking` khỏi `matchesRoomPlanBookingFilters` để phòng Day Use đã out (`status = 2`) tiếp tục hiển thị thanh xám `CheckedOut` (ưu tiên `CheckoutTime || departure_time`).
   - Đặt `isAvailability = false`, `_range = null`, lớp `z-[1]`, tắt resize handles, bỏ qua `isCheckedOutDayUseBooking` ở `dynamicStats`, `isCellOccupied`, `handleDrop`, `handleBookingContextMenu`, `handleBookingPointerDown` và `@click` -> không tính `OCC`, không trừ `AV`, không báo trùng đỏ và không chặn bán lại phòng cùng ngày.
 - Test: thêm [day-use-room-plan-lifecycle.test.js](file:///c:/Users/Nguyen%20Tho%20Thang/OneDrive/Desktop/PMS/PMS/frontend/tests/day-use-room-plan-lifecycle.test.js) (5 test) và cập nhật [row-322-room-plan-day-use-layout.test.js](file:///c:/Users/Nguyen%20Tho%20Thang/OneDrive/Desktop/PMS/PMS/frontend/tests/row-322-room-plan-day-use-layout.test.js); nhóm Room Plan frontend đạt `83/83`, `vite build` đạt (`6.17s`). Chưa UAT trên trình duyệt.
 
-
 ### 14/12/2026 – Tasks 562, 563, 566, 584: Hoàn thiện 9 báo cáo Hóa đơn Buồng phòng & Báo cáo Công nợ công ty (khớp legacy + SSMS)
+
 - Task 562 (`MINIBAR/LAUNDRY/BREAKAGE_INVOICES`): `BookingRoomServiceController` (`quickTransfer`, `transferService`, `transferMasterBillsAcrossBookings`) re-link `housekeeping_service_bills.BillServiceId -> $positive->Ma` giữ nguyên `BookingId`/`RoomNo`/`NumOfRoom`; 9 procedure HK dùng CTE đệ quy `sb_chain`, prefix `BookingId`, fallback phòng `br_origin`, `All` chỉ lấy `Post`/`Free`, `Free` gồm `FOCType`/`CL`/`pm.is_free=1`/giảm giá `100%` (`0đ` cả chưa và đã TT), `Correct` giữ sản phẩm hủy; `HousekeepingInvoiceFilters.vue` tách `Correct` xuống dòng dưới `All | Post | Free` và bỏ `text-[11px]`.
 - Task 563 (`*_INVOICES_BY_PRODUCT`): `HousekeepingInvoiceFilters.vue` auto-submit khi gạt `p_freeitem`; `ReportDefinitionController` giữ `active_label`/`inactive_label`/`placeholder`/`layout` và whitelist `pill-toggle` (+ `ReportDefinitionManagerModal.vue`, đồng bộ 5 khóa i18n `en.json`); đồng bộ `{{row.ID}}`, tách `.type-group` với `.date-group-cell` và style subtotal ngày.
 - Task 566 (`*_FREE_INVOICES`): đồng bộ `sb_chain`, prefix `GAL`, phòng, điều kiện giảm giá `100%`, và sửa nhãn `Detail` -> `Xem chi tiết`.
@@ -8729,13 +8757,13 @@
 - Test: migration `2026_12_14_150000` đã chạy trên `pms_hkt1`; kiểm thử MySQL 10 procedures + XLSX số cột `G` đạt; FE filter tests `14/14`, `vite build` đạt, Feature suite (`103 pass, 1 skip SQLite`), và Chrome CDP E2E đạt đầy đủ các màn hình trước khi dọn sạch dữ liệu test.
 
 ## 14/12 - Task 410 (kiểm tra lại 408/409/410)
+
 - 410: Tìm kiếm chung tab Phòng thiếu hóa đơn minibar / đền bù / đổ vỡ của phòng. `InvoiceFolioAmountService::roomServiceTotal` cộng mọi bill phòng đang sở hữu như màn Hóa đơn; bill đã chuyển phòng / lên Phiếu Tổng không tính ở phòng cũ.
 - Test: BE GeneralSearch 42/42; UI NV5 (6.215.000), NV6 (2.490.000) khớp màn Hóa đơn.
 - 408, 409: không sửa.
 
-
-
 ### 16/12/2026 – Quản lý phòng: Thống kê phòng (sp_065) / Doanh thu (sp_232 + sp_223)
+
 - Tab `manage-rooms` trước đây không có màn hình (rơi về Sơ đồ phòng); nay mở `RoomManagementPage.vue` ở Lễ tân, Đặt phòng và Báo cáo (`FrontDeskPage`, `RoomMapPage`, `ReportsPage` chỉ thêm nhánh `manage-rooms`).
 - Backend: `RoomManagementReportService` (`statistics`, `revenue`), `RoomManagementController` (`GET /api/room-management/report|export`, quyền `fo.room_manage.view`, xuất Excel PhpSpreadsheet). Không tạo stored procedure mới; báo cáo `MANAGEMENT_REVENUE_STATISTICS` giữ nguyên.
 - Thống kê: 31 chỉ tiêu theo từng ngày + cột Tổng cộng (số đếm cộng dồn; %, giá TB tính lại từ tổng). Doanh thu: từng ngày + Total + MTD + YTD + cột so sánh (checkbox "Khoảng thời gian", tiêu đề `dd/MM/yyyy ~ dd/MM/yyyy`, mặc định cùng kỳ năm trước). Tối đa 62 ngày mỗi lần xem.
@@ -8744,12 +8772,18 @@
 - 16/12 Quản lý phòng - phân quyền: theo màn hình (`fo.room_manage.view`, Sales: `sales.fo.room_manage.view`); một quyền Xem cho cả Thống kê phòng và Doanh thu, không có quyền riêng cho doanh thu. Đổi tên quyền (`RbacMatrixSeeder` + migration `2026_12_16_100000`), thêm `RoomManagementPermissionTest` (4 test; cùng Row574/ModuleScreenPermission: 23 test đạt).
 
 ## 16/12 - Đăng ký: dòng tiền phòng từng đêm bị mất khi có phụ thu ER
+
 - Nguyên nhân: màn đăng ký coi mã ER (Phụ thu tiền phòng) là tiền phòng nên dòng ER thay dòng tiền phòng RM của đêm (lỗi từ 02/10, lộ khi phòng có ER mà chưa có RM).
 - Sửa: `frontend/src/utils/room-charge-rows.js` (chỉ RM/ROOM_CHARGE là tiền phòng), `CreateRegistrationPage.vue` (ER hiện như dịch vụ bổ sung riêng). Test: `tests/room-charge-er-supplement-row.test.js`.
 
 ## 17/12 - Task 615 / 544 / 410
+
 - 615: Sơ đồ phòng, phòng trống có khách đến ngày mai vẫn có "Giao phòng nhanh" (+ "Đăng ký"); Giao phòng nhanh gọi `GET /api/availability/room-conflict` trước khi lưu, trùng giai đoạn thì báo "Phòng X đã được đặt bởi đăng ký khác hoặc đang bị khóa, không thể cập nhật thông tin". Util `room-map-tomorrow.js`; test `Row615RoomConflictTest`, `room-map-tomorrow-quick-assign-615.test.js`.
 - 544: lọc "TT Phòng" ở danh sách Sơ đồ phòng: Sẵn sàng (không icon) / Lau dọn (ngôi sao, gồm cả phòng đang ở chờ dọn) / Bẩn (chổi) / OOO / OOS / Ưu tiên / DND; bỏ "Sạch" và nhánh `booking_status=checkout`. Helper `matchesRoomStatusFilter` (`hk-room-status.js`); test `room-map-status-filter-544.test.js`.
 - 410 (Tìm kiếm chung): phòng đã chuyển hiển thị theo phòng gốc của chuỗi chuyển (số phòng, hạng, ngày đến, số người, giá), ngày đi/trạng thái theo phòng cuối, số đêm từ ngày đến gốc (`GeneralSearchProjectionService::rootRoom`); Tình trạng lưu trú chọn nhiều (`stay_status=arrival,cancel`, OR; component `MultiCheckSelect.vue`); Điều kiện nâng cao bỏ khung, 7 cột (2 hàng), nhãn 12px. Tổng tiền phòng gán rate code (GAL16: 24,460,000 thay vì 12,760,000): `InvoiceFolioAmountService::masterServiceTotal` cộng thêm dòng tiền phòng kế hoạch chưa post (is_room=0) trùng với bill RM đã post ở Phiếu Tổng; nay bỏ dòng chưa post. Test `test_row410_rate_code_master_room_charges_are_not_counted_twice`.
 
 - 18/12 (Quản lý phòng): ghi Lịch sử thao tác cho Xem / Xuất file (màn "Quản lý phòng", hành động Report).
+
+## 21/12 - Task 638 (Đăng ký, Thông tin đăng ký: ô chọn cho gõ để tìm)
+- Công ty, Phương thức thanh toán, Thị trường, Nguồn khách, Người bán, Người đặt phòng trên form Tạo đăng ký (`CreateRegistrationPage.vue`) đổi `<select>` sang `SearchSelect` (gõ để tìm, không phân biệt dấu/hoa thường, khớp mã công ty hoặc tên). `SearchSelect.vue` thêm props `variant="form"`, `required`, `emptyValue`; `search-select.js` thêm `matchValue:false` để không khớp theo id nội bộ. Giữ nguyên `@change` của Công ty/Người đặt, nút xóa nhanh trả về null, ô bắt buộc nền vàng.
+- Test: `tests/registration-search-select-638.test.js` (8 test). Form đặt nhanh ở Kế hoạch phòng (`RoomPlanPage.vue`): Market Segment, Source Code cũng đổi sang gõ để tìm (ô Company ở đó đã gõ tìm được từ trước).

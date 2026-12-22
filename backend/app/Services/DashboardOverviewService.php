@@ -17,12 +17,16 @@ use Illuminate\Support\Facades\DB;
  *    để khớp số liệu Sơ đồ phòng của hệ thống mới);
  *  - sp_131: doanh thu từng tháng năm nay so với năm trước;
  *  - sp_117: doanh thu hôm qua / tuần này / tháng này, đã và chưa thanh toán;
- *  - sp_136: dự đoán bán phòng Ngày / Tháng / Năm và thống kê theo công ty, thị trường, quốc tịch
- *    (chỉ số phòng/doanh thu lấy từ thủ tục rpt_room_forecast đã port từ báo cáo dự đoán bán phòng).
+ *  - sp_136: dự đoán bán phòng Ngày / Tháng / Năm (chỉ số phòng/doanh thu lấy từ thủ tục rpt_room_forecast
+ *    của báo cáo Dự đoán bán phòng);
+ *  - Top 5 theo công ty, thị trường, quốc tịch: đêm phòng và công suất lấy từ rpt_company_occupancy_items,
+ *    cùng cách tính với báo cáo Công suất công ty để hai nơi khớp số.
  */
 class DashboardOverviewService
 {
     private const FORECAST_PROCEDURE = 'rpt_room_forecast';
+
+    private const OCCUPANCY_PROCEDURE = 'rpt_company_occupancy_items';
 
     public function __construct(
         private readonly RoomAvailabilityService $availability,
@@ -343,6 +347,12 @@ class DashboardOverviewService
         $withBreakfast = $this->forecastRows($yearStart, $yearEnd, true);
         $withoutBreakfast = $this->forecastRows($yearStart, $yearEnd, false);
         $nights = $this->roomNights($yearStart, $yearEnd);
+        [$occupancyNights, $capacities] = $this->occupancyNights($yearStart, $yearEnd);
+        $nationalityNights = $this->nationalityNights(
+            $occupancyNights,
+            $nights,
+            $this->bookingNationalities($occupancyNights->pluck('booking_id')->unique()->values()->all())
+        );
         $created = $this->createdBookings($yearStart, $yearEnd);
 
         $result = [];
@@ -351,6 +361,9 @@ class DashboardOverviewService
             $to = $end->toDateString();
             $inWindow = fn ($day) => $day >= $from && $day <= $to;
             $windowNights = $nights->filter(fn ($night) => $inWindow($night->night_date));
+            $occupancyWindow = $occupancyNights->filter(fn ($night) => $inWindow($night->night_date));
+            $nationalityWindow = $nationalityNights->filter(fn ($night) => $inWindow($night->night_date));
+            $capacity = (int) $capacities->filter(fn ($rooms, $day) => $inWindow($day))->sum();
 
             $result[$key] = [
                 'from' => $from,
@@ -361,9 +374,9 @@ class DashboardOverviewService
                 'bookings' => $windowNights->groupBy('night_date')->sum(fn ($items) => $items->pluck('booking_id')->unique()->count()),
                 'created_bookings' => (int) $created->filter(fn ($row) => $inWindow($row->day))->sum('total'),
                 'top' => [
-                    'company' => $this->topGroups($windowNights, 'company_name'),
-                    'market' => $this->topGroups($windowNights, 'market_name'),
-                    'nationality' => $this->topGroups($windowNights, 'nationality_name'),
+                    'company' => $this->topGroups($occupancyWindow, 'company_name', $capacity),
+                    'market' => $this->topGroups($occupancyWindow, 'market_name', $capacity),
+                    'nationality' => $this->topGroups($nationalityWindow, 'nationality_name', $capacity),
                 ],
             ];
         }
@@ -429,8 +442,6 @@ WITH RECURSIVE days AS (
 SELECT
     DATE_FORMAT(days.night_date, '%Y-%m-%d') AS night_date,
     br.booking_id,
-    c.name AS company_name,
-    m.name AS market_name,
     g.nationality_code AS nationality_name
 FROM days
 JOIN booking_rooms AS br
@@ -439,8 +450,6 @@ JOIN booking_rooms AS br
 JOIN bookings AS b ON b.id = br.booking_id AND b.deleted_at IS NULL AND COALESCE(b.is_service_only, 0) = 0
 JOIN registration_statuses AS rs ON rs.id = b.registration_status_id AND rs.is_availability = 1
 LEFT JOIN rooms AS r ON r.room_number = br.room_number
-LEFT JOIN companies AS c ON c.id = b.company_id
-LEFT JOIN markets AS m ON m.id = b.market_id
 LEFT JOIN booking_room_guests AS brg ON brg.id = (
     SELECT x.id FROM booking_room_guests AS x
     WHERE x.booking_room_id = br.id
@@ -469,19 +478,97 @@ SQL;
             ->get();
     }
 
-    private function topGroups(Collection $nights, string $field, int $limit = 5): array
+    /**
+     * Đêm phòng theo đăng ký từng ngày và số phòng có thể bán mỗi ngày của báo cáo Công suất công ty
+     * (ngày đã chốt lấy số chụp Sang ngày, từ ngày hệ thống trở đi tính trực tiếp).
+     *
+     * @return array{0: Collection, 1: Collection}
+     */
+    private function occupancyNights(Carbon $from, Carbon $to): array
     {
-        $total = $nights->count();
-        if ($total === 0) {
-            return [];
-        }
+        DB::statement(
+            'CALL '.self::OCCUPANCY_PROCEDURE.'(?, ?, ?, ?, ?, ?, ?, ?)',
+            [$from->toDateString(), $to->toDateString(), '', '', '', '', 'none', 1]
+        );
 
-        return $nights->filter(fn ($night) => trim((string) $night->{$field}) !== '')
-            ->groupBy(fn ($night) => trim((string) $night->{$field}))
+        // Thủ tục trả kết quả qua bảng tạm của phiên kết nối nên phải đọc trên kết nối ghi.
+        $nights = DB::select(<<<'SQL'
+SELECT DATE_FORMAT(ActivityDate, '%Y-%m-%d') AS night_date,
+       BookingId AS booking_id,
+       CompanyName AS company_name,
+       COALESCE(NULLIF(MarketName, ''), MarketCode) AS market_name,
+       SUM(RoomNight) AS room_nights
+FROM tmp_company_occ_items
+GROUP BY ActivityDate, BookingId, CompanyName, MarketName, MarketCode
+HAVING SUM(RoomNight) > 0
+SQL, [], false);
+        $capacities = DB::select(
+            "SELECT DATE_FORMAT(activity_date, '%Y-%m-%d') AS day, room_available FROM tmp_company_occ_calendar",
+            [],
+            false
+        );
+        DB::statement('DROP TEMPORARY TABLE IF EXISTS tmp_company_occ_items, tmp_company_occ_calendar');
+
+        return [collect($nights), collect($capacities)->pluck('room_available', 'day')];
+    }
+
+    /**
+     * Chia đêm phòng của từng đăng ký theo quốc tịch khách chính mỗi phòng ở đêm đó. Đêm không tìm được phòng
+     * (vd phòng đã trả nhưng còn bill tiền phòng) tính theo quốc tịch chính của đăng ký, nên tổng đêm luôn bằng
+     * tổng đêm của Công ty / Thị trường.
+     */
+    private function nationalityNights(Collection $occupancyNights, Collection $roomNights, Collection $bookingNationalities): Collection
+    {
+        $rooms = $roomNights->groupBy(fn ($night) => $night->night_date.'|'.$night->booking_id);
+
+        return $occupancyNights->flatMap(function ($night) use ($rooms, $bookingNationalities) {
+            $main = (string) ($bookingNationalities[$night->booking_id] ?? '');
+            $count = (int) $night->room_nights;
+
+            return $rooms->get($night->night_date.'|'.$night->booking_id, collect())
+                ->map(fn ($room) => trim((string) $room->nationality_name) ?: $main)
+                ->take($count)
+                ->pad($count, $main)
+                ->countBy()
+                ->map(fn ($total, $name) => (object) [
+                    'night_date' => $night->night_date,
+                    'nationality_name' => (string) $name,
+                    'room_nights' => $total,
+                ])
+                ->values();
+        })->values();
+    }
+
+    /**
+     * Quốc tịch gặp nhiều nhất trong khách của từng đăng ký.
+     */
+    private function bookingNationalities(array $bookingIds): Collection
+    {
+        return collect($bookingIds)->chunk(1000)->flatMap(fn ($ids) => DB::table('booking_rooms as br')
+            ->join('booking_room_guests as brg', 'brg.booking_room_id', '=', 'br.id')
+            ->join('guests as g', 'g.id', '=', 'brg.guest_id')
+            ->whereIn('br.booking_id', $ids->values()->all())
+            ->whereNull('br.deleted_at')
+            ->where('g.nationality_code', '<>', '')
+            ->selectRaw('br.booking_id, g.nationality_code, COUNT(*) as total')
+            ->groupBy('br.booking_id', 'g.nationality_code')
+            ->orderByDesc('total')
+            ->orderBy('g.nationality_code')
+            ->get())
+            ->unique('booking_id')
+            ->pluck('nationality_code', 'booking_id');
+    }
+
+    /**
+     * Công suất = đêm phòng / tổng phòng có thể bán trong kỳ, giống cột Công suất của báo cáo Công suất công ty.
+     */
+    private function topGroups(Collection $nights, string $field, int $capacity, int $limit = 5): array
+    {
+        return $nights->groupBy(fn ($night) => trim((string) $night->{$field}))
             ->map(fn ($items, $name) => [
-                'name' => $name,
-                'room_nights' => $items->count(),
-                'share' => round($items->count() / $total * 100, 1),
+                'name' => (string) $name,
+                'room_nights' => (int) $items->sum('room_nights'),
+                'occupancy_rate' => $capacity > 0 ? round($items->sum('room_nights') * 100 / $capacity, 2) : 0,
             ])
             ->sortByDesc('room_nights')
             ->take($limit)

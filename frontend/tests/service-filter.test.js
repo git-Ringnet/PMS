@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
-import { deletedServiceBills, filterServiceItems } from '../src/utils/service-filter.js'
+import { deletedServiceBills, filterDeletedPayments, filterServiceItems } from '../src/utils/service-filter.js'
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8')
 
@@ -87,4 +87,16 @@ test('màn Hóa đơn lấy số VAT từ bill để lọc, folio gồm cả bil
   assert.match(page, /vatNo: s\.vat_no \|\| linkedBill\?\.VATNumber \|\| ''/)
   assert.match(page, /vatNo: sb\.VATNumber \|\| ''/)
   assert.match(page, /serviceFolioOptions = computed\(\(\) => \[\.\.\.new Set\(\[\.\.\.servicesList\.value, \.\.\.deletedServicesList\.value\]/)
+})
+
+// Dòng 494 (note 21/12): lọc "Đã xoá" áp dụng cả bảng Thanh toán.
+test('lọc "Đã xoá": thanh toán đã xóa theo ngày và bộ phận', () => {
+  const payments = [
+    { id: 1, department: 'FO', rawPayment: { date: '2026-09-02' } },
+    { id: 2, department: 'AC', rawPayment: { date: '2026-09-03' } },
+  ]
+  assert.deepEqual(ids(filterDeletedPayments(payments, { displayFilter: 'deleted' })), [1, 2])
+  assert.deepEqual(ids(filterDeletedPayments(payments, { startDate: '2026-09-03', endDate: '2026-09-03' })), [2])
+  assert.deepEqual(ids(filterDeletedPayments(payments, { departments: ['fo'] })), [1])
+  assert.deepEqual(ids(filterDeletedPayments(payments, { services: [{ code: 'MB', folio: '1' }] })), [1, 2])
 })
