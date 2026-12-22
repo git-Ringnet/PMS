@@ -549,6 +549,8 @@ SQL, [], false);
             ->join('guests as g', 'g.id', '=', 'brg.guest_id')
             ->whereIn('br.booking_id', $ids->values()->all())
             ->whereNull('br.deleted_at')
+            // Khách đã chuyển phòng có thêm bản ghi ở phòng mới, tính cả bản cũ sẽ đếm người đó hai lần.
+            ->where('brg.status', '<>', \App\Models\BookingRoomGuest::STATUS_MOVED)
             ->where('g.nationality_code', '<>', '')
             ->selectRaw('br.booking_id, g.nationality_code, COUNT(*) as total')
             ->groupBy('br.booking_id', 'g.nationality_code')

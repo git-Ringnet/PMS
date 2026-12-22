@@ -11,7 +11,7 @@ import {
 } from '@/services/booking-service'
 import { useUiStore } from '@/stores/ui-store'
 import SingleDatePicker from '@/components/SingleDatePicker.vue'
-import { isResidenceRowVisible, matchesDeclarationFilter } from '@/utils/residence-room-visibility'
+import { guestStayInRoom, isResidenceRowVisible, matchesDeclarationFilter } from '@/utils/residence-room-visibility'
 
 const uiStore = useUiStore()
 
@@ -1057,6 +1057,7 @@ async function loadBookingData() {
                 if (brg.status === 3 || brg.status === '3') return // skip cancelled guest in room
                 const c = brg.guest
                 if (c) {
+                  const stay = guestStayInRoom({ status: brStatus, departureDate: ngayDi }, brg)
                   const isVn = (c.nationality_code || 'VNM').toUpperCase() === 'VNM' || 
                                (c.nationality_code || 'VN').toUpperCase() === 'VN' || 
                                (c.nationality_code || '').toLowerCase().includes('vietnam') || 
@@ -1084,7 +1085,7 @@ async function loadBookingData() {
                     gioiTinh: genderText,
                     ngaySinh: c.dob ? formatDateDisplay(c.dob) : '',
                     ngayDen: formatDateDisplay(ngayDen),
-                    ngayDi: formatDateDisplay(ngayDi),
+                    ngayDi: formatDateDisplay(stay.departureDate),
                     quocTich: getNationalityName(c.nationality_code || 'VNM'),
                     diaChi: c.address || '_',
                     soGiayTo: c.id_number || c.passport_number || '',
@@ -1103,7 +1104,7 @@ async function loadBookingData() {
                     tpTinh: c.province || '',
                     donGia: br.rate || 0,
                     mucDichNhapCanh: c.entry_purpose || 'Du lịch',
-                    tamTruDen: c.temp_residence_to ? formatDateDisplay(c.temp_residence_to) : formatDateDisplay(ngayDi),
+                    tamTruDen: c.temp_residence_to ? formatDateDisplay(c.temp_residence_to) : formatDateDisplay(stay.departureDate),
                     ngheNghiep: c.occupation || '',
                     ghiChu: c.note || '',
                     transferNote: transferNote,
@@ -1115,9 +1116,9 @@ async function loadBookingData() {
                     rawDob: c.dob || '',
                     rawEntryDate: c.entry_date || ngayDen || '',
                     // Metadata phục vụ lọc ngày & chuyển phòng
-                    roomStatus: brStatus,
+                    roomStatus: stay.status,
                     arrivalDate: br.arrival_date,
-                    departureDate: br.departure_date,
+                    departureDate: stay.departureDate,
                     isStayedThenMoved: isStayedThenMoved,
                     isSameDayMoved: isSameDayMoved
                   })
