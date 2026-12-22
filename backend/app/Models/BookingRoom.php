@@ -145,9 +145,13 @@ class BookingRoom extends Model
             $model->NumOfDays = $model->NumOfDays === null ? $model->ActutalNumOfDays : $model->NumOfDays;
 
             // Phòng chưa checkout luôn giữ lịch checkout dự kiến để tương thích legacy.
+            // Riêng phòng Day-Use đã nhập giờ đi thực tế (departure_time) thì giữ đúng giờ đó thay vì ép 12:00:00 (Q11).
             if (in_array((int) $model->status, [self::STATUS_BOOKED, self::STATUS_CHECKED_IN], true)) {
                 $model->CheckoutDate = $model->CheckoutDate ?: $model->departure_date;
-                $model->CheckoutTime = $model->CheckoutTime ?: \App\Support\StandardStayTimes::checkOut();
+                $defaultCheckoutTime = ($model->is_day_use && !empty($model->departure_time))
+                    ? $model->departure_time
+                    : \App\Support\StandardStayTimes::checkOut();
+                $model->CheckoutTime = $model->CheckoutTime ?: $defaultCheckoutTime;
             }
         });
 
@@ -183,10 +187,15 @@ class BookingRoom extends Model
                 $model->NumOfDays = $model->ActutalNumOfDays;
             }
 
-            if ($model->isDirty('departure_date')
-                && in_array((int) $model->status, [self::STATUS_BOOKED, self::STATUS_CHECKED_IN], true)) {
-                $model->CheckoutDate = $model->departure_date;
-                $model->CheckoutTime = \App\Support\StandardStayTimes::checkOut();
+            if (in_array((int) $model->status, [self::STATUS_BOOKED, self::STATUS_CHECKED_IN], true)) {
+                if ($model->isDirty('departure_date')) {
+                    $model->CheckoutDate = $model->departure_date;
+                    $model->CheckoutTime = ($model->is_day_use && !empty($model->departure_time))
+                        ? $model->departure_time
+                        : \App\Support\StandardStayTimes::checkOut();
+                } elseif ($model->is_day_use && ($model->isDirty('departure_time') || $model->isDirty('is_day_use')) && !empty($model->departure_time) && !$model->isDirty('CheckoutTime')) {
+                    $model->CheckoutTime = $model->departure_time;
+                }
             }
         });
 
@@ -268,7 +277,10 @@ class BookingRoom extends Model
             }
             if (in_array((int) $model->status, [self::STATUS_BOOKED, self::STATUS_CHECKED_IN], true)) {
                 $model->CheckoutDate = $model->CheckoutDate ?: $model->departure_date;
-                $model->CheckoutTime = $model->CheckoutTime ?: \App\Support\StandardStayTimes::checkOut();
+                $defaultCheckoutTime = ($model->is_day_use && !empty($model->departure_time))
+                    ? $model->departure_time
+                    : \App\Support\StandardStayTimes::checkOut();
+                $model->CheckoutTime = $model->CheckoutTime ?: $defaultCheckoutTime;
             }
             // If the room is not checked in yet, actual_arrival_date always equals arrival_date
             if ($model->status === self::STATUS_BOOKED) {
@@ -634,7 +646,9 @@ class BookingRoom extends Model
             $attributes['check_out_user'] = null;
             $attributes['move_room'] = null;
             $attributes['CheckoutDate'] = $this->departure_date->toDateString();
-            $attributes['CheckoutTime'] = \App\Support\StandardStayTimes::checkOut();
+            $attributes['CheckoutTime'] = ($this->is_day_use && !empty($this->departure_time))
+                ? $this->departure_time
+                : \App\Support\StandardStayTimes::checkOut();
 
             // Tạo phòng mới
             $newRoom = self::create($attributes);

@@ -26,6 +26,7 @@ use App\Models\RoomNightBill;
 use App\Models\ServiceBill;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 class NightAuditSnapshotService
@@ -87,6 +88,75 @@ class NightAuditSnapshotService
     }
 
     /**
+     * Truy vấn ServiceBill hợp lệ cho Night Audit snapshots:
+     * loại bill đã xóa/sửa (Edit<>0), bill hủy (Status=3), booking đã xóa/hủy/folio ảo (is_service_only),
+     * phòng nội bộ (is_internal=1) và phòng ảo (0%).
+     * Với $excludeUnavailableBooking=false (SP7003/SP7005): giữ bill RM No-Show đã post theo RC-5 (sp_023).
+     */
+    private function filteredAuditBillsQuery(string $dateStr, bool $excludeUnavailableBooking = false)
+    {
+        $query = DB::table('service_bills as sb')
+            ->leftJoin('booking_rooms as br', 'br.id', '=', DB::raw("COALESCE(NULLIF(NULLIF(TRIM(COALESCE(sb.RentalRoomId1, '')), ''), '0'), NULLIF(NULLIF(TRIM(COALESCE(sb.RentalRoomId2, '')), ''), '0'))"))
+            ->leftJoin('bookings as b', 'b.id', '=', DB::raw('COALESCE(br.booking_id, NULLIF(sb.RegisterId1, 0), NULLIF(sb.RegisterID2, 0))'))
+            ->leftJoin('rooms as r', 'r.room_number', '=', 'br.room_number')
+            ->whereDate('sb.Date', $dateStr)
+            ->where('sb.DepartmentId', 'FO')
+            ->whereRaw('COALESCE(sb.Edit, 0) = 0')
+            ->whereRaw('COALESCE(sb.Status, 0) <> 3')
+            ->where(static function ($q): void {
+                $q->whereNull('b.id')->orWhere(static function ($valid): void {
+                    $valid->whereNull('b.deleted_at')
+                        ->whereRaw('COALESCE(b.status, 0) <> 3')
+                        ->whereRaw('COALESCE(b.is_service_only, 0) = 0');
+                });
+            })
+            ->where(static function ($q): void {
+                $q->whereNull('r.is_internal')->orWhere('r.is_internal', 0);
+            })
+            ->where(static function ($q): void {
+                $q->whereNull('br.room_number')
+                    ->orWhere('br.room_number', '')
+                    ->orWhere('br.room_number', 'not like', '0%');
+            });
+
+        if ($excludeUnavailableBooking) {
+            $query->leftJoin('registration_statuses as rs', 'rs.booking_status_id', '=', 'b.registration_status_id')
+                ->leftJoin('registration_statuses as rs_legacy', static function ($join): void {
+                    $join->on('rs_legacy.id', '=', 'b.registration_status_id')->whereNull('rs.id');
+                })
+                ->where(static function ($q): void {
+                    $q->whereNull('b.id')->orWhereRaw('COALESCE(b.status, 0) <> 4');
+                })
+                ->whereRaw('COALESCE(rs.is_availability, rs_legacy.is_availability, 1) = 1');
+        }
+
+        return $query;
+    }
+
+    /**
+     * Truy vấn BookingRoom lưu trú thật có tính khả dụng (loại phòng nội bộ, phòng 0%, booking xóa/hủy/no-show/chưa chắc chắn).
+     * Tương thích cả DB thật và SQLite test khi bảng registration_statuses trống (mặc định khả dụng = 1).
+     */
+    private function stayAvailableRoomsQuery()
+    {
+        return BookingRoom::query()
+            ->stayOnly()
+            ->whereHas('booking', static function ($b): void {
+                $b->whereNull('deleted_at')
+                    ->whereNotIn('status', [Booking::STATUS_DELETED, Booking::STATUS_NO_SHOW])
+                    ->where(static function ($svc): void {
+                        $svc->whereNull('is_service_only')->orWhere('is_service_only', 0);
+                    })
+                    ->whereRaw(
+                        'COALESCE('
+                        . '(SELECT rs1.is_availability FROM registration_statuses rs1 WHERE rs1.booking_status_id = bookings.registration_status_id LIMIT 1), '
+                        . '(SELECT rs2.is_availability FROM registration_statuses rs2 WHERE rs2.id = bookings.registration_status_id LIMIT 1), '
+                        . '1) = 1'
+                    );
+            });
+    }
+
+    /**
      * SP7000: Năng suất công ty/đại lý theo ngày (Agency Productivity)
      */
     public function captureAgencyProductivity(Carbon $closingDate, NightAuditRun $run): int
@@ -107,11 +177,16 @@ class NightAuditSnapshotService
 
         $hotelRAV = max(1, $totalPhysicalRooms - $totalOOO);
 
-        // 2. Lấy bills tiền phòng và dịch vụ cho ngày đóng
-        $bills = ServiceBill::whereDate('Date', $dateStr)
-            ->where('DepartmentId', 'FO')
-            ->where('Edit', 0)
-            ->get();
+        // 2. Lấy bills tiền phòng và dịch vụ hợp lệ cho ngày đóng
+        $bills = $this->filteredAuditBillsQuery($dateStr, true)
+            ->get([
+                'sb.Ma', 'sb.ServiceId', 'sb.Amount', 'sb.RegisterId1', 'sb.RegisterID2',
+                'sb.CompanyId1', 'sb.CompanyId2', 'sb.RentalRoomId1', 'sb.RentalRoomId2', 'sb.Username',
+                'b.id as resolved_booking_id', 'b.company_id as booking_company_id',
+                'b.market_id as booking_market_id', 'b.customer_source_id as booking_source_id',
+                'b.sales_person as booking_sales_person',
+                'br.id as resolved_room_id', 'r.area as room_area',
+            ]);
 
         $billIds = $bills->pluck('Ma');
         $roomNightBills = RoomNightBill::whereIn('bill_id', $billIds)->get()->keyBy('bill_id');
@@ -119,6 +194,10 @@ class NightAuditSnapshotService
             ->onlySupplementalRoomCharge()
             ->pluck('Ma')
             ->flip();
+        $companyNames = Company::whereIn(
+            'id',
+            $bills->map(fn ($b) => $b->CompanyId1 ?: ($b->booking_company_id ?: $b->CompanyId2))->filter()->unique()->values()
+        )->pluck('name', 'id');
 
         $groups = [];
         $totalHotelRevenue = 0.0;
@@ -128,21 +207,15 @@ class NightAuditSnapshotService
             $serviceId = strtoupper((string) $bill->ServiceId);
             $amount = (float) $bill->Amount;
 
-            $booking = $bill->RegisterId1 ? Booking::find($bill->RegisterId1) : null;
-            $companyId = $bill->CompanyId1 ?: ($booking?->company_id ?: 0);
-            $companyName = 'Khách lẻ';
-            if ($companyId > 0) {
-                $comp = Company::find($companyId);
-                if ($comp) {
-                    $companyName = $comp->name;
-                }
-            }
+            $companyId = (int) ($bill->CompanyId1 ?: ($bill->booking_company_id ?: ($bill->CompanyId2 ?: 0)));
+            $companyName = ($companyId > 0 && isset($companyNames[$companyId]))
+                ? (string) $companyNames[$companyId]
+                : 'Khách lẻ';
 
-            $bookingRoom = $bill->RentalRoomId1 ? BookingRoom::find($bill->RentalRoomId1) : null;
-            $marketSegment = (string) ($booking?->market_segment_id ?: '1');
-            $sourceCode = (string) ($booking?->customer_source_code ?: '');
-            $userSale = (string) ($booking?->sales_person ?: $bill->CreatedUser ?: '');
-            $areaId = '1';
+            $marketSegment = (string) ($bill->booking_market_id ?: '1');
+            $sourceCode = (string) ($bill->booking_source_id ?: '');
+            $userSale = (string) ($bill->booking_sales_person ?: ($bill->Username ?: ''));
+            $areaId = (string) ($bill->room_area ?: '1');
 
             $groupKey = "{$companyId}_{$marketSegment}_{$sourceCode}_{$userSale}_{$areaId}";
 
@@ -173,24 +246,23 @@ class NightAuditSnapshotService
                 $groups[$groupKey]['total_revenue'] += $amount;
                 $totalHotelRevenue += $amount;
 
-                // Bill bổ sung tiền phòng chỉ cộng doanh thu, không tính khách/FOC/HU.
-                if ($rnb && !$supplementalBillIds->has($bill->Ma)) {
-                    if ($rnb->is_room_night) {
-                        $groups[$groupKey]['room_nights']++;
-                    }
+                // Bill bổ sung tiền phòng hoặc không phải đêm phòng (is_room_night=0) chỉ cộng doanh thu, không tính đêm/khách/FOC/HU.
+                if ($rnb && $rnb->is_room_night && !$supplementalBillIds->has($bill->Ma)) {
+                    $groups[$groupKey]['room_nights']++;
                     $groups[$groupKey]['guest_nights'] += (int) $rnb->adult;
                     $groups[$groupKey]['num_of_guests'] += (int) $rnb->adult;
 
                     $rateCode = strtoupper((string) ($rnb->rate_code ?: ''));
-                    if ($rateCode === 'HU') {
+                    if ($rateCode === 'HU' || str_starts_with($rateCode, 'HU')) {
                         $groups[$groupKey]['house_use']++;
                     } elseif (str_starts_with($rateCode, 'FOC') || (float) $rnb->rate === 0.0) {
                         $groups[$groupKey]['foc']++;
                     }
                 }
 
-                if ($bill->RentalRoomId1 && !in_array($bill->RentalRoomId1, $groups[$groupKey]['room_ids'], true)) {
-                    $groups[$groupKey]['room_ids'][] = $bill->RentalRoomId1;
+                $roomRef = $bill->resolved_room_id ?: $bill->RentalRoomId1;
+                if ($roomRef && !in_array($roomRef, $groups[$groupKey]['room_ids'], true)) {
+                    $groups[$groupKey]['room_ids'][] = $roomRef;
                     $groups[$groupKey]['num_of_rooms']++;
                 }
             } elseif ($serviceId === 'EB') {
@@ -214,7 +286,7 @@ class NightAuditSnapshotService
             $rn = $g['room_nights'];
             $hu = $g['house_use'];
 
-            $g['revenue_per_room_night'] = $hotelRAV > 0 ? round(($rn / $hotelRAV) * 100, 4) : 0;
+            $g['revenue_per_room_night'] = $rn > 0 ? round($rev / $rn, 4) : 0;
             $g['revenue_percent'] = $totalHotelRevenue > 0 ? round(($rev / $totalHotelRevenue) * 100, 4) : 0;
             $g['average_revenue'] = ($rn - $hu) > 0 ? round($rev / ($rn - $hu), 4) : 0;
             $g['rav'] = $hotelRAV;
@@ -446,7 +518,9 @@ class NightAuditSnapshotService
                 && ! $supplementalBillIds->has((int) $bill->bill_id);
             if ($isRoomNight) {
                 $group['room_night']++;
-                $guests = (int) ($bill->rnb_adult ?? $bill->booking_room_adults ?? 0) + (int) ($bill->rnb_child ?? $bill->booking_room_children ?? 0);
+                $guests = (int) ($bill->rnb_adult ?? $bill->booking_room_adults ?? 0)
+                    + (int) ($bill->rnb_child ?? $bill->booking_room_children ?? 0)
+                    + (int) ($bill->booking_room_babies ?? 0);
                 $group['guest_night'] += $guests;
                 $group['adult_night'] += (int) ($bill->rnb_adult ?? $bill->booking_room_adults ?? 0);
                 $group['child_night'] += (int) ($bill->rnb_child ?? $bill->booking_room_children ?? 0) + (int) ($bill->booking_room_babies ?? 0);
@@ -513,10 +587,10 @@ class NightAuditSnapshotService
         // Xóa snapshot cũ cùng ngày nếu rerun trong transaction
         NightAuditInhouseSnapshot::whereDate('snapshot_date', $dateStr)->delete();
 
-        // Khách & phòng đang ở tại ngày đóng (status = 1, arrival_date <= closingDate, departure_date >= closingDate)
-        $inhouseRooms = BookingRoom::with(['booking.company', 'roomClass', 'room.roomForm', 'guests.guest'])
+        // Khách & phòng đang ở tại ngày đóng (loại phòng nội bộ, phòng 0%, booking xóa/hủy/no-show/chưa chắc chắn)
+        $inhouseRooms = $this->stayAvailableRoomsQuery()
+            ->with(['booking.company', 'roomClass', 'room.roomForm', 'guests.guest'])
             ->where('status', BookingRoom::STATUS_CHECKED_IN)
-            ->where('status', '!=', BookingRoom::STATUS_MOVED)
             ->whereDate('arrival_date', '<=', $dateStr)
             ->whereDate('departure_date', '>=', $dateStr)
             ->get();
@@ -530,6 +604,11 @@ class NightAuditSnapshotService
         }
 
         $records = [];
+        $excludedGuestStatuses = [
+            BookingRoomGuest::STATUS_CANCELLED,
+            BookingRoomGuest::STATUS_NOSHOW,
+            BookingRoomGuest::STATUS_MOVED,
+        ];
 
         foreach ($inhouseRooms as $br) {
             $booking = $br->booking;
@@ -537,7 +616,18 @@ class NightAuditSnapshotService
             $roomClass = $br->roomClass;
             $roomForm = $br->room?->roomForm;
 
-            $guestEntries = $br->guests;
+            // Chỉ chụp khách đang lưu trú tại ngày đóng (loại khách hủy/no-show/chuyển và khách đã checkout <= ngày đóng).
+            $guestEntries = $br->guests->filter(static function (BookingRoomGuest $brg) use ($excludedGuestStatuses, $dateStr): bool {
+                $st = (int) $brg->status;
+                if (in_array($st, $excludedGuestStatuses, true)) {
+                    return false;
+                }
+                if ($st === BookingRoomGuest::STATUS_CHECKED_OUT) {
+                    $coDate = $brg->actual_checkout_date?->toDateString();
+                    return $coDate !== null && $coDate > $dateStr;
+                }
+                return true;
+            });
             if ($guestEntries->isEmpty()) {
                 // Nếu phòng chưa có guest entry cụ thể, lưu 1 bản ghi đại diện
                 $records[] = [
@@ -589,12 +679,12 @@ class NightAuditSnapshotService
                     'company_id'         => $booking?->company_id,
                     'group_status'       => 0,
                     'orders'             => 0,
-                    'house_use'          => strtoupper((string)$br->rate_code) === 'HU' ? 1 : 0,
+                    'house_use'          => str_starts_with(strtoupper((string)$br->rate_code), 'HU') ? 1 : 0,
                     'pack3'              => null,
                     'guest_type'         => 6,
                     'day_use'            => (int) ($br->is_day_use ?? 0),
                     'baby_cot'           => (int) ($br->baby_cot_qty ?? 0),
-                    'gender'             => 0,
+                    'gender'             => 1,
                     'created_at'         => now(),
                     'updated_at'         => now(),
                 ];
@@ -603,6 +693,12 @@ class NightAuditSnapshotService
                     $g = $brg->guest;
                     $natCode = $g?->nationality_code;
                     $natName = $natCode ? ($natMap[$natCode] ?? $natCode) : null;
+                    $resolvedGuestType = ($g !== null && is_numeric($g->guest_type) && (int) $g->guest_type > 0)
+                        ? (int) $g->guest_type
+                        : 6;
+                    $resolvedGender = ($g !== null && $g->gender !== null && $g->gender !== '')
+                        ? (int) $g->gender
+                        : 1;
                     $records[] = [
                         'night_audit_run_id' => $run->id,
                         'snapshot_date'      => $dateStr,
@@ -652,12 +748,12 @@ class NightAuditSnapshotService
                         'company_id'         => $booking?->company_id,
                         'group_status'       => 0,
                         'orders'             => 0,
-                        'house_use'          => strtoupper((string)$br->rate_code) === 'HU' ? 1 : 0,
+                        'house_use'          => str_starts_with(strtoupper((string)$br->rate_code), 'HU') ? 1 : 0,
                         'pack3'              => null,
-                        'guest_type'         => 6,
+                        'guest_type'         => $resolvedGuestType,
                         'day_use'            => (int) ($br->is_day_use ?? 0),
                         'baby_cot'           => (int) ($br->baby_cot_qty ?? 0),
-                        'gender'             => (int) ($g?->gender ?? 0),
+                        'gender'             => $resolvedGender,
                         'created_at'         => now(),
                         'updated_at'         => now(),
                     ];
@@ -686,27 +782,27 @@ class NightAuditSnapshotService
         // Xóa snapshot cũ cùng ngày nếu rerun trong transaction
         NightAuditRoomSalesForecastSnapshot::whereDate('snapshot_date', $dateStr)->delete();
 
-        // 1. Departures on closingDate
-        $depRooms = BookingRoom::whereDate('departure_date', $dateStr)
+        // 1. Departures on closingDate (loại phòng nội bộ, phòng 0%, booking xóa/hủy/no-show/chưa chắc chắn)
+        $depRooms = $this->stayAvailableRoomsQuery()
+            ->whereDate('departure_date', $dateStr)
             ->whereIn('status', [BookingRoom::STATUS_CHECKED_IN, BookingRoom::STATUS_CHECKED_OUT])
-            ->where('status', '!=', BookingRoom::STATUS_MOVED)
             ->get();
         $depRoomsCount = $depRooms->count();
         $depAdult = (int) $depRooms->sum('adults');
         $depChild = (int) $depRooms->sum('children_qty');
 
-        // 2. Arrivals on closingDate
-        $arrRooms = BookingRoom::whereDate('arrival_date', $dateStr)
-            ->whereIn('status', [BookingRoom::STATUS_BOOKED, BookingRoom::STATUS_CHECKED_IN])
-            ->where('status', '!=', BookingRoom::STATUS_MOVED)
+        // 2. Arrivals on closingDate (gồm cả phòng đến và trả trong ngày STATUS_CHECKED_OUT)
+        $arrRooms = $this->stayAvailableRoomsQuery()
+            ->whereDate('arrival_date', $dateStr)
+            ->whereIn('status', [BookingRoom::STATUS_BOOKED, BookingRoom::STATUS_CHECKED_IN, BookingRoom::STATUS_CHECKED_OUT])
             ->get();
         $arrRoomsCount = $arrRooms->count();
         $arrAdult = (int) $arrRooms->sum('adults');
         $arrChild = (int) $arrRooms->sum('children_qty');
 
         // 3. In-house on closingDate
-        $inhouseRooms = BookingRoom::where('status', BookingRoom::STATUS_CHECKED_IN)
-            ->where('status', '!=', BookingRoom::STATUS_MOVED)
+        $inhouseRooms = $this->stayAvailableRoomsQuery()
+            ->where('status', BookingRoom::STATUS_CHECKED_IN)
             ->whereDate('arrival_date', '<=', $dateStr)
             ->whereDate('departure_date', '>=', $dateStr)
             ->get();
@@ -714,33 +810,30 @@ class NightAuditSnapshotService
         $occAdult = (int) $inhouseRooms->sum('adults');
         $occChild = (int) $inhouseRooms->sum('children_qty');
 
-        $houseUse = $inhouseRooms->filter(fn ($r) => strtoupper((string)$r->rate_code) === 'HU')->count();
-        $focAll = $inhouseRooms->filter(fn ($r) => str_starts_with(strtoupper((string)$r->rate_code), 'FOC') || (float)$r->rate === 0.0)->count();
-        $foc = $inhouseRooms->filter(fn ($r) => strtoupper((string)$r->rate_code) === 'FOC')->count();
-        $focOwner = $inhouseRooms->filter(fn ($r) => strtoupper((string)$r->rate_code) === 'FOC_OWNER' || strtoupper((string)$r->rate_code) === 'FOCOWNER')->count();
+        // Tách rạch ròi HU khỏi FOC để không cộng trùng (house_use + foc_all <= occ_rooms).
+        $isHu = static fn ($r): bool => str_starts_with(strtoupper((string) $r->rate_code), 'HU');
+        $houseUse = $inhouseRooms->filter($isHu)->count();
+        $nonHuRooms = $inhouseRooms->reject($isHu);
+        $focAll = $nonHuRooms->filter(fn ($r) => str_starts_with(strtoupper((string) $r->rate_code), 'FOC') || (float) $r->rate === 0.0)->count();
+        $foc = $nonHuRooms->filter(fn ($r) => strtoupper((string) $r->rate_code) === 'FOC')->count();
+        $focOwner = $nonHuRooms->filter(fn ($r) => strtoupper((string) $r->rate_code) === 'FOC_OWNER' || strtoupper((string) $r->rate_code) === 'FOCOWNER')->count();
 
         $roomSales = max(0, $occRooms - $houseUse);
         $extraBed = (int) $inhouseRooms->sum('extra_bed_qty');
         $babyCot = (int) $inhouseRooms->sum('baby_cot_qty');
 
-        // 4. Doanh thu RM, EB, ER từ ServiceBill đã post
-        $rmBills = ServiceBill::whereDate('Date', $dateStr)
-            ->where('DepartmentId', 'FO')
-            ->where('ServiceId', 'RM')
-            ->where('Edit', 0)
-            ->sum('Amount');
+        // 4. Doanh thu RM, EB, ER từ ServiceBill đã post (loại Status=3, nội bộ, 0%, booking xóa/hủy; giữ RM No-Show đã post theo RC-5)
+        $rmBills = (float) $this->filteredAuditBillsQuery($dateStr, false)
+            ->where('sb.ServiceId', 'RM')
+            ->sum('sb.Amount');
 
-        $ebBills = ServiceBill::whereDate('Date', $dateStr)
-            ->where('DepartmentId', 'FO')
-            ->where('ServiceId', 'EB')
-            ->where('Edit', 0)
-            ->sum('Amount');
+        $ebBills = (float) $this->filteredAuditBillsQuery($dateStr, false)
+            ->where('sb.ServiceId', 'EB')
+            ->sum('sb.Amount');
 
-        $erBills = ServiceBill::whereDate('Date', $dateStr)
-            ->where('DepartmentId', 'FO')
-            ->where('ServiceId', 'ER')
-            ->where('Edit', 0)
-            ->sum('Amount');
+        $erBills = (float) $this->filteredAuditBillsQuery($dateStr, false)
+            ->where('sb.ServiceId', 'ER')
+            ->sum('sb.Amount');
 
         $totalRevenue = (float) $rmBills + (float) $ebBills + (float) $erBills;
 
@@ -807,14 +900,18 @@ class NightAuditSnapshotService
         // Lấy tất cả room classes
         $roomClasses = RoomClass::all();
 
-        // Lấy toàn bộ bills RM và RNB cho ngày đóng
-        $bills = ServiceBill::whereDate('Date', $dateStr)
-            ->where('DepartmentId', 'FO')
-            ->where('ServiceId', 'RM')
-            ->where('Edit', 0)
-            ->get();
+        // Lấy toàn bộ bills RM hợp lệ (cùng bộ lọc SP7003) và RNB cho ngày đóng
+        $bills = $this->filteredAuditBillsQuery($dateStr, false)
+            ->where('sb.ServiceId', 'RM')
+            ->get([
+                'sb.Ma', 'sb.Amount', 'br.room_class_id as booking_room_class_id',
+            ]);
         $billIds = $bills->pluck('Ma');
-        $rnbs = RoomNightBill::whereIn('bill_id', $billIds)->get();
+        $rnbs = RoomNightBill::whereIn('bill_id', $billIds)->get()->keyBy('bill_id');
+        $supplementalBillIds = ServiceBill::whereIn('Ma', $billIds)
+            ->onlySupplementalRoomCharge()
+            ->pluck('Ma')
+            ->flip();
 
         $totalHotelRevenue = (float) $bills->sum('Amount');
         $records = [];
@@ -836,12 +933,17 @@ class NightAuditSnapshotService
 
             $available = max(0, $inventory - $ooo);
 
-            // Số đêm (room-nights) và doanh thu của loại phòng này
-            $classRnbs = $rnbs->filter(fn ($rnb) => (string)$rnb->room_type_id === (string)$rc->id && (int)$rnb->is_room_night === 1);
-            $noOfNight = $classRnbs->count();
-
-            $classBillIds = $classRnbs->pluck('bill_id');
-            $classBills = $bills->whereIn('Ma', $classBillIds);
+            // Số đêm (room-nights) chỉ đếm is_room_night=1 (không tính bill phụ thu/bổ sung);
+            // Doanh thu theo loại phòng cộng cả Day-Use/phụ thu RM thuộc hạng phòng đó (khớp legacy sp_245.sql).
+            $classBills = $bills->filter(static function ($bill) use ($rnbs, $rc): bool {
+                $rnb = $rnbs->get($bill->Ma);
+                $resolvedClassId = $rnb?->room_type_id ?: $bill->booking_room_class_id;
+                return $resolvedClassId !== null && (string) $resolvedClassId === (string) $rc->id;
+            });
+            $noOfNight = $classBills->filter(static function ($bill) use ($rnbs, $supplementalBillIds): bool {
+                $rnb = $rnbs->get($bill->Ma);
+                return $rnb !== null && (int) $rnb->is_room_night === 1 && !$supplementalBillIds->has($bill->Ma);
+            })->count();
             $rev = (float) $classBills->sum('Amount');
 
             $adr = $noOfNight > 0 ? round($rev / $noOfNight, 2) : 0;
@@ -960,10 +1062,13 @@ class NightAuditSnapshotService
 
     /**
      * Xác minh tính toàn vẹn (Invariants & Totals Verification) trước khi commit.
+     * Q5: Hard-throw chỉ cho bất biến toán học/tồn kho; Soft-warn (lưu warnings + Log::warning)
+     * cho chênh lệch kế toán hợp lệ giữa các bảng snapshot (No-Show/Late-CI/Day-Use/Master RM).
      */
     public function verifyInvariants(Carbon $closingDate, NightAuditRun $run): array
     {
         $dateStr = $closingDate->toDateString();
+        $warnings = [];
 
         // 1. Kiểm tra forecast snapshot đã được ghi
         $forecast = NightAuditRoomSalesForecastSnapshot::whereDate('snapshot_date', $dateStr)
@@ -974,22 +1079,62 @@ class NightAuditSnapshotService
             throw new RuntimeException("Lỗi toàn vẹn: Không tìm thấy snapshot dự báo bán phòng cho ngày {$dateStr}.");
         }
 
-        // 2. Kiểm tra room available không âm
+        // 2. Kiểm tra bất biến toán học tồn kho (Hard-throw)
         if ($forecast->room_available < 0) {
             throw new RuntimeException("Lỗi toàn vẹn: Số lượng phòng khả dụng bị âm ({$forecast->room_available}).");
         }
+        if (((int) $forecast->house_use + (int) $forecast->foc_all) > (int) $forecast->occ_rooms) {
+            throw new RuntimeException(
+                "Lỗi toàn vẹn: Tổng HU ({$forecast->house_use}) + FOC ({$forecast->foc_all}) vượt quá tổng phòng có khách ({$forecast->occ_rooms})."
+            );
+        }
 
-        // 3. Kiểm tra tổng doanh thu RM giữa bills và forecast snapshot
-        $postedRoomRevenue = (float) ServiceBill::whereDate('Date', $dateStr)
-            ->where('DepartmentId', 'FO')
-            ->where('ServiceId', 'RM')
-            ->where('Edit', 0)
-            ->sum('Amount');
+        $roomTypeSnapshots = NightAuditRoomTypeSnapshot::whereDate('snapshot_date', $dateStr)
+            ->where('night_audit_run_id', $run->id)
+            ->get();
 
-        if (abs($postedRoomRevenue - (float)$forecast->rm) > 0.01) {
+        if ($roomTypeSnapshots->isNotEmpty()) {
+            $sumOoo = (int) $roomTypeSnapshots->sum('ooo');
+            $sumAvailable = (int) $roomTypeSnapshots->sum('room_available');
+            if ($sumOoo !== (int) $forecast->ooo_room || $sumAvailable !== (int) $forecast->room_available) {
+                throw new RuntimeException(
+                    "Lỗi toàn vẹn: Tổng tồn kho theo loại phòng (OOO={$sumOoo}, Avail={$sumAvailable}) lệch với dự báo (OOO={$forecast->ooo_room}, Avail={$forecast->room_available})."
+                );
+            }
+
+            // Soft-warn cho chênh lệch kế toán giữa SP7005 và SP7003 (vd Master RM không gắn phòng hoặc Day-Use/No-Show)
+            $sumRoomTypeRev = (float) $roomTypeSnapshots->sum('revenue');
+            if (abs($sumRoomTypeRev - (float) $forecast->rm) > 0.01) {
+                $warnings[] = "Chênh lệch doanh thu RM giữa SP7005 ({$sumRoomTypeRev}) và SP7003 ({$forecast->rm}) — thường do bill RM ở Master không gắn loại phòng.";
+            }
+            $sumRoomTypeNights = (int) $roomTypeSnapshots->sum('no_of_night');
+            if ($sumRoomTypeNights !== (int) $forecast->occ_rooms) {
+                $warnings[] = "Chênh lệch số đêm giữa SP7005 ({$sumRoomTypeNights}) và SP7003 occ_rooms ({$forecast->occ_rooms}) — có thể do Day-Use, No-Show, hoặc phòng chưa post đêm.";
+            }
+        }
+
+        // 3. Kiểm tra tổng doanh thu RM giữa bills hợp lệ và forecast snapshot (Hard-throw)
+        $postedRoomRevenue = (float) $this->filteredAuditBillsQuery($dateStr, false)
+            ->where('sb.ServiceId', 'RM')
+            ->sum('sb.Amount');
+
+        if (abs($postedRoomRevenue - (float) $forecast->rm) > 0.01) {
             throw new RuntimeException(
                 "Lỗi toàn vẹn: Doanh thu tiền phòng lệch giữa bills ({$postedRoomRevenue}) và snapshot ({$forecast->rm})."
             );
+        }
+
+        // Soft-warn đối chiếu Company Occupancy snapshot nếu có
+        $companyOccRm = (float) DB::table('night_audit_company_occupancy_snapshots')
+            ->whereDate('snapshot_date', $dateStr)
+            ->where('night_audit_run_id', $run->id)
+            ->sum('room_revenue');
+        if ($companyOccRm > 0.0 && abs($companyOccRm - (float) $forecast->rm) > 0.01) {
+            $warnings[] = "Chênh lệch doanh thu phòng giữa CompanyOccupancy ({$companyOccRm}) và SP7003 ({$forecast->rm}) — có thể do cấu hình mã doanh thu hoặc No-Show.";
+        }
+
+        if ($warnings !== []) {
+            Log::warning("NightAudit verifyInvariants warnings ({$dateStr})", ['run_id' => $run->id, 'warnings' => $warnings]);
         }
 
         return [
@@ -997,6 +1142,7 @@ class NightAuditSnapshotService
             'room_available'      => $forecast->room_available,
             'posted_room_revenue' => $postedRoomRevenue,
             'snapshot_rm_revenue' => (float) $forecast->rm,
+            'warnings'            => $warnings,
         ];
     }
 }
