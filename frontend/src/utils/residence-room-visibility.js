@@ -4,6 +4,16 @@
 // status: 0 đăng ký, 1 đang ở, 2 đã trả, 100 phòng cũ đã chuyển đi.
 // isSameDayMoved: phòng mới được chuyển tới cùng ngày với ngày đến của phòng cũ (vừa check in rồi chuyển) — hiện ở danh sách chính.
 // isStayedThenMoved: phòng mới được chuyển tới sau khi đã ở ít nhất 1 đêm ở phòng cũ.
+// Note 21/12: phòng còn đang ở nhưng một khách đã chuyển đi (100) hoặc đã trả lẻ (2) thì khách đó tính theo ngày rời
+// phòng của chính mình; khách còn ở vẫn theo phòng (actual_checkout_date của họ chỉ là ngày đi dự kiến).
+export function guestStayInRoom(room, pivot) {
+  const guestStatus = Number(pivot?.status)
+  const left = guestStatus === 100 || guestStatus === 2
+  // Giữ nguyên chuỗi ngày của API (dạng UTC): cắt chuỗi sẽ lùi một ngày theo giờ Việt Nam.
+  const departureDate = (left && pivot.actual_checkout_date) || room.departureDate
+  return { status: guestStatus === 100 ? 100 : Number(room.status), departureDate }
+}
+
 export function isResidenceRowVisible(row, targetTime, filters = {}) {
   const status = Number(row.status)
   const { arrTime, depTime } = row

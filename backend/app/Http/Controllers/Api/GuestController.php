@@ -568,6 +568,10 @@ class GuestController extends Controller
                         throw new \RuntimeException($result->getData()->message ?? 'Không thể checkout phòng.');
                     }
                 }
+                // Phòng không còn khách nào lưu trú (đã trả / chuyển hết) nhưng vẫn "đang ở": đóng luôn để Master không còn phòng treo.
+                else {
+                    app(\App\Services\StuckRoomCloser::class)->close($room);
+                }
             }
             $booking->refresh();
             app(BookingStatusSyncService::class)->sync($booking, Booking::STATUS_CHECKOUT);

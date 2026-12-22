@@ -724,11 +724,23 @@ class CheckoutBusinessRulesTest extends TestCase
         ]);
     }
 
+    public function test_note_2112_master_checkout_also_closes_a_room_stuck_with_no_guest_staying(): void
+    {
+        $this->makeStuckRoom();
+
+        $this->room->update(['departure_date' => '2026-08-04']);
+        $this->booking->update(['departure_date' => '2026-08-04']);
+
+        $this->postJson("/api/bookings/{$this->booking->id}/checkout")->assertSuccessful();
+
+        $this->assertDatabaseHas('booking_rooms', ['id' => $this->room->id, 'status' => BookingRoom::STATUS_CHECKED_OUT]);
+    }
+
     public function test_note_2112_stuck_command_dry_run_lists_but_does_not_change_data(): void
     {
         $this->makeStuckRoom();
 
-        $this->artisan('booking-rooms:close-stuck-checkin')->expectsOutputToContain('Cần đóng (dry-run): 1 phòng')->assertSuccessful();
+        $this->artisan('booking-rooms:close-stuck-checkin')->expectsOutputToContain('đi sớm 3 đêm, chưa tính tiền các đêm còn lại')->expectsOutputToContain('Cần đóng (dry-run): 1 phòng')->assertSuccessful();
 
         $this->assertDatabaseHas('booking_rooms', ['id' => $this->room->id, 'status' => BookingRoom::STATUS_CHECKED_IN]);
     }
