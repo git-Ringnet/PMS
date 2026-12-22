@@ -258,7 +258,10 @@ class GuestController extends Controller
 
         $request->validate([
             'full_name'       => 'required|string|max:200',
+            'title'           => 'nullable|string|max:20',
+            'id_type'         => 'nullable|string|max:50',
             'id_number'       => 'nullable|string|max:50',
+            'id_issue_date'   => 'nullable|date',
             'passport_number' => 'nullable|string|max:50',
             'dob'             => 'nullable|date',
             'gender'          => 'nullable|integer|in:0,1,2',
@@ -266,40 +269,74 @@ class GuestController extends Controller
             'phone'           => 'nullable|string|max:20',
             'email'           => 'nullable|email|max:150',
             'address'         => 'nullable|string|max:500',
+            'residence_type'  => 'nullable|string|max:20',
+            'guest_type'      => 'nullable|string|max:50',
             'is_primary'      => 'nullable|boolean',
             'inherit_guest_id'=> 'nullable|exists:guests,id', // Kế thừa từ khách cũ
             'avatar'          => 'nullable|string|max:255',
         ]);
 
+        $inactiveGuestStatuses = array_merge(BookingRoomGuest::LEFT_STATUSES, [BookingRoomGuest::STATUS_NOSHOW]);
+
         DB::beginTransaction();
         try {
-            // Kế thừa thông tin khách cũ
+            // 1. Tra cứu khách trước (chưa sửa hồ sơ hay xóa cờ is_primary cho đến khi xác nhận không đụng bản ghi cũ).
+            $existingGuest = null;
+            $inherited = false;
             if ($request->filled('inherit_guest_id')) {
-                $guest = \App\Models\Guest::findOrFail($request->inherit_guest_id);
-            } else {
-                // Tìm khách theo id_number hoặc passport_number để gợi ý kế thừa
-                $existingGuest = null;
-                if ($request->id_number) {
-                    $existingGuest = \App\Models\Guest::where('id_number', $request->id_number)->first();
-                } elseif ($request->passport_number) {
-                    $existingGuest = \App\Models\Guest::where('passport_number', $request->passport_number)->first();
+                $existingGuest = \App\Models\Guest::find($request->inherit_guest_id);
+                if (!$existingGuest) {
+                    DB::rollBack();
+                    return response()->json(['success' => false, 'message' => 'Không tìm thấy khách kế thừa.'], 404);
                 }
+                $inherited = true;
+            } elseif ($request->id_number) {
+                $existingGuest = \App\Models\Guest::where('id_number', $request->id_number)->first();
+            } elseif ($request->passport_number) {
+                $existingGuest = \App\Models\Guest::where('passport_number', $request->passport_number)->first();
+            }
 
-                if ($existingGuest) {
-                    // Update thông tin mới vào guest hiện có
-                    $existingGuest->update($request->only([
-                        'full_name', 'dob', 'gender', 'nationality_code', 'phone', 'email', 'address', 'avatar',
-                    ]));
-                    $guest = $existingGuest;
-                } else {
-                    $guest = \App\Models\Guest::create($request->only([
-                        'full_name', 'id_number', 'passport_number', 'dob', 'gender',
-                        'nationality_code', 'phone', 'email', 'address', 'avatar',
-                    ]));
+            $existingPivot = $existingGuest
+                ? \App\Models\BookingRoomGuest::where('booking_room_id', $roomId)
+                    ->where('guest_id', $existingGuest->id)
+                    ->first()
+                : null;
+
+            if ($existingPivot) {
+                if ((int) $existingPivot->status === BookingRoomGuest::STATUS_CHECKED_OUT) {
+                    DB::rollBack();
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Khách đã check out khỏi phòng này, vui lòng dùng khôi phục check out.',
+                    ], 422);
+                }
+                if (!in_array((int) $existingPivot->status, $inactiveGuestStatuses, true)) {
+                    DB::rollBack();
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Khách đã có trong phòng.',
+                    ], 422);
                 }
             }
 
-            // Gán vào phòng (tránh duplicate)
+            // 2. Tạo hoặc cập nhật hồ sơ khách (sau khi đã chắc chắn không đụng khách đã out / đang ở trong phòng).
+            if ($existingGuest) {
+                if (!$inherited) {
+                    $existingGuest->update($request->only([
+                        'full_name', 'title', 'id_type', 'id_issue_date', 'dob', 'gender',
+                        'nationality_code', 'phone', 'email', 'address', 'residence_type', 'guest_type', 'avatar',
+                    ]));
+                }
+                $guest = $existingGuest;
+            } else {
+                $guest = \App\Models\Guest::create($request->only([
+                    'full_name', 'title', 'id_type', 'id_number', 'id_issue_date', 'passport_number',
+                    'dob', 'gender', 'nationality_code', 'phone', 'email', 'address',
+                    'residence_type', 'guest_type', 'avatar',
+                ]));
+            }
+
+            // 3. Gán vào phòng (hoặc kích hoạt lại bản ghi hủy/no-show/đã chuyển trước đó)
             // Dòng 538: phòng đang ở (status=1) lấy NGÀY HỆ THỐNG (không phải ngày thực tế của máy) và giờ hiện tại;
             // phòng chưa check-in (status=0) dùng arrival_date của phòng, chưa có giờ đến thực tế.
             $isInhouseRoom = (int) $room->status === \App\Models\BookingRoom::STATUS_CHECKED_IN;
@@ -307,23 +344,51 @@ class GuestController extends Controller
                 ? app(\App\Services\RoomAvailabilityService::class)->getSystemDate()->toDateString()
                 : $room->arrival_date->toDateString();
 
-            $pivot = \App\Models\BookingRoomGuest::firstOrCreate(
-                ['booking_room_id' => $roomId, 'guest_id' => $guest->id],
-                [
-                    'is_primary'          => $request->is_primary ?? false,
-                    'status'              => $room->status,
-                    'actual_arrival_date' => $actualArrival,
-                    'actual_arrival_time' => $isInhouseRoom ? now()->format('H:i:s') : null,
-                    'checkin_by'          => Auth::user()?->username ?? 'system',
-                    'breakfast'           => $room->breakfast,
-                ]
-            );
+            $wantPrimary = $request->boolean('is_primary', false);
+            $hasActivePrimary = \App\Models\BookingRoomGuest::where('booking_room_id', $roomId)
+                ->where('is_primary', true)
+                ->whereNotIn('status', $inactiveGuestStatuses)
+                ->exists();
+            $assignPrimary = $wantPrimary || !$hasActivePrimary;
 
-            // Cập nhật lại số lượng adults trên booking_rooms
-            $room->update(['adults' => max(1, $room->guests()->count())]);
+            if ($assignPrimary) {
+                \App\Models\BookingRoomGuest::where('booking_room_id', $roomId)
+                    ->where('is_primary', true)
+                    ->update(['is_primary' => false]);
+            }
+
+            $pivotAttrs = [
+                'is_primary'           => $assignPrimary,
+                'status'               => $room->status,
+                'actual_arrival_date'  => $actualArrival,
+                'actual_arrival_time'  => $isInhouseRoom ? now()->format('H:i:s') : null,
+                'actual_checkout_date' => $room->departure_date?->toDateString(),
+                'actual_checkout_time' => \App\Support\StandardStayTimes::checkOut(),
+                'checkin_by'           => Auth::user()?->username ?? 'system',
+                'checkout_by'          => null,
+                'breakfast'            => $room->breakfast,
+            ];
+
+            if ($existingPivot) {
+                $existingPivot->update($pivotAttrs);
+                $pivot = $existingPivot->fresh();
+            } else {
+                $pivot = \App\Models\BookingRoomGuest::create(array_merge([
+                    'booking_room_id' => $roomId,
+                    'guest_id'        => $guest->id,
+                ], $pivotAttrs));
+            }
+
+            // Cập nhật lại số lượng adults trên booking_rooms (chỉ tính khách đang lưu trú/đang đặt, bỏ khách đã out/hủy/chuyển/no-show).
+            // Với phòng chưa check-in (STATUS_BOOKED), giữ số khách dự kiến đã đặt nếu lớn hơn số hồ sơ khách đã nhập.
+            $activeAdultsCount = $room->guests()->whereNotIn('status', $inactiveGuestStatuses)->count();
+            $nextAdults = $isInhouseRoom
+                ? max(1, $activeAdultsCount)
+                : max(1, (int) $room->adults, $activeAdultsCount);
+            $room->update(['adults' => $nextAdults]);
 
             DB::commit();
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollBack();
             return response()->json(['success' => false, 'message' => 'Lỗi: ' . $e->getMessage()], 500);
         }
@@ -357,35 +422,107 @@ class GuestController extends Controller
     // TODO: Tích hợp thêm nút "Checkout riêng" trên giao diện UI (tab Danh sách khách của phòng) sau.
     public function checkoutGuest(Request $request, $roomId, $guestId)
     {
-        $room = BookingRoom::with('booking')->findOrFail($roomId);
+        $inactiveGuestStatuses = array_merge(BookingRoomGuest::LEFT_STATUSES, [BookingRoomGuest::STATUS_NOSHOW]);
+        $isFullRoomCheckout = false;
+        $room = null;
+        $pivot = null;
 
-        if ($room->isVirtual()) {
-            return response()->json(['success' => false, 'code' => 'virtual_room', 'message' => 'Phòng ảo chỉ dùng làm folio dịch vụ, không hỗ trợ checkout khách lưu trú.'], 422);
+        $txResponse = DB::transaction(function () use ($request, $roomId, $guestId, $inactiveGuestStatuses, &$isFullRoomCheckout, &$room, &$pivot) {
+            $room = BookingRoom::with('booking')->lockForUpdate()->findOrFail($roomId);
+
+            if ($room->isVirtual()) {
+                return response()->json(['success' => false, 'code' => 'virtual_room', 'message' => 'Phòng ảo chỉ dùng làm folio dịch vụ, không hỗ trợ checkout khách lưu trú.'], 422);
+            }
+
+            $pivot = BookingRoomGuest::where('booking_room_id', $roomId)
+                ->where('guest_id', $guestId)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ((int) $pivot->status === BookingRoomGuest::STATUS_CHECKED_OUT) {
+                return response()->json(['success' => false, 'message' => 'Khách đã checkout rồi.'], 422);
+            }
+            if ((int) $pivot->status === BookingRoomGuest::STATUS_CANCELLED) {
+                return response()->json(['success' => false, 'message' => 'Khách đã bị hủy.'], 422);
+            }
+            if ((int) $pivot->status === BookingRoomGuest::STATUS_MOVED) {
+                return response()->json(['success' => false, 'message' => 'Khách đã chuyển sang phòng khác.'], 422);
+            }
+            if ((int) $pivot->status === BookingRoomGuest::STATUS_NOSHOW) {
+                return response()->json(['success' => false, 'message' => 'Khách đã ở trạng thái No-show.'], 422);
+            }
+            if ((int) $room->status !== BookingRoom::STATUS_CHECKED_IN) {
+                return response()->json(['success' => false, 'message' => 'Chỉ có thể checkout khách đang lưu trú (đã nhận phòng).'], 422);
+            }
+
+            $activeGuestIds = $room->guests()
+                ->whereNotIn('status', $inactiveGuestStatuses)
+                ->pluck('guest_id')
+                ->map(fn ($id) => (string) $id);
+            $isFullRoomCheckout = $activeGuestIds->diff([(string) $guestId])->isEmpty();
+
+            if ($isFullRoomCheckout) {
+                $eligibility = $this->validateFullCheckout($room, false, $request->boolean('skip_remaining_room_charge', false));
+                if ($eligibility) {
+                    return response()->json([
+                        'success' => false,
+                        'code' => $eligibility['code'],
+                        'message' => $eligibility['message'],
+                        'data' => $eligibility['data'] ?? null,
+                    ], 422);
+                }
+            } else {
+                $unpaidGuestNames = $this->unpaidGuestNames($room, collect([(string) $guestId]));
+                if ($unpaidGuestNames) {
+                    return response()->json([
+                        'success' => false,
+                        'code' => 'unpaid_guest_bill',
+                        'message' => 'Khách ' . implode(', ', $unpaidGuestNames) . ' còn dịch vụ chưa thanh toán, không thể check out.',
+                    ], 422);
+                }
+            }
+
+            // Dùng wrap=true (SAVEPOINT trong transaction cha) để mọi thay đổi trong checkoutScope tự rollback nếu phát sinh lỗi 422.
+            $scopeResponse = $this->checkoutScope($room, collect([(string) $guestId]), true, $isFullRoomCheckout);
+            if (!($scopeResponse->getData()->success ?? false)) {
+                return $scopeResponse;
+            }
+
+            if ($isFullRoomCheckout) {
+                $booking = $room->booking()->first();
+                $fallbackStatus = null;
+                if ($booking) {
+                    $hasActiveRooms = $booking->bookingRooms()
+                        ->stayOnly()
+                        ->whereIn('status', [BookingRoom::STATUS_BOOKED, BookingRoom::STATUS_CHECKED_IN])
+                        ->exists();
+                    if (!$hasActiveRooms) {
+                        $fallbackStatus = $this->hasUnpaidMasterBills($booking)
+                            ? Booking::STATUS_CHECKIN
+                            : Booking::STATUS_CHECKOUT;
+                    }
+                    app(BookingStatusSyncService::class)->sync($booking, $fallbackStatus);
+                }
+            } else {
+                app(BookingStatusSyncService::class)->sync($room->booking_id);
+            }
+
+            return null;
+        });
+
+        if ($txResponse !== null) {
+            return $txResponse;
         }
 
-        $pivot = BookingRoomGuest::where('booking_room_id', $roomId)
-            ->where('guest_id', $guestId)
-            ->firstOrFail();
-
-        if ($pivot->status === BookingRoomGuest::STATUS_CHECKED_OUT) {
-            return response()->json(['success' => false, 'message' => 'Khách đã checkout rồi.'], 422);
+        if ($isFullRoomCheckout) {
+            try {
+                \App\Services\ActivityLogService::logCheckOut($room->booking_id, [$room->fresh()], $request);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Log room checkout error: ' . $e->getMessage());
+            }
+        } else {
+            \App\Services\ActivityLogService::logGuestCheckOut($room, $this->guestNames([$guestId]), false, $request);
         }
-        if ($pivot->status === BookingRoomGuest::STATUS_CANCELLED) {
-            return response()->json(['success' => false, 'message' => 'Khách đã bị hủy.'], 422);
-        }
-
-        $avService = app(\App\Services\RoomAvailabilityService::class);
-        $systemDate = $avService->getSystemDate();
-
-        $pivot->update([
-            'status'               => BookingRoomGuest::STATUS_CHECKED_OUT,
-            'actual_checkout_date' => $systemDate->toDateString(),
-            'actual_checkout_time' => now()->format('H:i:s'),
-            'checkout_by'          => Auth::user()?->username ?? 'system',
-        ]);
-
-        app(BookingStatusSyncService::class)->sync($room->booking_id);
-        \App\Services\ActivityLogService::logGuestCheckOut($room, $this->guestNames([$guestId]), false, $request);
 
         return response()->json([
             'success' => true,
@@ -398,43 +535,59 @@ class GuestController extends Controller
     public function checkoutRoom(Request $request, $roomId)
     {
         $data = $request->validate(['guest_ids' => 'required|array|min:1', 'guest_ids.*' => 'string|max:50', 'skip_remaining_room_charge' => 'nullable|boolean']);
-        $room = BookingRoom::with('booking')->findOrFail($roomId);
-        if ($room->isVirtual()) {
-            return response()->json(['success' => false, 'code' => 'virtual_room', 'message' => 'Phòng ảo chỉ dùng làm folio dịch vụ, không hỗ trợ checkout phòng.'], 422);
-        }
         $guestIds = collect($data['guest_ids']);
-        $activeGuestIds = $room->guests()->whereNotIn('status', BookingRoomGuest::LEFT_STATUSES)->pluck('guest_id');
-        $isFullRoomCheckout = $activeGuestIds->diff($guestIds)->isEmpty();
-        if ($isFullRoomCheckout) {
-            $eligibility = $this->validateFullCheckout($room, false, (bool) ($data['skip_remaining_room_charge'] ?? false));
-            if ($eligibility) return response()->json(['success' => false, 'code' => $eligibility['code'], 'message' => $eligibility['message'], 'data' => $eligibility['data'] ?? null], 422);
-        } else {
-            // Dòng 546: check out lẻ khách còn dịch vụ chưa thanh toán thì cảnh báo, không cho out.
-            $unpaidGuestNames = $this->unpaidGuestNames($room, $guestIds);
-            if ($unpaidGuestNames) {
-                return response()->json(['success' => false, 'code' => 'unpaid_guest_bill', 'message' => 'Khách ' . implode(', ', $unpaidGuestNames) . ' còn dịch vụ chưa thanh toán, không thể check out.'], 422);
+        $inactiveGuestStatuses = array_merge(BookingRoomGuest::LEFT_STATUSES, [BookingRoomGuest::STATUS_NOSHOW]);
+        $isFullRoomCheckout = false;
+        $leavingGuestIds = collect();
+        $room = null;
+
+        $response = DB::transaction(function () use ($data, $roomId, $guestIds, $inactiveGuestStatuses, &$isFullRoomCheckout, &$leavingGuestIds, &$room) {
+            $room = BookingRoom::with('booking')->lockForUpdate()->findOrFail($roomId);
+            if ($room->isVirtual()) {
+                return response()->json(['success' => false, 'code' => 'virtual_room', 'message' => 'Phòng ảo chỉ dùng làm folio dịch vụ, không hỗ trợ checkout phòng.'], 422);
             }
-        }
-        $leavingGuestIds = $activeGuestIds->intersect($guestIds)->values();
-        $response = $this->checkoutScope($room, $guestIds, true, $isFullRoomCheckout);
-        if (!$isFullRoomCheckout && $response->getData()->success && $leavingGuestIds->isNotEmpty()) {
+            $activeGuestIds = $room->guests()->whereNotIn('status', $inactiveGuestStatuses)->pluck('guest_id');
+            $isFullRoomCheckout = $activeGuestIds->diff($guestIds)->isEmpty();
+            if ($isFullRoomCheckout) {
+                $eligibility = $this->validateFullCheckout($room, false, (bool) ($data['skip_remaining_room_charge'] ?? false));
+                if ($eligibility) {
+                    return response()->json(['success' => false, 'code' => $eligibility['code'], 'message' => $eligibility['message'], 'data' => $eligibility['data'] ?? null], 422);
+                }
+            } else {
+                // Dòng 546: check out lẻ khách còn dịch vụ chưa thanh toán thì cảnh báo, không cho out.
+                $unpaidGuestNames = $this->unpaidGuestNames($room, $guestIds);
+                if ($unpaidGuestNames) {
+                    return response()->json(['success' => false, 'code' => 'unpaid_guest_bill', 'message' => 'Khách ' . implode(', ', $unpaidGuestNames) . ' còn dịch vụ chưa thanh toán, không thể check out.'], 422);
+                }
+            }
+            $leavingGuestIds = $activeGuestIds->intersect($guestIds)->values();
+            // Dùng wrap=true (SAVEPOINT trong transaction cha) để rollback sạch nếu checkoutScope ném ngoại lệ giữa chừng.
+            $scopeRes = $this->checkoutScope($room, $guestIds, true, $isFullRoomCheckout);
+            if ($isFullRoomCheckout && ($scopeRes->getData()->success ?? false)) {
+                $booking = $room->booking()->first();
+                if ($booking) {
+                    $hasActiveRooms = $booking->bookingRooms()
+                        ->stayOnly()
+                        ->whereIn('status', [BookingRoom::STATUS_BOOKED, BookingRoom::STATUS_CHECKED_IN])
+                        ->exists();
+                    $fallbackStatus = null;
+                    if (!$hasActiveRooms) {
+                        $fallbackStatus = $this->hasUnpaidMasterBills($booking)
+                            ? Booking::STATUS_CHECKIN
+                            : Booking::STATUS_CHECKOUT;
+                    }
+                    // The sync service enforces the partial-check-in invariant while
+                    // preserving the existing no-inhouse fallback above.
+                    app(BookingStatusSyncService::class)->sync($booking, $fallbackStatus);
+                }
+            }
+            return $scopeRes;
+        });
+
+        if (!$isFullRoomCheckout && ($response->getData()->success ?? false) && $leavingGuestIds->isNotEmpty()) {
             \App\Services\ActivityLogService::logGuestCheckOut($room, $this->guestNames($leavingGuestIds), false, $request);
         }
-        if ($isFullRoomCheckout && $response->getData()->success) {
-            $booking = $room->booking()->first();
-            $hasActiveRooms = $booking->bookingRooms()
-                ->whereNotIn('status', [BookingRoom::STATUS_CANCELLED, BookingRoom::STATUS_CHECKED_OUT])
-                ->exists();
-            $fallbackStatus = null;
-            if (!$hasActiveRooms) {
-                $fallbackStatus = $this->hasUnpaidMasterBills($booking)
-                    ? Booking::STATUS_CHECKIN
-                    : Booking::STATUS_CHECKOUT;
-            }
-            // The sync service enforces the partial-check-in invariant while
-            // preserving the existing no-inhouse fallback above.
-            app(BookingStatusSyncService::class)->sync($booking, $fallbackStatus);
-
+        if ($isFullRoomCheckout && ($response->getData()->success ?? false)) {
             try {
                 // Dòng 62: "* Check Out Cho Đăng Ký GAL16 - Phòng: 405 (G0000028)"
                 \App\Services\ActivityLogService::logCheckOut($room->booking_id, [$room->fresh()], $request);
@@ -775,18 +928,34 @@ class GuestController extends Controller
                 return response()->json(['success' => false, 'message' => 'Khách chưa check out, không cần khôi phục.'], 422);
             }
 
+            $inactiveGuestStatuses = array_merge(BookingRoomGuest::LEFT_STATUSES, [BookingRoomGuest::STATUS_NOSHOW]);
+            $otherActiveHasPrimary = $room->guests()
+                ->where('id', '!=', $pivot->id)
+                ->where('is_primary', true)
+                ->whereNotIn('status', $inactiveGuestStatuses)
+                ->exists();
+
             // Khách đang ở mang ngày/giờ đi dự kiến của phòng (giống khách chưa check out, xem BookingRoom::updated).
+            // Luôn dọn cờ is_primary=1 sót trên các khách đã rời phòng để đảm bảo chỉ có đúng 1 khách chính đang lưu trú.
+            $room->guests()
+                ->where('id', '!=', $pivot->id)
+                ->whereIn('status', $inactiveGuestStatuses)
+                ->where('is_primary', true)
+                ->update(['is_primary' => false]);
+            $restoredPrimary = $otherActiveHasPrimary ? false : true;
+
             $pivot->update([
                 'status' => BookingRoomGuest::STATUS_CHECKED_IN,
+                'is_primary' => $restoredPrimary,
                 'actual_checkout_date' => $room->departure_date?->toDateString(),
                 'actual_checkout_time' => \App\Support\StandardStayTimes::checkOut(),
                 'checkout_by' => null,
             ]);
             app(\App\Services\GuestStatusSyncService::class)->syncForGuestIds([$pivot->guest_id]);
 
-            // Check out lẻ đã trừ 1 người lớn trên booking_rooms -> cộng lại, không thấp hơn số khách đang ở thực tế.
-            $activeAdults = $room->guests()->whereNotIn('status', [BookingRoomGuest::STATUS_CHECKED_OUT, BookingRoomGuest::STATUS_CANCELLED, 100])->count();
-            $room->update(['adults' => max((int) $room->adults + 1, $activeAdults)]);
+            // Đồng bộ số người lớn theo đúng số khách thực tế đang ở trong phòng (tránh phình adults khi khôi phục lặp).
+            $activeAdults = $room->guests()->whereNotIn('status', $inactiveGuestStatuses)->count();
+            $room->update(['adults' => max(1, $activeAdults)]);
             app(BookingStatusSyncService::class)->sync($room->booking_id);
             \App\Services\ActivityLogService::logRestoreGuestCheckOut($room, $this->guestNames([$pivot->guest_id])[0] ?? $pivot->guest_id);
 
@@ -859,9 +1028,13 @@ class GuestController extends Controller
             if ($room->status === BookingRoom::STATUS_CANCELLED) throw new \RuntimeException('Phòng đã hủy.');
             $allRequestedPivots = $room->guests()->whereIn('guest_id', $guestIds)->get();
             if ($allRequestedPivots->count() !== $guestIds->unique()->count()) throw new \RuntimeException('Có khách không thuộc phòng được chọn.');
-            $pivots = $allRequestedPivots->whereNotIn('status', BookingRoomGuest::LEFT_STATUSES);
+            $inactiveGuestStatuses = array_merge(BookingRoomGuest::LEFT_STATUSES, [BookingRoomGuest::STATUS_NOSHOW]);
+            $pivots = $allRequestedPivots->whereNotIn('status', $inactiveGuestStatuses);
             if ($pivots->isEmpty() && $allRequestedPivots->isNotEmpty() && $allRequestedPivots->every(fn ($pivot) => $pivot->status === BookingRoomGuest::STATUS_CHECKED_OUT)) {
                 return ['room_id' => $room->id, 'checked_out_guest_ids' => $allRequestedPivots->pluck('guest_id')->values(), 'room_checked_out' => true, 'already_checked_out' => true];
+            }
+            if ((int) $room->status !== BookingRoom::STATUS_CHECKED_IN) {
+                throw new \RuntimeException('Chỉ có thể checkout phòng đang lưu trú (đã nhận phòng).');
             }
             if ($pivots->isEmpty()) throw new \RuntimeException('Phải chọn ít nhất một khách đang lưu trú trong phòng.');
             $systemDate = app(\App\Services\RoomAvailabilityService::class)->getSystemDate();
@@ -869,7 +1042,8 @@ class GuestController extends Controller
             // để khôi phục nhận đúng cả nhóm khách (ghi now() từng khách có thể lệch giây).
             $checkoutTime = now()->format('H:i:s');
             foreach ($pivots as $pivot) $pivot->update(['status' => BookingRoomGuest::STATUS_CHECKED_OUT, 'actual_checkout_date' => $systemDate->toDateString(), 'actual_checkout_time' => $checkoutTime, 'checkout_by' => Auth::user()?->username ?? 'system']);
-            $remaining = $room->guests()->whereNotIn('status', BookingRoomGuest::LEFT_STATUSES)->count();
+            app(\App\Services\GuestStatusSyncService::class)->syncForGuestIds($pivots->pluck('guest_id')->all());
+            $remaining = $room->guests()->whereNotIn('status', $inactiveGuestStatuses)->count();
             if ($remaining === 0) {
                 if ($room->children()->exists() && !$fullRoom) throw new \RuntimeException('Không thể checkout hết người lớn để chỉ còn trẻ em trong phòng.');
                 $room->children()->whereIn('child_status', [BookingRoomGuest::STATUS_ACTIVE, BookingRoomGuest::STATUS_CHECKED_IN])->update(['child_status' => BookingRoomGuest::STATUS_CHECKED_OUT]);
@@ -889,29 +1063,37 @@ class GuestController extends Controller
                 // Dòng 546: tham số CheckOutGuest_TransferBillPaidToPrimaryGuest
                 // 0 (mặc định): bill và thanh toán của khách out giữ nguyên ở khách đó; 1: chuyển sang khách đang ở còn lại.
                 $transferToRemaining = (string) \App\Models\HotelConfig::where('name', 'CheckOutGuest_TransferBillPaidToPrimaryGuest')->value('value') === '1';
-                $targetGuestId = $room->guests()->whereNotIn('status', BookingRoomGuest::LEFT_STATUSES)->orderByDesc('is_primary')->orderBy('id')->value('guest_id');
+                $targetGuestId = $room->guests()->whereNotIn('status', $inactiveGuestStatuses)->orderByDesc('is_primary')->orderBy('id')->value('guest_id');
                 if (!$transferToRemaining && $wasPrimaryGuestId = $pivots->firstWhere('is_primary', true)?->guest_id) {
                     // Bill/dịch vụ/thanh toán không ghi khách đang được hiểu là của khách chính: gắn hẳn vào khách chính vừa out
                     // để không tự rơi sang khách chính mới.
                     \App\Models\BookingRoomService::where('booking_room_id', $room->id)->whereNull('guest_id')->update(['guest_id' => $wasPrimaryGuestId]);
                     \App\Models\Payment::where('booking_room_id', $room->id)->whereNull('guest_id')->update(['guest_id' => $wasPrimaryGuestId]);
                     $this->currentRoomBillsQuery($room)->where(function ($q) {
-                        $q->where(fn ($inner) => $inner->whereNull('CustomerId2')->orWhere('CustomerId2', ''))
-                          ->where(fn ($inner) => $inner->whereNull('CustomerId1')->orWhere('CustomerId1', ''));
+                        $q->where(fn ($inner) => $inner->whereNull('CustomerId2')->orWhere('CustomerId2', '')->orWhere('CustomerId2', '0'))
+                          ->where(fn ($inner) => $inner->whereNull('CustomerId1')->orWhere('CustomerId1', '')->orWhere('CustomerId1', '0'));
                     })->update(['CustomerId2' => $wasPrimaryGuestId]);
                 }
                 if ($transferToRemaining && $targetGuestId) {
                     \App\Models\BookingRoomService::where('booking_room_id', $room->id)->whereIn('guest_id', $pivots->pluck('guest_id'))->update(['guest_id' => $targetGuestId]);
                     \App\Models\Payment::where('booking_room_id', $room->id)->whereIn('guest_id', $pivots->pluck('guest_id'))->update(['guest_id' => $targetGuestId]);
-                    \App\Models\ServiceBill::where(function ($q) use ($room) {
-                        $q->whereRaw('CAST(RentalRoomId2 AS CHAR) = ?', [(string) $room->id])
-                          ->orWhereRaw('CAST(RentalRoomId1 AS CHAR) = ?', [(string) $room->id]);
-                    })->where(function ($q) use ($pivots) { $q->whereIn('CustomerId2', $pivots->pluck('guest_id'))->orWhere(function ($inner) use ($pivots) { $inner->whereNull('CustomerId2')->whereIn('CustomerId1', $pivots->pluck('guest_id')); }); })->update(['CustomerId2' => $targetGuestId]);
+                    $this->currentRoomBillsQuery($room)
+                        ->where(function ($q) use ($pivots) {
+                            $q->whereIn('CustomerId2', $pivots->pluck('guest_id'))
+                              ->orWhere(function ($inner) use ($pivots) {
+                                  $inner->where(fn ($blank) => $blank->whereNull('CustomerId2')->orWhere('CustomerId2', '')->orWhere('CustomerId2', '0'))
+                                        ->whereIn('CustomerId1', $pivots->pluck('guest_id'));
+                              });
+                        })
+                        ->update(['CustomerId2' => $targetGuestId]);
                 }
-                $hasPrimary = $room->guests()->where('is_primary', true)->whereNotIn('status', BookingRoomGuest::LEFT_STATUSES)->exists();
+                // Checkout lẻ: hạ cờ is_primary của khách đã rời phòng (sau khi đã đóng dấu bill cho khách chính cũ ở trên)
+                // để không còn 2 khách is_primary=1 cùng tồn tại trong phòng đang ở (tránh nhân đôi báo cáo phòng ở).
+                $room->guests()->whereIn('status', $inactiveGuestStatuses)->where('is_primary', true)->update(['is_primary' => false]);
+                $hasPrimary = $room->guests()->where('is_primary', true)->whereNotIn('status', $inactiveGuestStatuses)->exists();
                 if (!$hasPrimary) {
-                    $room->guests()->whereNotIn('status', BookingRoomGuest::LEFT_STATUSES)->update(['is_primary' => false]);
-                    $room->guests()->whereNotIn('status', BookingRoomGuest::LEFT_STATUSES)->orderBy('id')->limit(1)->update(['is_primary' => true]);
+                    $room->guests()->whereNotIn('status', $inactiveGuestStatuses)->update(['is_primary' => false]);
+                    $room->guests()->whereNotIn('status', $inactiveGuestStatuses)->orderBy('id')->limit(1)->update(['is_primary' => true]);
                 }
             }
             return ['room_id' => $room->id, 'checked_out_guest_ids' => $pivots->pluck('guest_id')->values(), 'room_checked_out' => $remaining === 0];
@@ -926,11 +1108,12 @@ class GuestController extends Controller
         return \App\Models\ServiceBill::query()
             ->where('Edit', 0)
             ->where(function ($q) use ($room) {
-                $q->whereRaw('CAST(RentalRoomId2 AS CHAR) = ?', [(string) $room->id])
+                $q->where('RentalRoomId2', (string) $room->id)
                     ->orWhere(function ($origin) use ($room) {
-                        $origin->whereRaw('CAST(RentalRoomId1 AS CHAR) = ?', [(string) $room->id])
-                            ->where(fn ($inner) => $inner->whereNull('RentalRoomId2')->orWhere('RentalRoomId2', ''))
-                            ->where(fn ($inner) => $inner->whereNull('RegisterID2')->orWhere('RegisterID2', '')->orWhere('RegisterID2', 0));
+                        $origin->where('RentalRoomId1', (string) $room->id)
+                            ->where(fn ($inner) => $inner->whereNull('RentalRoomId2')->orWhere('RentalRoomId2', '')->orWhere('RentalRoomId2', '0'))
+                            // RegisterID2 là BIGINT UNSIGNED: tuyệt đối không so sánh với '' trong MariaDB/MySQL strict mode.
+                            ->where(fn ($inner) => $inner->whereNull('RegisterID2')->orWhere('RegisterID2', 0));
                     });
             });
     }
@@ -946,7 +1129,8 @@ class GuestController extends Controller
         }
         $bills = $query->get(['CustomerId1', 'CustomerId2']);
         if ($bills->isEmpty()) return [];
-        $primaryGuestId = (string) $room->guests()->whereNotIn('status', BookingRoomGuest::LEFT_STATUSES)
+        $inactiveGuestStatuses = array_merge(BookingRoomGuest::LEFT_STATUSES, [BookingRoomGuest::STATUS_NOSHOW]);
+        $primaryGuestId = (string) $room->guests()->whereNotIn('status', $inactiveGuestStatuses)
             ->orderByDesc('is_primary')->orderBy('id')->value('guest_id');
         $requested = collect($guestIds)->map(fn ($id) => (string) $id);
         $owners = $bills->map(function ($bill) use ($primaryGuestId) {
@@ -1709,15 +1893,22 @@ class GuestController extends Controller
             ->where('guest_id', $guestId)
             ->first();
 
-        // Dòng 474: khách đã check out (status = 2) không được xóa.
-        if ($pivot && (int) $pivot->status === BookingRoomGuest::STATUS_CHECKED_OUT) {
-            return response()->json(['success' => false, 'message' => 'Khách đã check out, không được xóa.'], 422);
+        if (!$pivot) {
+            return response()->json(['success' => false, 'message' => 'Không tìm thấy khách trong phòng.'], 404);
         }
 
-        // 1. Ràng buộc tối thiểu 1 người lớn trong phòng (Note 30/09 - Vy)
+        // Dòng 474: khách đã check out (status = 2) không được xóa; khách đã hủy/no-show/chuyển phòng cũng là lịch sử không được xóa.
+        $inactiveGuestStatuses = array_merge(BookingRoomGuest::LEFT_STATUSES, [BookingRoomGuest::STATUS_NOSHOW]);
+        if ((int) $pivot->status === BookingRoomGuest::STATUS_CHECKED_OUT) {
+            return response()->json(['success' => false, 'message' => 'Khách đã check out, không được xóa.'], 422);
+        }
+        if (in_array((int) $pivot->status, $inactiveGuestStatuses, true)) {
+            return response()->json(['success' => false, 'message' => 'Khách đã rời phòng hoặc bị hủy, không được xóa.'], 422);
+        }
+
+        // 1. Ràng buộc tối thiểu 1 người lớn đang lưu trú/đang đặt trong phòng (Note 30/09 - Vy)
         $activeAdults = BookingRoomGuest::where('booking_room_id', $roomId)
-            ->where('status', '!=', 100)
-            ->where('status', '!=', BookingRoomGuest::STATUS_CHECKED_OUT)
+            ->whereNotIn('status', $inactiveGuestStatuses)
             ->get();
 
         if ($activeAdults->count() <= 1) {
@@ -1770,18 +1961,24 @@ class GuestController extends Controller
 
         $logGuestName = Guest::where('id', $guestId)->value('full_name');
 
-        DB::transaction(function () use ($pivot, $guestId, $roomId, $room, $activeAdults) {
+        DB::transaction(function () use ($pivot, $guestId, $roomId, $room, $activeAdults, $inactiveGuestStatuses) {
             $isPrimary = (bool) ($pivot?->is_primary);
 
             if ($pivot) {
                 $pivot->delete();
             }
 
-            // Nếu xóa khách chính thì 1 khách phụ còn lại trong phòng update thành khách chính trong phòng
+            // Nếu xóa khách chính và chưa có khách đang ở khác là khách chính thì đẩy 1 khách phụ còn lại lên khách chính
             if ($isPrimary) {
-                $nextPrimary = $activeAdults->where('guest_id', '!=', $guestId)->first();
-                if ($nextPrimary) {
-                    $nextPrimary->update(['is_primary' => true]);
+                $stillHasPrimary = BookingRoomGuest::where('booking_room_id', $roomId)
+                    ->where('is_primary', true)
+                    ->whereNotIn('status', $inactiveGuestStatuses)
+                    ->exists();
+                if (!$stillHasPrimary) {
+                    $nextPrimary = $activeAdults->where('guest_id', '!=', $guestId)->first();
+                    if ($nextPrimary) {
+                        $nextPrimary->update(['is_primary' => true]);
+                    }
                 }
             }
 
@@ -1796,8 +1993,7 @@ class GuestController extends Controller
 
             if ($room) {
                 $remainingAdults = BookingRoomGuest::where('booking_room_id', $roomId)
-                    ->where('status', '!=', 100)
-                    ->where('status', '!=', BookingRoomGuest::STATUS_CHECKED_OUT)
+                    ->whereNotIn('status', $inactiveGuestStatuses)
                     ->count();
                 $room->update(['adults' => max(1, $remainingAdults)]);
             }

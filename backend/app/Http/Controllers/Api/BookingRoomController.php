@@ -499,14 +499,35 @@ class BookingRoomController extends Controller
             }
         }
 
-        // Cập nhật khách chính (guest_name)
-        if ($request->has('guest_name')) {
+        // Cập nhật khách chính (guest_name) — chỉ thao tác trên khách đang lưu trú/đang đặt, tránh sửa/tạo trùng khách đã out/hủy/chuyển.
+        if ($request->has('guest_name') && in_array((int) $bookingRoom->status, [BookingRoom::STATUS_BOOKED, BookingRoom::STATUS_CHECKED_IN], true)) {
             $roomGuestName = trim($request->guest_name);
             if (!empty($roomGuestName)) {
-                $primaryGuestRelation = $bookingRoom->guests()->where('is_primary', 1)->first();
+                $inactiveGuestStatuses = array_merge(BookingRoomGuest::LEFT_STATUSES, [BookingRoomGuest::STATUS_NOSHOW]);
+                $primaryGuestRelation = $bookingRoom->guests()
+                    ->where('is_primary', 1)
+                    ->whereNotIn('status', $inactiveGuestStatuses)
+                    ->first();
+                if (!$primaryGuestRelation) {
+                    $primaryGuestRelation = $bookingRoom->guests()
+                        ->whereNotIn('status', $inactiveGuestStatuses)
+                        ->orderBy('id')
+                        ->first();
+                    if ($primaryGuestRelation) {
+                        $bookingRoom->guests()
+                            ->whereIn('status', $inactiveGuestStatuses)
+                            ->where('is_primary', true)
+                            ->update(['is_primary' => false]);
+                        $primaryGuestRelation->update(['is_primary' => 1]);
+                    }
+                }
                 if ($primaryGuestRelation && $primaryGuestRelation->guest) {
                     $primaryGuestRelation->guest->update(['full_name' => $roomGuestName]);
                 } else {
+                    $bookingRoom->guests()
+                        ->whereIn('status', $inactiveGuestStatuses)
+                        ->where('is_primary', true)
+                        ->update(['is_primary' => false]);
                     $guest = \App\Models\Guest::create([
                         'full_name' => $roomGuestName,
                         'guest_status' => \App\Models\Guest::STATUS_ACTIVE,
@@ -515,6 +536,7 @@ class BookingRoomController extends Controller
                         'booking_room_id' => $bookingRoom->id,
                         'guest_id' => $guest->id,
                         'is_primary' => 1,
+                        'status' => $bookingRoom->status,
                     ]);
                 }
             }
@@ -2674,104 +2696,164 @@ class BookingRoomController extends Controller
 
         $currentUser = Auth::user()?->username ?? 'system';
         $systemDate = $this->avService->getSystemDate();
+        $excludedGuestStatuses = [
+            BookingRoomGuest::STATUS_CANCELLED,
+            BookingRoomGuest::STATUS_NOSHOW,
+            BookingRoomGuest::STATUS_MOVED,
+        ];
+        $inactiveGuestStatuses = array_merge(BookingRoomGuest::LEFT_STATUSES, [BookingRoomGuest::STATUS_NOSHOW]);
+        $rawSelectedGuestIds = array_values(array_filter(
+            (array) $selectedGuestIds,
+            fn ($id) => $id !== null && $id !== ''
+        ));
+        $moveService = app(\App\Services\BookingRoomMoveService::class);
 
         if ($moveType === 'available') {
-            // Form A: Move to Available Room
-            $physicalRoom = \App\Models\Room::where('room_number', $targetRoomNumber)->first();
-            if (!$physicalRoom) {
-                return response()->json(['success' => false, 'message' => "Không tìm thấy số phòng {$targetRoomNumber} trong hệ thống."], 422);
-            }
+            DB::beginTransaction();
+            try {
+                // Khóa phòng nguồn và phòng vật lý đích trong transaction để tránh race condition chuyển trùng.
+                $bookingRoom = BookingRoom::where('booking_id', $bookingId)
+                    ->lockForUpdate()
+                    ->find($roomId);
+                if (!$bookingRoom) {
+                    DB::rollBack();
+                    return response()->json(['success' => false, 'message' => 'Không tìm thấy phòng nguồn để chuyển.'], 404);
+                }
 
-            if (isset($this->inHouseRoomNumbers($bookingRoom->id)[$targetRoomNumber])) {
-                return response()->json([
-                    'success' => false,
-                    'message' => "Phòng {$targetRoomNumber} đang có khách ở chưa check out, không thể chuyển phòng.",
-                ], 422);
-            }
+                if ($bookingRoom->isVirtual()) {
+                    DB::rollBack();
+                    return response()->json(['success' => false, 'code' => 'virtual_room', 'message' => 'Không thể chuyển hoặc gộp folio phòng ảo như một lượt lưu trú.'], 422);
+                }
+                if ($bookingRoom->is_do_not_move) {
+                    DB::rollBack();
+                    return response()->json([
+                        'success' => false,
+                        'message' => "Phòng {$bookingRoom->room_number} đang bị khóa chuyển phòng (Do Not Move). Vui lòng mở khóa trước.",
+                    ], 422);
+                }
+                if (!in_array((int) $bookingRoom->status, [BookingRoom::STATUS_BOOKED, BookingRoom::STATUS_CHECKED_IN], true)) {
+                    DB::rollBack();
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Phòng không ở trạng thái hợp lệ để chuyển phòng.',
+                    ], 422);
+                }
 
-            // Kiểm tra trạng thái phòng đích
-            $statusCode = $physicalRoom->room_status_code;
-            if (in_array($statusCode, ['vacant_dirty', 'turndown', 'occupied_dirty']) || $physicalRoom->clean_status === 'dirty' || $physicalRoom->status === 'dirty') {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Phòng đang trong tình trạng phòng bẩn, không thể chuyển phòng '
-                ], 422);
-            }
+                // Form A: Move to Available Room
+                $physicalRoom = \App\Models\Room::where('room_number', $targetRoomNumber)->lockForUpdate()->first();
+                if (!$physicalRoom) {
+                    DB::rollBack();
+                    return response()->json(['success' => false, 'message' => "Không tìm thấy số phòng {$targetRoomNumber} trong hệ thống."], 422);
+                }
 
-            if (in_array($statusCode, ['vacant_clean', 'occupied_clean'])) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Phòng đang trong tình trạng chờ kiểm tra, không thể chuyển phòng '
-                ], 422);
-            }
+                if (isset($this->inHouseRoomNumbers($bookingRoom->id)[$targetRoomNumber])) {
+                    DB::rollBack();
+                    return response()->json([
+                        'success' => false,
+                        'message' => "Phòng {$targetRoomNumber} đang có khách ở chưa check out, không thể chuyển phòng.",
+                    ], 422);
+                }
 
-            if ($statusCode !== 'vacant_ready') {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Vui lòng kiểm tra tình trạng phòng (Chỉ cho phép chuyển đến phòng ở trạng thái Sẵn sàng)'
-                ], 422);
-            }
+                // Kiểm tra trạng thái phòng đích
+                $statusCode = $physicalRoom->room_status_code;
+                if (in_array($statusCode, ['vacant_dirty', 'turndown', 'occupied_dirty']) || $physicalRoom->clean_status === 'dirty' || $physicalRoom->status === 'dirty') {
+                    DB::rollBack();
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Phòng đang trong tình trạng phòng bẩn, không thể chuyển phòng '
+                    ], 422);
+                }
 
-            $moveDateStr = ($bookingRoom->status === BookingRoom::STATUS_CHECKED_IN)
-                ? max($systemDate->toDateString(), $bookingRoom->arrival_date->toDateString())
-                : $bookingRoom->arrival_date->toDateString();
-            $departureDateStr = $bookingRoom->departure_date->toDateString();
+                if (in_array($statusCode, ['vacant_clean', 'occupied_clean'])) {
+                    DB::rollBack();
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Phòng đang trong tình trạng chờ kiểm tra, không thể chuyển phòng '
+                    ], 422);
+                }
 
-            if ($this->avService->isRoomNumberOccupied($targetRoomNumber, $moveDateStr, $departureDateStr, $bookingRoom->id)) {
-                return response()->json([
-                    'success' => false,
-                    'message' => "Số phòng {$targetRoomNumber} đã có khách ở hoặc đã được phân phòng trong khoảng thời gian {$moveDateStr} đến {$departureDateStr}.",
-                ], 422);
-            }
+                if ($statusCode !== 'vacant_ready') {
+                    DB::rollBack();
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Vui lòng kiểm tra tình trạng phòng (Chỉ cho phép chuyển đến phòng ở trạng thái Sẵn sàng)'
+                    ], 422);
+                }
 
-            // Kiểm tra over phòng theo AllowOverRoomTypeRoomKind
-            $isSameClass = (int)$bookingRoom->room_class_id === (int)$physicalRoom->room_class_id;
-            if (!$isSameClass) {
-                $targetClassId = (int)$physicalRoom->room_class_id;
-                $confirmOverRoom = filter_var($request->input('confirm_over_room', false), FILTER_VALIDATE_BOOLEAN);
+                $moveDateStr = ($bookingRoom->status === BookingRoom::STATUS_CHECKED_IN)
+                    ? max($systemDate->toDateString(), $bookingRoom->arrival_date->toDateString())
+                    : $bookingRoom->arrival_date->toDateString();
+                $departureDateStr = $bookingRoom->departure_date->toDateString();
 
-                $overViolation = $this->checkOverAvForRoomClass($targetClassId, $moveDateStr, $departureDateStr);
-                if ($overViolation['is_over']) {
-                    $allowOverConfig = HotelConfig::where('name', 'AllowOverRoomTypeRoomKind')->first()?->value ?? '0';
-                    if ($allowOverConfig == '0') {
-                        return response()->json([
-                            'success' => false,
-                            'message' => 'Loại phòng đã bị over, không thể chuyển phòng'
-                        ], 422);
-                    } else {
-                        if (!$confirmOverRoom) {
+                if ($this->avService->isRoomNumberOccupied($targetRoomNumber, $moveDateStr, $departureDateStr, $bookingRoom->id)) {
+                    DB::rollBack();
+                    return response()->json([
+                        'success' => false,
+                        'message' => "Số phòng {$targetRoomNumber} đã có khách ở hoặc đã được phân phòng trong khoảng thời gian {$moveDateStr} đến {$departureDateStr}.",
+                    ], 422);
+                }
+
+                // Kiểm tra over phòng theo AllowOverRoomTypeRoomKind
+                $isSameClass = (int)$bookingRoom->room_class_id === (int)$physicalRoom->room_class_id;
+                if (!$isSameClass) {
+                    $targetClassId = (int)$physicalRoom->room_class_id;
+                    $confirmOverRoom = filter_var($request->input('confirm_over_room', false), FILTER_VALIDATE_BOOLEAN);
+
+                    $overViolation = $this->checkOverAvForRoomClass($targetClassId, $moveDateStr, $departureDateStr);
+                    if ($overViolation['is_over']) {
+                        $allowOverConfig = HotelConfig::where('name', 'AllowOverRoomTypeRoomKind')->first()?->value ?? '0';
+                        if ($allowOverConfig == '0') {
+                            DB::rollBack();
                             return response()->json([
                                 'success' => false,
-                                'require_over_confirm' => true,
-                                'message' => 'Loại phòng đã bị over, bạn có muốn tiếp tục'
+                                'message' => 'Loại phòng đã bị over, không thể chuyển phòng'
                             ], 422);
+                        } else {
+                            if (!$confirmOverRoom) {
+                                DB::rollBack();
+                                return response()->json([
+                                    'success' => false,
+                                    'require_over_confirm' => true,
+                                    'message' => 'Loại phòng đã bị over, bạn có muốn tiếp tục'
+                                ], 422);
+                            }
                         }
                     }
                 }
-            }
 
-            DB::beginTransaction();
-            try {
                 $now = \Carbon\Carbon::now();
                 $timeStr = $now->format('H:i:s');
                 $sysDateStr = $systemDate->toDateString();
 
-                $allGuests = $bookingRoom->guests()->where('status', '!=', 100)->get();
+                $allGuests = $bookingRoom->guests()->whereNotIn('status', $excludedGuestStatuses)->get();
                 $activeChildren = $getActiveChildren($bookingRoom);
                 $childrenToMove = $activeChildren->whereIn('id', $selectedChildIds);
                 $allGuestsCount = $allGuests->count();
-                $selectedGuestIds = $withEarlyCheckedOutGuests($allGuests, (array) $selectedGuestIds);
+                $selectedGuestIds = $withEarlyCheckedOutGuests($allGuests, $rawSelectedGuestIds);
                 $movedGuestPivots = empty($selectedGuestIds)
                     ? $allGuests
                     : $allGuests->whereIn('guest_id', $selectedGuestIds);
                 $movedGuestIds = $movedGuestPivots->pluck('guest_id')->toArray();
                 $isAllGuestsMoved = $movedGuestPivots->count() === $allGuestsCount && $childrenToMove->count() === $activeChildren->count();
 
+                $movedAdultsCount = $movedGuestPivots->reject($isEarlyCheckedOut)->count(); // Số khách đang ở được chuyển (không tính khách đã check out - dòng 555)
+                $movedChildrenCount = $childrenToMove->count();
+                $movedBabiesCount = $childrenToMove->where('age_group', 'baby')->count();
+                $movedRegularChildrenCount = $movedChildrenCount - $movedBabiesCount;
 
-                    $movedAdultsCount = $movedGuestPivots->reject($isEarlyCheckedOut)->count(); // Số khách đang ở được chuyển (không tính khách đã check out - dòng 555)
-                    $movedChildrenCount = $childrenToMove->count();
-            $movedBabiesCount = $childrenToMove->where('age_group', 'baby')->count();
-            $movedRegularChildrenCount = $movedChildrenCount - $movedBabiesCount;
+                if (
+                    $bookingRoom->status === BookingRoom::STATUS_CHECKED_IN
+                    && (
+                        (!empty($rawSelectedGuestIds) && $movedAdultsCount === 0)
+                        || ($allGuests->isNotEmpty() && $movedAdultsCount === 0)
+                    )
+                ) {
+                    DB::rollBack();
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Vui lòng chọn ít nhất 1 khách đang ở để chuyển phòng.',
+                    ], 422);
+                }
 
                 if ($activeChildren->isNotEmpty() && $movedGuestPivots->count() === $allGuestsCount && $movedChildrenCount < $activeChildren->count()) {
                     DB::rollBack();
@@ -2799,11 +2881,10 @@ class BookingRoomController extends Controller
                     $segmentNights = max(0, \Carbon\Carbon::parse($sysDateStr)->diffInDays(\Carbon\Carbon::parse($originalDepartureStr), false));
                     $attributes['ActutalNumOfDays']    = $segmentNights;
                     $attributes['NumOfDays']           = $segmentNights;
-                    $attributes['adults']              = $movedAdultsCount;
+                    $attributes['adults']              = $movedAdultsCount > 0 ? $movedAdultsCount : max(1, (int) $bookingRoom->adults);
                     $attributes['children_qty']        = $movedRegularChildrenCount;
                     $attributes['babies']              = $movedBabiesCount;
-                    $attributes['booking_date']        = $sysDateStr;
-                    $attributes['check_in_user']       = $currentUser;
+                    $attributes['check_in_user']       = $bookingRoom->check_in_user ?: $currentUser;
                     $attributes['check_out_user']      = null;
                     $attributes['CheckoutDate']        = $originalDepartureStr;
                     $attributes['CheckoutTime']        = \App\Support\StandardStayTimes::checkOut();
@@ -2839,16 +2920,22 @@ class BookingRoomController extends Controller
                     // Legacy có thể để trống giờ đến ở booking_room_guests.
                     $arrivalTime = $bookingRoom->arrival_time ?: $timeStr;
                     \App\Models\BookingRoomGuest::where('booking_room_id', $bookingRoom->id)
+                        ->whereIn('guest_id', $movedGuestIds)
                         ->whereNull('actual_arrival_time')
                         ->update([
                             'actual_arrival_date' => $originalArrivalStr,
                             'actual_arrival_time' => $arrivalTime,
                         ]);
 
+                    $earlyMovedIds = $movedGuestPivots->filter($isEarlyCheckedOut)->pluck('guest_id')->all();
+                    $stayingMovedIds = $movedGuestPivots->reject($isEarlyCheckedOut)->pluck('guest_id')->all();
+
                     // --- 2. HANDLE OLD ROOM (Sp2100 & Sp2200 & Sp2500) ---
+                    $activeAdultsCount = $allGuests->reject($isEarlyCheckedOut)->count();
                     if ($isAllGuestsMoved) {
                         // Dự án mới lưu departure_date là ngày checkout, không trừ một ngày.
-                        $actualDaysStayed = \Carbon\Carbon::parse($originalArrivalStr)->diffInDays(\Carbon\Carbon::parse($sysDateStr));
+                        // Tính số đêm theo ngày bắt đầu đoạn lưu trú hiện tại (arrival_date) để khớp khi chuyển nhiều chặng.
+                        $actualDaysStayed = max(0, \Carbon\Carbon::parse($bookingRoom->arrival_date->toDateString())->diffInDays(\Carbon\Carbon::parse($sysDateStr), false));
 
                         $bookingRoom->update([
                             'departure_date'   => $sysDateStr,
@@ -2865,23 +2952,20 @@ class BookingRoomController extends Controller
                             'updated_by'       => $currentUser,
                         ]);
 
-                        // Update physical room status to dirty
-                        \App\Models\Room::where('room_number', $bookingRoom->room_number)->update(['room_status_code' => 'vacant_dirty']);
-
-                        // Sp2200: Update all guests in old room -> Status = 100
-                        \App\Models\BookingRoomGuest::where('booking_room_id', $bookingRoom->id)->update([
-                            'status'               => 100,
-                            'actual_checkout_date' => $sysDateStr,
-                            'actual_checkout_time' => $timeStr,
-                            'checkout_by'          => $currentUser,
-                        ]);
-                        app(\App\Services\GuestStatusSyncService::class)->syncForGuestIds(
-                            \App\Models\BookingRoomGuest::where('booking_room_id', $bookingRoom->id)->pluck('guest_id')
-                        );
-
+                        // Update physical room status to dirty chỉ khi không còn lượt lưu trú khác đang ở tại buồng đó.
+                        if (!empty($bookingRoom->room_number)) {
+                            $stillOccupied = BookingRoom::stayOnly()
+                                ->where('room_number', $bookingRoom->room_number)
+                                ->where('status', BookingRoom::STATUS_CHECKED_IN)
+                                ->where('id', '!=', $bookingRoom->id)
+                                ->exists();
+                            if (!$stillOccupied) {
+                                \App\Models\Room::where('room_number', $bookingRoom->room_number)->update(['room_status_code' => 'vacant_dirty']);
+                            }
+                        }
                     } else {
-                        // Partial move -> Old room remains Checked-In (Status = 1), update remaining guest count
-                        $remainingAdults = max(1, ($bookingRoom->adults ?? 1) - $movedAdultsCount);
+                        // Partial move -> Old room remains Checked-In (Status = 1), update remaining guest count theo khách thực tế đang ở
+                        $remainingAdults = max(1, $activeAdultsCount - $movedAdultsCount);
                         $remainingChildren = max(0, ($bookingRoom->children_qty ?? 0) - $movedRegularChildrenCount);
 
                         $bookingRoom->update([
@@ -2889,23 +2973,38 @@ class BookingRoomController extends Controller
                             'children_qty' => $remainingChildren,
                             'babies'       => max(0, (int) ($bookingRoom->babies ?? 0) - $movedBabiesCount),
                             'reason'       => $reason,
-                            'note'           => trim(($bookingRoom->note ? $bookingRoom->note . ' | ' : '') . "Đã chuyển {$movedAdultsCount} khách sang phòng {$targetRoomNumber}: {$reason}"),
-                            'updated_by'     => $currentUser,
+                            'note'         => trim(($bookingRoom->note ? $bookingRoom->note . ' | ' : '') . "Đã chuyển {$movedAdultsCount} khách sang phòng {$targetRoomNumber}: {$reason}"),
+                            'updated_by'   => $currentUser,
                         ]);
+                    }
 
-                        // Sp2200: Only update moved guests -> Status = 100
+                    // Sp2200: Chuyển khách đã out sớm về status=100 mà giữ nguyên ngày/giờ checkout gốc (dòng 555);
+                    // khách đang ở cập nhật mốc chuyển phòng; khách hủy/no-show giữ nguyên trạng thái.
+                    if ($earlyMovedIds) {
                         \App\Models\BookingRoomGuest::where('booking_room_id', $bookingRoom->id)
-                            ->whereIn('guest_id', $movedGuestIds)
+                            ->whereIn('guest_id', $earlyMovedIds)
                             ->update([
-                                'status'               => 100,
+                                'status'     => BookingRoomGuest::STATUS_MOVED,
+                                'is_primary' => false,
+                            ]);
+                    }
+                    if ($stayingMovedIds) {
+                        \App\Models\BookingRoomGuest::where('booking_room_id', $bookingRoom->id)
+                            ->whereIn('guest_id', $stayingMovedIds)
+                            ->update([
+                                'status'               => BookingRoomGuest::STATUS_MOVED,
+                                'is_primary'           => false,
                                 'actual_checkout_date' => $sysDateStr,
                                 'actual_checkout_time' => $timeStr,
                                 'checkout_by'          => $currentUser,
                             ]);
-                        app(\App\Services\GuestStatusSyncService::class)->syncForGuestIds($movedGuestIds);
                     }
+                    app(\App\Services\GuestStatusSyncService::class)->syncForGuestIds($movedGuestIds);
 
                     // --- 3. INSERT GUESTS INTO NEW ROOM (Sp2200) ---
+                    $stayingMovedPivots = $movedGuestPivots->reject($isEarlyCheckedOut);
+                    $hasPrimaryInMoved = $stayingMovedPivots->contains(fn ($g) => (bool) $g->is_primary);
+                    $assignedNewPrimary = false;
                     foreach ($movedGuestPivots as $gPivot) {
                         if ($isEarlyCheckedOut($gPivot)) {
                             \App\Models\BookingRoomGuest::create([
@@ -2915,17 +3014,23 @@ class BookingRoomController extends Controller
                             ] + $earlyCheckedOutAttributes($gPivot, $sysDateStr, $timeStr, $currentUser));
                             continue;
                         }
+                        $isPrimaryForNew = $hasPrimaryInMoved
+                            ? ((bool) $gPivot->is_primary && !$assignedNewPrimary)
+                            : !$assignedNewPrimary;
+                        if ($isPrimaryForNew) {
+                            $assignedNewPrimary = true;
+                        }
                         \App\Models\BookingRoomGuest::create([
                             'booking_room_id'      => $newRoom->id,
                             'guest_id'             => $gPivot->guest_id,
-                            'is_primary'           => $gPivot->is_primary,
+                            'is_primary'           => $isPrimaryForNew,
                             'status'               => BookingRoom::STATUS_CHECKED_IN,
                             'actual_arrival_date'  => $sysDateStr,
                             'actual_arrival_time'  => $timeStr,
                             'checkin_by'           => $currentUser,
                             'actual_checkout_date' => $originalDepartureStr,
                             'actual_checkout_time' => \App\Support\StandardStayTimes::checkOut(),
-                            'breakfast'           => $gPivot->breakfast,
+                            'breakfast'            => $gPivot->breakfast,
                         ]);
                     }
 
@@ -2936,34 +3041,65 @@ class BookingRoomController extends Controller
                         $syncMovedChildren($bookingRoom, $newRoom, $childrenToMove, $sysDateStr, $timeStr, $currentUser);
                     }
 
-                    \App\Models\ServiceBill::where('RentalRoomId2', $bookingRoom->id)
-                        ->whereIn('CustomerId2', $movedGuestIds)
-                        ->update(['RentalRoomId2' => $newRoom->id]);
+                    // Chuyển bill đang nằm ở phòng (giữ nguyên bill ở Master, hỗ trợ cả bill chưa gán khách/bill legacy RentalRoomId1).
+                    $primaryMovedGuestId = $stayingMovedPivots->first(fn ($g) => (bool) $g->is_primary)?->guest_id;
+                    if ($isAllGuestsMoved) {
+                        $moveService->activeRoomBillsQuery($bookingRoom)
+                            ->update(['RentalRoomId2' => $newRoom->id]);
+                        // Dòng 512: thanh toán/cọc + hóa đơn thanh toán đi theo phòng mới.
+                        $moveService->transferPayments($bookingRoom, $newRoom, $movedGuestIds, true);
+                    } else {
+                        $includeUnassigned = $primaryMovedGuestId !== null;
+                        $moveService->activeRoomBillsQuery($bookingRoom)
+                            ->where(function ($guestQuery) use ($movedGuestIds, $includeUnassigned) {
+                                $guestQuery->whereIn('CustomerId2', $movedGuestIds)
+                                    ->orWhere(function ($originalGuest) use ($movedGuestIds) {
+                                        $originalGuest->whereIn('CustomerId1', $movedGuestIds)
+                                            ->where(fn ($blank) => $blank->whereNull('CustomerId2')->orWhere('CustomerId2', '')->orWhere('CustomerId2', '0'));
+                                    });
+                                if ($includeUnassigned) {
+                                    $guestQuery->orWhere(function ($unassigned) {
+                                        $unassigned->where(fn ($b) => $b->whereNull('CustomerId2')->orWhere('CustomerId2', '')->orWhere('CustomerId2', '0'))
+                                            ->where(fn ($b) => $b->whereNull('CustomerId1')->orWhere('CustomerId1', '')->orWhere('CustomerId1', '0'));
+                                    });
+                                }
+                            })
+                            ->update(['RentalRoomId2' => $newRoom->id]);
+                        // Dòng 512: chuyển lẻ không cướp thanh toán đã gán rõ cho khách phụ ở lại.
+                        $moveService->transferPayments($bookingRoom, $newRoom, $movedGuestIds, false, $includeUnassigned);
+                    }
 
-                    // Dòng 512: thanh toán/cọc + hóa đơn thanh toán đi theo khách sang phòng mới.
-                    app(\App\Services\BookingRoomMoveService::class)->transferPayments($bookingRoom, $newRoom, $movedGuestIds, $isAllGuestsMoved);
-
-                    if (!$isAllGuestsMoved && $movedGuestPivots->contains('is_primary', true)) {
-                        \App\Models\BookingRoomGuest::where('booking_room_id', $bookingRoom->id)->update(['is_primary' => 0]);
-                        \App\Models\BookingRoomGuest::where('booking_room_id', $bookingRoom->id)->where('status', '!=', 100)->orderBy('id')->first()?->update(['is_primary' => 1]);
+                    if (!$isAllGuestsMoved) {
+                        $sourceHasPrimary = \App\Models\BookingRoomGuest::where('booking_room_id', $bookingRoom->id)
+                            ->where('is_primary', true)
+                            ->whereNotIn('status', $inactiveGuestStatuses)
+                            ->exists();
+                        if (!$sourceHasPrimary) {
+                            \App\Models\BookingRoomGuest::where('booking_room_id', $bookingRoom->id)->update(['is_primary' => false]);
+                            \App\Models\BookingRoomGuest::where('booking_room_id', $bookingRoom->id)
+                                ->whereNotIn('status', $inactiveGuestStatuses)
+                                ->orderBy('id')
+                                ->first()
+                                ?->update(['is_primary' => true]);
+                        }
                     }
 
                     // --- 4. TRANSFER LINKED RECORDS (Sp2401, Sp2102, Sp2107, Sp3000, Sp3002) ---
                     if ($isAllGuestsMoved) {
-                    // Sp2401 & Sp2102 & Sp3000: Transfer future/unbilled services from system_date onwards
-                    app(\App\Services\BookingRoomMoveService::class)->transferUnpostedServices(
-                        $bookingRoom,
-                        $newRoom,
-                        $sysDateStr,
-                        $originalDepartureStr,
-                    );
+                        // Sp2401 & Sp2102 & Sp3000: Transfer future/unbilled services from system_date onwards
+                        $moveService->transferUnpostedServices(
+                            $bookingRoom,
+                            $newRoom,
+                            $sysDateStr,
+                            $originalDepartureStr,
+                        );
 
-                    // Sp2107: Transfer special requests
-                    \App\Models\BookingRoomSpecialRequest::where('booking_room_id', $bookingRoom->id)
-                        ->update(['booking_room_id' => $newRoom->id]);
+                        // Sp2107: Transfer special requests
+                        \App\Models\BookingRoomSpecialRequest::where('booking_room_id', $bookingRoom->id)
+                            ->update(['booking_room_id' => $newRoom->id]);
 
                     } else {
-                        app(\App\Services\BookingRoomMoveService::class)->copyUnpostedServices(
+                        $moveService->copyUnpostedServices(
                             $bookingRoom,
                             $newRoom,
                             $sysDateStr,
@@ -3032,70 +3168,127 @@ class BookingRoomController extends Controller
                         'data'    => $bookingRoom->fresh(),
                     ]);
                 }
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) {
                 DB::rollBack();
                 return response()->json(['success' => false, 'message' => 'Lỗi khi xử lý chuyển phòng: ' . $e->getMessage()], 500);
             }
 
         } else if ($moveType === 'merge') {
-            $targetBookingRoom = BookingRoom::where('room_number', $targetRoomNumber)
-                ->where('status', BookingRoom::STATUS_CHECKED_IN)
-                ->where('id', '!=', $bookingRoom->id)
-                ->first();
-
-            if (!$targetBookingRoom) {
-                return response()->json(['success' => false, 'message' => "Không tìm thấy phòng đang ở (In-house) {$targetRoomNumber} để gộp."], 422);
-            }
-
-            $activeGuests = $bookingRoom->guests()->where('status', '!=', 100)->get();
-            $totalAdultsCount = $activeGuests->count();
-            $activeChildren = $getActiveChildren($bookingRoom);
-            $childrenToMove = $activeChildren->whereIn('id', $selectedChildIds);
-
-            $selectedGuestIds = $withEarlyCheckedOutGuests($activeGuests, (array) $selectedGuestIds);
-            $guestsToMove = empty($selectedGuestIds)
-                ? $activeGuests
-                : $activeGuests->whereIn('guest_id', $selectedGuestIds);
-            $movedGuestIds = $guestsToMove->pluck('guest_id')->toArray();
-            $movedPivotCount = count($movedGuestIds);
-            // Dòng 555: khách đã check out không tính vào số khách thực tế đang ở.
-            $movedAdultsCount = $guestsToMove->reject($isEarlyCheckedOut)->count();
-            $activeAdultsCount = $activeGuests->reject($isEarlyCheckedOut)->count();
-            $movedChildrenCount = $childrenToMove->count();
-            $movedBabiesCount = $childrenToMove->where('age_group', 'baby')->count();
-            $movedRegularChildrenCount = $movedChildrenCount - $movedBabiesCount;
-            $isAllGuestsMoved = $movedPivotCount === $totalAdultsCount && $movedChildrenCount === $activeChildren->count();
-
-            if ($activeChildren->isNotEmpty() && $movedPivotCount === $totalAdultsCount && $movedChildrenCount < $activeChildren->count()) {
-                return response()->json(['success' => false, 'message' => 'Không thể chuyển toàn bộ người lớn mà để trẻ em ở lại phòng cũ.'], 422);
-            }
-
-            if ($movedPivotCount === 0) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Vui lòng chọn ít nhất 1 khách để chuyển sang phòng gộp.',
-                ], 422);
-            }
-
-            // Check if adding moved guests will exceed target room capacity
-            $targetPhysicalRoom = \App\Models\Room::where('room_number', $targetRoomNumber)->first();
-            $maxCapacity = $targetPhysicalRoom?->max_guests
-                        ?? $targetPhysicalRoom?->roomForm?->max_adults
-                        ?? 2;
-
-            $currentAdults = $targetBookingRoom->adults ?? 1;
-            $newTotalAdults = $currentAdults + $movedAdultsCount;
-
-            if ($newTotalAdults > $maxCapacity && !$request->boolean('confirm_exceed_capacity')) {
-                return response()->json([
-                    'success'                  => false,
-                    'require_capacity_confirm' => true,
-                    'message'                  => "Số người sau khi gộp ({$newTotalAdults} người) vượt quá sức chứa tối đa của phòng {$targetRoomNumber} ({$maxCapacity} người). Bạn có muốn tiếp tục gộp không?",
-                ], 422);
-            }
-
             DB::beginTransaction();
             try {
+                // Tra ứng viên phòng đích (bỏ phòng ảo qua stayOnly) và khóa theo thứ tự id tăng dần để tránh deadlock.
+                $candidateTargetId = BookingRoom::stayOnly()
+                    ->where('room_number', $targetRoomNumber)
+                    ->where('status', BookingRoom::STATUS_CHECKED_IN)
+                    ->where('id', '!=', $roomId)
+                    ->value('id');
+
+                $lockIds = array_values(array_unique(array_filter([$roomId, $candidateTargetId])));
+                sort($lockIds);
+                $lockedRooms = BookingRoom::whereIn('id', $lockIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+
+                $bookingRoom = $lockedRooms->get($roomId);
+                if (!$bookingRoom || (string) $bookingRoom->booking_id !== (string) $bookingId) {
+                    DB::rollBack();
+                    return response()->json(['success' => false, 'message' => 'Không tìm thấy phòng nguồn để gộp.'], 404);
+                }
+                if ($bookingRoom->isVirtual()) {
+                    DB::rollBack();
+                    return response()->json(['success' => false, 'code' => 'virtual_room', 'message' => 'Không thể chuyển hoặc gộp folio phòng ảo như một lượt lưu trú.'], 422);
+                }
+                if ($bookingRoom->is_do_not_move) {
+                    DB::rollBack();
+                    return response()->json([
+                        'success' => false,
+                        'message' => "Phòng {$bookingRoom->room_number} đang bị khóa chuyển phòng (Do Not Move). Vui lòng mở khóa trước.",
+                    ], 422);
+                }
+                if ((int) $bookingRoom->status !== BookingRoom::STATUS_CHECKED_IN) {
+                    DB::rollBack();
+                    return response()->json(['success' => false, 'message' => 'Chỉ có thể gộp phòng đang lưu trú (In-house).'], 422);
+                }
+
+                $targetBookingRoom = $candidateTargetId ? $lockedRooms->get($candidateTargetId) : null;
+                if (
+                    !$targetBookingRoom
+                    || $targetBookingRoom->isVirtual()
+                    || (int) $targetBookingRoom->status !== BookingRoom::STATUS_CHECKED_IN
+                    || (string) $targetBookingRoom->room_number !== (string) $targetRoomNumber
+                ) {
+                    $targetBookingRoom = BookingRoom::stayOnly()
+                        ->where('room_number', $targetRoomNumber)
+                        ->where('status', BookingRoom::STATUS_CHECKED_IN)
+                        ->where('id', '!=', $bookingRoom->id)
+                        ->lockForUpdate()
+                        ->first();
+                }
+
+                if (!$targetBookingRoom) {
+                    DB::rollBack();
+                    return response()->json(['success' => false, 'message' => "Không tìm thấy phòng đang ở (In-house) {$targetRoomNumber} để gộp."], 422);
+                }
+
+                $activeGuests = $bookingRoom->guests()->whereNotIn('status', $excludedGuestStatuses)->get();
+                $totalAdultsCount = $activeGuests->count();
+                $activeChildren = $getActiveChildren($bookingRoom);
+                $childrenToMove = $activeChildren->whereIn('id', $selectedChildIds);
+
+                $selectedGuestIds = $withEarlyCheckedOutGuests($activeGuests, $rawSelectedGuestIds);
+                $guestsToMove = empty($selectedGuestIds)
+                    ? $activeGuests
+                    : $activeGuests->whereIn('guest_id', $selectedGuestIds);
+                $movedGuestIds = $guestsToMove->pluck('guest_id')->toArray();
+                $movedPivotCount = count($movedGuestIds);
+                // Dòng 555: khách đã check out không tính vào số khách thực tế đang ở.
+                $movedAdultsCount = $guestsToMove->reject($isEarlyCheckedOut)->count();
+                $activeAdultsCount = $activeGuests->reject($isEarlyCheckedOut)->count();
+                $movedChildrenCount = $childrenToMove->count();
+                $movedBabiesCount = $childrenToMove->where('age_group', 'baby')->count();
+                $movedRegularChildrenCount = $movedChildrenCount - $movedBabiesCount;
+                $isAllGuestsMoved = $movedPivotCount === $totalAdultsCount && $movedChildrenCount === $activeChildren->count();
+
+                if ($activeChildren->isNotEmpty() && $movedPivotCount === $totalAdultsCount && $movedChildrenCount < $activeChildren->count()) {
+                    DB::rollBack();
+                    return response()->json(['success' => false, 'message' => 'Không thể chuyển toàn bộ người lớn mà để trẻ em ở lại phòng cũ.'], 422);
+                }
+
+                if ($movedAdultsCount === 0) {
+                    DB::rollBack();
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Vui lòng chọn ít nhất 1 khách để chuyển sang phòng gộp.',
+                    ], 422);
+                }
+
+                // Kiểm tra trùng khách đang ở sẵn trong phòng đích để không đếm trùng adults và không hạ status=2 đè khách đang ở.
+                $existingTargetActiveGuestIds = \App\Models\BookingRoomGuest::where('booking_room_id', $targetBookingRoom->id)
+                    ->whereNotIn('status', $inactiveGuestStatuses)
+                    ->pluck('guest_id')
+                    ->map(fn ($id) => (string) $id)
+                    ->all();
+                $actuallyNewAdultsCount = $guestsToMove
+                    ->reject($isEarlyCheckedOut)
+                    ->reject(fn ($g) => in_array((string) $g->guest_id, $existingTargetActiveGuestIds, true))
+                    ->count();
+
+                // Check if adding moved guests will exceed target room capacity
+                $targetPhysicalRoom = \App\Models\Room::where('room_number', $targetRoomNumber)->lockForUpdate()->first();
+                $maxCapacity = $targetPhysicalRoom?->max_guests
+                            ?? $targetPhysicalRoom?->roomForm?->max_adults
+                            ?? 2;
+
+                $currentAdults = $targetBookingRoom->adults ?? 1;
+                $newTotalAdults = $currentAdults + $actuallyNewAdultsCount;
+
+                if ($newTotalAdults > $maxCapacity && !$request->boolean('confirm_exceed_capacity')) {
+                    DB::rollBack();
+                    return response()->json([
+                        'success'                  => false,
+                        'require_capacity_confirm' => true,
+                        'message'                  => "Số người sau khi gộp ({$newTotalAdults} người) vượt quá sức chứa tối đa của phòng {$targetRoomNumber} ({$maxCapacity} người). Bạn có muốn tiếp tục gộp không?",
+                    ], 422);
+                }
+
                 $timeStr = \Carbon\Carbon::now()->format('H:i:s');
                 $sysDateStr = $systemDate->toDateString();
                 $arrivalTime = $bookingRoom->arrival_time ?: $timeStr;
@@ -3106,43 +3299,66 @@ class BookingRoomController extends Controller
                         'actual_arrival_date' => $bookingRoom->actual_arrival_date?->toDateString() ?: $bookingRoom->arrival_date->toDateString(),
                         'actual_arrival_time' => $arrivalTime,
                     ]);
-                // --- 1. UPDATE OLD ROOM GUESTS (Sp2200) -> Status = 100 ---
-                \App\Models\BookingRoomGuest::where('booking_room_id', $bookingRoom->id)
-                    ->whereIn('guest_id', $movedGuestIds)
-                    ->update([
-                        'status'               => 100,
-                        'actual_checkout_date' => $sysDateStr,
-                        'actual_checkout_time' => $timeStr,
-                        'checkout_by'          => $currentUser,
-                    ]);
-                app(\App\Services\GuestStatusSyncService::class)->syncForGuestIds($movedGuestIds);
 
+                // --- 1. UPDATE OLD ROOM GUESTS (Sp2200) -> Status = 100 ---
+                // Giữ nguyên mốc checkout gốc cho khách đã out sớm (status=2); khách hủy/no-show giữ nguyên trạng thái.
+                $earlyMovedIds = $guestsToMove->filter($isEarlyCheckedOut)->pluck('guest_id')->all();
+                $stayingMovedIds = $guestsToMove->reject($isEarlyCheckedOut)->pluck('guest_id')->all();
+                if ($earlyMovedIds) {
+                    \App\Models\BookingRoomGuest::where('booking_room_id', $bookingRoom->id)
+                        ->whereIn('guest_id', $earlyMovedIds)
+                        ->update([
+                            'status'     => BookingRoomGuest::STATUS_MOVED,
+                            'is_primary' => false,
+                        ]);
+                }
+                if ($stayingMovedIds) {
+                    \App\Models\BookingRoomGuest::where('booking_room_id', $bookingRoom->id)
+                        ->whereIn('guest_id', $stayingMovedIds)
+                        ->update([
+                            'status'               => BookingRoomGuest::STATUS_MOVED,
+                            'is_primary'           => false,
+                            'actual_checkout_date' => $sysDateStr,
+                            'actual_checkout_time' => $timeStr,
+                            'checkout_by'          => $currentUser,
+                        ]);
+                }
+                app(\App\Services\GuestStatusSyncService::class)->syncForGuestIds($movedGuestIds);
 
                 // --- 2. INSERT GUESTS INTO TARGET INHOUSE ROOM (Sp2200) -> Status = 1 ---
                 foreach ($guestsToMove as $gPivot) {
+                    $existingTargetGuest = \App\Models\BookingRoomGuest::where('booking_room_id', $targetBookingRoom->id)
+                        ->where('guest_id', $gPivot->guest_id)
+                        ->first();
                     if ($isEarlyCheckedOut($gPivot)) {
+                        // Không ghi đè khách đang thực sự ở trong phòng đích bằng bản ghi status=2 từ phòng nguồn.
+                        if ($existingTargetGuest && !in_array((int) $existingTargetGuest->status, $inactiveGuestStatuses, true)) {
+                            continue;
+                        }
                         \App\Models\BookingRoomGuest::updateOrCreate([
                             'booking_room_id' => $targetBookingRoom->id,
                             'guest_id'        => $gPivot->guest_id,
                         ], ['is_primary' => false] + $earlyCheckedOutAttributes($gPivot, $sysDateStr, $timeStr, $currentUser));
                         continue;
                     }
-                    $existingTargetGuest = \App\Models\BookingRoomGuest::where('booking_room_id', $targetBookingRoom->id)
-                        ->where('guest_id', $gPivot->guest_id)
-                        ->first();
+                    // Nếu khách đã đang lưu trú (status=1) tại phòng đích thì giữ nguyên bản ghi đang ở (không ghi đè giờ đến/is_primary).
+                    if ($existingTargetGuest && !in_array((int) $existingTargetGuest->status, $inactiveGuestStatuses, true)) {
+                        continue;
+                    }
                     \App\Models\BookingRoomGuest::updateOrCreate([
                         'booking_room_id' => $targetBookingRoom->id,
                         'guest_id'        => $gPivot->guest_id,
                     ], [
-                        // Phòng đích đang ở giữ nguyên khách chính; khách mới chuyển tới luôn là khách phụ.
-                        'is_primary'           => $existingTargetGuest ? (bool) $existingTargetGuest->is_primary : false,
+                        // Phòng đích đang ở giữ nguyên khách chính; khách mới chuyển tới luôn là khách phụ và xóa dấu checkout cũ nếu từng out khỏi phòng đích.
+                        'is_primary'           => false,
                         'status'               => BookingRoom::STATUS_CHECKED_IN,
                         'actual_arrival_date'  => $sysDateStr,
                         'actual_arrival_time'  => $timeStr,
                         'checkin_by'           => $currentUser,
                         'actual_checkout_date' => $targetBookingRoom->departure_date->toDateString(),
                         'actual_checkout_time' => \App\Support\StandardStayTimes::checkOut(),
-                        'breakfast'           => $gPivot->breakfast,
+                        'checkout_by'          => null,
+                        'breakfast'            => $gPivot->breakfast,
                     ]);
                 }
                 app(\App\Services\GuestStatusSyncService::class)->syncForGuestIds($movedGuestIds);
@@ -3151,24 +3367,14 @@ class BookingRoomController extends Controller
                     $syncMovedChildren($bookingRoom, $targetBookingRoom, $childrenToMove, $sysDateStr, $timeStr, $currentUser);
                 }
 
-                // Dòng 166: chỉ chuyển bill đang nằm ở PHÒNG nguồn (RentalRoomId2 = phòng nguồn).
+                // Dòng 166: chỉ chuyển bill đang nằm ở PHÒNG nguồn (Edit=0, RentalRoomId2 = phòng nguồn hoặc legacy).
                 // Bill đang ở master/booking (RentalRoomId2 rỗng, vd tiền phòng post về booking) giữ nguyên.
                 // - Chuyển khách chính: toàn bộ bill đang ở phòng đi theo khách chính.
                 // - Chuyển khách phụ: chỉ bill của khách đó.
                 // Bill gốc của phòng đích không bị cập nhật.
-                $primaryMovedGuestId = $guestsToMove->first(fn ($guestPivot) => (bool) $guestPivot->is_primary)?->guest_id;
+                $primaryMovedGuestId = $guestsToMove->reject($isEarlyCheckedOut)->first(fn ($guestPivot) => (bool) $guestPivot->is_primary)?->guest_id;
                 $moveAllRoomBills = $primaryMovedGuestId !== null || $isAllGuestsMoved;
-                $isBlank = fn ($query, string $column) => $query->where(fn ($blank) => $blank->whereNull($column)->orWhere($column, '')->orWhere($column, '0'));
-                $movedServiceBills = \App\Models\ServiceBill::where(function ($query) use ($bookingRoom, $isBlank) {
-                        $query->where('RentalRoomId2', $bookingRoom->id)
-                            // Bill cũ chưa từng gán vị trí hiện tại (RegisterID2/RentalRoomId2 đều rỗng) vẫn là bill tại phòng gốc.
-                            // Có RegisterID2 mà không có RentalRoomId2 là bill đang ở master/booking -> không chuyển.
-                            ->orWhere(function ($legacy) use ($bookingRoom, $isBlank) {
-                                $legacy->where('RentalRoomId1', $bookingRoom->id);
-                                $isBlank($legacy, 'RentalRoomId2');
-                                $isBlank($legacy, 'RegisterID2');
-                            });
-                    })
+                $movedServiceBills = $moveService->activeRoomBillsQuery($bookingRoom)
                     ->when(! $moveAllRoomBills, fn ($query) => $query->where(function ($guestQuery) use ($movedGuestIds) {
                         $guestQuery->whereIn('CustomerId2', $movedGuestIds)
                             ->orWhere(function ($originalGuest) use ($movedGuestIds) {
@@ -3193,22 +3399,47 @@ class BookingRoomController extends Controller
                     ]);
                 }
 
-                // Dòng 512: thanh toán/cọc + hóa đơn thanh toán đi cùng bill sang phòng gộp.
-                app(\App\Services\BookingRoomMoveService::class)->transferPayments($bookingRoom, $targetBookingRoom, $movedGuestIds, $moveAllRoomBills);
+                // Dòng 512: thanh toán/cọc + hóa đơn thanh toán đi cùng bill sang phòng gộp
+                // (đồng bộ booking_id/payment_value khi khác booking và remap guest_id đồng bộ với CustomerId2 khi chuyển khách chính).
+                $moveService->transferPayments(
+                    $bookingRoom,
+                    $targetBookingRoom,
+                    $movedGuestIds,
+                    $moveAllRoomBills,
+                    false,
+                    $moveAllRoomBills ? $billOwnerFallback : null
+                );
 
+                // Chỉ chuyển lịch dịch vụ tương lai chưa post (không phải RM) của khách chuyển,
+                // kèm các dòng đã gắn trực tiếp với bill được chuyển (bảo toàn Q4 / RoomMoveTest:825).
+                $movedBillIds = $movedServiceBills->pluck('Ma')->filter()->values();
                 \App\Models\BookingRoomService::where('booking_room_id', $bookingRoom->id)
-                    ->where(function ($query) use ($movedGuestIds, $movedServiceBills) {
-                        $query->whereIn('guest_id', $movedGuestIds);
-                        $movedBillIds = $movedServiceBills->pluck('Ma')->filter()->values();
+                    ->where(function ($query) use ($movedGuestIds, $movedBillIds, $sysDateStr) {
+                        $query->where(function ($futureUnposted) use ($movedGuestIds, $sysDateStr) {
+                            $futureUnposted->whereIn('guest_id', $movedGuestIds)
+                                ->where('is_posted', 0)
+                                ->where('service_date', '>=', $sysDateStr)
+                                ->whereNotIn('service_code', [\App\Models\BookingRoomService::CODE_ROOM, 'ROOM_CHARGE']);
+                        });
                         if ($movedBillIds->isNotEmpty()) {
                             $query->orWhereIn('service_bill_id', $movedBillIds);
                         }
                     })
                     ->update(['booking_room_id' => $targetBookingRoom->id]);
 
-                if (!$isAllGuestsMoved && $guestsToMove->contains('is_primary', true)) {
-                    \App\Models\BookingRoomGuest::where('booking_room_id', $bookingRoom->id)->update(['is_primary' => 0]);
-                    \App\Models\BookingRoomGuest::where('booking_room_id', $bookingRoom->id)->where('status', '!=', 100)->orderBy('id')->first()?->update(['is_primary' => 1]);
+                if (!$isAllGuestsMoved) {
+                    $sourceHasPrimary = \App\Models\BookingRoomGuest::where('booking_room_id', $bookingRoom->id)
+                        ->where('is_primary', true)
+                        ->whereNotIn('status', $inactiveGuestStatuses)
+                        ->exists();
+                    if (!$sourceHasPrimary) {
+                        \App\Models\BookingRoomGuest::where('booking_room_id', $bookingRoom->id)->update(['is_primary' => false]);
+                        \App\Models\BookingRoomGuest::where('booking_room_id', $bookingRoom->id)
+                            ->whereNotIn('status', $inactiveGuestStatuses)
+                            ->orderBy('id')
+                            ->first()
+                            ?->update(['is_primary' => true]);
+                    }
                 }
 
                 // --- 3. UPDATE TARGET INHOUSE ROOM (Sp2100) ---
@@ -3237,10 +3468,7 @@ class BookingRoomController extends Controller
 
                 // --- 4. UPDATE OLD ROOM (Sp2100) ---
                 if ($isAllGuestsMoved) {
-                    $originalArrivalStr = $bookingRoom->actual_arrival_date
-                        ? $bookingRoom->actual_arrival_date->toDateString()
-                        : $bookingRoom->arrival_date->toDateString();
-                    $actualDaysStayed = \Carbon\Carbon::parse($originalArrivalStr)->diffInDays(\Carbon\Carbon::parse($sysDateStr));
+                    $actualDaysStayed = max(0, \Carbon\Carbon::parse($bookingRoom->arrival_date->toDateString())->diffInDays(\Carbon\Carbon::parse($sysDateStr), false));
 
                     $bookingRoom->update([
                         'departure_date'   => $sysDateStr,
@@ -3257,23 +3485,34 @@ class BookingRoomController extends Controller
                         'updated_by'       => $currentUser,
                     ]);
 
-                    \App\Models\Room::where('room_number', $bookingRoom->room_number)->update(['room_status_code' => 'vacant_dirty']);
+                    if (!empty($bookingRoom->room_number)) {
+                        $stillOccupied = BookingRoom::stayOnly()
+                            ->where('room_number', $bookingRoom->room_number)
+                            ->where('status', BookingRoom::STATUS_CHECKED_IN)
+                            ->where('id', '!=', $bookingRoom->id)
+                            ->exists();
+                        if (!$stillOccupied) {
+                            \App\Models\Room::where('room_number', $bookingRoom->room_number)->update(['room_status_code' => 'vacant_dirty']);
+                        }
+                    }
                 } else {
                     $remainingAdults = max(1, $activeAdultsCount - $movedAdultsCount);
                     $bookingRoom->update([
-                        'adults'     => $remainingAdults,
+                        'adults'       => $remainingAdults,
                         'children_qty' => max(0, (int) ($bookingRoom->children_qty ?? 0) - $movedRegularChildrenCount),
                         'babies'       => max(0, (int) ($bookingRoom->babies ?? 0) - $movedBabiesCount),
                         'reason'       => $reason,
-                        'note'       => trim(($bookingRoom->note ? $bookingRoom->note . ' | ' : '') . "Đã gộp {$movedAdultsCount} khách sang phòng {$targetRoomNumber}: {$reason}"),
-                        'updated_by' => $currentUser,
+                        'note'         => trim(($bookingRoom->note ? $bookingRoom->note . ' | ' : '') . "Đã gộp {$movedAdultsCount} khách sang phòng {$targetRoomNumber}: {$reason}"),
+                        'updated_by'   => $currentUser,
                     ]);
                 }
 
                 // --- 5. TRANSFER LINKED RECORDS (Sp2102, Sp2107, Sp3000, Sp3002) TO TARGET INHOUSE ROOM IF ALL MOVED ---
                 if ($isAllGuestsMoved) {
-                    // Dòng 166: tiền phòng của phòng nguồn không chuyển sang phòng đang ở (phòng đích tự có tiền phòng).
+                    // Dòng 166: tiền phòng của phòng nguồn không chuyển sang phòng đang ở (phòng đích tự có tiền phòng);
+                    // chỉ chuyển dịch vụ chưa post (is_posted = 0), giữ lịch sử đã post không bị dịch chuyển sang phòng đích.
                     \App\Models\BookingRoomService::where('booking_room_id', $bookingRoom->id)
+                        ->where('is_posted', 0)
                         ->where('service_date', '>=', $sysDateStr)
                         ->whereNotIn('service_code', [\App\Models\BookingRoomService::CODE_ROOM, 'ROOM_CHARGE'])
                         ->update(['booking_room_id' => $targetBookingRoom->id]);
@@ -3296,7 +3535,7 @@ class BookingRoomController extends Controller
                     'message' => "Gộp khách từ phòng {$bookingRoom->room_number} sang phòng {$targetRoomNumber} thành công!",
                     'data'    => $targetBookingRoom->fresh(),
                 ]);
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) {
                 DB::rollBack();
                 return response()->json(['success' => false, 'message' => 'Lỗi khi gộp phòng: ' . $e->getMessage()], 500);
             }
