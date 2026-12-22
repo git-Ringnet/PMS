@@ -70,6 +70,8 @@ try {
     foreach (['expectedBreakfast1Sql', 'expectedBreakfast2Sql', 'expectedBreakfastWrapperSql', 'roomForecastSql', 'weeklyRoomReportSql'] as $method) {
         $db->unprepared(fromMigration('2026_12_19_110000', $method));
     }
+    fromMigration('2026_12_22_200000', 'patchProcedures', false);
+    fromMigration('2026_12_22_210000', 'patchProcedures', false);
     if (in_array('--schema', $argv, true)) {
         foreach ($db->select("SELECT table_name, GROUP_CONCAT(column_name) AS cols FROM information_schema.columns
               WHERE table_schema = DATABASE() AND is_nullable='NO' AND column_default IS NULL AND extra NOT LIKE '%auto_increment%'

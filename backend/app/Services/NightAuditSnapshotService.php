@@ -27,10 +27,14 @@ use App\Models\ServiceBill;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 
 class NightAuditSnapshotService
 {
+    /** @var array<string, bool> */
+    private array $legacyDayUseColumnCache = [];
+
     /**
      * Khởi tạo hoặc lấy step log theo thứ tự.
      */
@@ -156,6 +160,43 @@ class NightAuditSnapshotService
             });
     }
 
+    private function hasLegacyDayUseRoomClassColumn(): bool
+    {
+        $connName = (string) (DB::getDefaultConnection() ?: 'default');
+        if (! array_key_exists($connName, $this->legacyDayUseColumnCache)) {
+            $this->legacyDayUseColumnCache[$connName] = Schema::hasColumn('room_classes', 'legacy_is_day_use');
+        }
+
+        return $this->legacyDayUseColumnCache[$connName];
+    }
+
+    /**
+     * Danh sách phòng vật lý có thể bán (đồng nhất với rpt_room_forecast / rpt_weekly_room_report):
+     * loại phòng nội bộ (is_internal = 1), phòng ảo (0%), và hạng phòng legacy_is_day_use = 0 (vd NOTUSE trên Navy).
+     */
+    private function sellableRoomsQuery(?int $roomClassId = null)
+    {
+        $query = DB::table('rooms')
+            ->where(static function ($q): void {
+                $q->whereNull('rooms.is_internal')->orWhere('rooms.is_internal', 0);
+            })
+            ->where(static function ($q): void {
+                $q->whereNull('rooms.room_number')
+                    ->orWhere('rooms.room_number', 'not like', '0%');
+            });
+
+        if ($roomClassId !== null) {
+            $query->where('rooms.room_class_id', $roomClassId);
+        }
+
+        if ($this->hasLegacyDayUseRoomClassColumn()) {
+            $query->leftJoin('room_classes', 'room_classes.id', '=', 'rooms.room_class_id')
+                ->whereRaw('COALESCE(room_classes.legacy_is_day_use, 1) = 1');
+        }
+
+        return $query;
+    }
+
     /**
      * SP7000: Năng suất công ty/đại lý theo ngày (Agency Productivity)
      */
@@ -167,11 +208,7 @@ class NightAuditSnapshotService
         NightAuditAgencyProductivitySnapshot::whereDate('snapshot_date', $dateStr)->delete();
 
         // 1. Tính tổng phòng khả dụng (RAV) của khách sạn tại ngày đóng
-        $totalPhysicalRooms = Room::where(function ($q) {
-            $q->whereNull('is_internal')->orWhere('is_internal', 0);
-        })->where(function ($q) {
-            $q->whereNull('room_number')->orWhere('room_number', 'not like', '0%');
-        })->count();
+        $totalPhysicalRooms = (int) $this->sellableRoomsQuery()->count();
 
         $totalOOO = $this->countOooRoomsForDate($dateStr);
 
@@ -326,12 +363,7 @@ class NightAuditSnapshotService
         $averageIncludesOther = $this->reportBooleanConfig($config->get('averageroomrateincludedothersroomrevenue'), true);
         $focIncludesCompliment = $this->reportBooleanConfig($config->get('focbaogomcompliment'), false);
 
-        $totalRooms = Room::query()
-            ->where(static function ($query): void {
-                $query->whereNull('is_internal')->orWhere('is_internal', 0);
-            })
-            ->where('room_number', 'not like', '0%')
-            ->count();
+        $totalRooms = (int) $this->sellableRoomsQuery()->count();
         $oooRooms = $this->countOooRoomsForDate($snapshotDate);
         $roomAvailable = max(0, $totalRooms - $oooRooms);
 
@@ -841,11 +873,7 @@ class NightAuditSnapshotService
         $avgRate2 = ($roomSales - $focAll) > 0 ? round($totalRevenue / ($roomSales - $focAll), 2) : 0;
 
         // 5. Total Rooms & OOO
-        $totalPhysicalRooms = Room::where(function ($q) {
-            $q->whereNull('is_internal')->orWhere('is_internal', 0);
-        })->where(function ($q) {
-            $q->whereNull('room_number')->orWhere('room_number', 'not like', '0%');
-        })->count();
+        $totalPhysicalRooms = (int) $this->sellableRoomsQuery()->count();
 
         $oooRoom = $this->countOooRoomsForDate($dateStr);
 
@@ -917,14 +945,8 @@ class NightAuditSnapshotService
         $records = [];
 
         foreach ($roomClasses as $rc) {
-            $classRooms = Room::where('room_class_id', $rc->id)
-                ->where(function ($q) {
-                    $q->whereNull('is_internal')->orWhere('is_internal', 0);
-                })
-                ->where(function ($q) {
-                    $q->whereNull('room_number')->orWhere('room_number', 'not like', '0%');
-                })
-                ->pluck('room_number');
+            $classRooms = $this->sellableRoomsQuery((int) $rc->id)
+                ->pluck('rooms.room_number');
 
             $inventory = $classRooms->count();
 
@@ -1015,43 +1037,53 @@ class NightAuditSnapshotService
             ->whereRaw('COALESCE(rooms.is_internal, 0) = 0')
             ->whereNotNull('rooms.room_number')
             ->where('rooms.room_number', 'not like', '0%')
-            ->whereRaw("UPPER(COALESCE(room_locks.lock_type, '')) = 'OOO'")
-            ->whereRaw("LOWER(COALESCE(room_locks.status, '')) NOT IN ('cancelled', 'canceled')")
-            ->whereNotNull('room_locks.start_date')
-            ->whereNotNull('room_locks.end_date')
-            ->whereRaw('DATE(room_locks.start_date) <= ?', [$dateStr])
-            ->whereRaw('DATE(room_locks.end_date) >= ?', [$dateStr])
+            ->whereRaw("UPPER(COALESCE(room_locks.lock_type, 'OOO')) = 'OOO'")
+            ->whereRaw("LOWER(COALESCE(room_locks.status, 'active')) NOT IN ('cancelled', 'canceled', '0', '3')")
+            ->where(static function ($startQ) use ($dateStr): void {
+                $startQ->whereNull('room_locks.start_date')
+                    ->orWhereRaw('DATE(room_locks.start_date) <= ?', [$dateStr]);
+            })
+            ->where(static function ($endQ) use ($dateStr): void {
+                $endQ->whereNull('room_locks.end_date')
+                    ->orWhereRaw('DATE(room_locks.end_date) >= ?', [$dateStr]);
+            })
             ->where(static function ($q) use ($dateStr, $cutoffTime): void {
-                $q->where('room_locks.is_active', RoomLock::STATUS_ACTIVE)
+                $q->whereRaw('COALESCE(room_locks.is_active, 1) = ?', [RoomLock::STATUS_ACTIVE])
                     ->orWhere(static function ($closed) use ($dateStr, $cutoffTime): void {
                         $closed->where(static function ($statusQuery): void {
                             $statusQuery->whereIn('room_locks.is_active', [0, RoomLock::STATUS_UNLOCKED])
                                 ->orWhereRaw("LOWER(COALESCE(room_locks.status, '')) IN ('done', '2', 'unlocked')");
                         })->where(static function ($keepQuery) use ($dateStr, $cutoffTime): void {
-                            // Auto-unlocked by Night Audit during the same closing run
-                            $keepQuery->where(static function ($systemUnlock): void {
-                                $systemUnlock->whereRaw("LOWER(COALESCE(room_locks.unlock_username, '')) = 'system'")
-                                    ->whereRaw("LOWER(COALESCE(room_locks.status, '')) = 'done'")
-                                    ->where('room_locks.is_active', RoomLock::STATUS_UNLOCKED);
-                            })->orWhere(static function ($otherClosed) use ($dateStr, $cutoffTime): void {
-                                // Manually unlocked (with unlocked_at) or legacy imported SP4001 Status=2 (unlocked_at IS NULL)
-                                $otherClosed->where(static function ($unlockCheck) use ($dateStr, $cutoffTime): void {
-                                    $unlockCheck->whereNull('room_locks.unlocked_at')
-                                        ->orWhereRaw('DATE(room_locks.unlocked_at) > ?', [$dateStr])
-                                        ->orWhere(static function ($sameDay) use ($dateStr, $cutoffTime): void {
-                                            $sameDay->whereRaw('DATE(room_locks.unlocked_at) = ?', [$dateStr])
-                                                ->whereRaw('TIME(room_locks.unlocked_at) >= ?', [$cutoffTime]);
-                                        });
-                                })->where(static function ($endCheck) use ($dateStr, $cutoffTime): void {
-                                    $endCheck->whereNotNull('room_locks.unlocked_at')
-                                        ->orWhereRaw('DATE(room_locks.end_date) > ?', [$dateStr])
-                                        ->orWhereRaw("TIME(room_locks.end_date) = '00:00:00'")
-                                        ->orWhereRaw('TIME(room_locks.end_date) >= ?', [$cutoffTime]);
+                            // Auto-unlocked by Night Audit during closing run (matches rpt_room_forecast / rpt_weekly_room_report)
+                            $keepQuery->whereRaw("LOWER(COALESCE(room_locks.unlock_username, '')) = 'system'")
+                                ->orWhere(static function ($otherClosed) use ($dateStr, $cutoffTime): void {
+                                    // Manually unlocked (RoomLockController cuts end_date to business date + time while
+                                    // unlocked_at = now() wall-clock) or legacy imported SP4001 Status=2 (unlocked_at IS NULL).
+                                    // Require BOTH end_date and unlocked_at (ignoring unlocked_at < start_date wall-clock
+                                    // skew when system_date leads wall-clock) to pass cutoff on $dateStr.
+                                    $otherClosed->where(static function ($endCheck) use ($dateStr, $cutoffTime): void {
+                                        $endCheck->whereNull('room_locks.end_date')
+                                            ->orWhereRaw('DATE(room_locks.end_date) > ?', [$dateStr])
+                                            ->orWhereRaw("TIME(room_locks.end_date) = '00:00:00'")
+                                            ->orWhereRaw('TIME(room_locks.end_date) >= ?', [$cutoffTime]);
+                                    })->where(static function ($unlockCheck) use ($dateStr, $cutoffTime): void {
+                                        $unlockCheck->whereNull('room_locks.unlocked_at')
+                                            ->orWhereRaw('(room_locks.start_date IS NOT NULL AND DATE(room_locks.unlocked_at) < DATE(room_locks.start_date))')
+                                            ->orWhereRaw('DATE(room_locks.unlocked_at) > ?', [$dateStr])
+                                            ->orWhere(static function ($sameDay) use ($dateStr, $cutoffTime): void {
+                                                $sameDay->whereRaw('DATE(room_locks.unlocked_at) = ?', [$dateStr])
+                                                    ->whereRaw('TIME(room_locks.unlocked_at) >= ?', [$cutoffTime]);
+                                            });
+                                    });
                                 });
-                            });
                         });
                     });
             });
+
+        if ($this->hasLegacyDayUseRoomClassColumn()) {
+            $query->leftJoin('room_classes', 'room_classes.id', '=', 'rooms.room_class_id')
+                ->whereRaw('COALESCE(room_classes.legacy_is_day_use, 1) = 1');
+        }
 
         if ($roomNumberList !== null) {
             $query->whereIn('room_locks.room_number', $roomNumberList);

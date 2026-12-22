@@ -3479,21 +3479,30 @@ class BookingRoomServiceController extends Controller
                         // Tự động: ưu tiên giá dịch vụ tự động (booking_room_services service_code=RM)
                         $rmService = BookingRoomService::where('booking_room_id', $targetRoom->id)
                             ->where('service_code', BookingRoomService::CODE_ROOM)
-                            ->where('service_date', $current->toDateString())
+                            ->whereDate('service_date', $current->toDateString())
                             ->first();
 
-                        $rate = 0;
-                        // Dòng 371: giá RM đã setup cho đêm này được ưu tiên kể cả 0đ;
-                        // 0đ chỉ là "chưa có giá" khi giá phòng chung cũng 0.
+                        $rate = 0.0;
+                        // Phản hồi HKT 22/12 + Dòng 371:
+                        // - Mã giá FOC*/HU* luôn giữ 0đ (không rơi xuống base_price/RoomRatePlan/StandardRate).
+                        // - Tôn trọng giá RM theo đêm (booking_room_services) và giá booking_rooms.rate kể cả 0đ;
+                        //   chỉ fallback khi rate thực sự NULL.
+                        $rateCodeUpper = strtoupper(trim((string) ($targetRoom->rate_code ?? '')));
+                        $isComplimentaryRateCode = str_starts_with($rateCodeUpper, 'FOC')
+                            || str_starts_with($rateCodeUpper, 'HU');
+
                         $hasExplicitNightRate = false;
-                        if ($rmService && $rmService->rate !== null
-                            && ((float) $rmService->rate > 0 || (float) $targetRoom->rate > 0)) {
+                        if ($isComplimentaryRateCode) {
+                            $rate = 0.0;
+                            $hasExplicitNightRate = true;
+                        } elseif ($rmService && $rmService->rate !== null) {
                             $rate = (float) $rmService->rate;
                             $hasExplicitNightRate = true;
-                        } elseif ((float)$targetRoom->rate > 0) {
-                            $rate = (float)$targetRoom->rate;
-                        } elseif ((float)$targetRoom->base_price > 0) {
-                            $rate = (float)$targetRoom->base_price;
+                        } elseif ($targetRoom->rate !== null) {
+                            $rate = (float) $targetRoom->rate;
+                            $hasExplicitNightRate = true;
+                        } elseif ((float) $targetRoom->base_price > 0) {
+                            $rate = (float) $targetRoom->base_price;
                         }
 
                         // Tra cứu theo mã giá phòng (rate_code) và loại phòng (room_class_id) nếu giá bằng 0
@@ -4403,20 +4412,30 @@ class BookingRoomServiceController extends Controller
     }
 
     /**
-     * Giá phòng của một đêm để charge noshow: giá RM đã thiết lập cho đêm đó (kể cả 0đ nếu đã chủ động set),
-     * nếu không có thì giá phòng chung. Cùng quy tắc với post tiền phòng khi sang ngày.
+     * Giá phòng của một đêm để charge noshow: mã giá FOC%/HU% luôn giữ 0đ;
+     * ưu tiên giá RM đã thiết lập cho đêm đó (kể cả 0đ), sau đó booking_rooms.rate (kể cả 0đ),
+     * chỉ fallback base_price khi rate là NULL. Đồng bộ với post tiền phòng khi sang ngày.
      */
     private function noshowNightRate(BookingRoom $room, Carbon $night): float
     {
+        $rateCodeUpper = strtoupper(trim((string) ($room->rate_code ?? '')));
+        if (str_starts_with($rateCodeUpper, 'FOC') || str_starts_with($rateCodeUpper, 'HU')) {
+            return 0.0;
+        }
+
         $rmService = BookingRoomService::where('booking_room_id', $room->id)
             ->where('service_code', 'RM')
             ->whereDate('service_date', $night->toDateString())
             ->first();
-        if ($rmService && $rmService->rate !== null && ((float) $rmService->rate > 0 || (float) $room->rate > 0)) {
+        if ($rmService && $rmService->rate !== null) {
             return (float) $rmService->rate;
         }
 
-        return (float) $room->rate > 0 ? (float) $room->rate : (float) ($room->base_price ?? 0);
+        if ($room->rate !== null) {
+            return (float) $room->rate;
+        }
+
+        return (float) ($room->base_price ?? 0);
     }
 
     /**
@@ -4433,8 +4452,8 @@ class BookingRoomServiceController extends Controller
             return 1;
         }
 
-        return (int) (HotelConfig::where('name', 'IsRoomNightRoomDayUse')->value('value') ?? '1') === 1
-            ? 1
-            : 0;
+        $raw = strtolower(trim((string) (HotelConfig::whereRaw('LOWER(name) = ?', ['isroomnightroomdayuse'])->value('value') ?? '0')));
+
+        return in_array($raw, ['1', 'true', 'yes'], true) ? 1 : 0;
     }
 }
