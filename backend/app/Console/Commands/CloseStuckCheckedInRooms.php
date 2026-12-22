@@ -2,11 +2,10 @@
 
 namespace App\Console\Commands;
 
-use App\Models\BookingChild;
 use App\Models\BookingRoom;
-use App\Models\BookingRoomChild;
 use App\Models\BookingRoomGuest;
 use App\Services\BookingStatusSyncService;
+use App\Services\StuckRoomCloser;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -16,7 +15,8 @@ use Illuminate\Support\Facades\DB;
  *
  * Gỡ kẹt: phòng đang ở, đã có ít nhất một khách checkout lẻ, không còn khách nào đang lưu trú
  * (mọi khách đều đã trả / hủy / chuyển) thì đóng phòng như một lần trả phòng bình thường:
- * giờ trả lấy theo lần checkout cuối của phòng, trẻ em còn ở được trả theo, buồng sang Trống dơ
+ * giờ trả lấy theo lần checkout cuối của phòng (không hỏi tính tiền các đêm còn lại, chỉ báo số đêm đi sớm),
+ * trẻ em còn ở được trả theo, buồng sang Trống dơ
  * nếu không có phòng đặt khác đang ở, header đăng ký được đồng bộ lại.
  *
  * Mặc định chỉ liệt kê (dry-run); thêm --apply để sửa dữ liệu.
@@ -27,7 +27,7 @@ class CloseStuckCheckedInRooms extends Command
 
     protected $description = 'Liệt kê / đóng các phòng còn "đang ở" dù mọi khách đã trả hoặc đã chuyển phòng; chỉ sửa khi có --apply';
 
-    public function handle(BookingStatusSyncService $sync): int
+    public function handle(StuckRoomCloser $closer, BookingStatusSyncService $sync): int
     {
         $apply = (bool) $this->option('apply');
         $count = 0;
@@ -40,7 +40,7 @@ class CloseStuckCheckedInRooms extends Command
             $query->where('booking_id', $this->option('booking'));
         }
 
-        $query->orderBy('booking_id')->chunkById(200, function ($rooms) use ($apply, $sync, &$count) {
+        $query->orderBy('booking_id')->chunkById(200, function ($rooms) use ($apply, $closer, $sync, &$count) {
             foreach ($rooms as $room) {
                 if ($room->isVirtual()) {
                     continue;
@@ -49,9 +49,15 @@ class CloseStuckCheckedInRooms extends Command
                     ->orderByDesc('actual_checkout_date')->orderByDesc('actual_checkout_time')->first();
                 $date = substr((string) $last->actual_checkout_date, 0, 10);
                 $time = $last->actual_checkout_time ?: '12:00:00';
-                $this->line("Đăng ký {$room->booking_id} - phòng {$room->room_number} ({$room->id}): đóng với giờ trả {$date} {$time}");
+                // Lệnh này không hỏi tính tiền các đêm còn lại như màn hình Trả phòng; báo số đêm đi sớm để nhân viên tính tay nếu cần.
+                $earlyNights = max(0, \Carbon\Carbon::parse($date)->startOfDay()->diffInDays(\Carbon\Carbon::parse($room->departure_date)->startOfDay(), false));
+                $early = $earlyNights > 0 ? " - đi sớm {$earlyNights} đêm, chưa tính tiền các đêm còn lại" : '';
+                $this->line("Đăng ký {$room->booking_id} - phòng {$room->room_number} ({$room->id}): đóng với giờ trả {$date} {$time}{$early}");
                 if ($apply) {
-                    DB::transaction(fn () => $this->close($room, $date, $time, (string) ($last->checkout_by ?: 'system'), $sync));
+                    DB::transaction(function () use ($closer, $sync, $room, $last) {
+                        $closer->close($room, $last);
+                        $sync->sync($room->booking_id);
+                    });
                 }
                 $count++;
             }
@@ -60,33 +66,5 @@ class CloseStuckCheckedInRooms extends Command
         $this->info(($apply ? 'Đã đóng: ' : 'Cần đóng (dry-run): ') . $count . ' phòng');
 
         return self::SUCCESS;
-    }
-
-    private function close(BookingRoom $room, string $date, string $time, string $by, BookingStatusSyncService $sync): void
-    {
-        BookingChild::where('booking_room_id', $room->id)
-            ->whereIn('child_status', [BookingRoomGuest::STATUS_ACTIVE, BookingRoomGuest::STATUS_CHECKED_IN])
-            ->update(['child_status' => BookingRoomGuest::STATUS_CHECKED_OUT]);
-        BookingRoomChild::where('booking_room_id', $room->id)
-            ->whereIn('status', [BookingRoomGuest::STATUS_ACTIVE, BookingRoomGuest::STATUS_CHECKED_IN])
-            ->update(['status' => BookingRoomGuest::STATUS_CHECKED_OUT, 'actual_checkout_date' => $date, 'actual_checkout_time' => $time, 'checkout_by' => $by]);
-
-        $room->update([
-            'status' => BookingRoom::STATUS_CHECKED_OUT,
-            'CheckoutDate' => $date,
-            'CheckoutTime' => $time,
-            'departure_date' => $date,
-            'check_out_user' => $by,
-        ]);
-
-        $occupiedByOther = BookingRoom::where('room_number', $room->room_number)
-            ->where('id', '!=', $room->id)
-            ->where('status', BookingRoom::STATUS_CHECKED_IN)
-            ->exists();
-        if (!$occupiedByOther && $room->room) {
-            $room->room->update(['room_status_code' => 'vacant_dirty']);
-        }
-
-        $sync->sync($room->booking_id);
     }
 }

@@ -715,6 +715,41 @@ class RoomOccupancyStatisticsTest extends TestCase
         $this->assertSame(0, $stats('2026-08-10')['occupied_current']);
     }
 
+    /** Note 22/12: phòng có khách đi đúng ngày bị khóa OOO vẫn là phòng đi, khớp danh sách Phòng chưa trả. */
+    public function test_departures_include_rooms_locked_on_the_departure_date(): void
+    {
+        DB::table('booking_statuses')->insert([
+            ['id' => 0, 'name' => 'Reservation'], ['id' => 1, 'name' => 'Checked In'], ['id' => 2, 'name' => 'Checked Out'],
+        ]);
+        SystemDateRoll::create(['system_date' => '2026-09-05', 'actual_date' => now(), 'shift' => '1', 'username' => 'room_stats_test']);
+        $registrationStatus = RegistrationStatus::create(['booking_status_id' => 1, 'name' => 'Confirmed', 'is_availability' => true]);
+        $form = RoomForm::create(['name' => 'Double']);
+        $class = RoomClass::create(['code' => 'DLX', 'name' => 'Deluxe', 'is_active' => true]);
+        $booking = Booking::create([
+            'booking_name' => 'Locked departure', 'booking_date' => '2026-09-05', 'arrival_date' => '2026-09-05', 'departure_date' => '2026-09-06',
+            'num_of_days' => 1, 'status' => Booking::STATUS_CHECKIN, 'registration_status_id' => $registrationStatus->booking_status_id, 'created_by' => 'room_stats_test',
+        ]);
+        foreach (['106', '205'] as $number) {
+            Room::create(['room_number' => $number, 'room_form_id' => $form->id, 'room_class_id' => $class->id, 'floor' => 1, 'room_status_code' => 'occupied_ready']);
+            BookingRoom::create(['booking_id' => $booking->id, 'room_number' => $number, 'room_class_id' => $class->id,
+                'arrival_date' => '2026-09-05', 'departure_date' => '2026-09-06', 'status' => BookingRoom::STATUS_CHECKED_IN, 'adults' => 2]);
+        }
+        RoomLock::create([
+            'room_number' => '205', 'start_date' => '2026-09-06 00:00:00', 'end_date' => '2026-09-06 23:59:59',
+            'reason' => 'bảo trì', 'status' => 'New', 'lock_type' => 'OOO', 'is_active' => RoomLock::STATUS_ACTIVE,
+        ]);
+
+        $stats = app(\App\Services\RoomOccupancyStatisticsService::class)->calculate(\Carbon\Carbon::parse('2026-09-06'));
+
+        $this->assertSame(1, $stats['ooo']);
+        $this->assertSame(2, $stats['departures_total']);
+        $this->assertSame(4, $stats['departures_total_pax']);
+        $this->assertSame(2, $stats['departures_pending']);
+        // Phòng khóa không nằm trong "Đang ở" nên cũng không bị trừ khỏi dự kiến cuối ngày.
+        $this->assertSame(1, $stats['occupied_current']);
+        $this->assertSame(0, $stats['occupied_projected']);
+    }
+
     /**
      * Checklist Sơ đồ phòng › Đã đi ("số liệu còn lỗi ở trường hợp phòng có ngày đến = ngày đi"):
      * một phòng trả khách rồi bán tiếp lượt trong ngày (đến = đi) thì có 2 lượt đi / 2 lượt đến,

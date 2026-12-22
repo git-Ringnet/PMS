@@ -227,6 +227,13 @@ class BookingRoom extends Model
                 }
             }
 
+            // Note 22/12: đổi ăn sáng của phòng thì khách đang ở / chờ đến trong phòng đổi theo (khách đã trả, đã chuyển giữ lịch sử).
+            if ($isActive && $model->wasChanged('breakfast')) {
+                $model->guests()
+                    ->whereIn('status', [BookingRoomGuest::STATUS_ACTIVE, BookingRoomGuest::STATUS_CHECKED_IN])
+                    ->update(['breakfast' => (bool) $model->breakfast]);
+            }
+
             if (!$isActive || (!$model->wasChanged('departure_date') && !$restoredToActive)) {
                 return;
             }
