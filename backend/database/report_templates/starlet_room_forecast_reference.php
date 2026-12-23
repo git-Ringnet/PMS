@@ -37,6 +37,7 @@ return new class
   <h1>BÁO CÁO DỰ BÁO PHÒNG &amp; DOANH THU (MẪU STARLET)</h1>
   <p class="period"><b>Từ Ngày:</b> {{parameters.p_from_date}} &nbsp; ~ &nbsp; <b>Đến Ngày:</b> {{parameters.p_to_date}}</p>
 </div>
+<div class="report-detail-band">
 <table class="starlet-table">
   <colgroup>
     <col style="width:6.5%"><col style="width:4%"><col style="width:3.5%"><col style="width:3.5%"><col style="width:4%">
@@ -127,6 +128,7 @@ return new class
     </tr>
   </tfoot>
 </table>
+</div>
 HTML;
     }
 
@@ -211,10 +213,10 @@ body { font-family: Roboto, Arial, sans-serif; font-size: 12px; color: #0f172a; 
 h1 { margin: 0; text-align: center; font-size: 16px; font-weight: 700; }
 .period { margin: 6px 0 12px; text-align: center; }
 .starlet-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-.starlet-table th, .starlet-table td { border: 1px solid #cbd5e1; padding: 4px 2px; vertical-align: middle; overflow-wrap: anywhere; }
+.starlet-table th, .starlet-table td { border: 1px solid #cbd5e1; padding: 2px 1.5px; vertical-align: middle; overflow-wrap: anywhere; }
 .starlet-table th { background: #e2e8f0; color: #1e293b; text-align: center; font-weight: 600; }
 .starlet-table td.center { text-align: center; }
-.starlet-table td.num { text-align: right; white-space: nowrap; }
+.starlet-table td.num { text-align: right; white-space: normal; overflow-wrap: anywhere; }
 .starlet-table tfoot td { background: #f8fafc; font-weight: 600; }
 @media print { thead { display: table-header-group; } tr { break-inside: avoid; } }
 CSS;

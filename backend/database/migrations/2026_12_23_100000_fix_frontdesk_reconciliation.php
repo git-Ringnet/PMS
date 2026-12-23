@@ -79,6 +79,41 @@ CASE
 SQL,
                 ],
             ],
+            'rpt_starlet_room_forecast' => [
+                [
+                    <<<'SQL'
+WHERE br.deleted_at IS NULL AND br.status IN (0, 1, 2)
+      AND DATE(br.arrival_date) BETWEEN v_from AND v_to
+SQL,
+                    <<<'SQL'
+WHERE br.deleted_at IS NULL AND br.status IN (0, 1, 2, 100)
+      AND NOT EXISTS (
+          SELECT 1 FROM booking_rooms prior_room
+          WHERE prior_room.booking_id = br.booking_id AND prior_room.status = 100
+            AND prior_room.deleted_at IS NULL AND prior_room.move_room = br.id
+      )
+      AND DATE(br.arrival_date) BETWEEN v_from AND v_to
+SQL,
+                ],
+                [
+                    <<<'SQL'
+MAX(COALESCE(rs.is_availability, 1)) AS is_avail
+SQL,
+                    <<<'SQL'
+MAX(CASE WHEN br.is_day_use = 1 AND COALESCE(rnb.is_room_night, 0) = 0 THEN 0
+                 ELSE COALESCE(rs.is_availability, 1) END) AS is_avail
+SQL,
+                ],
+                [
+                    <<<'SQL'
+WHERE d.dt >= v_system_date AND COALESCE(rs.is_availability, 1) = 1
+SQL,
+                    <<<'SQL'
+WHERE d.dt >= v_system_date AND NOT (br.status = 2 AND COALESCE(br.is_day_use, 0) = 1)
+      AND COALESCE(rs.is_availability, 1) = 1
+SQL,
+                ],
+            ],
             'rpt_daily_frontdesk' => [
                 [
                     <<<'SQL'
