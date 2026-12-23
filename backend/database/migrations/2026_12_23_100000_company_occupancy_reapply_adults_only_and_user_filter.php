@@ -2,6 +2,7 @@
 
 use App\Support\ReportProcedurePatch;
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Công suất công ty / Chi tiết công suất công ty: áp lại 2 bản sửa ngày 18/12 bị migration
@@ -18,12 +19,38 @@ return new class extends Migration
 {
     public function up(): void
     {
-        (new ReportProcedurePatch())->apply($this->patches(), false);
+        (new ReportProcedurePatch())->apply($this->pending($this->patches(), false), false);
     }
 
     public function down(): void
     {
-        (new ReportProcedurePatch())->apply($this->patches(), true);
+        (new ReportProcedurePatch())->apply($this->pending($this->patches(), true), true);
+    }
+
+    /**
+     * Migration 2026_12_22_200000 (thothang) cũng áp lại 2 bản sửa 18/12. Nó chạy trước migration này,
+     * nên store đã tách trẻ em (child_guests) thì bỏ qua khi migrate; khi rollback cũng không gỡ
+     * nếu 22/12 đã chạy, để không đụng bản sửa của 22/12.
+     */
+    private function pending(array $patches, bool $rollback): array
+    {
+        $db = DB::connection();
+        if ($db->getDriverName() !== 'mysql') {
+            return [];
+        }
+        if ($rollback) {
+            $ran22 = $db->table('migrations')
+                ->where('migration', '2026_12_22_200000_fix_phase3_report_procedures_parity_and_safety')
+                ->exists();
+
+            return $ran22 ? [] : $patches;
+        }
+
+        return array_filter($patches, function (string $name) use ($db) {
+            $sql = (string) ($db->selectOne('SHOW CREATE PROCEDURE `'.$name.'`', [], false)->{'Create Procedure'} ?? '');
+
+            return ! str_contains($sql, 'child_guests');
+        }, ARRAY_FILTER_USE_KEY);
     }
 
     private function patches(): array
