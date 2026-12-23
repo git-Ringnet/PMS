@@ -11,6 +11,7 @@ import AvailabilityDetailModal from './components/AvailabilityDetailModal.vue'
 import { getAvailableRoomsDateRange, setAvailableRoomsDateRange } from './available-rooms-view-state'
 import { useAuthStore } from '@/stores/auth-store'
 import { readScreenCache, writeScreenCache } from '@/utils/screen-cache'
+import { resolveAvailabilityStatuses, statusListToMap, statusMapToList } from '@/utils/available-rooms-statuses'
 
 const uiStore = useUiStore()
 const route = useRoute()
@@ -41,27 +42,41 @@ const registrationStatuses = ref([])
 const isDropdownOpen = ref(false)
 const dropdownRef = ref(null)
 
-// Default selected statuses from localStorage or initial defaults
-const savedStatuses = localStorage.getItem('pms_availability_selected_statuses')
-let initialStatuses = ['AV', 'OCC', 'ALM', 'OOO', 'OOS', 'EB', 'BBC']
-if (savedStatuses) {
-  try {
-    const parsed = JSON.parse(savedStatuses)
-    if (parsed.includes('Guaranteed') || parsed.includes('None Guaranteed') || parsed.includes('Allotment')) {
-      localStorage.removeItem('pms_availability_selected_statuses')
-    } else {
-      initialStatuses = parsed
-    }
-  } catch (e) {
-    localStorage.removeItem('pms_availability_selected_statuses')
-  }
-}
+// Dòng 576: các ô AV / OCC / ... lưu theo người dùng trên máy chủ, cập nhật bản mới hoặc hết phiên
+// (trình duyệt bị xóa thiết lập) vẫn giữ lựa chọn, không tự bật lại. Bản trên máy để mở nhanh.
+const authStore = useAuthStore()
+const STATUS_STORAGE_KEY = 'pms_availability_selected_statuses'
+const selectedStatuses = ref(resolveAvailabilityStatuses(
+  authStore.settings?.available_rooms_statuses,
+  localStorage.getItem(STATUS_STORAGE_KEY)
+))
+let statusesTouched = false
+let applyingServerStatuses = false
+let statusesSaveTimer = null
 
-const selectedStatuses = ref(initialStatuses)
-
-// Watch changes to selectedStatuses and save to localStorage
 watch(selectedStatuses, (newVal) => {
-  localStorage.setItem('pms_availability_selected_statuses', JSON.stringify(newVal))
+  try { localStorage.setItem(STATUS_STORAGE_KEY, JSON.stringify(newVal)) } catch { /* bỏ qua */ }
+  if (applyingServerStatuses) {
+    applyingServerStatuses = false
+    return
+  }
+  statusesTouched = true
+  clearTimeout(statusesSaveTimer)
+  statusesSaveTimer = setTimeout(() => {
+    const next = statusListToMap(newVal)
+    const saved = statusListToMap(statusMapToList(authStore.settings?.available_rooms_statuses))
+    if (JSON.stringify(saved) === JSON.stringify(next)) return
+    authStore.updateUserSettings({ available_rooms_statuses: next }).catch(() => { /* giữ bản trên máy */ })
+  }, 400)
+}, { deep: true })
+
+// Thiết lập người dùng có thể nạp xong sau khi trang đã mở: áp dụng bản trên máy chủ nếu chưa chỉnh trên trang này.
+watch(() => authStore.settings?.available_rooms_statuses, (saved) => {
+  if (statusesTouched) return
+  const list = statusMapToList(saved)
+  if (!list.length || JSON.stringify(list) === JSON.stringify(selectedStatuses.value)) return
+  applyingServerStatuses = true
+  selectedStatuses.value = list
 }, { deep: true })
 
 // Giữ giai đoạn xem khi đổi màn trong SPA; reload trình duyệt vẫn quay về mặc định hệ thống ~ +30 ngày
@@ -373,7 +388,6 @@ const totalAvailableRow = computed(() => {
   return rowSums
 })
 
-const authStore = useAuthStore()
 const AVAILABILITY_CACHE = 'available-rooms'
 
 function applyAvailability(data) {
@@ -456,10 +470,6 @@ onMounted(async () => {
     if (res.data && res.data.success) {
       registrationStatuses.value = res.data.data
       
-      // If there is NO saved choice in localStorage, we populate selectedStatuses with all of them
-      if (!localStorage.getItem('pms_availability_selected_statuses')) {
-        selectedStatuses.value = ['AV', 'OCC', 'ALM', 'OOO', 'OOS', 'EB', 'BBC']
-      }
     }
   } catch (error) {
     console.error('Error loading registration statuses:', error)
