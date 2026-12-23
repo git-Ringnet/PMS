@@ -117,6 +117,16 @@ CASE WHEN transport.pickup_dropoff = 'null' THEN '' ELSE COALESCE(transport.pick
 SQL,
                 ],
             ],
+            'rpt_checked_in_guests' => [
+                [
+                    <<<'SQL'
+s.NumOfDays AS RoomNight,
+SQL,
+                    <<<'SQL'
+IF(s.room_guest_seq = 1, s.NumOfDays, 0) AS RoomNight,
+SQL,
+                ],
+            ],
             'rpt_room_forecast' => [
                 [
                     <<<'SQL'
