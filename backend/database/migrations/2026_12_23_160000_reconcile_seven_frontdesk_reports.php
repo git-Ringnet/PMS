@@ -95,6 +95,16 @@ COALESCE(duong.UpdatedDate, duong.CreatedDate, duong.Date)
 SQL,
                 ],
             ],
+            'rpt_day_use_rooms' => [
+                [
+                    <<<'SQL'
+AND DATE(prev.arrival_date) < DATE(br.arrival_date)
+SQL,
+                    <<<'SQL'
+AND prev.status = 100 AND prev.id <> br.id
+SQL,
+                ],
+            ],
         ];
         // Normalize nowdoc newlines on Windows before checking the procedure guards.
         foreach ($patches as $name => $pairs) {
