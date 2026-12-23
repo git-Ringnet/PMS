@@ -5,6 +5,13 @@ use App\Services\TemplateRendererService;
 return new class
 {
     // Keep the spelling and formulas printed in the legacy LT372 reference.
+    private const NOTE = <<<'HTML'
+<div class="rt-note">Note (Ghi chú)<br>
+-Room Revene = RM<br>
+-Total OCC = Room sales + FOC + HU<br>
+-ARR (w/o HU) = RM / (Total OCC - HU)<br>
+-%OCC = Total OCC / Room Available</div>
+HTML;
 
     public function definition(): array
     {
@@ -72,7 +79,7 @@ return new class
   </tfoot>
 </table>
 HTML
-        . "\n" . '<p>Giá phòng TB loại trừ đêm phòng nội bộ (HU) khỏi mẫu số. Công suất từng loại tính trên tổng phòng có thể bán.</p>';
+        . "\n" . self::NOTE;
     }
 
     public function blocks(): array
@@ -114,7 +121,9 @@ HTML
                     ],
                 ]],
             ]],
-            'footer' => [],
+            'footer' => [
+                ['id' => 'rt_note', 'type' => 'text', 'content' => self::NOTE, 'style' => ['textAlign' => 'left']],
+            ],
         ];
     }
 
@@ -135,6 +144,7 @@ h1 { margin: 0; text-align: center; font-size: 16px; font-weight: 700; }
 .stats-table td.center { text-align: center; }
 .stats-table td.num { text-align: right; white-space: normal; }
 .stats-table tfoot td { background: #f8fafc; font-weight: 600; }
+.rt-note { margin-top: 16px; text-align: left; font-size: 12px; line-height: 1.15; font-weight: 400; page-break-inside: avoid; }
 @media print { thead { display: table-header-group; } tr { break-inside: avoid; } }
 CSS;
     }
