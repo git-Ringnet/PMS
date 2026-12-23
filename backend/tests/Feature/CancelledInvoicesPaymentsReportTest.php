@@ -66,10 +66,10 @@ class CancelledInvoicesPaymentsReportTest extends TestCase
         $this->assertStringContainsString('01/09/2026', $rendered);
         $this->assertStringContainsString('Lễ tân', $rendered);
         $this->assertStringContainsString('BK001/101', $rendered);
-        $this->assertStringContainsString('100.000', $rendered);
+        $this->assertStringContainsString('100,000', $rendered);
         $this->assertStringContainsString('Tổng Giai Đoạn', $rendered);
         $this->assertStringContainsString('background: #d9deea', $rendered);
-        $this->assertStringContainsString('300.000', $rendered);
-        $this->assertStringContainsString('330.000', $rendered);
+        $this->assertStringContainsString('300,000', $rendered);
+        $this->assertStringContainsString('330,000', $rendered);
     }
 }

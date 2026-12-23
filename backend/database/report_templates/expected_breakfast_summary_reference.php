@@ -76,7 +76,7 @@ return new class
     </tr>
     <tr class="pms-group-footer date-subtotal-row">
       <td style="font-weight:bold; text-align:center;">Tổng Ngày</td>
-      <td style="font-weight:bold; text-align:center;">{{row.DateTotalRooms|default:group.count}}</td>
+      <td style="font-weight:bold; text-align:center;">{{group.count}}</td>
       <td style="font-weight:bold; text-align:center;">{{row.DateTotalAdults|number}}</td>
       <td style="font-weight:bold; text-align:center;">{{row.DateTotalChildren|number}}</td>
       <td style="font-weight:bold; text-align:center;">{{row.DateTotalChildrenNK|number}}</td>

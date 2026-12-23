@@ -179,7 +179,7 @@ return new class
     </tr></tbody>
   </table>
 
-  <div class="summary-section">
+  <div class="summary-section" data-pms-keep-together="1">
     <h2 class="summary-title">BẢNG KÊ CHI TIẾT THEO LOẠI PHÒNG</h2>
     <table class="summary-table">
       <thead>
@@ -228,7 +228,7 @@ body { color: #111; font-family: Arial, Helvetica, sans-serif; font-size: 8.5px;
 h1 { margin: 0; text-align: center; font-size: 20px; line-height: 1.25; }
 .report-period { display: flex; justify-content: center; gap: 26px; margin: 8px 0 16px; font-size: 9px; }
 .arrival-report-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-.arrival-report-table th, .arrival-report-table td { border: 1px solid #ccc; padding: 4px 5px; line-height: 1.15; vertical-align: middle; overflow-wrap: anywhere; }
+.arrival-report-table th, .arrival-report-table td { border: 1px solid #ccc; padding: 3px 2px; line-height: 1.2; vertical-align: middle; overflow-wrap: anywhere; }
 .arrival-report-table th { background: #d9e1ec; text-align: center; font-weight: 700; }
 .arrival-report-table th:nth-child(1) { width: 8%; }
 .arrival-report-table th:nth-child(2) { width: 6%; }
@@ -253,7 +253,7 @@ h1 { margin: 0; text-align: center; font-size: 20px; line-height: 1.25; }
 .overall-total-table { width: 100%; border-collapse: collapse; margin: 0; }
 .overall-total-table td { padding: 4.5px 6px; font-size: 9px; border: 1px solid #ccc; background: #f1f5f9; font-weight: 700; }
 .grand-total { margin-top: 5px; text-align: right; }
-.summary-section { margin-top: 25px; page-break-inside: avoid; }
+.summary-section { margin-top: 25px; page-break-inside: avoid; break-inside: avoid; }
 .summary-title { text-align: center; font-size: 15px; font-weight: bold; margin-bottom: 8px; text-transform: uppercase; }
 .summary-table { width: 100%; max-width: none; border-collapse: collapse; margin: 0; }
 .summary-table th, .summary-table td { border: 1px solid #ccc; padding: 5px 6px; font-size: 8.5px; line-height: 1.25; }

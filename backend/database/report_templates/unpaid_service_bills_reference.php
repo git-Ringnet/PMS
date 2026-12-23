@@ -73,22 +73,23 @@ return new class
   <h1>BÁO CÁO HÓA ĐƠN DỊCH VỤ CHƯA THANH TOÁN</h1>
   <p class="period"><b>Ngày</b> &nbsp; {{parameters.p_from_date}} &nbsp; ~ &nbsp; {{parameters.p_to_date}}</p>
 </div>
+<div class="report-detail-band">
 <table class="unpaid-service-bills-table">
   <colgroup>
     <col style="width:3%">
     <col style="width:5%">
-    <col style="width:8%">
+    <col style="width:7%">
+    <col style="width:12%">
+    <col style="width:7%">
+    <col style="width:7%">
     <col style="width:13%">
-    <col style="width:7%">
-    <col style="width:7%">
-    <col style="width:14%">
-    <col style="width:11%">
+    <col style="width:10%">
     <col style="width:7%">
     <col style="width:5%">
     <col style="width:5%">
     <col style="width:7%">
     <col style="width:4%">
-    <col style="width:5%">
+    <col style="width:4%">
     <col style="width:4%">
   </colgroup>
   <thead>
@@ -151,6 +152,7 @@ return new class
     </tr>
   </tfoot>
 </table>
+</div>
 HTML;
     }
 
@@ -380,7 +382,7 @@ HTML;
             'row.Index', 'row.Ma', 'row.BookingId', 'row.Guest', 'row.ArrivalDate', 'row.DepartureDate', 'row.DescriptionServive',
             'row.BusinessName', 'row.OriginalRate', 'row.ServiceChargeAmount', 'row.TaxAmount', 'row.TienQDTD', 'row.HTTT', 'row.Username', 'row.OpenTime'
         ];
-        $widths = ['3%', '5%', '8%', '13%', '7%', '7%', '14%', '11%', '7%', '5%', '5%', '7%', '4%', '5%', '4%'];
+        $widths = ['3%', '5%', '7%', '12%', '7%', '7%', '13%', '10%', '7%', '5%', '5%', '7%', '4%', '4%', '4%'];
         return array_map(function (string $header, int $index) use ($values, $widths): array {
             $numeric = in_array($index, [8, 9, 10, 11], true);
             $center = in_array($index, [0, 1, 2, 4, 5, 12, 13, 14], true);

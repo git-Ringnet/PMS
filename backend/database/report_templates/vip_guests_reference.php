@@ -148,19 +148,10 @@ return new class
                                 'id' => 'group_value_cell',
                                 'type' => 'text',
                                 'content' => '<span style="color: #ff1414; font-weight: bold;">{{row.GuestType}}</span>',
-                                'colspan' => 1,
+                                'colspan' => 10,
                                 'align' => 'left',
                                 'className' => 'group-value-cell',
                             ],
-                            ['id' => 'group_empty_3', 'type' => 'text', 'content' => '', 'colspan' => 1],
-                            ['id' => 'group_empty_4', 'type' => 'text', 'content' => '', 'colspan' => 1],
-                            ['id' => 'group_empty_5', 'type' => 'text', 'content' => '', 'colspan' => 1],
-                            ['id' => 'group_empty_6', 'type' => 'text', 'content' => '', 'colspan' => 1],
-                            ['id' => 'group_empty_7', 'type' => 'text', 'content' => '', 'colspan' => 1],
-                            ['id' => 'group_empty_8', 'type' => 'text', 'content' => '', 'colspan' => 1],
-                            ['id' => 'group_empty_9', 'type' => 'text', 'content' => '', 'colspan' => 1],
-                            ['id' => 'group_empty_10', 'type' => 'text', 'content' => '', 'colspan' => 1],
-                            ['id' => 'group_empty_11', 'type' => 'text', 'content' => '', 'colspan' => 1],
                         ],
                     ],
                 ],
@@ -234,6 +225,7 @@ return new class
         return <<<'CSS'
 .vip-guests-table {
     width: 100%;
+    table-layout: fixed;
     border-collapse: collapse;
     font-family: inherit;
     font-size: 11px;
@@ -245,6 +237,7 @@ return new class
     border: 1px solid #c8c8c8;
     padding: 4px 6px;
     vertical-align: middle;
+    overflow-wrap: anywhere;
 }
 .vip-guests-table thead th {
     background-color: #dee2ed;
@@ -379,7 +372,7 @@ CSS;
                 foreach ($primaryGroup['headerCells'] as $cell) {
                     $colspan = ($cell['colspan'] ?? 1) > 1 ? ' colspan="'.$cell['colspan'].'"' : '';
                     $classAttr = ! empty($cell['className']) ? ' class="'.$cell['className'].'"' : '';
-                    $html .= '      <td'.$colspan.$classAttr.'>'.($cell['content'] ?? '').'</td>'."\n";
+                    $html .= '      <td'.$classAttr.$colspan.'>'.($cell['content'] ?? '').'</td>'."\n";
                 }
             } else {
                 $html .= '      <td colspan="'.count($columns).'">'.($primaryGroup['label'] ?? '').'</td>'."\n";

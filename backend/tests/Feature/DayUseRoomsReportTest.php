@@ -61,7 +61,7 @@ class DayUseRoomsReportTest extends TestCase
             ],
         ]);
 
-        foreach (['GAL120', 'BINH DOAN 15', '500.000', 'N.Lớn/T.Em', '3/3'] as $text) {
+        foreach (['GAL120', 'BINH DOAN 15', '500,000', 'N.Lớn/T.Em', '3/3'] as $text) {
             $this->assertStringContainsString($text, $rendered);
         }
         $this->assertStringNotContainsString('{{row.', $rendered);

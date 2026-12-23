@@ -143,16 +143,16 @@ return new class
     {
         return [
             ['header' => 'STT', 'value' => 'row.STT', 'width' => '4%', 'align' => 'center'],
-            ['header' => 'Mã ĐK', 'value' => 'row.BookingId', 'width' => '8%', 'align' => 'center'],
-            ['header' => 'Phòng', 'value' => 'row.Room', 'width' => '7%', 'align' => 'center'],
-            ['header' => 'Loại phòng', 'value' => 'row.RoomType', 'width' => '9%', 'align' => 'center'],
+            ['header' => 'Mã ĐK', 'value' => 'row.BookingId', 'width' => '7%', 'align' => 'center'],
+            ['header' => 'Phòng', 'value' => 'row.Room', 'width' => '6%', 'align' => 'center'],
+            ['header' => 'Loại phòng', 'value' => 'row.RoomType', 'width' => '8%', 'align' => 'center'],
             ['header' => 'Tên khách', 'value' => 'row.GuestName', 'width' => '15%', 'align' => 'left'],
-            ['header' => 'Ngày đến', 'value' => 'row.ArrivalDate', 'width' => '9%', 'align' => 'center'],
-            ['header' => 'Ngày đi dự kiến', 'value' => 'row.PlannedDepartureDate', 'width' => '11%', 'align' => 'center'],
-            ['header' => 'Ngày checkout', 'value' => 'row.ActualCheckoutDate', 'width' => '11%', 'align' => 'center'],
-            ['header' => 'Số ngày sớm', 'value' => 'row.EarlyCheckoutDays', 'width' => '8%', 'align' => 'center'],
-            ['header' => 'Người checkout', 'value' => 'row.CheckoutUser', 'width' => '10%', 'align' => 'center'],
-            ['header' => 'Ghi chú', 'value' => 'row.Note', 'width' => '8%', 'align' => 'left'],
+            ['header' => 'Ngày đến', 'value' => 'row.ArrivalDate', 'width' => '8%', 'align' => 'center'],
+            ['header' => 'Ngày đi dự kiến', 'value' => 'row.PlannedDepartureDate', 'width' => '9%', 'align' => 'center'],
+            ['header' => 'Ngày checkout', 'value' => 'row.ActualCheckoutDate', 'width' => '8%', 'align' => 'center'],
+            ['header' => 'Số ngày sớm', 'value' => 'row.EarlyCheckoutDays', 'width' => '6%', 'align' => 'center'],
+            ['header' => 'Người checkout', 'value' => 'row.CheckoutUser', 'width' => '9%', 'align' => 'center'],
+            ['header' => 'Ghi chú', 'value' => 'row.Note', 'width' => '20%', 'align' => 'left'],
         ];
     }
 
@@ -194,6 +194,7 @@ return new class
 </div>
 <div class="report-detail-band">
   <table class="early-checkout-table">
+    <colgroup><col style="width:4%"><col style="width:7%"><col style="width:6%"><col style="width:8%"><col style="width:15%"><col style="width:8%"><col style="width:9%"><col style="width:8%"><col style="width:6%"><col style="width:9%"><col style="width:20%"></colgroup>
     <thead><tr><th>STT</th><th>Mã ĐK</th><th>Phòng</th><th>Loại phòng</th><th>Tên khách</th><th>Ngày đến</th><th>Ngày đi dự kiến</th><th>Ngày checkout</th><th>Số ngày sớm</th><th>Người checkout</th><th>Ghi chú</th></tr></thead>
     <tbody class="pms-grouped-rows" data-source="rows" data-group-by="CheckoutDateGroup">
       <tr class="pms-group-header"><td colspan="11" class="date-row" data-pms-value-type="string" data-pms-xl-mig="015500">Ngày checkout: {{row.CheckoutDateGroup}}</td></tr>

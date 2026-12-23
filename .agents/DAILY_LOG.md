@@ -11,6 +11,32 @@
 
 
 
+## [2026-12-23] - Báo cáo Phòng Đến / Due In / Phòng Đi / Due Out: Vá lỗi số đêm (`RoomNight`) bị trống hoặc thiếu khi chuyển phòng
+
+- **Phạm vi**:
+  - Tạo mới hoàn toàn 3 file độc lập (không đụng file dùng chung, model, controller, FE, mẫu in hay migration cũ):
+    - Migration hoàn nguyên `backend/database/migrations/2026_12_23_150000_fix_moved_room_nights_in_stay_list_reports.php` cập nhật đồng bộ 4 SP (`rpt_arriving_rooms`, `rpt_due_in_rooms`, `rpt_departing_rooms`, `rpt_due_out_rooms`): bảo vệ zero-date `YEAR/MONTH/DAY > 0` an toàn MySQL 8.0, chống vòng lặp `move_room` (`visited`/`LOCATE`, `depth < 20`), bỏ chuỗi `GROUP_CONCAT`+`CAST AS DATE` thay bằng `chain_ranked` (`ROW_NUMBER() OVER`) + `chain_agg` native `DATE`/`id` không ép collation thừa, rào `ActutalNumOfDays IS NOT NULL` ở `checkoutDateExpr`, tính `RoomNight` thống nhất cho phòng chuyển nối chuỗi, phòng chuyển lẻ (`move_room IS NULL`, `actual_arrival_date < arrival_date`) và `ActutalNumOfDays IS NULL` mà vẫn giữ nguyên `ActutalNumOfDays` của phòng không chuyển (qua đêm, Day-Use `0`, nhận phòng trễ `1`) và `NULL` trên khách phụ/trẻ em khi `p_show_main_guest = 0`.
+    - Bộ kiểm thử `backend/tests/Feature/MovedRoomNightsStayListReportsTest.php` (5 test, 12 tình huống chuyển phòng + HTML/Excel/PDF + zero-date + khách phụ/trẻ em).
+    - Script nạp dữ liệu UAT phi-PII `backend/database/testing/seed_uat_moved_room_nights.php` (`UATMV_AGODA_TEST`, 8 kịch bản, hỗ trợ `--clean`, không chồng lấn `UATPAG_*`).
+  - Cập nhật tài liệu `.codex/docs/reports/room_reports_582_583_592.md`.
+- **Kiểm chứng**:
+  - Migration: chạy thành công + kiểm vòng `rollback -> re-migrate` trên cả 4 DB chi nhánh `mysql_hkt1..4` (hash MD5 4/4 SP đồng nhất).
+  - PHPUnit: `17/17` PASS (`1,048` assertions) gồm `MovedRoomNightsStayListReportsTest` (`5/5`) và 5 suite báo cáo liên quan (`RoomReports582583592ParityTest`, `DepartingRoomsReportTest`, `DueOutRoomsReportTest`, `ArrivingRoomsSummaryServiceTest`, `ReportPaginationAndLayoutWaves1To3MigrationTest`).
+  - Live UAT & Collation & Review: nạp `UATMV_*` trên `pms_hkt1` (`GAL114`/`GAL115`, đã kiểm `--clean` & nạp lại), `9/9` báo cáo UAT ĐẠT (`HTML/PDF/XLSX/DOCX`, `nullMain = 0`, bảng kê loại phòng `ARRIVING_ROOMS` khớp `10` phòng / `34` đêm), kiểm `SET NAMES utf8mb4 COLLATE utf8mb4_general_ci` (`0` Error 1267, `Gender = ["Nam","Nữ"]`), đối chiếu legacy `sp_006`/`sp_008` (DTX/Army/Navy), Adversarial Code Review độc lập `0` BLOCKER (đã vá sạch 3 WARNING). Chưa commit.
+
+
+## [2026-12-23] - Toàn hệ thống Báo cáo (Đợt 1–3): Vá 15 lỗi Engine phân trang/In/PDF, 25 mẫu đặc thù, migration 4 DB chi nhánh & UAT đa trang
+
+- **Phạm vi**:
+  - **Đợt 1–2 (Engine dùng chung)**: Frontend (`reportPagination.js`, `ReportViewer.vue`, `ReportsPage.vue`) vá vùng chết `PAGE_GAP` (`ENGINE-01`), ẩn thanh cuộn iframe In/PNG (`ENGINE-02`), look-ahead chống mồ côi tiêu đề nhóm (`ENGINE-04`), CSS `break-inside: avoid` trên khối & bảng tóm tắt (`ENGINE-05`), tách nhóm `rowspan`/`data-merge-key` `>1` trang an toàn (`ENGINE-06`), đệ quy `flex`/`grid` bọc bảng dài (`ENGINE-07`), `watch(paper)` & chặn race watcher tab (`ENGINE-10`), chặn lặp `<tfoot>` khi in (`ENGINE-11`), spacer `font-size:0`/`line-height:0` & đo drift sau clone (`ENGINE-12`), `.pms-page-break` `height:0` (`ENGINE-13`), chống tràn subpixel A4 (`ENGINE-14`) và sửa `scopeExportCss()`/bỏ timeout in 60s (`ENGINE-15`). Backend (`TemplateRendererService.php`, `ReportExportService.php`, `ReportPdfTableChunker.php`, `DesignerTemplateCompiler.php`, `ManagementRevenueStatisticsDataAdapter.php`) bật `defaultMediaType='print'` + bỏ double margin 100% PDF (`ENGINE-03`), giữ class `pms-group-*` + `data-pms-row-role` (`ENGINE-04`), rào `colspan` merge (`ENGINE-06`), mở rộng `#pms-pdf-override` + inline flex DOM pass + chuẩn hóa `width: calc()` + raster SVG tổng quát (`ENGINE-08`), đồng bộ chunker `>300` chống cắt sau group header & xóa khe `10px` (`ENGINE-09`), và chia ngang tối đa 8 cột số/bảng cho `MANAGEMENT_REVENUE_STATISTICS` (`tpl#75`) kỳ 31 ngày.
+  - **Đợt 3 (25 mẫu + Migration + UAT)**: Tạo migration hoàn nguyên `2026_12_23_100000_fix_report_pagination_and_layout_waves1_to_3.php` (1-connection, snapshot `template_versions`), đồng bộ `17` file `*_reference.php`, cập nhật `RoomSpecialRequestsReportTest.php:109`, tạo `seed_uat_report_pagination_waves1_to_3.php` (phi-PII `UATPAG_*`, 13 kịch bản đa trang, hỗ trợ `--clean`), và tài liệu `.codex/docs/reports/report_pagination_waves1_to_3_2026_12_23.md`.
+- **Kiểm chứng**:
+  - Migration: chạy thành công & kiểm `rollback -> re-migrate` trên cả `mysql_hkt1..4` (không chạm migration chờ khác).
+  - Chrome Headless (`72/72` mẫu + `13/13` báo cáo UAT thật trên `pms_hkt1`, gồm quét mịn `1px` cho 10 mẫu trọng điểm): `ERR-GAP-CLIP 0/72`, `ERR-PRINT-CUT 0/72`, `ERR-NO-REPEAT-HEAD 0/72`, `ERR-ORPHAN-HEADER 0/72`, `ERR-KEEP-TOGETHER 0/72`, `ERR-ROWSPAN-SPLIT 0/72`, tràn ngang `0/72`, `PRINT-TFOOT-FIXED 72/72`.
+  - Live UAT & Export: `13/13` báo cáo trên `pms_hkt1` xuất `PDF / XLSX / DOCX` thành công (`0` placeholder thừa), `27/27` DomPDF trọng điểm đạt, `72/72` chuẩn hóa PDF `0` rò `calc()`.
+  - Automated & Review: FE Node `53/53` PASS + `npm run build` (`6.57s`), BE PHPUnit 20 suite `103/103` PASS (`1,368` assertions, `0` lỗi mới), Adversarial Code Review độc lập `0` BLOCKER (đã vá 3 WARNING). Chưa commit.
+
+
 ## [2026-12-21] - Báo cáo & Nền tảng Designer (`R636, R637, R624, R525, R581, R593, R612, R630, R631, R632, R633`): Hoàn thiện 11 task, parity SSMS Navy/Army, Excel 2 sheet & UAT `pms_hkt1`
 
 - **Phạm vi**:
@@ -8839,6 +8865,13 @@
   - `2026_12_22_210000_fix_room_forecast_night_audit_parity_and_inhouse_guests.php`: migration 2 pha nguyên tử, idempotent, rollback sạch cho 6 SP (`rpt_room_forecast`, `rpt_weekly_room_report`, `rpt_inhouse_guests` thêm tham số thứ 8 `p_actual` 0=Dự kiến / 1=Thực tế `sp_285` + metadata/checkbox `Thực tế`, `rpt_inhouse_rooms`, `rpt_expected_breakfast_1`/`_2` lọc `b.status=3`).
   - `RoomForecastNightAuditParityTest.php`, `NightAuditTest.php` (Row 371), `StayAudit/audit.php` & `StayAudit/compare.php`.
 - **Kiểm chứng**: `php -l` **9/9 PASS**; dry-run 7 DB **42/42 PASS** (`up → idem → down → re-up`, `0` Error 1137); PHPUnit 17 bộ **254/254 PASS** (`3,727` assertions, `0` lỗi); MariaDB 10.4 strict mode E2E trước/sau sang ngày khớp tuyệt đối **22/22 cột `rpt_room_forecast`** + **12/12 cột `rpt_weekly_room_report`** + `rpt_starlet_room_forecast`/`SP7003`/`SP7005`/`CompanyOccupancy`, đối chiếu 3 báo cáo **16 === 16 === 16** (kể cả Late Check-in dời ngày & caller 7 tham số); `StayAudit` **160/160 PASS** (`0` sai lệch, `100/100` `edge-combined`, exit `0`); FE build (`5.87s`); Adversarial Code Review vòng 2 **VERDICT: `APPROVE`**. Chưa chạy migration `2026_12_22_200000` & `2026_12_22_210000` lên `pms_hkt1..4`.
+
+
+## 23/12/2026 · Lễ tân 68 mục
+- Sửa LT324/330/356/358/365/370 và thêm LT372. MariaDB tạm 172/172, 434/434, 39/39. PHPUnit 3/3. Chưa chạy migration HKT1–4. Xem .codex/docs/reports/frontdesk_68_reconciliation.md.
+- LT372 — Mẫu 1.1 phục hồi Note (Ghi chú) và bốn dòng công thức theo ảnh r6_c1_1.png. Migration 2026_12_23_102000_align_room_type_statistics_note chỉ cập nhật mẫu 1.0 còn đoạn cũ và footer trống. Đã thử up/up/down/up trên bản sao. HTML, PDF, XLSX có ghi chú. DOCX mặc định chỉ xuất dữ liệu. HKT1–4 đã có mẫu 1.0 khi kiểm tra, chưa áp dụng bản sửa ghi chú.
+
+- 23/12/2026 • Lễ tân 7 mục sửa, 9 mục kiểm tra. 48/48 ca sửa, 645 phép hồi quy khớp trên DB tạm. Chưa triển khai chi nhánh. Xem .codex/docs/reports/frontdesk_16_adjustments.md
 
 ## 23/12 - Công suất công ty / Chi tiết: áp lại 2 bản sửa 18/12 bị migration 21/12 đè
 - Migration `2026_12_21_120000_fix_company_occupancy_and_salesperson_revenue` tạo lại toàn bộ `rpt_company_occupancy` / `rpt_company_occupancy_detail` từ bản trước 18/12 nên mất: số khách chỉ tính người lớn + cột trẻ em (`ChildQty` / `ChildNight`), lọc người dùng ngày live theo người bán (trống thì người tạo).
