@@ -105,6 +105,18 @@ AND prev.status = 100 AND prev.id <> br.id
 SQL,
                 ],
             ],
+            'rpt_transportation' => [
+                [
+                    <<<'SQL'
+pickup_dropoff AS PickupDropoff,
+        transport.note AS Note,
+SQL,
+                    <<<'SQL'
+CASE WHEN transport.pickup_dropoff = 'null' THEN '' ELSE COALESCE(transport.pickup_dropoff, '') END AS PickupDropoff,
+        CASE WHEN transport.note = 'null' THEN '' ELSE COALESCE(transport.note, '') END AS Note,
+SQL,
+                ],
+            ],
         ];
         // Normalize nowdoc newlines on Windows before checking the procedure guards.
         foreach ($patches as $name => $pairs) {
