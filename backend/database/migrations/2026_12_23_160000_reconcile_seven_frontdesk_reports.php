@@ -239,6 +239,100 @@ SQL,
 SQL,
                 ],
             ],
+            'rpt_expected_breakfast_2' => [
+                [
+                    <<<'SQL'
+    INNER JOIN booking_children bc ON bc.booking_room_id = s.booking_room_id AND bc.child_status <> 3
+    WHERE (
+SQL,
+                    <<<'SQL'
+    INNER JOIN booking_children bc ON bc.booking_room_id = s.booking_room_id AND bc.child_status <> 3
+    LEFT JOIN nationalities n ON n.id = (
+        SELECT candidate.id
+        FROM nationalities candidate
+        WHERE candidate.asm_code = bc.nationality_code
+           OR candidate.nationality_id = bc.nationality_code
+           OR candidate.nationality_id2 = bc.nationality_code
+           OR candidate.nationality_code = bc.nationality_code
+        ORDER BY (candidate.nationality_code = bc.nationality_code) DESC, candidate.id
+        LIMIT 1
+    )
+    WHERE (
+SQL,
+                ],
+                [
+                    <<<'SQL'
+        CONCAT('Chd. ', COALESCE(NULLIF(bc.full_name, ''), CONCAT('Child ', bc.id))) AS guest_name,
+        COALESCE(NULLIF(s.nationality, ''), 'VIỆT NAM') AS nationality,
+SQL,
+                    <<<'SQL'
+        CONCAT('Chd. ', COALESCE(NULLIF(bc.full_name, ''), CONCAT('Child ', bc.id))) AS guest_name,
+        UPPER(COALESCE(NULLIF(n.asm_name, ''), NULLIF(n.nationality_name_en, ''), NULLIF(n.nationality_name, ''), NULLIF(bc.nationality_code, ''), NULLIF(s.nationality, ''), 'VIỆT NAM')) AS nationality,
+SQL,
+                ],
+                [
+                    <<<'SQL'
+sort_order_in_room INT,
+SQL,
+                    <<<'SQL'
+sort_order_in_room INT NOT NULL, guest_dob DATE, guest_state INT, company_label VARCHAR(255), booking_label VARCHAR(100),
+SQL,
+                ],
+                [
+                    <<<'SQL'
+        IF(brg.is_primary = 1, 0, 1) AS sort_order_in_room
+    FROM tmp_room_summary s
+SQL,
+                    <<<'SQL'
+        IF(brg.is_primary = 1, 0, 1) AS sort_order_in_room,
+        g.dob, brg.status, s.company_name, s.booking_code
+    FROM tmp_room_summary s
+SQL,
+                ],
+                [
+                    <<<'SQL'
+        0 AS sort_order_in_room
+    FROM tmp_room_summary s
+SQL,
+                    <<<'SQL'
+        0 AS sort_order_in_room,
+        NULL, NULL, s.company_name, s.booking_code
+    FROM tmp_room_summary s
+SQL,
+                ],
+                [
+                    <<<'SQL'
+        100 AS sort_order_in_room
+    FROM tmp_room_summary s
+SQL,
+                    <<<'SQL'
+        100 AS sort_order_in_room,
+        bc.dob, bc.child_status, s.company_name, s.booking_code
+    FROM tmp_room_summary s
+SQL,
+                ],
+                [
+                    <<<'SQL'
+1 AS IsDetailRow
+    FROM ranked_details r
+SQL,
+                    <<<'SQL'
+1 AS IsDetailRow,
+        IF(r.room_row_num=1,r.booking_label,'') AS RegistrationDisplay,
+        IF(r.room_row_num=1,r.room_number,'') AS RoomDisplay,
+        IF(r.room_row_num=1,r.company_label,'') AS CompanyDisplay,
+        IF(r.room_row_num=1,CAST(r.adults AS CHAR),'') AS AdultDisplay,
+        IF(r.room_row_num=1,CAST(r.children+r.children_nk AS CHAR),'') AS ChildDisplay,
+        IF(r.room_row_num=1,1,0) AS RoomCount,
+        IF(r.room_row_num=1,r.adults,0) AS AdultCount,
+        IF(r.room_row_num=1,r.children+r.children_nk,0) AS ChildCount,
+        IF(r.is_child=1,'☑','☐') AS ChildMark,
+        DATE_FORMAT(r.guest_dob,'%d/%m/%Y') AS BirthDate,
+        CASE r.guest_state WHEN 2 THEN 'Checked out' WHEN 1 THEN 'Inhouse' WHEN 0 THEN 'Reserved' ELSE '' END AS GuestState
+    FROM ranked_details r
+SQL,
+                ],
+            ],
         ];
         // Normalize nowdoc newlines on Windows before checking the procedure guards.
         foreach ($patches as $name => $pairs) {
