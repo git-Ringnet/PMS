@@ -127,6 +127,16 @@ IF(s.room_guest_seq = 1, s.NumOfDays, 0) AS RoomNight,
 SQL,
                 ],
             ],
+            'rpt_checked_out_guests' => [
+                [
+                    <<<'SQL'
+s.NumOfDays AS RoomNight,
+SQL,
+                    <<<'SQL'
+IF(s.room_guest_seq = 1, s.NumOfDays, 0) AS RoomNight,
+SQL,
+                ],
+            ],
             'rpt_room_forecast' => [
                 [
                     <<<'SQL'
