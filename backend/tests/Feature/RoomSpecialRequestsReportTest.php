@@ -106,7 +106,10 @@ class RoomSpecialRequestsReportTest extends TestCase
         $this->assertStringContainsString('GAL6649', $rendered);
         $this->assertStringContainsString('5 SUP DBL - CTY TT', $rendered);
         $this->assertStringContainsString('Quite Room', $rendered);
-        $this->assertStringNotContainsString('pms-group-header', $rendered);
+        $this->assertStringNotContainsString('pms-grouped-rows', $rendered);
+        $this->assertStringNotContainsString('data-group-field=', $rendered);
+        $this->assertStringContainsString('pms-group-header', $rendered);
+        $this->assertStringContainsString('data-pms-row-role="group-header"', $rendered);
         $this->assertStringNotContainsString('{{', $rendered);
     }
 }
