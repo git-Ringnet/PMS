@@ -178,7 +178,7 @@ return new class
             'footer' => [[
                 'id' => 'cashier_shift_signatures',
                 'type' => 'text',
-                'content' => '<div class="cashier-shift-signatures"><div>Nhân viên</div><div>Trưởng phòng</div><div>Bộ phận kế toán</div></div>',
+                'content' => '<div class="cashier-shift-signatures" data-pms-keep-together="1"><div>Nhân viên</div><div>Trưởng phòng</div><div>Bộ phận kế toán</div></div>',
                 'style' => ['fontSize' => '9.5px'],
             ]],
         ];
@@ -193,16 +193,16 @@ return new class
     {
         return $this->columnsFromDefinitions([
             ['MaBooking', 'Mã ĐK', '7%', 'center', 'text'],
-            ['Room', 'Phòng', '6.5%', 'center', 'text'],
-            ['Company', 'Công Ty', '17%', 'left', 'text'],
+            ['Room', 'Phòng', '6%', 'center', 'text'],
+            ['Company', 'Công Ty', '15%', 'left', 'text'],
             ['GuestInfo', 'Tên Khách', '13%', 'left', 'text'],
             ['ArrivalDate', 'Ngày Đến', '6.5%', 'center', 'text'],
             ['DepartureDate', 'Ngày Đi', '6.5%', 'center', 'text'],
-            ['OpenTime', 'Giờ', '4.5%', 'center', 'text'],
+            ['OpenTime', 'Giờ', '6%', 'center', 'text'],
             ['BillID', 'Mã TT', '6%', 'center', 'text'],
-            ['Amount', 'Số Tiền', '8%', 'right', 'number'],
+            ['Amount', 'Số Tiền', '11%', 'right', 'number'],
             ['Username', 'Người Dùng', '6%', 'center', 'text'],
-            ['Description', 'Mô Tả', '19%', 'left', 'text'],
+            ['Description', 'Mô Tả', '17%', 'left', 'text'],
         ], 'cashier_shift_main');
     }
 
@@ -351,9 +351,9 @@ return new class
         ));
         foreach ($withoutCompany['columns'] as &$column) {
             if (($column['field'] ?? '') === 'GuestInfo') {
-                $column['width'] = '21%';
+                $column['width'] = '19.5%';
             } elseif (($column['field'] ?? '') === 'Description') {
-                $column['width'] = '28%';
+                $column['width'] = '25.5%';
             }
         }
         unset($column);
@@ -463,9 +463,11 @@ CSS;
     public function paginationCss(): string
     {
         return <<<'CSS'
-.cashier-shift-section-title { page-break-after: avoid; break-after: avoid-page; }
+.cashier-shift-section-title { page-break-after: avoid !important; break-after: avoid !important; }
 .cashier-shift-allocation { display: flex; flex-direction: column; page-break-inside: avoid; break-inside: avoid-page; }
 .cashier-shift-summary-table { page-break-inside: avoid; break-inside: avoid-page; }
+.cashier-shift-main-table th, .cashier-shift-main-table td,
+.cashier-shift-summary-table th, .cashier-shift-summary-table td { line-height: 1.2 !important; padding: 3px 3px !important; }
 CSS;
     }
 
@@ -511,7 +513,7 @@ CSS;
         }
         if ($type === 'columns') {
             if (($block['id'] ?? '') === 'cashier_shift_allocation') {
-                return '<section class="cashier-shift-allocation">'
+                return '<section class="cashier-shift-allocation" data-pms-keep-together="1">'
                     .implode('', array_map($this->compileBlock(...), $block['columns'][0]['blocks']))
                     .'</section>';
             }
