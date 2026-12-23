@@ -8866,8 +8866,14 @@
   - `RoomForecastNightAuditParityTest.php`, `NightAuditTest.php` (Row 371), `StayAudit/audit.php` & `StayAudit/compare.php`.
 - **Kiểm chứng**: `php -l` **9/9 PASS**; dry-run 7 DB **42/42 PASS** (`up → idem → down → re-up`, `0` Error 1137); PHPUnit 17 bộ **254/254 PASS** (`3,727` assertions, `0` lỗi); MariaDB 10.4 strict mode E2E trước/sau sang ngày khớp tuyệt đối **22/22 cột `rpt_room_forecast`** + **12/12 cột `rpt_weekly_room_report`** + `rpt_starlet_room_forecast`/`SP7003`/`SP7005`/`CompanyOccupancy`, đối chiếu 3 báo cáo **16 === 16 === 16** (kể cả Late Check-in dời ngày & caller 7 tham số); `StayAudit` **160/160 PASS** (`0` sai lệch, `100/100` `edge-combined`, exit `0`); FE build (`5.87s`); Adversarial Code Review vòng 2 **VERDICT: `APPROVE`**. Chưa chạy migration `2026_12_22_200000` & `2026_12_22_210000` lên `pms_hkt1..4`.
 
+
 ## 23/12/2026 · Lễ tân 68 mục
 - Sửa LT324/330/356/358/365/370 và thêm LT372. MariaDB tạm 172/172, 434/434, 39/39. PHPUnit 3/3. Chưa chạy migration HKT1–4. Xem .codex/docs/reports/frontdesk_68_reconciliation.md.
 - LT372 — Mẫu 1.1 phục hồi Note (Ghi chú) và bốn dòng công thức theo ảnh r6_c1_1.png. Migration 2026_12_23_102000_align_room_type_statistics_note chỉ cập nhật mẫu 1.0 còn đoạn cũ và footer trống. Đã thử up/up/down/up trên bản sao. HTML, PDF, XLSX có ghi chú. DOCX mặc định chỉ xuất dữ liệu. HKT1–4 đã có mẫu 1.0 khi kiểm tra, chưa áp dụng bản sửa ghi chú.
 
 - 23/12/2026 • Lễ tân 7 mục sửa, 9 mục kiểm tra. 48/48 ca sửa, 645 phép hồi quy khớp trên DB tạm. Chưa triển khai chi nhánh. Xem .codex/docs/reports/frontdesk_16_adjustments.md
+
+## 23/12 - Công suất công ty / Chi tiết: áp lại 2 bản sửa 18/12 bị migration 21/12 đè
+- Migration `2026_12_21_120000_fix_company_occupancy_and_salesperson_revenue` tạo lại toàn bộ `rpt_company_occupancy` / `rpt_company_occupancy_detail` từ bản trước 18/12 nên mất: số khách chỉ tính người lớn + cột trẻ em (`ChildQty` / `ChildNight`), lọc người dùng ngày live theo người bán (trống thì người tạo).
+- Thêm `2026_12_23_100000_company_occupancy_reapply_adults_only_and_user_filter.php`: vá lại 2 điểm trên bằng `ReportProcedurePatch`, giữ nguyên các sửa của 21/12 (ngày quá khứ chưa chụp số đọc bill, OOO, CheckoutDate, mã giá CP...). Không sinh lại `rpt_company_occupancy_items`.
+- Kiểm chứng (hkt1): migrate → rollback (store trả về y nguyên bản 21/12) → migrate lại; truy vấn kiểm tra khớp store 18/18 lần (có / không số chụp, lọc người bán, khu vực, thị trường; booking có trẻ em + em bé); test mới `CompanyOccupancyReapplyAdultsOnlyTest` đạt. 2 test lỗi sẵn không liên quan (`CompanyOccupancyDetailReportTest` thiếu dữ liệu 20/08, `CompanyOccupancyLegacyPdfTemplateTest` mẫu in sau 21/12).
