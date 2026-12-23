@@ -14,6 +14,7 @@ import {
   paginateReportDocument,
   paperMetrics,
   printStyles,
+  scopeExportCss,
   viewerStyles,
 } from './reportPagination'
 
@@ -84,15 +85,17 @@ let deactivatedState = null
 let isRestoringScroll = false
 let lastKnownState = { ...initialView }
 let lastLoadedHtml = ''
+let activePrintHost = null
 
 const paper = computed(() => paperMetrics(props.template))
+const paperWidthPx = computed(() => Math.ceil(paper.value.width))
 const pitch = computed(() => pagePitch(paper.value, PAGE_GAP))
 const documentHeight = computed(() => pageCount.value * pitch.value - PAGE_GAP)
 const zoom = computed(() => {
   const availableWidth = Math.max(200, viewportSize.value.width - 48)
   const availableHeight = Math.max(200, viewportSize.value.height - 48)
-  if (zoomSetting.value === 'width') return availableWidth / paper.value.width
-  if (zoomSetting.value === 'page') return Math.min(availableWidth / paper.value.width, availableHeight / paper.value.height)
+  if (zoomSetting.value === 'width') return availableWidth / paperWidthPx.value
+  if (zoomSetting.value === 'page') return Math.min(availableWidth / paperWidthPx.value, availableHeight / paper.value.height)
   return Number(zoomSetting.value) / 100
 })
 const zoomPercent = computed(() => Math.round(zoom.value * 100))
@@ -104,13 +107,13 @@ const zoomOptions = computed(() => {
 const pageOptions = computed(() => Array.from({ length: pageCount.value }, (_, index) => index + 1))
 
 const stageStyle = computed(() => ({
-  width: `${paper.value.width * zoom.value}px`,
+  width: `${paperWidthPx.value * zoom.value}px`,
   height: `${(viewMode.value === 'single' ? paper.value.height : documentHeight.value) * zoom.value}px`,
 }))
 const frameStyle = computed(() => {
   const offset = viewMode.value === 'single' ? (currentPage.value - 1) * pitch.value * zoom.value : 0
   return {
-    width: `${paper.value.width}px`,
+    width: `${paperWidthPx.value}px`,
     height: `${documentHeight.value}px`,
     transform: `translateY(-${offset}px) scale(${zoom.value})`,
     transformOrigin: 'top left',
@@ -142,10 +145,29 @@ const bodyPadding = (doc) => {
   }
 }
 
-const appendStyle = (doc, css) => {
+const appendStyle = (doc, css, attrName = '') => {
   const style = doc.createElement('style')
+  if (attrName) style.setAttribute(attrName, '1')
   style.textContent = css
   doc.head.appendChild(style)
+  return style
+}
+
+const upsertViewerStyle = (doc, css) => {
+  let style = doc.head.querySelector('style[data-pms-viewer-style]')
+  if (!style) {
+    style = doc.createElement('style')
+    style.setAttribute('data-pms-viewer-style', '1')
+    doc.head.appendChild(style)
+  }
+  style.textContent = css
+  return style
+}
+
+const cleanupPrintHost = (targetHost = activePrintHost) => {
+  if (!targetHost) return
+  if (targetHost.isConnected) targetHost.remove()
+  if (activePrintHost === targetHost) activePrintHost = null
 }
 
 const captureCurrentState = () => ({
@@ -233,7 +255,7 @@ const handleFrameLoad = async () => {
   const token = ++loadToken
   paginating.value = true
   try {
-    appendStyle(doc, viewerStyles(paper.value, PAGE_GAP))
+    upsertViewerStyle(doc, viewerStyles(paper.value, PAGE_GAP))
     await waitForAssets(doc)
     if (token !== loadToken) return
     pageCount.value = paginateReportDocument(doc, paper.value, PAGE_GAP).pageCount
@@ -251,6 +273,27 @@ const handleFrameLoad = async () => {
   }
 }
 
+const repaginateLoadedFrame = async () => {
+  const doc = frame.value?.contentDocument
+  if (!doc?.body || !props.html || props.html !== lastLoadedHtml) return
+  const token = ++loadToken
+  paginating.value = true
+  try {
+    await nextTick()
+    if (token !== loadToken) return
+    upsertViewerStyle(doc, viewerStyles(paper.value, PAGE_GAP))
+    await waitForAssets(doc)
+    if (token !== loadToken) return
+    pageCount.value = paginateReportDocument(doc, paper.value, PAGE_GAP).pageCount
+    currentPage.value = clampPage(currentPage.value, pageCount.value)
+    await nextTick()
+    if (viewMode.value === 'continuous') scrollToPage(currentPage.value)
+    else if (scroller.value) scroller.value.scrollTop = 0
+  } finally {
+    if (token === loadToken) paginating.value = false
+  }
+}
+
 const scrollToPage = (page) => {
   if (viewMode.value !== 'continuous' || !scroller.value || !stage.value) return
   scroller.value.scrollTo({ top: stage.value.offsetTop + (page - 1) * pitch.value * zoom.value - 16 })
@@ -258,7 +301,11 @@ const scrollToPage = (page) => {
 
 const goToPage = (page) => {
   currentPage.value = clampPage(page, pageCount.value)
-  scrollToPage(currentPage.value)
+  if (viewMode.value === 'single') {
+    if (scroller.value) scroller.value.scrollTop = 0
+  } else {
+    scrollToPage(currentPage.value)
+  }
   nextTick(() => emitViewState())
 }
 
@@ -303,28 +350,16 @@ const setViewMode = async (mode) => {
   emitViewState()
 }
 
-const scopeExportCss = (cssText, scopeClass) => {
-  const cleaned = String(cssText || '').replace(/@page\s*\{[^}]*\}/gi, '')
-  return cleaned.replace(/(^|[}\s])([^{}@]+)\{/g, (full, prefix, rawSelectors) => {
-    if (/^\s*(from|to|\d+%)\s*$/i.test(rawSelectors)) return full
-    const scoped = rawSelectors.split(',').map((selector) => {
-      const s = selector.trim()
-      if (!s) return s
-      if (/^(html|body)$/i.test(s)) return `.${scopeClass}`
-      if (/^(html|body)[\s>+~]/i.test(s)) return s.replace(/^(html|body)/i, `.${scopeClass}`)
-      if (s.startsWith(`.${scopeClass}`)) return s
-      return `.${scopeClass} ${s}`
-    }).join(', ')
-    return `${prefix}${scoped}{`
-  })
-}
+const MEASURE_IFRAME_CSS = 'html, body { overflow: hidden !important; } body { box-sizing: border-box !important; margin: 0 !important; }'
 
 const exportAsImage = async (fileBase = 'report', mode = 'all') => {
   if (!props.html) return false
   const width = Math.ceil(paper.value.width)
   const pageHeight = Math.ceil(paper.value.height)
+  const exportPaper = { ...paper.value, width, height: pageHeight }
   const hostIframe = document.createElement('iframe')
   hostIframe.setAttribute('aria-hidden', 'true')
+  hostIframe.setAttribute('scrolling', 'no')
   hostIframe.tabIndex = -1
   Object.assign(hostIframe.style, {
     position: 'fixed',
@@ -344,17 +379,19 @@ const exportAsImage = async (fileBase = 'report', mode = 'all') => {
     })
     const doc = hostIframe.contentDocument
     if (!doc?.body) return false
+    // Chặn thanh cuộn dọc 15-17px làm hẹp bảng trong iframe ẩn trước khi đo phân trang.
+    appendStyle(doc, MEASURE_IFRAME_CSS, 'data-pms-measure-style')
     await waitForAssets(doc)
 
     const padding = bodyPadding(doc)
     const computedBody = doc.defaultView.getComputedStyle(doc.body)
-    const { pageCount: exportPages } = paginateReportDocument(doc, paper.value, 0)
+    const { pageCount: exportPages } = paginateReportDocument(doc, exportPaper, 0)
     const targetPages = Math.max(1, exportPages)
     const pageIndex = clampPage(currentPage.value, targetPages) - 1
     const captureCurrentOnly = mode === 'current' && targetPages > 1
     const captureHeight = captureCurrentOnly
       ? pageHeight
-      : Math.ceil(Math.max(paper.value.height, targetPages * paper.value.height))
+      : targetPages * pageHeight
     const pixelRatio = captureHeight * 2 > 15000 ? 1.5 : 2
 
     const scopeClass = `pms-img-export-${Date.now()}`
@@ -384,7 +421,7 @@ const exportAsImage = async (fileBase = 'report', mode = 'all') => {
       boxSizing: 'border-box',
     })
 
-    for (const styleTag of [...doc.querySelectorAll('style')]) {
+    for (const styleTag of [...doc.querySelectorAll('style:not([data-pms-measure-style])')]) {
       const clonedStyle = document.createElement('style')
       clonedStyle.textContent = scopeExportCss(styleTag.textContent, scopeClass)
       captureHost.appendChild(clonedStyle)
@@ -413,7 +450,7 @@ const exportAsImage = async (fileBase = 'report', mode = 'all') => {
         exportBody.appendChild(document.importNode(child, true))
       }
       if (captureCurrentOnly) {
-        exportBody.style.marginTop = `-${pageIndex * paper.value.height}px`
+        exportBody.style.marginTop = `-${pageIndex * pageHeight}px`
       }
     }
 
@@ -455,30 +492,38 @@ const exportAsImage = async (fileBase = 'report', mode = 'all') => {
 
 const printReport = async (pageIndex = null) => {
   if (!props.html || printing.value) return
+  cleanupPrintHost()
   printing.value = true
   const host = document.createElement('iframe')
   host.setAttribute('aria-hidden', 'true')
+  host.setAttribute('scrolling', 'no')
   host.tabIndex = -1
   Object.assign(host.style, {
     position: 'fixed',
     left: '-10000px',
     top: '0',
-    width: `${paper.value.width}px`,
-    height: `${paper.value.height}px`,
+    width: `${Math.ceil(paper.value.width)}px`,
+    height: `${Math.ceil(paper.value.height)}px`,
     border: '0',
   })
-  const cleanup = () => {
-    host.remove()
-    printing.value = false
-  }
+  activePrintHost = host
+  const cleanup = () => cleanupPrintHost(host)
   try {
     await new Promise((resolve) => {
       host.addEventListener('load', resolve, { once: true })
       host.srcdoc = props.html
       document.body.appendChild(host)
     })
+    if (activePrintHost !== host) return
     const doc = host.contentDocument
+    if (!doc?.body) {
+      cleanup()
+      return
+    }
+    // Chặn thanh cuộn dọc trong iframe ẩn trước khi đo phân trang in.
+    appendStyle(doc, MEASURE_IFRAME_CSS, 'data-pms-measure-style')
     await waitForAssets(doc)
+    if (activePrintHost !== host) return
     const padding = bodyPadding(doc)
     paginateReportDocument(doc, paper.value, 0)
     doc.body.style.removeProperty('min-height')
@@ -486,10 +531,11 @@ const printReport = async (pageIndex = null) => {
     host.contentWindow.addEventListener('afterprint', () => window.setTimeout(cleanup, 0), { once: true })
     host.contentWindow.focus()
     host.contentWindow.print()
-    window.setTimeout(() => host.isConnected && cleanup(), 60000)
   } catch (error) {
     cleanup()
     throw error
+  } finally {
+    printing.value = false
   }
 }
 
@@ -554,6 +600,37 @@ watch(() => props.html, () => {
   }
 })
 
+watch(
+  paper,
+  (nextPaper, prevPaper) => {
+    if (!prevPaper) return
+    if (
+      nextPaper.width === prevPaper.width
+      && nextPaper.height === prevPaper.height
+      && nextPaper.widthMm === prevPaper.widthMm
+      && nextPaper.heightMm === prevPaper.heightMm
+    ) return
+    repaginateLoadedFrame()
+  },
+  { deep: true },
+)
+
+watch(
+  () => [
+    props.template?.margins,
+    props.template?.margin_top,
+    props.template?.margin_right,
+    props.template?.margin_bottom,
+    props.template?.margin_left,
+  ],
+  (nextVals, prevVals) => {
+    if (!prevVals) return
+    if (JSON.stringify(nextVals) === JSON.stringify(prevVals)) return
+    repaginateLoadedFrame()
+  },
+  { deep: true },
+)
+
 watch(zoom, (nextVal, prevVal) => {
   if (isRestoringScroll || paginating.value || !prevVal || nextVal === prevVal) return
   nextTick(() => scrollToPage(currentPage.value))
@@ -587,6 +664,7 @@ onActivated(async () => {
 onBeforeUnmount(() => {
   if (zoomSaveTimer) window.clearTimeout(zoomSaveTimer)
   if (scrollEmitTimer) window.clearTimeout(scrollEmitTimer)
+  cleanupPrintHost()
   resizeObserver?.disconnect()
   frame.value?.contentDocument?.removeEventListener('dblclick', handleDoubleClick)
 })
@@ -631,6 +709,7 @@ defineExpose({ printAll, printCurrentPage, exportAsImage, getPageCount: () => pa
         <iframe
           ref="frame"
           :srcdoc="html"
+          scrolling="no"
           title="Nội dung báo cáo"
           class="absolute left-0 top-0 block border-0 bg-transparent [filter:drop-shadow(0_1px_4px_rgba(15,23,42,0.25))]"
           :style="frameStyle"
