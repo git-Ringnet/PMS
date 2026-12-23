@@ -1,0 +1,108 @@
+<?php
+
+use App\Support\ReportProcedurePatch;
+use Illuminate\Database\Migrations\Migration;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        (new ReportProcedurePatch)->apply($this->patches(), false);
+    }
+
+    public function down(): void
+    {
+        (new ReportProcedurePatch)->apply($this->patches(), true);
+    }
+
+    private function patches(): array
+    {
+        $patches = [
+            'rpt_cancelled_invoices_payments_with_date' => [
+                [
+                    <<<'SQL'
+            END AS Room1,
+            COALESCE(NULLIF(srv.name, ''), duong.ServiceId, '')
+SQL,
+                    <<<'SQL'
+            END AS Room1,
+            CONCAT(v_prefix, COALESCE(NULLIF(duong.RegisterID2, 0), NULLIF(duong.RegisterId1, 0), pt.booking_id)) AS CheckoutBookingCode,
+            pt.id AS CheckoutRoomId,
+            COALESCE(NULLIF(srv.name, ''), duong.ServiceId, '')
+SQL,
+                ],
+                [
+                    <<<'SQL'
+            END AS Room1,
+            COALESCE(NULLIF(pm.name, ''), duong.payment_method_id, 'Cash')
+SQL,
+                    <<<'SQL'
+            END AS Room1,
+            CONCAT(v_prefix, COALESCE(NULLIF(duong.booking_id, 0), NULLIF(am.booking_id, 0), pt.booking_id)) AS CheckoutBookingCode,
+            pt.id AS CheckoutRoomId,
+            COALESCE(NULLIF(pm.name, ''), duong.payment_method_id, 'Cash')
+SQL,
+                ],
+                [
+                    <<<'SQL'
+          AND (
+              (COALESCE(duong.amount, 0) < 0 AND COALESCE(am.amount, 0) > 0)
+              OR (COALESCE(duong.amount, 0) = 0 AND COALESCE(am.amount, 0) = 0 AND duong.id > am.id)
+          )
+SQL,
+                    <<<'SQL'
+          -- am is the original payment. A refund has a positive reversal.
+          AND COALESCE(duong.amount, 0) = -COALESCE(am.amount, 0)
+          AND CASE
+              WHEN duong.legacy_id IS NOT NULL AND am.legacy_id IS NOT NULL
+                   AND duong.legacy_id <> am.legacy_id THEN duong.legacy_id > am.legacy_id
+              WHEN duong.created_at IS NOT NULL AND am.created_at IS NOT NULL
+                   AND duong.created_at <> am.created_at THEN duong.created_at > am.created_at
+              ELSE duong.id > am.id
+          END
+SQL,
+                ],
+                [
+                    <<<'SQL'
+ABS(COALESCE(am.amount, 0)) AS AmountAm
+SQL,
+                    <<<'SQL'
+COALESCE(am.amount, 0) AS AmountAm
+SQL,
+                ],
+                [
+                    <<<'SQL'
+ABS(COALESCE(duong.amount, 0)) AS AmountDuong
+SQL,
+                    <<<'SQL'
+-COALESCE(duong.amount, 0) AS AmountDuong
+SQL,
+                ],
+                [
+                    <<<'SQL'
+ABS(COALESCE(duong.TotalAmount0, duong.Amount, 0)) AS AmountDuong
+SQL,
+                    <<<'SQL'
+COALESCE(duong.TotalAmount0, duong.Amount, 0) AS AmountDuong
+SQL,
+                ],
+                [
+                    <<<'SQL'
+COALESCE(am.UpdatedDate, duong.UpdatedDate)
+SQL,
+                    <<<'SQL'
+COALESCE(duong.UpdatedDate, duong.CreatedDate, duong.Date)
+SQL,
+                ],
+            ],
+        ];
+        // Normalize nowdoc newlines on Windows before checking the procedure guards.
+        foreach ($patches as $name => $pairs) {
+            foreach ($pairs as $index => $pair) {
+                $patches[$name][$index] = str_replace("\r\n", "\n", $pair);
+            }
+        }
+
+        return $patches;
+    }
+};
