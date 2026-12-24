@@ -222,7 +222,8 @@ let flushTimer = null
 
 function scheduleFlush() {
   if (flushTimer) return
-  flushTimer = setTimeout(flushQueue, 3000)
+  // Ghi nhận chữ là việc nền: chờ trang tải xong để không chiếm lượt của API màn hình.
+  flushTimer = setTimeout(flushQueue, 10000)
 }
 
 async function flushQueue() {

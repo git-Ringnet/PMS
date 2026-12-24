@@ -194,6 +194,26 @@ class BookingController extends Controller
             $relations[] = 'bookingRooms.lateCheckins:id,booking_room_id,late_checkin_date,reason';
         }
 
+        // Màn Sang ngày / Khai báo tạm trú chỉ đọc một phần nhỏ dữ liệu: không nạp dịch vụ, bill, thanh toán
+        // và chỉ lấy đăng ký còn liên quan. Không truyền `screen` thì API giữ nguyên như cũ.
+        $screen = $request->input('screen');
+        $screenRelations = [
+            'day_close' => [
+                'registrationStatus', 'company',
+                'bookingRooms.roomClass', 'bookingRooms.room', 'bookingRooms.guests.guest',
+            ],
+            'residence' => [
+                'registrationStatus', 'company',
+                'bookingRooms.room', 'bookingRooms.movedFromRoom.room',
+                'bookingRooms.guests.guest', 'bookingRooms.children',
+            ],
+        ][$screen] ?? null;
+        if ($screenRelations !== null) {
+            $request->validate(['stay_date' => 'nullable|date_format:Y-m-d']);
+            $relations = $screenRelations;
+            $withBilling = false;
+        }
+
         $stayOnly = $request->boolean('stay_only');
         $query = Booking::with($relations);
         if ($stayOnly) {
@@ -214,15 +234,19 @@ class BookingController extends Controller
                     ->orWhereHas('registrationStatus', fn ($registration) => $registration->where('is_availability', 1));
             });
         }
-        $query->withSum([
-            'payments as active_deposit_total' => function ($paymentQuery) {
-                $paymentQuery
-                    ->where('pack2', Payment::PACK2_DEPOSIT)
-                    ->where('edit_flag', 0)
-                    ->whereNull('deleted_at');
-            },
-        ], 'amount');
-        if (!$withBilling) {
+        if ($screenRelations !== null) {
+            $this->limitBookingsToScreen($query, $screen, $request->input('stay_date'), $stayOnly);
+        } else {
+            $query->withSum([
+                'payments as active_deposit_total' => function ($paymentQuery) {
+                    $paymentQuery
+                        ->where('pack2', Payment::PACK2_DEPOSIT)
+                        ->where('edit_flag', 0)
+                        ->whereNull('deleted_at');
+                },
+            ], 'amount');
+        }
+        if (!$withBilling && $screenRelations === null) {
             // Booking cards need the active deposit rows and their aggregate,
             // while the full history remains available from the payment modal.
             $query->with([
@@ -408,6 +432,40 @@ class BookingController extends Controller
             'success' => true,
             'data'    => $bookings,
         ]);
+    }
+
+    /**
+     * Chỉ lọc đăng ký, không lọc bớt phòng bên trong đăng ký (màn hình cần đủ phòng để biết phòng chuyển).
+     * Điều kiện rộng hơn điều kiện hiển thị; màn hình vẫn tự lọc chính xác như trước.
+     */
+    private function limitBookingsToScreen($query, string $screen, ?string $stayDate, bool $stayOnly): void
+    {
+        if ($screen === 'residence' && !$stayDate) {
+            return;
+        }
+
+        $query->whereHas('bookingRooms', function ($rooms) use ($screen, $stayDate, $stayOnly) {
+            if ($stayOnly) {
+                $rooms->stayOnly();
+            }
+
+            if ($screen === 'day_close') {
+                $rooms->whereIn('status', [BookingRoom::STATUS_BOOKED, BookingRoom::STATUS_CHECKED_IN]);
+                return;
+            }
+
+            // Nới 1 ngày mỗi đầu để không sót do lệch múi giờ khi trình duyệt đọc ngày.
+            $day = Carbon::createFromFormat('Y-m-d', $stayDate);
+            $from = $day->copy()->subDay()->toDateString();
+            $to = $day->copy()->addDay()->toDateString();
+            $rooms->where(function ($arrival) use ($to) {
+                $arrival->whereNull('arrival_date')->orWhereDate('arrival_date', '<=', $to);
+            })->where(function ($departure) use ($from) {
+                $departure->whereNull('departure_date')
+                    ->orWhereDate('departure_date', '>=', $from)
+                    ->orWhereHas('guests', fn ($guests) => $guests->whereDate('actual_checkout_date', '>=', $from));
+            });
+        });
     }
 
     /** Add persisted monetary tax/service-charge values for Checkout's service panel only. */
