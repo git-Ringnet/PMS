@@ -182,11 +182,41 @@ class TemplateRendererService
     private function renderConditionalTableColumns(string $html, array $data): string
     {
         return preg_replace_callback('/<table\b([^>]*)>(.*?)<\/table>/is', function (array $matches) use ($data): string {
+            $hadTrackedColumns = preg_match('/\bdata-pms-column-id="[^"]+"/i', $matches[2]) === 1;
             $body = $this->renderConditionalColumnTags($matches[2], $data, 'col');
             $body = $this->renderConditionalColumnTags($body, $data, 'th|td');
 
             preg_match_all('/\bdata-pms-column-id="([^"]+)"/i', $body, $columnMatches);
             $columnIds = array_values(array_unique($columnMatches[1] ?? []));
+            if ($hadTrackedColumns && str_contains($body, 'data-pms-span-columns=')) {
+                $visibleIdMap = array_flip($columnIds);
+                $body = preg_replace_callback('/<(th|td)\b([^>]*\bdata-pms-span-columns="([^"]*)"[^>]*)>(.*?)<\/\1>/is', static function (array $cell) use ($visibleIdMap): string {
+                    $spanIds = array_values(array_filter(array_map('trim', explode(',', $cell[3])), static fn (string $id): bool => $id !== ''));
+                    if ($spanIds === []) {
+                        $attributes = preg_replace('/\sdata-pms-span-columns="[^"]*"/i', '', $cell[2]) ?? $cell[2];
+
+                        return '<'.$cell[1].$attributes.'>'.$cell[4].'</'.$cell[1].'>';
+                    }
+
+                    $visibleSpanCount = 0;
+                    foreach ($spanIds as $id) {
+                        if (isset($visibleIdMap[$id])) {
+                            $visibleSpanCount++;
+                        }
+                    }
+                    if ($visibleSpanCount === 0) {
+                        return '';
+                    }
+
+                    $attributes = preg_replace('/\sdata-pms-span-columns="[^"]*"/i', '', $cell[2]) ?? $cell[2];
+                    $attributes = preg_replace('/\scolspan="[^"]*"/i', ' colspan="'.$visibleSpanCount.'"', $attributes, 1, $replaced) ?? $attributes;
+                    if (! $replaced) {
+                        $attributes .= ' colspan="'.$visibleSpanCount.'"';
+                    }
+
+                    return '<'.$cell[1].$attributes.'>'.$cell[4].'</'.$cell[1].'>';
+                }, $body) ?? $body;
+            }
             if ($columnIds === []) {
                 return '<table'.$matches[1].'>'.$body.'</table>';
             }
@@ -309,30 +339,30 @@ class TemplateRendererService
 
             foreach ($this->groupItems($items, $groupBy) as $groupRows) {
                 $first = $groupRows[0] ?? [];
-                $output .= $this->renderGroupedTemplate($groupHeader, $first, $groupRows);
+                $output .= $this->renderGroupedRowDefinition($groupHeader, $first, $groupRows);
 
                 $subgroups = $subgroupBy ? $this->groupItems($groupRows, $subgroupBy) : [$groupRows];
                 foreach ($subgroups as $subgroupRows) {
                     $subgroupFirst = $subgroupRows[0] ?? [];
-                    $output .= $this->renderGroupedTemplate($subgroupHeader, $subgroupFirst, $subgroupRows);
+                    $output .= $this->renderGroupedRowDefinition($subgroupHeader, $subgroupFirst, $subgroupRows);
 
                     if ($subsubgroupBy) {
                         $subsubgroups = $this->groupItems($subgroupRows, $subsubgroupBy);
                         foreach ($subsubgroups as $subsubgroupRows) {
                             $subsubgroupFirst = $subsubgroupRows[0] ?? [];
-                            $output .= $this->renderGroupedTemplate($subsubgroupHeader, $subsubgroupFirst, $subsubgroupRows);
-                            $output .= $this->renderGroupedTemplate($subsubgroupNote, $subsubgroupFirst, $subsubgroupRows);
+                            $output .= $this->renderGroupedRowDefinition($subsubgroupHeader, $subsubgroupFirst, $subsubgroupRows);
+                            $output .= $this->renderGroupedRowDefinition($subsubgroupNote, $subsubgroupFirst, $subsubgroupRows);
                             $output .= $this->renderDetailRowsWithMerge($subsubgroupRows, $detail, [], $detailListRows, $mergeKey, $mergeCols);
-                            $output .= $this->renderGroupedTemplate($subsubgroupFooter, $subsubgroupFirst, $subsubgroupRows);
+                            $output .= $this->renderGroupedRowDefinition($subsubgroupFooter, $subsubgroupFirst, $subsubgroupRows);
                         }
                     } else {
                         $output .= $this->renderDetailRowsWithMerge($subgroupRows, $detail, [], $detailListRows, $mergeKey, $mergeCols);
                     }
 
-                    $output .= $this->renderGroupedTemplate($subgroupFooter, $subgroupFirst, $subgroupRows);
+                    $output .= $this->renderGroupedRowDefinition($subgroupFooter, $subgroupFirst, $subgroupRows);
                 }
 
-                $output .= $this->renderGroupedTemplate($groupFooter, $first, $groupRows);
+                $output .= $this->renderGroupedRowDefinition($groupFooter, $first, $groupRows);
             }
 
             return '<tbody>'.$output.'</tbody>';
@@ -400,7 +430,7 @@ class TemplateRendererService
         return $groups;
     }
 
-    private function renderConfiguredGroupLevel(array $items, array $groups, int $level, ?string $detail, ?string $groupFooter = null, array $groupCustomRows = [], array $detailCustomRows = [], array $detailListRows = [], ?string $mergeKey = null, array $mergeCols = []): string
+    private function renderConfiguredGroupLevel(array $items, array $groups, int $level, ?array $detail, ?array $groupFooter = null, array $groupCustomRows = [], array $detailCustomRows = [], array $detailListRows = [], ?string $mergeKey = null, array $mergeCols = []): string
     {
         if ($level >= count($groups)) {
             return $this->renderDetailRowsWithMerge($items, $detail, $detailCustomRows, $detailListRows, $mergeKey, $mergeCols);
@@ -428,7 +458,7 @@ class TemplateRendererService
             }
             $hasOuterGroupCustomRow = $groupLevel === 0 && collect($groupCustomRows)->contains(fn (array $customRow): bool => $customRow['level'] === 0);
             if ($groupLevel === 0 && $groupFooter !== null && ! $hasOuterGroupCustomRow) {
-                $output .= $this->renderGroupedTemplate($groupFooter, $first, $groupRows);
+                $output .= $this->renderGroupedRowDefinition($groupFooter, $first, $groupRows);
             }
         }
 
@@ -455,7 +485,7 @@ class TemplateRendererService
         return array_values($indices);
     }
 
-    private function renderDetailRowsWithMerge(array $items, ?string $detail, array $detailCustomRows, array $detailListRows, ?string $mergeKey, array $mergeCols): string
+    private function renderDetailRowsWithMerge(array $items, ?array $detail, array $detailCustomRows, array $detailListRows, ?string $mergeKey, array $mergeCols): string
     {
         $rows = array_values(array_filter($items, 'is_array'));
         $count = count($rows);
@@ -470,7 +500,7 @@ class TemplateRendererService
         while ($i < $count) {
             if (! $shouldMerge) {
                 $row = $rows[$i];
-                $output .= $this->renderGroupedTemplate($detail, $row, [$row]);
+                $output .= $this->renderGroupedRowDefinition($detail, $row, [$row]);
                 foreach ($detailCustomRows as $customRow) {
                     $output .= $this->renderGroupedTemplate($customRow['template'], $row, [$row], $customRow['tr_attributes'] ?? '');
                 }
@@ -479,19 +509,34 @@ class TemplateRendererService
                 continue;
             }
 
-            $keyValue = trim((string) ($rows[$i][$mergeKey] ?? ''));
+            $keyValue = $this->normalizeMergeKeyValue($rows[$i], $mergeKey);
             $span = 1;
             if ($keyValue !== '') {
-                while (($i + $span) < $count && trim((string) ($rows[$i + $span][$mergeKey] ?? '')) === $keyValue) {
+                while (($i + $span) < $count) {
+                    // Never span a rowspan across an intervening custom or child-list row.
+                    if ($this->rowHasInterveningSupplementalRows($rows[$i + $span - 1], $detailCustomRows, $detailListRows)) {
+                        break;
+                    }
+                    if ($this->normalizeMergeKeyValue($rows[$i + $span], $mergeKey) !== $keyValue) {
+                        break;
+                    }
                     $span++;
                 }
             }
 
+            $renderedRows = [];
             for ($offset = 0; $offset < $span; $offset++) {
                 $row = $rows[$i + $offset];
-                $rendered = $this->renderGroupedTemplate($detail, $row, [$row]);
-                if ($span > 1) {
-                    $rendered = $this->applyRowspanToRenderedRow($rendered, $mergeCols, $span, $offset === 0);
+                $renderedRows[] = $this->renderGroupedRowDefinition($detail, $row, [$row]);
+            }
+
+            $safeMergeCols = $span > 1 ? $this->resolveSafeMergeColumns($renderedRows, $mergeCols) : [];
+
+            for ($offset = 0; $offset < $span; $offset++) {
+                $row = $rows[$i + $offset];
+                $rendered = $renderedRows[$offset];
+                if ($span > 1 && $safeMergeCols !== []) {
+                    $rendered = $this->applyRowspanToRenderedRow($rendered, $safeMergeCols, $span, $offset === 0);
                 }
                 $output .= $rendered;
                 foreach ($detailCustomRows as $customRow) {
@@ -506,6 +551,137 @@ class TemplateRendererService
         return $output;
     }
 
+    private function normalizeMergeKeyValue(array $row, string $mergeKey): string
+    {
+        if (! array_key_exists($mergeKey, $row)) {
+            return '';
+        }
+
+        $value = $row[$mergeKey];
+        if (! is_scalar($value)) {
+            return '';
+        }
+
+        return trim((string) $value);
+    }
+
+    private function rowHasInterveningSupplementalRows(array $row, array $detailCustomRows, array $detailListRows): bool
+    {
+        if ($detailCustomRows !== []) {
+            return true;
+        }
+
+        foreach ($detailListRows as $definition) {
+            $items = $row[$definition['field']] ?? [];
+            if (is_array($items) && $items !== []) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Validate that every requested logical column index maps to a matching cell
+     * (same start column and colspan, and not already rowspanned) on every row in the span.
+     *
+     * @param array<int, string> $renderedRows
+     * @param array<int, int> $mergeCols
+     * @return array<int, int>
+     */
+    private function resolveSafeMergeColumns(array $renderedRows, array $mergeCols): array
+    {
+        if ($renderedRows === [] || $mergeCols === []) {
+            return [];
+        }
+
+        $mergeMap = array_flip($mergeCols);
+        $rowLayouts = [];
+        foreach ($renderedRows as $trHtml) {
+            $layout = $this->extractRowCellLayout($trHtml);
+            if ($layout === null) {
+                return [];
+            }
+            $rowLayouts[] = $layout;
+        }
+
+        $firstLayout = $rowLayouts[0];
+        $safe = [];
+        foreach ($firstLayout as $colStart => $cellInfo) {
+            if (! isset($mergeMap[$colStart])) {
+                continue;
+            }
+            if ($cellInfo['tag'] !== 'td' || $cellInfo['rowspan'] > 1) {
+                continue;
+            }
+            // If a cell spans multiple columns, require all its covered columns to be explicitly listed in mergeCols.
+            $allCoveredRequested = true;
+            for ($c = $colStart; $c < $colStart + $cellInfo['colspan']; $c++) {
+                if (! isset($mergeMap[$c])) {
+                    $allCoveredRequested = false;
+                    break;
+                }
+            }
+            if (! $allCoveredRequested) {
+                continue;
+            }
+
+            $consistentAcrossSpan = true;
+            for ($r = 1; $r < count($rowLayouts); $r++) {
+                $peer = $rowLayouts[$r][$colStart] ?? null;
+                if ($peer === null || $peer['tag'] !== 'td' || $peer['colspan'] !== $cellInfo['colspan'] || $peer['rowspan'] > 1) {
+                    $consistentAcrossSpan = false;
+                    break;
+                }
+            }
+            if ($consistentAcrossSpan) {
+                $safe[] = $colStart;
+            }
+        }
+
+        return $safe;
+    }
+
+    /**
+     * @return array<int, array{tag: string, colspan: int, rowspan: int}>|null
+     */
+    private function extractRowCellLayout(string $trHtml): ?array
+    {
+        if (! preg_match('/^<tr\b[^>]*>(.*)<\/tr>$/is', trim($trHtml), $trMatch)) {
+            return null;
+        }
+
+        $layout = [];
+        $colIndex = 0;
+        preg_match_all('/<(td|th)\b([^>]*)>.*?<\/\1>/is', $trMatch[1], $matches, PREG_SET_ORDER);
+        foreach ($matches as $cellMatch) {
+            $tag = strtolower($cellMatch[1]);
+            $attrs = $cellMatch[2];
+            $colspan = $this->parsePositiveSpanAttribute($attrs, 'colspan');
+            $rowspan = $this->parsePositiveSpanAttribute($attrs, 'rowspan');
+            $layout[$colIndex] = [
+                'tag' => $tag,
+                'colspan' => $colspan,
+                'rowspan' => $rowspan,
+            ];
+            $colIndex += $colspan;
+        }
+
+        return $layout;
+    }
+
+    private function parsePositiveSpanAttribute(string $attrs, string $name): int
+    {
+        if (preg_match('/\b'.preg_quote($name, '/').'="(\d+)"/i', $attrs, $match)) {
+            $val = (int) $match[1];
+            if ($val > 1) {
+                return $val;
+            }
+        }
+
+        return 1;
+    }
+
     private function applyRowspanToRenderedRow(string $trHtml, array $mergeCols, int $span, bool $isFirst): string
     {
         if (! preg_match('/^<tr\b([^>]*)>(.*)<\/tr>$/is', trim($trHtml), $trMatch)) {
@@ -517,24 +693,29 @@ class TemplateRendererService
         $mergeMap = array_flip($mergeCols);
         $colIndex = 0;
 
-        $updatedInner = preg_replace_callback('/<td\b([^>]*)>(.*?)<\/td>/is', static function (array $cellMatch) use (&$colIndex, $mergeMap, $span, $isFirst): string {
-            $idx = $colIndex++;
-            if (! isset($mergeMap[$idx])) {
+        $updatedInner = preg_replace_callback('/<(td|th)\b([^>]*)>(.*?)<\/\1>/is', function (array $cellMatch) use (&$colIndex, $mergeMap, $span, $isFirst): string {
+            $tag = strtolower($cellMatch[1]);
+            $attrs = $cellMatch[2];
+            $colStart = $colIndex;
+            $colspan = $this->parsePositiveSpanAttribute($attrs, 'colspan');
+            $colIndex += $colspan;
+
+            if ($tag !== 'td' || ! isset($mergeMap[$colStart])) {
                 return $cellMatch[0];
             }
             if (! $isFirst) {
                 return '';
             }
-            $attrs = preg_replace('/\s+rowspan="[^"]*"/i', '', $cellMatch[1]) ?? $cellMatch[1];
+            $cleanAttrs = preg_replace('/\s+rowspan="[^"]*"/i', '', $attrs) ?? $attrs;
 
-            return '<td' . $attrs . ' rowspan="' . $span . '">' . $cellMatch[2] . '</td>';
+            return '<td' . $cleanAttrs . ' rowspan="' . $span . '">' . $cellMatch[3] . '</td>';
         }, $trInner) ?? $trInner;
 
         if (! $isFirst && ! preg_match('/\bdata-pms-merged-continuation=/i', $trAttrs)) {
             $trAttrs .= ' data-pms-merged-continuation="1"';
         }
 
-        return '<tr' . $trAttrs . '>' . $updatedInner . '</tr>';
+        return '<tr' . $trAttrs . '>' . $updatedInner . "</tr>\n";
     }
 
     private function groupItemsWithKeys(array $items, string $field, string $sort): array
@@ -553,11 +734,37 @@ class TemplateRendererService
         return array_values($groups);
     }
 
-    private function groupedRowTemplate(string $body, string $class): ?string
+    /**
+     * @return array{template: string, tr_attributes: string}|null
+     */
+    private function groupedRowTemplate(string $body, string $class): ?array
     {
-        $pattern = '/<tr\b[^>]*class="[^"]*\b'.preg_quote($class, '/').'\b[^"]*"[^>]*>(.*?)<\/tr>/is';
+        preg_match_all('/<tr\b([^>]*)>(.*?)<\/tr>/is', $body, $matches, PREG_SET_ORDER);
+        foreach ($matches as $match) {
+            $classes = $this->attributeValue($match[1], 'class') ?? '';
+            if (preg_match('/\b'.preg_quote($class, '/').'\b/', $classes)) {
+                return [
+                    'template' => $match[2],
+                    'tr_attributes' => $this->preserveRowPresentationAttributes($match[1]),
+                ];
+            }
+        }
 
-        return preg_match($pattern, $body, $matches) ? $matches[1] : null;
+        return null;
+    }
+
+    private function renderGroupedRowDefinition(?array $definition, array $row, array $groupRows): string
+    {
+        if ($definition === null) {
+            return '';
+        }
+
+        return $this->renderGroupedTemplate(
+            $definition['template'],
+            $row,
+            $groupRows,
+            $definition['tr_attributes'] ?? ''
+        );
     }
 
     private function groupedRowTemplates(string $body, string $class, array $data = []): array
@@ -737,21 +944,55 @@ class TemplateRendererService
     private function preserveRowPresentationAttributes(string $attributes): string
     {
         $preserved = [];
+        $role = $this->attributeValue($attributes, 'data-pms-row-role');
         $rawClasses = trim((string) ($this->attributeValue($attributes, 'class') ?? ''));
         if ($rawClasses !== '') {
-            $markerClasses = [
-                'pms-group-header', 'pms-subgroup-header', 'pms-subsubgroup-header',
-                'pms-subsubgroup-note', 'pms-detail-row', 'pms-subsubgroup-footer',
-                'pms-subgroup-footer', 'pms-group-footer', 'pms-group-custom-row',
-                'pms-detail-custom-row', 'pms-detail-list-row', 'pms-custom-row',
+            $directiveOnlyClasses = [
+                'pms-detail-row',
+                'pms-detail-custom-row',
+                'pms-detail-list-row',
+                'pms-custom-row',
             ];
-            $kept = array_values(array_filter(
+            $roleByClass = [
+                'pms-group-header' => 'group-header',
+                'pms-subgroup-header' => 'subgroup-header',
+                'pms-subsubgroup-header' => 'subsubgroup-header',
+                'pms-subsubgroup-note' => 'subsubgroup-note',
+                'pms-group-footer' => 'group-footer',
+                'pms-subgroup-footer' => 'subgroup-footer',
+                'pms-subsubgroup-footer' => 'subsubgroup-footer',
+                'pms-group-custom-row' => 'group-footer',
+            ];
+
+            $tokens = array_values(array_filter(
                 preg_split('/\s+/', $rawClasses) ?: [],
-                static fn (string $cls): bool => $cls !== '' && ! in_array($cls, $markerClasses, true)
+                static fn (string $cls): bool => $cls !== ''
+            ));
+            $kept = array_values(array_filter(
+                $tokens,
+                static fn (string $cls): bool => ! in_array($cls, $directiveOnlyClasses, true)
             ));
             if ($kept !== []) {
                 $preserved[] = 'class="'.implode(' ', $kept).'"';
             }
+
+            if ($role === null || trim($role) === '') {
+                foreach ($roleByClass as $semanticClass => $mappedRole) {
+                    if (in_array($semanticClass, $tokens, true)) {
+                        $role = $mappedRole;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if ($role !== null && trim($role) !== '') {
+            $preserved[] = 'data-pms-row-role="'.trim($role).'"';
+        }
+
+        $keepTogether = $this->attributeValue($attributes, 'data-pms-keep-together');
+        if ($keepTogether !== null && trim($keepTogether) !== '') {
+            $preserved[] = 'data-pms-keep-together="'.trim($keepTogether).'"';
         }
 
         $style = trim((string) ($this->attributeValue($attributes, 'style') ?? ''));

@@ -38,8 +38,8 @@ return new class
   <h1>BÁO CÁO THỐNG KÊ DOANH THU &amp; CÔNG SUẤT ĐIỀU HÀNH</h1>
   <p class="period"><b>Kỳ Chọn:</b> {{parameters.p_from_date}} ~ {{parameters.p_to_date}} &nbsp;&nbsp;|&nbsp;&nbsp; <b>Chế Độ Thuế:</b> {{tax_mode_label}}</p>
 </div>
-{{horizontal_table_html}}
-<div class="report-footer-band"><div class="grand-total"><b>Tổng Số Chỉ Tiêu:</b> {{summary.row_count}}</div></div>
+<div class="report-detail-band">{{horizontal_table_html}}</div>
+<div class="report-footer-band"><div class="grand-total" data-pms-keep-together="1"><b>Tổng Số Chỉ Tiêu:</b> {{summary.row_count}}</div></div>
 HTML;
     }
 
@@ -60,7 +60,7 @@ HTML;
             'footer' => [[
                 'id' => 'mgmt_footer',
                 'type' => 'text',
-                'content' => '<div class="report-footer-band"><div class="grand-total"><b>Tổng Số Chỉ Tiêu:</b> {{summary.row_count}}</div></div>',
+                'content' => '<div class="report-footer-band"><div class="grand-total" data-pms-keep-together="1"><b>Tổng Số Chỉ Tiêu:</b> {{summary.row_count}}</div></div>',
             ]],
         ];
     }
@@ -76,7 +76,8 @@ body { font-family: Roboto, "DejaVu Sans", sans-serif; font-size: 12px; color: #
 .header-divider { margin: 4px 0 10px; border: 0; border-top: 1px solid #cbd5e1; }
 h1 { margin: 0; text-align: center; font-size: 16px; font-weight: 700; }
 .period { margin: 6px 0 12px; text-align: center; font-size: 12px; }
-.mgmt-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.mgmt-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12px; margin-top: 0; margin-bottom: 0; }
+.mgmt-chunk-title { page-break-after: avoid; break-after: avoid; font-size: 12px; font-weight: 600; margin: 10px 0 4px; }
 .mgmt-table th, .mgmt-table td { border: 1px solid #cbd5e1; padding: 4px 5px; vertical-align: middle; overflow-wrap: anywhere; }
 .mgmt-table th { background: #e2e8f0; color: #000000D9; text-align: center; font-weight: 600; font-size: 12px; }
 .mgmt-table td.center { text-align: center; }

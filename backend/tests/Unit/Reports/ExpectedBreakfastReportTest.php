@@ -111,6 +111,9 @@ class ExpectedBreakfastReportTest extends TestCase
                 [
                     'DateGroup' => '09/09/2026',
                     'RoomType' => 'PHÒNG Ở THẬT',
+                    'RoomDisplay' => '101',
+                    'RoomCount' => 1,
+                    'BirthDate' => '01/01/1990',
                     'DetailRoom' => 'Phòng 101 - BK 1001 - Đoàn Thắng - Người lớn: 2 - Trẻ em: 1 - Trẻ em MP: 0 - Trẻ em KAS: 0',
                     'Room' => '101',
                     'GuestName' => 'Nguyễn Văn A',
@@ -125,7 +128,9 @@ class ExpectedBreakfastReportTest extends TestCase
 
         $this->assertStringContainsString('BÁO CÁO DỰ KIẾN KHÁCH ĂN SÁNG', $html);
         $this->assertStringContainsString('PHÒNG Ở THẬT', $html);
-        $this->assertStringContainsString('Phòng 101', $html);
+        foreach (['>101<', 'Ngày Sinh', '01/01/1990', 'Trạng Thái', 'THỐNG KÊ KHÁCH THEO QUỐC GIA'] as $text) {
+            $this->assertStringContainsString($text, $html);
+        }
         $this->assertStringContainsString('Nguyễn Văn A', $html);
         $this->assertStringContainsString('Việt Nam', $html);
         $this->assertStringNotContainsString('{{', $html);
@@ -240,7 +245,7 @@ class ExpectedBreakfastReportTest extends TestCase
     {
         $vueFile = file_get_contents(base_path('../frontend/src/pages/reports/ReportsPage.vue'));
 
-        $this->assertStringContainsString("!['EXPECTED_BREAKFAST', 'EXPECTED_BREAKFAST_1', 'EXPECTED_BREAKFAST_2'].includes(activeTab.value?.code)", $vueFile);
+        $this->assertStringContainsString("!['EXPECTED_BREAKFAST', 'EXPECTED_BREAKFAST_1', 'EXPECTED_BREAKFAST_2'].includes(tab?.code)", $vueFile);
         $this->assertStringContainsString('p_show_room_details', $vueFile);
         $this->assertStringContainsString('selectedTemplateId', $vueFile);
     }

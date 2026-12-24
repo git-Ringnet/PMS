@@ -253,8 +253,8 @@ hr, .header-divider { border: 0; border-top: 1.5px solid #000; }
 h1 { text-align: center; font-size: 20px; margin: 5px 0; }
 .period { text-align: center; font-weight: bold; }
 .inhouse-wrap { width: 100%; }
-.inhouse-table { width: 100%; border-collapse: collapse; table-layout: auto; }
-.summary-table { width: 100%; border-collapse: collapse; table-layout: fixed; margin-top: 6px; }
+.inhouse-table { width: 100%; border-collapse: collapse; table-layout: auto; margin-top: 0; margin-bottom: 0; }
+.summary-table { width: 100%; border-collapse: collapse; table-layout: fixed; margin-top: 0; margin-bottom: 0; }
 .inhouse-table th, .inhouse-table td, .summary-table th, .summary-table td { border: 1px solid #ccc; padding: 4px; vertical-align: middle; overflow-wrap: break-word; word-break: normal; }
 .inhouse-table th, .summary-table th { background: #d9e1ec; text-align: center; font-weight: 700; }
 .inhouse-table th.col-w-code { width: 8%; }

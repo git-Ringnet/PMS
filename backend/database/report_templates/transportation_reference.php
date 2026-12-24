@@ -46,12 +46,12 @@ return new class
                 'customRows' => [[
                     'id' => 'transportation_date_total',
                     'scope' => 'group',
-                    'level' => 0,
+                    'level' => 1,
                     'enabledBy' => '',
                     'className' => 'transportation-total',
                     'cells' => [
-                        ['id' => 'transportation_total_label', 'type' => 'text', 'content' => 'Tổng:', 'colspan' => 9, 'align' => 'right', 'format' => '', 'className' => 'total-label'],
-                        ['id' => 'transportation_total_value', 'type' => 'binding', 'binding' => 'group.count', 'content' => '{{group.count}}', 'colspan' => 1, 'align' => 'center', 'format' => '', 'className' => 'total-value'],
+                        ['id' => 'transportation_total_label', 'type' => 'text', 'content' => 'Tổng:', 'colspan' => 2, 'align' => 'left', 'format' => '', 'className' => 'total-label'],
+                        ['id' => 'transportation_total_value', 'type' => 'binding', 'binding' => 'group.count', 'content' => '{{group.count}}', 'colspan' => 8, 'align' => 'left', 'format' => '', 'className' => 'total-value'],
                     ],
                 ]],
             ]],
@@ -79,7 +79,7 @@ return new class
     {
         return <<<'HTML'
 <div class="report-header-band"><div class="hotel-header"><div class="hotel-logo">{{hotel.logo}}</div><div class="hotel-information"><div><b>Địa chỉ:</b> {{hotel.address}}</div><div><b>Nhân viên:</b> {{report.generated_by}} <b class="generated-date">Ngày:</b> {{report.generated_at}}</div></div></div><hr class="header-divider"><h1>BÁO CÁO ĐƯA ĐÓN KHÁCH</h1><p class="report-period"><b>Ngày:</b><span>{{parameters.p_from_date}}</span><b>~</b><span>{{parameters.p_to_date}}</span></p></div>
-<div class="report-detail-band"><table class="transportation-table"><thead><tr><th>STT</th><th>Mã ĐK</th><th>Tên ĐK</th><th>Loại phương tiện</th><th>Mã chuyến bay</th><th>Ngày</th><th>Giờ</th><th>Giá</th><th>Điểm đón/trả</th><th>Ghi chú</th></tr></thead><tbody class="pms-grouped-rows" data-source="rows" data-group-configured="1" data-group-by="DateGroup" data-subgroup-by="IsArrival"><tr class="pms-group-header" data-group-level="0" data-group-field="DateGroup" data-group-enabled-by="parameters.p_group_by_date"><td colspan="10" class="date-row">Ngày: {{row.DateGroup}}</td></tr><tr class="pms-group-header" data-group-level="1" data-group-field="IsArrival" data-group-sort="DESC"><td colspan="10" class="type-row">{{row.TransportGroup}}</td></tr><tr class="pms-detail-row"><td>{{row.STT}}</td><td>{{row.BookingId}}</td><td>{{row.BookingName}}</td><td>{{row.ArrivalBy}}</td><td>{{row.CodeNumber}}</td><td>{{row.TransportDate}}</td><td>{{row.TransportTime}}</td><td>{{row.Rate|number}}</td><td>{{row.PickupDropoff}}</td><td>{{row.Note}}</td></tr><tr class="pms-group-custom-row" data-group-level="0"><td colspan="9" class="total-label">Tổng:</td><td class="total-value">{{group.count}}</td></tr></tbody></table></div>
+<div class="report-detail-band"><table class="transportation-table"><colgroup><col style="width:4%"><col style="width:8%"><col style="width:15%"><col style="width:12%"><col style="width:10%"><col style="width:9%"><col style="width:7%"><col style="width:8%"><col style="width:15%"><col style="width:12%"></colgroup><thead><tr><th>STT</th><th>Mã ĐK</th><th>Tên ĐK</th><th>Loại phương tiện</th><th>Mã chuyến bay</th><th>Ngày</th><th>Giờ</th><th>Giá</th><th>Điểm đón/trả</th><th>Ghi chú</th></tr></thead><tbody class="pms-grouped-rows" data-source="rows" data-group-configured="1" data-group-by="DateGroup" data-subgroup-by="IsArrival"><tr class="pms-group-header" data-group-level="0" data-group-field="DateGroup" data-group-enabled-by="parameters.p_group_by_date"><td colspan="10" class="date-row">Ngày: {{row.DateGroup}}</td></tr><tr class="pms-group-header" data-group-level="1" data-group-field="IsArrival" data-group-sort="DESC"><td colspan="10" class="type-row">{{row.TransportGroup}}</td></tr><tr class="pms-detail-row"><td>{{row.STT}}</td><td>{{row.BookingId}}</td><td>{{row.BookingName}}</td><td>{{row.ArrivalBy}}</td><td>{{row.CodeNumber}}</td><td>{{row.TransportDate}}</td><td>{{row.TransportTime}}</td><td>{{row.Rate|number}}</td><td>{{row.PickupDropoff}}</td><td>{{row.Note}}</td></tr><tr class="pms-group-custom-row" data-group-level="1"><td colspan="2" style="text-align:left" class="total-label">Tổng:</td><td colspan="8" style="text-align:left" class="total-value">{{group.count}}</td></tr></tbody></table></div>
 HTML;
     }
 

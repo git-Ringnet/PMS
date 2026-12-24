@@ -10,6 +10,7 @@ return new class
 
     private function fields(): array { return ['MaDatCoc','MTT','PaymentDate','TimePayment','BookingRoomCode','BookingName','BusinessName','ArrivalDate','DepartureDate','Amount','PaymentMethodName','Description','Username']; }
     private function labels(): array { return ['Mã Đặt Cọc','Mã TT','Ngày Đặt Cọc','Giờ','Mã ĐK/Phòng','Tên Đăng Ký','Công Ty','Ngày Đến','Ngày Đi','Tổng','HTTT','Ghi Chú','Người Dùng']; }
+    private function widths(): array { return ['7%','6%','8%','5%','9%','11%','11%','7%','7%','8%','7%','8%','6%']; }
     private function blocks(): array
     {
         return [
@@ -24,7 +25,7 @@ return new class
                     ['id' => 'deposit_group', 'field' => 'DepositGroup', 'label' => 'Trạng thái: {{row.DepositGroup}}'],
                     ['id' => 'payment_method_group', 'field' => 'PaymentMethodName', 'label' => 'Hình thức: {{row.PaymentMethodName}}'],
                 ],
-                'columns' => array_map(fn ($f, $l) => ['field' => $f, 'header' => $l, 'value' => 'row.'.$f, 'format' => $f === 'Amount' ? 'number' : 'text'], $this->fields(), $this->labels()),
+                'columns' => array_map(fn ($f, $l, $w) => ['field' => $f, 'header' => $l, 'value' => 'row.'.$f, 'width' => $w, 'format' => $f === 'Amount' ? 'number' : 'text'], $this->fields(), $this->labels(), $this->widths()),
                 'customRows' => [
                     [
                         'scope' => 'group',

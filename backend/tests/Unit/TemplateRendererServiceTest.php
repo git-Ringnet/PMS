@@ -304,4 +304,167 @@ HTML;
         $rendered = app(TemplateRendererService::class)->render($html, '', $data);
         $this->assertStringContainsString('<td>Tổng nhóm</td><td>262,900</td>', $rendered);
     }
+
+    public function test_it_preserves_semantic_group_classes_and_emits_row_roles_while_stripping_directives(): void
+    {
+        $renderer = app(TemplateRendererService::class);
+        $groupedByHtml = <<<'HTML'
+<table><tbody class="pms-grouped-rows" data-source="rows" data-group-by="Company" data-subgroup-by="Booking" data-subsubgroup-by="Room">
+<tr class="pms-group-header comp-hdr" style="background:#eee;"><td>{{row.Company}}</td></tr>
+<tr class="pms-subgroup-header bk-hdr"><td>{{row.Booking}}</td></tr>
+<tr class="pms-subsubgroup-header rm-hdr"><td>{{row.Room}}</td></tr>
+<tr class="pms-subsubgroup-note rm-note"><td>{{row.Note}}</td></tr>
+<tr class="pms-detail-row detail-extra"><td>{{row.Guest}}</td></tr>
+<tr class="pms-subsubgroup-footer"><td>Subsub Total</td></tr>
+<tr class="pms-subgroup-footer"><td>Sub Total</td></tr>
+<tr class="pms-group-footer grp-ftr"><td>Group Total: {{group.count}}</td></tr>
+</tbody></table>
+HTML;
+
+        $rendered = $renderer->render($groupedByHtml, '', [
+            'rows' => [
+                ['Company' => 'C1', 'Booking' => 'B1', 'Room' => '101', 'Note' => 'VIP', 'Guest' => 'An'],
+            ],
+        ]);
+
+        $this->assertStringContainsString('<tr class="pms-group-header comp-hdr" data-pms-row-role="group-header" style="background:#eee;">', $rendered);
+        $this->assertStringContainsString('<tr class="pms-subgroup-header bk-hdr" data-pms-row-role="subgroup-header">', $rendered);
+        $this->assertStringContainsString('<tr class="pms-subsubgroup-header rm-hdr" data-pms-row-role="subsubgroup-header">', $rendered);
+        $this->assertStringContainsString('<tr class="pms-subsubgroup-note rm-note" data-pms-row-role="subsubgroup-note">', $rendered);
+        $this->assertStringContainsString('<tr class="detail-extra">', $rendered);
+        $this->assertStringContainsString('<tr class="pms-subsubgroup-footer" data-pms-row-role="subsubgroup-footer">', $rendered);
+        $this->assertStringContainsString('<tr class="pms-subgroup-footer" data-pms-row-role="subgroup-footer">', $rendered);
+        $this->assertStringContainsString('<tr class="pms-group-footer grp-ftr" data-pms-row-role="group-footer">', $rendered);
+        $this->assertStringNotContainsString('pms-grouped-rows', $rendered);
+        $this->assertStringNotContainsString('pms-detail-row', $rendered);
+
+        // Configured grouping mode: preserves semantic classes + data-pms-row-role, strips data-group-* directives.
+        $configuredHtml = <<<'HTML'
+<table><tbody class="pms-grouped-rows" data-source="rows" data-group-configured="1" data-group-by="Cat">
+<tr class="pms-group-header cat-hdr" data-group-level="0" data-group-field="Cat" data-group-sort="ASC"><td>{{row.Cat}}</td></tr>
+<tr class="pms-detail-row"><td>{{row.Item}}</td></tr>
+<tr class="pms-group-custom-row cat-sub" data-group-level="0"><td>Sub {{group.count}}</td></tr>
+</tbody></table>
+HTML;
+        $configuredRendered = $renderer->render($configuredHtml, '', [
+            'rows' => [['Cat' => 'Minibar', 'Item' => 'Water']],
+        ]);
+
+        $this->assertStringContainsString('<tr class="pms-group-header cat-hdr" data-pms-row-role="group-header">', $configuredRendered);
+        $this->assertStringContainsString('<tr class="pms-group-custom-row cat-sub" data-pms-row-role="group-footer">', $configuredRendered);
+        $this->assertStringNotContainsString('data-group-field', $configuredRendered);
+        $this->assertStringNotContainsString('data-group-level', $configuredRendered);
+        $this->assertStringNotContainsString('data-group-sort', $configuredRendered);
+        $this->assertStringNotContainsString('pms-detail-row', $configuredRendered);
+
+        // Re-rendering already rendered tbody must not re-process group rows.
+        $bodyInner = preg_replace('/^.*<body[^>]*>(.*)<\/body>.*$/is', '$1', $configuredRendered) ?? '';
+        $rerendered = $renderer->render($bodyInner, '', ['rows' => []]);
+        $this->assertStringContainsString('Minibar', $rerendered);
+        $this->assertStringContainsString('Water', $rerendered);
+    }
+
+    public function test_detail_row_merge_accounts_for_colspan_and_skips_empty_or_interrupted_keys(): void
+    {
+        $renderer = app(TemplateRendererService::class);
+
+        // Col 0..1 has colspan="2", Col 2 is Guest, Col 3 is Note -> mergeCols="3" must merge Note (logical col 3), NOT Guest.
+        $colspanHtml = <<<'HTML'
+<table><tbody class="pms-grouped-rows" data-source="rows" data-group-configured="1" data-merge-key="RoomId" data-merge-cols="3">
+<tr class="pms-detail-row"><td colspan="2">{{row.Room}}</td><td>{{row.Guest}}</td><td>{{row.Note}}</td></tr>
+</tbody></table>
+HTML;
+        $colspanRendered = $renderer->render($colspanHtml, '', [
+            'rows' => [
+                ['RoomId' => 'R1', 'Room' => '101', 'Guest' => 'Guest A', 'Note' => 'Quiet'],
+                ['RoomId' => 'R1', 'Room' => '101', 'Guest' => 'Guest B', 'Note' => 'Quiet'],
+                ['RoomId' => '', 'Room' => '102', 'Guest' => 'Guest C', 'Note' => 'EmptyKey1'],
+                ['RoomId' => null, 'Room' => '103', 'Guest' => 'Guest D', 'Note' => 'EmptyKey2'],
+                ['RoomId' => 'R1', 'Room' => '101', 'Guest' => 'Guest E', 'Note' => 'Separated'],
+            ],
+        ]);
+
+        $this->assertStringContainsString('<td rowspan="2">Quiet</td>', $colspanRendered);
+        $this->assertSame(1, substr_count($colspanRendered, 'rowspan="2"'));
+        $this->assertStringContainsString('<td>Guest A</td>', $colspanRendered);
+        $this->assertStringContainsString('<td>Guest B</td>', $colspanRendered);
+        $this->assertStringContainsString('<td>EmptyKey1</td>', $colspanRendered);
+        $this->assertStringContainsString('<td>EmptyKey2</td>', $colspanRendered);
+        $this->assertStringContainsString('<td>Separated</td>', $colspanRendered);
+        $this->assertSame(1, substr_count($colspanRendered, 'data-pms-merged-continuation="1"'));
+
+        // Targeting col index 1 (inside a colspan="2" spanning 0..1) must not corrupt any cell.
+        $partialColspanHtml = <<<'HTML'
+<table><tbody class="pms-grouped-rows" data-source="rows" data-group-configured="1" data-merge-key="RoomId" data-merge-cols="1">
+<tr class="pms-detail-row"><td colspan="2">{{row.Room}}</td><td>{{row.Guest}}</td></tr>
+</tbody></table>
+HTML;
+        $partialRendered = $renderer->render($partialColspanHtml, '', [
+            'rows' => [
+                ['RoomId' => 'R1', 'Room' => '101', 'Guest' => 'A'],
+                ['RoomId' => 'R1', 'Room' => '101', 'Guest' => 'B'],
+            ],
+        ]);
+        $this->assertStringNotContainsString('rowspan=', $partialRendered);
+        $this->assertStringNotContainsString('data-pms-merged-continuation', $partialRendered);
+
+        // Intervening detail custom row must prevent rowspan from spanning across it.
+        $interveningHtml = <<<'HTML'
+<table><tbody class="pms-grouped-rows" data-source="rows" data-group-configured="1" data-merge-key="RoomId" data-merge-cols="1">
+<tr class="pms-detail-row"><td>{{row.Guest}}</td><td>{{row.Note}}</td></tr>
+<tr class="pms-detail-custom-row"><td colspan="2">Extra: {{row.Extra}}</td></tr>
+</tbody></table>
+HTML;
+        $interveningRendered = $renderer->render($interveningHtml, '', [
+            'rows' => [
+                ['RoomId' => 'R1', 'Guest' => 'A', 'Note' => 'N1', 'Extra' => 'E1'],
+                ['RoomId' => 'R1', 'Guest' => 'B', 'Note' => 'N1', 'Extra' => 'E2'],
+            ],
+        ]);
+        $this->assertStringNotContainsString('rowspan=', $interveningRendered);
+        $this->assertSame(2, substr_count($interveningRendered, 'Extra:'));
+    }
+
+    public function test_conditional_table_columns_sync_two_tier_span_colspan_and_drop_empty_group_headers(): void
+    {
+        $html = <<<'HTML'
+<table>
+<thead>
+  <tr class="pms-top-header-row">
+    <th data-pms-span-columns="c1" colspan="1">Info</th>
+    <th data-pms-span-columns="c2,c3" colspan="2">Amounts</th>
+  </tr>
+  <tr>
+    <th data-pms-column-id="c1">Room</th>
+    <th data-pms-column-id="c2" data-visible-by="parameters.show_c2">Rate</th>
+    <th data-pms-column-id="c3" data-visible-by="parameters.show_c3">Tax</th>
+  </tr>
+</thead>
+<tbody>
+  <tr class="pms-detail-row" data-source="rows">
+    <td data-pms-column-id="c1">{{row.Room}}</td>
+    <td data-pms-column-id="c2" data-visible-by="parameters.show_c2">{{row.Rate}}</td>
+    <td data-pms-column-id="c3" data-visible-by="parameters.show_c3">{{row.Tax}}</td>
+  </tr>
+</tbody>
+</table>
+HTML;
+
+        $renderer = app(TemplateRendererService::class);
+        $oneAmount = $renderer->render($html, '', [
+            'parameters' => ['show_c2' => true, 'show_c3' => false],
+            'rows' => [['Room' => '101', 'Rate' => 500, 'Tax' => 50]],
+        ]);
+        $this->assertStringContainsString('<th colspan="1">Amounts</th>', $oneAmount);
+        $this->assertStringNotContainsString('data-pms-span-columns', $oneAmount);
+        $this->assertStringNotContainsString('Tax', $oneAmount);
+
+        $noAmounts = $renderer->render($html, '', [
+            'parameters' => ['show_c2' => false, 'show_c3' => false],
+            'rows' => [['Room' => '101', 'Rate' => 500, 'Tax' => 50]],
+        ]);
+        $this->assertStringNotContainsString('Amounts', $noAmounts);
+        $this->assertStringContainsString('<th colspan="1">Info</th>', $noAmounts);
+        $this->assertStringNotContainsString('data-pms-span-columns', $noAmounts);
+    }
 }

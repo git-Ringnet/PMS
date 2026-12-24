@@ -76,6 +76,7 @@ let workspaceSaveTimer = null
 let workspaceOwnerKey = null
 let workspaceLoadGeneration = 0
 let workspaceHydrated = false
+let skipNextTemplateRenderTabId = null
 // Trang còn được gắn (kể cả khi nhúng trong /reservation, /frontdesk, /housekeeping); chỉ tắt khi rời trang để không router.replace muộn.
 let pageActive = true
 // Tab "Tổng Quan" của module Báo cáo quản lý: hiện dashboard khi chưa chọn báo cáo nào trên URL.
@@ -264,6 +265,12 @@ const viewModeMatches = (tab, mode) => {
   if (condition.truthy === true) return isTruthy(actual)
   if (condition.truthy === false) return !isTruthy(actual)
   return true
+}
+
+const linkedReportForTab = tab => {
+  const mode = viewModeParameter(tab)
+  if (!mode?.linked_report_code) return null
+  return reports.value.find(report => report.code === mode.linked_report_code) || null
 }
 
 const effectiveReportForTab = tab => {
@@ -958,7 +965,7 @@ const executeTab = async (tab) => {
 const changeTemplateForTab = async (tab) => {
   const report = executedReportForTab(tab)
   const templateId = effectiveTemplateIdForTab(tab)
-  if (!tab || !tab.dataset || !report || !templateId) return
+  if (!tab || !tab.dataset || tab.executing || !report || !templateId) return
   tab.rendering = true
   try {
     const response = await http.post(`/report-definitions/${report.id}/render`, {
@@ -1171,65 +1178,140 @@ const downloadCsvForTab = (tab) => {
   URL.revokeObjectURL(url)
 }
 
-const refreshReportTab = async (tab) => {
-  const response = await http.get(`/report-definitions/${tab.report.id}`)
-  const report = response.data.data
-  const templates = report.templates || []
-  const selectedTemplate = templates.find(item => Number(item.id) === Number(tab.selectedTemplateId))
-
-  tab.report = report
-  tab.selectedTemplateId = selectedTemplate?.id
+const syncTabTemplateSelectionForReport = (tab, report) => {
+  const templates = report?.templates || []
+  const currentId = tab.templateSelections?.[report.code]
+    ?? (report.code === tab.report?.code ? tab.selectedTemplateId : null)
+  const matched = templates.find(item => Number(item.id) === Number(currentId))
+  const resolvedId = matched?.id
     || templates.find(item => item.is_default)?.id
     || templates[0]?.id
     || null
+  tab.templateSelections[report.code] = resolvedId
+  return resolvedId
+}
 
+const refreshReportDefinition = async (reportId) => {
+  const response = await http.get(`/report-definitions/${reportId}`)
+  const report = response.data.data
   const reportIndex = reports.value.findIndex(item => Number(item.id) === Number(report.id))
   if (reportIndex !== -1) reports.value[reportIndex] = report
-  if (tab.dataset && tab.selectedTemplateId) await changeTemplateForTab(tab)
+  return report
 }
 
 const handleTemplateSaved = async (event) => {
   const templateId = Number(event.detail?.templateId)
   if (!templateId) return
 
-  const affectedTabs = openTabs.value.filter(tab => (
-    tab.report.templates || []
-  ).some(template => Number(template.id) === templateId))
+  const affectedReportIds = new Set()
+  for (const report of reports.value) {
+    if ((report.templates || []).some(template => Number(template.id) === templateId)) {
+      affectedReportIds.add(Number(report.id))
+    }
+  }
+  for (const tab of openTabs.value) {
+    if ((tab.report?.templates || []).some(template => Number(template.id) === templateId)) {
+      affectedReportIds.add(Number(tab.report.id))
+    }
+    const linked = linkedReportForTab(tab)
+    if (linked && (linked.templates || []).some(template => Number(template.id) === templateId)) {
+      affectedReportIds.add(Number(linked.id))
+    }
+  }
+  if (!affectedReportIds.size) return
 
   try {
-    await Promise.all(affectedTabs.map(refreshReportTab))
+    const refreshedEntries = await Promise.all(
+      [...affectedReportIds].map(async reportId => [reportId, await refreshReportDefinition(reportId)]),
+    )
+    const refreshedById = new Map(refreshedEntries)
+
+    const tabsToRerender = []
+    for (const tab of openTabs.value) {
+      let touched = false
+      const freshPrimary = refreshedById.get(Number(tab.report?.id))
+      if (freshPrimary) {
+        tab.report = freshPrimary
+        syncTabTemplateSelectionForReport(tab, freshPrimary)
+        touched = true
+      }
+
+      const linked = linkedReportForTab(tab)
+      const freshLinked = linked ? refreshedById.get(Number(linked.id)) : null
+      if (freshLinked) {
+        syncTabTemplateSelectionForReport(tab, freshLinked)
+        touched = true
+      }
+
+      if (!touched) continue
+
+      const nextSelectedId = effectiveTemplateIdForTab(tab)
+      if (tab.selectedTemplateId !== nextSelectedId) {
+        if (Number(tab.id) === Number(activeTabId.value)) {
+          skipNextTemplateRenderTabId = tab.id
+        }
+        tab.selectedTemplateId = nextSelectedId
+      }
+
+      const executedReport = executedReportForTab(tab)
+      if (tab.dataset && executedReport && refreshedById.has(Number(executedReport.id)) && effectiveTemplateIdForTab(tab)) {
+        tabsToRerender.push(tab)
+      }
+    }
+
+    await Promise.all(tabsToRerender.map(tab => changeTemplateForTab(tab)))
   } catch (error) {
     uiStore.showToast(error.response?.data?.message || 'Không thể cập nhật mẫu báo cáo vừa lưu', 'warning')
   }
 }
 
-// Watch active tab template change
-watch(() => activeTab.value?.selectedTemplateId, (val, oldVal) => {
-  if (val && oldVal && val !== oldVal) {
-    const report = effectiveReportForTab(activeTab.value)
-    if (report) activeTab.value.templateSelections[report.code] = val
-    changeTemplateForTab(activeTab.value)
-  }
-})
-
-// Watch p_show_room_details for EXPECTED_BREAKFAST to auto switch templates
-watch(() => activeTab.value?.parameters?.p_show_room_details, (showDetails) => {
-  if (!['EXPECTED_BREAKFAST', 'EXPECTED_BREAKFAST_1', 'EXPECTED_BREAKFAST_2'].includes(activeTab.value?.code)) return
-  const templates = activeTab.value.report?.templates || []
-  if (templates.length <= 1) return
-
-  const target = templates.find(t =>
-    showDetails
-      ? (t.report?.includes('DETAIL') || t.name?.includes('Chi tiết'))
-      : (t.report?.includes('SUMMARY') || t.report?.includes('_1_') || t.name?.includes('Tổng hợp'))
-  )
-  if (target && target.id !== activeTab.value.selectedTemplateId) {
-    activeTab.value.selectedTemplateId = target.id
-    if (activeTab.value.dataset) {
-      executeTab(activeTab.value)
+// Watch active tab template change (guard tab switches so switching tabs does not spuriously re-render)
+watch(
+  () => [activeTab.value?.id ?? null, activeTab.value?.selectedTemplateId ?? null],
+  ([tabId, val], [oldTabId, oldVal]) => {
+    if (!tabId || tabId !== oldTabId) {
+      skipNextTemplateRenderTabId = null
+      return
     }
-  }
-})
+    if (skipNextTemplateRenderTabId === tabId) {
+      skipNextTemplateRenderTabId = null
+      return
+    }
+    if (val && oldVal && val !== oldVal && activeTab.value) {
+      const report = effectiveReportForTab(activeTab.value)
+      if (report) activeTab.value.templateSelections[report.code] = val
+      changeTemplateForTab(activeTab.value)
+    }
+  },
+)
+
+// Watch p_show_room_details for EXPECTED_BREAKFAST to auto switch templates without racing executeTab
+watch(
+  () => [activeTab.value?.id ?? null, activeTab.value?.parameters?.p_show_room_details],
+  ([tabId, showDetails], [oldTabId, oldShowDetails]) => {
+    if (!tabId || tabId !== oldTabId || showDetails === oldShowDetails) return
+    const tab = activeTab.value
+    if (!['EXPECTED_BREAKFAST', 'EXPECTED_BREAKFAST_1', 'EXPECTED_BREAKFAST_2'].includes(tab?.code)) return
+    const templates = tab.report?.templates || []
+    if (templates.length <= 1) return
+
+    const target = templates.find(t =>
+      showDetails
+        ? (t.report?.includes('DETAIL') || t.name?.includes('Chi tiết'))
+        : (t.report?.includes('SUMMARY') || t.report?.includes('_1_') || t.name?.includes('Tổng hợp'))
+    )
+    if (target && target.id !== tab.selectedTemplateId) {
+      tab.templateSelections[tab.report.code] = target.id
+      if (tab.dataset) {
+        skipNextTemplateRenderTabId = tab.id
+        tab.selectedTemplateId = target.id
+        executeTab(tab)
+      } else {
+        tab.selectedTemplateId = target.id
+      }
+    }
+  },
+)
 
 // Watch route parameter change
 watch(() => route.query.report, code => {

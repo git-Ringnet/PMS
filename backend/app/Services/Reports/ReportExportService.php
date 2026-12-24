@@ -63,7 +63,7 @@ class ReportExportService
     {
         $html = $this->preparePdfHtml($html, $reportCode);
 
-        if (substr_count($html, '<tr') > 400) {
+        if (substr_count($html, '<tr') > ReportPdfTableChunker::DEFAULT_THRESHOLD) {
             @ini_set('memory_limit', '1024M');
             @set_time_limit(120);
             $html = $this->splitLargeTablesForPdf($html);
@@ -72,6 +72,7 @@ class ReportExportService
         $options = new Options();
         $options->set('isRemoteEnabled', false);
         $options->set('defaultFont', 'DejaVu Sans');
+        $options->set('defaultMediaType', 'print');
         $dompdf = new Dompdf($options);
         $dompdf->loadHtml($html, 'UTF-8');
         $dompdf->setPaper($this->paperName($template->page_size), $template->page_orientation === 'landscape' ? 'landscape' : 'portrait');
@@ -96,33 +97,100 @@ class ReportExportService
             $html
         ) ?? $html;
 
-        if ($reportCode === 'TOTAL_REVENUE') {
-            $normalized = $this->rasterizeSvgDataImagesForTotalRevenue($normalized);
+        // DomPDF cannot parse CSS calc() widths (e.g., Designer logo wrappers with width: calc(100% - 20px)).
+        $normalized = preg_replace('/(?<![-\w])width\s*:\s*calc\([^;}"\']+\)/i', 'width: auto', $normalized) ?? $normalized;
+
+        if (stripos($normalized, 'data:image/svg+xml') !== false || stripos($normalized, '<svg') !== false) {
+            $normalized = $this->rasterizeSvgImagesForPdf($normalized);
         }
+
+        $normalized = $this->normalizePdfDomLayouts($normalized);
 
         $pdfCss = <<<'CSS'
 <style id="pms-pdf-override">
+html, body {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: auto !important;
+    max-width: none !important;
+}
 body, body *, table, th, td, div, span, p, h1, h2, h3, b, strong {
     font-family: "DejaVu Sans", sans-serif !important;
 }
-.hotel-header, .report-header-grid, .hotel-header-band {
+.hotel-header, .report-header-grid, .hotel-header-band, .report-header, .weekly-room-report-header, .tr-header {
     display: table !important;
     width: 100% !important;
     table-layout: fixed !important;
 }
-.hotel-header > div, .report-header-grid > div, .hotel-header-band > div {
+.hotel-header > div, .report-header-grid > div, .hotel-header-band > div, .report-header > div, .weekly-room-report-header > div, .tr-header > div {
     display: table-cell !important;
     vertical-align: top !important;
 }
-.signatures {
+.report-header.pms-pdf-block-wrapper {
+    display: block !important;
+    width: auto !important;
+}
+.report-header.pms-pdf-block-wrapper > div {
+    display: block !important;
+}
+.report-header.pms-pdf-block-wrapper > .hotel-header {
     display: table !important;
     width: 100% !important;
     table-layout: fixed !important;
 }
-.signatures > span, .signatures > div {
+.booking-grid {
+    display: table !important;
+    width: 100% !important;
+    table-layout: fixed !important;
+}
+.booking-grid > div {
+    display: table-cell !important;
+    vertical-align: top !important;
+}
+.booking-grid b, .booking-grid span {
+    display: block !important;
+}
+.signatures, .footer-signatures, .signature-grid, .report-signatures, .cashier-shift-signatures {
+    display: table !important;
+    width: 100% !important;
+    table-layout: fixed !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+}
+.signatures > span, .signatures > div,
+.footer-signatures > div, .footer-signatures > span,
+.signature-grid > div, .signature-grid > span,
+.report-signatures > div, .report-signatures > span,
+.cashier-shift-signatures > div, .cashier-shift-signatures > span {
     display: table-cell !important;
     text-align: center !important;
     vertical-align: top !important;
+    width: auto !important;
+}
+.cashier-shift-filter-summary {
+    display: block !important;
+    text-align: center !important;
+}
+.cashier-shift-filter-summary > span {
+    display: inline-block !important;
+    margin: 0 10px !important;
+}
+.cashier-shift-allocation {
+    display: block !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+}
+.tr-summary {
+    display: table !important;
+    width: 100% !important;
+    table-layout: fixed !important;
+}
+.tr-summary > div {
+    display: table-cell !important;
+    vertical-align: top !important;
+}
+.pms-pdf-table-cell-wrap > table.tr-fees {
+    width: 100% !important;
 }
 .tr-meta, .tr-fees, .tr-legend {
     display: table !important;
@@ -149,6 +217,10 @@ table {
     display: table !important;
     border-collapse: collapse !important;
 }
+table.pms-pdf-chunk-continuation {
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+}
 thead {
     display: table-header-group;
 }
@@ -156,7 +228,8 @@ tr {
     page-break-inside: avoid;
     break-inside: avoid;
 }
-.pms-group-header, .pms-subgroup-header {
+.pms-group-header, .pms-subgroup-header, .pms-subsubgroup-header, .pms-subsubgroup-note,
+tr[data-pms-row-role="group-header"], tr[data-pms-row-role="subgroup-header"], tr[data-pms-row-role="subsubgroup-header"], tr[data-pms-row-role="subsubgroup-note"] {
     page-break-after: avoid;
     break-after: avoid;
 }
@@ -171,9 +244,290 @@ CSS;
     }
 
     /**
-     * Splits oversized HTML tables into smaller table chunks so DomPDF avoids OOM on 700+ row reports.
+     * Converts DomPDF-incompatible inline flex containers, disambiguates full-band `.report-header`
+     * wrappers, and wraps direct child tables inside flex summaries so CSS table-cell layout stays intact.
      */
-    private function splitLargeTablesForPdf(string $html, int $chunkSize = 150): string
+    private function normalizePdfDomLayouts(string $html): string
+    {
+        if (! preg_match('/display\s*:\s*(?:inline-)?flex|report-header|tr-summary|tr-header/i', $html)) {
+            return $html;
+        }
+
+        $document = new DOMDocument('1.0', 'UTF-8');
+        $previous = libxml_use_internal_errors(true);
+        try {
+            $loaded = $document->loadHTML('<?xml encoding="UTF-8">'.$html, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($previous);
+        }
+        if (! $loaded) {
+            return $html;
+        }
+
+        $xpath = new DOMXPath($document);
+        $changed = false;
+
+        // 1. Disambiguate band-wrapper `.report-header` (containing `.hotel-header`, h1, hr, p, or table)
+        //    from 2-column flex `.report-header` (direct children `.hotel-logo` + `.hotel-information`).
+        foreach ($xpath->query('//*[contains(concat(" ", normalize-space(@class), " "), " report-header ")]') as $headerNode) {
+            if (! $headerNode instanceof DOMElement) {
+                continue;
+            }
+            $isBandWrapper = false;
+            foreach ($headerNode->childNodes as $child) {
+                if (! $child instanceof DOMElement) {
+                    continue;
+                }
+                $childTag = strtolower($child->tagName);
+                $childClasses = ' '.trim($child->getAttribute('class')).' ';
+                if (in_array($childTag, ['h1', 'h2', 'h3', 'hr', 'p', 'table'], true) || str_contains($childClasses, ' hotel-header ')) {
+                    $isBandWrapper = true;
+                    break;
+                }
+            }
+            if ($isBandWrapper) {
+                $this->appendDomClass($headerNode, 'pms-pdf-block-wrapper');
+                $changed = true;
+            }
+        }
+
+        // 2. Wrap direct child `<table>` elements inside `.tr-summary` / `.tr-header` in a `<div>`
+        //    so converting the container to `display: table` never turns `<table>` into `display: table-cell`.
+        foreach ($xpath->query('//*[contains(concat(" ", normalize-space(@class), " "), " tr-summary ") or contains(concat(" ", normalize-space(@class), " "), " tr-header ")]') as $flexBox) {
+            if (! $flexBox instanceof DOMElement) {
+                continue;
+            }
+            foreach (iterator_to_array($flexBox->childNodes) as $child) {
+                if (! $child instanceof DOMElement || strtolower($child->tagName) !== 'table') {
+                    continue;
+                }
+                $wrapper = $document->createElement('div');
+                $wrapper->setAttribute('class', 'pms-pdf-table-cell-wrap');
+                $childClasses = ' '.trim($child->getAttribute('class')).' ';
+                if (str_contains($childClasses, ' tr-fees ')) {
+                    $wrapper->setAttribute('style', 'width: 24%;');
+                }
+                $flexBox->insertBefore($wrapper, $child);
+                $wrapper->appendChild($child);
+                $changed = true;
+            }
+        }
+
+        // 3. Convert horizontal inline-flex containers (e.g., 2-col header wrappers & inline signature rows)
+        //    to DomPDF-safe `display: table` with `display: table-cell` children.
+        foreach ($xpath->query('//*[@style]') as $element) {
+            if (! $element instanceof DOMElement) {
+                continue;
+            }
+            $tag = strtolower($element->tagName);
+            if (! in_array($tag, ['div', 'section', 'header', 'footer'], true)) {
+                continue;
+            }
+            $style = $element->getAttribute('style');
+            if (! preg_match('/\bdisplay\s*:\s*(?:inline-)?flex\b/i', $style)) {
+                continue;
+            }
+            if (preg_match('/\bflex-direction\s*:\s*column/i', $style)) {
+                continue;
+            }
+
+            $directChildren = [];
+            foreach ($element->childNodes as $child) {
+                if ($child instanceof DOMElement) {
+                    $directChildren[] = $child;
+                }
+            }
+            if (count($directChildren) < 2) {
+                continue;
+            }
+
+            $newStyle = preg_replace('/\bdisplay\s*:\s*(?:inline-)?flex\b/i', 'display: table', $style) ?? $style;
+            $newStyle = rtrim(trim($newStyle), ';');
+            if (! preg_match('/\bwidth\s*:/i', $newStyle)) {
+                $newStyle .= '; width: 100%';
+            }
+            if (! preg_match('/\btable-layout\s*:/i', $newStyle)) {
+                $newStyle .= '; table-layout: fixed';
+            }
+            $element->setAttribute('style', $newStyle.';');
+            $this->appendDomClass($element, 'pms-pdf-flex-table');
+
+            foreach ($directChildren as $child) {
+                if (strtolower($child->tagName) === 'table') {
+                    $wrapper = $document->createElement('div');
+                    $wrapper->setAttribute('class', 'pms-pdf-table-cell-wrap');
+                    $wrapper->setAttribute('style', 'display: table-cell; vertical-align: top;');
+                    $element->insertBefore($wrapper, $child);
+                    $wrapper->appendChild($child);
+                    continue;
+                }
+                $childStyle = rtrim(trim($child->getAttribute('style')), ';');
+                $childStyle = preg_replace('/\bdisplay\s*:\s*[^;]+/i', '', $childStyle) ?? $childStyle;
+                $childStyle = trim($childStyle, "; \t\n\r");
+                $prefix = $childStyle !== '' ? $childStyle.'; ' : '';
+                $child->setAttribute('style', $prefix.'display: table-cell; vertical-align: top;');
+            }
+            $changed = true;
+        }
+
+        if (! $changed) {
+            return $html;
+        }
+
+        foreach (iterator_to_array($document->childNodes) as $node) {
+            if ($node->nodeType === XML_PI_NODE) {
+                $document->removeChild($node);
+            }
+        }
+
+        return $document->saveHTML() ?: $html;
+    }
+
+    private function appendDomClass(DOMElement $element, string $className): void
+    {
+        $existing = trim($element->getAttribute('class'));
+        $tokens = $existing === '' ? [] : preg_split('/\s+/', $existing);
+        if (! is_array($tokens)) {
+            $tokens = [];
+        }
+        if (! in_array($className, $tokens, true)) {
+            $tokens[] = $className;
+            $element->setAttribute('class', implode(' ', $tokens));
+        }
+    }
+
+    /**
+     * Safely rasterize SVG data URIs (both TOTAL_REVENUE pies and generic basic SVG shapes)
+     * into PNG data URIs for DomPDF without throwing when GD is unavailable.
+     */
+    private function rasterizeSvgImagesForPdf(string $html): string
+    {
+        try {
+            $html = $this->rasterizeSvgDataImagesForTotalRevenue($html);
+        } catch (\Throwable) {
+            // Keep original markup if pie rasterization fails.
+        }
+
+        if (! function_exists('imagecreatetruecolor')) {
+            return $html;
+        }
+
+        try {
+            $html = preg_replace_callback(
+                '/data:image\/svg\+xml;(?:charset=[^;,]+;)?base64,([A-Za-z0-9+\/=%]+)/i',
+                function (array $matches): string {
+                    $svg = base64_decode(rawurldecode($matches[1]), true);
+                    $png = is_string($svg) ? $this->renderBasicSvgToPng($svg) : null;
+
+                    return $png !== null ? 'data:image/png;base64,'.base64_encode($png) : $matches[0];
+                },
+                $html
+            ) ?? $html;
+
+            $html = preg_replace_callback(
+                '/data:image\/svg\+xml(?:;charset=[^;,]+)?(?:;utf8)?,([^"\'\)\s>]+)/i',
+                function (array $matches): string {
+                    if (stripos($matches[0], ';base64,') !== false) {
+                        return $matches[0];
+                    }
+                    $svg = rawurldecode($matches[1]);
+                    $png = $this->renderBasicSvgToPng($svg);
+
+                    return $png !== null ? 'data:image/png;base64,'.base64_encode($png) : $matches[0];
+                },
+                $html
+            ) ?? $html;
+        } catch (\Throwable) {
+            return $html;
+        }
+
+        return $html;
+    }
+
+    private function renderBasicSvgToPng(string $svg): ?string
+    {
+        if (! function_exists('imagecreatetruecolor') || stripos($svg, '<svg') === false) {
+            return null;
+        }
+
+        $width = 180;
+        $height = 180;
+        if (preg_match('/viewBox="[\d.\s-]*\s+[\d.\s-]*\s+([\d.]+)\s+([\d.]+)"/i', $svg, $vb)) {
+            $width = max(16, min(1200, (int) round((float) $vb[1])));
+            $height = max(16, min(1200, (int) round((float) $vb[2])));
+        } else {
+            if (preg_match('/\bwidth="([\d.]+)/i', $svg, $wm)) {
+                $width = max(16, min(1200, (int) round((float) $wm[1])));
+            }
+            if (preg_match('/\bheight="([\d.]+)/i', $svg, $hm)) {
+                $height = max(16, min(1200, (int) round((float) $hm[1])));
+            }
+        }
+
+        $canvas = imagecreatetruecolor($width, $height);
+        if ($canvas === false) {
+            return null;
+        }
+
+        try {
+            $white = imagecolorallocate($canvas, 255, 255, 255);
+            imagefill($canvas, 0, 0, $white);
+
+            $allocateHex = static function ($img, string $hex): int {
+                $clean = ltrim(trim($hex), '#');
+                if (strlen($clean) === 3) {
+                    $clean = $clean[0].$clean[0].$clean[1].$clean[1].$clean[2].$clean[2];
+                }
+                $rgb = strlen($clean) === 6 ? array_map('hexdec', str_split($clean, 2)) : [100, 116, 139];
+
+                return imagecolorallocate($img, (int) $rgb[0], (int) $rgb[1], (int) $rgb[2]);
+            };
+
+            $drawn = false;
+            if (preg_match_all('/<rect\b([^>]*)\/?>/i', $svg, $rects)) {
+                foreach ($rects[1] as $attrs) {
+                    $x = preg_match('/\bx="([\d.-]+)"/i', $attrs, $m) ? (int) round((float) $m[1]) : 0;
+                    $y = preg_match('/\by="([\d.-]+)"/i', $attrs, $m) ? (int) round((float) $m[1]) : 0;
+                    $w = preg_match('/\bwidth="([\d.]+)"/i', $attrs, $m) ? (int) round((float) $m[1]) : $width;
+                    $h = preg_match('/\bheight="([\d.]+)"/i', $attrs, $m) ? (int) round((float) $m[1]) : $height;
+                    $fill = preg_match('/\bfill="(#[0-9a-fA-F]{3,6})"/i', $attrs, $m) ? $m[1] : null;
+                    if ($fill !== null && $w > 0 && $h > 0) {
+                        imagefilledrectangle($canvas, $x, $y, $x + $w, $y + $h, $allocateHex($canvas, $fill));
+                        $drawn = true;
+                    }
+                }
+            }
+            if (preg_match_all('/<circle\b([^>]*)\/?>/i', $svg, $circles)) {
+                foreach ($circles[1] as $attrs) {
+                    $cx = preg_match('/\bcx="([\d.-]+)"/i', $attrs, $m) ? (int) round((float) $m[1]) : (int) ($width / 2);
+                    $cy = preg_match('/\bcy="([\d.-]+)"/i', $attrs, $m) ? (int) round((float) $m[1]) : (int) ($height / 2);
+                    $r = preg_match('/\br="([\d.]+)"/i', $attrs, $m) ? (int) round((float) $m[1]) : 0;
+                    $fill = preg_match('/\bfill="(#[0-9a-fA-F]{3,6})"/i', $attrs, $m) ? $m[1] : null;
+                    if ($fill !== null && $r > 0) {
+                        imagefilledellipse($canvas, $cx, $cy, $r * 2, $r * 2, $allocateHex($canvas, $fill));
+                        $drawn = true;
+                    }
+                }
+            }
+
+            if (! $drawn) {
+                return null;
+            }
+
+            ob_start();
+            imagepng($canvas);
+
+            return ob_get_clean() ?: null;
+        } finally {
+            imagedestroy($canvas);
+        }
+    }
+
+    /**
+     * Splits oversized HTML tables into smaller table chunks so DomPDF avoids OOM on 300+ row reports.
+     */
+    private function splitLargeTablesForPdf(string $html, int $chunkSize = ReportPdfTableChunker::DEFAULT_CHUNK_SIZE): string
     {
         return (new ReportPdfTableChunker())->split($html, $chunkSize);
     }
@@ -814,8 +1168,11 @@ CSS;
                 $isTotalOrGroup = $parentName === 'tfoot'
                     || str_contains($rowClasses, ' pms-group-header ')
                     || str_contains($rowClasses, ' pms-subgroup-header ')
+                    || str_contains($rowClasses, ' pms-subsubgroup-header ')
                     || str_contains($rowClasses, ' pms-group-footer ')
                     || str_contains($rowClasses, ' pms-subgroup-footer ')
+                    || str_contains($rowClasses, ' pms-subsubgroup-footer ')
+                    || str_contains($rowClasses, ' pms-group-custom-row ')
                     || str_contains($rowClasses, ' report-total-row ')
                     || str_contains($rowClasses, ' report-grand-total-row ')
                     || str_contains($rowClasses, ' tr-sum-row ')

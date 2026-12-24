@@ -295,14 +295,23 @@ SQL, [$futureFrom->toDateString(), $to->toDateString()]);
     {
         $f = $from->toDateString();
         $t = $to->toDateString();
-        $base = "FROM booking_rooms br
+        $movement = "FROM booking_rooms br
                  INNER JOIN bookings b ON b.id = br.booking_id AND b.deleted_at IS NULL
                  LEFT JOIN registration_statuses rs ON (rs.booking_status_id = b.registration_status_id OR rs.id = b.registration_status_id)
-                 WHERE br.deleted_at IS NULL AND br.status IN (0, 1, 2)
+                 WHERE br.deleted_at IS NULL
                    AND COALESCE(rs.is_availability, 1) = 1
                    AND (br.room_number IS NULL OR br.room_number NOT LIKE '0%')";
 
-        foreach (DB::select("SELECT DATE(br.arrival_date) AS dt, COUNT(*) AS rooms, COALESCE(SUM(br.adults), 0) AS guests, SUM(CASE WHEN COALESCE(br.is_day_use, 0) = 1 THEN 1 ELSE 0 END) AS day_use $base AND DATE(br.arrival_date) BETWEEN ? AND ? GROUP BY DATE(br.arrival_date)", [$f, $t]) as $r) {
+        // Count the first room of a stay, including a stay moved later that day.
+        $base = $movement.' AND br.status IN (0, 1, 2)';
+        $arrivals = $movement.' AND br.status IN (0, 1, 2, 100)'
+            ." AND NOT EXISTS (
+                       SELECT 1 FROM booking_rooms prior_room
+                       WHERE prior_room.booking_id = br.booking_id AND prior_room.status = 100
+                         AND prior_room.deleted_at IS NULL AND prior_room.move_room = br.id
+                   )";
+
+        foreach (DB::select("SELECT DATE(br.arrival_date) AS dt, COUNT(*) AS rooms, COALESCE(SUM(br.adults), 0) AS guests, SUM(CASE WHEN COALESCE(br.is_day_use, 0) = 1 THEN 1 ELSE 0 END) AS day_use $arrivals AND DATE(br.arrival_date) BETWEEN ? AND ? GROUP BY DATE(br.arrival_date)", [$f, $t]) as $r) {
             $perDay[$r->dt]['arrival_room'] += (int) $r->rooms;
             $perDay[$r->dt]['arrival_guest'] += (int) $r->guests;
             $perDay[$r->dt]['day_use'] += (int) $r->day_use;
@@ -315,7 +324,7 @@ SQL, [$futureFrom->toDateString(), $to->toDateString()]);
 
         // Đi-đến liên tục: cùng một phòng vừa có khách đi vừa có khách đến trong ngày.
         foreach (DB::select("SELECT x.dt, COUNT(DISTINCT x.room_number) AS rooms FROM (
-                    SELECT DATE(br.arrival_date) AS dt, br.room_number $base AND br.room_number IS NOT NULL AND DATE(br.arrival_date) BETWEEN ? AND ?
+                    SELECT DATE(br.arrival_date) AS dt, br.room_number $arrivals AND br.room_number IS NOT NULL AND DATE(br.arrival_date) BETWEEN ? AND ?
                  ) x INNER JOIN (
                     SELECT DATE(COALESCE(br.CheckoutDate, br.departure_date)) AS dt, br.room_number $base AND br.room_number IS NOT NULL AND DATE(COALESCE(br.CheckoutDate, br.departure_date)) BETWEEN ? AND ?
                  ) y ON y.dt = x.dt AND y.room_number = x.room_number GROUP BY x.dt", [$f, $t, $f, $t]) as $r) {
