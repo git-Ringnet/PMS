@@ -11,6 +11,18 @@
 
 
 
+## [2026-12-24] - Hệ thống / Console Commands: Xóa toàn bộ stored procedures trước `migrate:fresh` trong `db:reset-all`
+
+- **Phạm vi**:
+  - Sửa `backend/app/Console/Commands/ResetMultiDbCommand.php`: thêm `dropStoredProcedures(Connection $connection, string $dbName)` và gọi trong `resetSingleDb()` ngay sau kiểm tra `SELECT DATABASE() === $dbName`, trước `db:wipe` và `migrate:fresh`. Chỉ chạy với driver `mysql`/`mariadb`, truy vấn `information_schema.ROUTINES` (`ROUTINE_SCHEMA = ?`, `ROUTINE_TYPE = 'PROCEDURE'`) trên write PDO (`$useReadPdo = false`), escape backtick và thực thi `DROP PROCEDURE IF EXISTS \`{$dbName}\`.\`{$routineName}\`` qua `unprepared()`.
+  - Khắc phục lỗi `RuntimeException: Conflicting room type report metadata` tại `backend/database/migrations/2026_12_23_101000_create_frontdesk_room_type_statistics.php:33` do `migrate:fresh` chỉ xóa bảng, để sót stored procedure `rpt_room_type_statistics`.
+  - Tạo mới `backend/tests/Feature/ResetMultiDbCommandTest.php` (4 ca: drop toàn bộ procedure trước `migrate:fresh` & bảo toàn schema khác, chặn khi sai DB đích, kết hợp `db:wipe` khi thiếu bảng `migrations`, DB không có procedure).
+- **Kiểm chứng**:
+  - `php -l` trên `ResetMultiDbCommand.php` và `ResetMultiDbCommandTest.php`: Đạt.
+  - `php vendor/bin/phpunit tests/Feature/ResetMultiDbCommandTest.php tests/Feature/FrontdeskReconciliationTest.php`: Đạt `8/8` tests (`48` assertions, exit code `0`).
+  - `php artisan db:reset-all` trên MySQL thực: Chưa chạy tự động (thao tác phá hủy dữ liệu, chờ nghiệm thu tay). Chưa commit.
+
+
 ## [2026-12-23] - Báo cáo Phòng Đến / Due In / Phòng Đi / Due Out: Vá lỗi số đêm (`RoomNight`) bị trống hoặc thiếu khi chuyển phòng
 
 - **Phạm vi**:

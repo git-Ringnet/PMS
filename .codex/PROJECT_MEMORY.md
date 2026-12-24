@@ -2318,6 +2318,8 @@ everb và pusher với SafePusherBroadcaster trong AppServiceProvider.php. Cấu
 
 
 ## Current Status
+- 2026-12-24: Đã sửa `ResetMultiDbCommand::resetSingleDb()` xóa toàn bộ stored procedures (`information_schema.ROUTINES`, `ROUTINE_TYPE = 'PROCEDURE'`) của đúng database đích trước `db:wipe` và `migrate:fresh`, tránh lỗi `Conflicting room type report metadata` tại `2026_12_23_101000_create_frontdesk_room_type_statistics.php` khi reset DB đã có procedure cũ. Kiểm thử `ResetMultiDbCommandTest` + `FrontdeskReconciliationTest` đạt 8/8 (`48` assertions).
+
 - 23/12/2026 • 7 mục báo cáo Lễ tân đã sửa trong source, 9 mục chỉ đối chiếu. Hai migration mới chỉ chạy trên DB tạm. [frontdesk_16_adjustments.md](docs/reports/frontdesk_16_adjustments.md)
 
 - 2026-12-17 | PMS-CONTEXT: Mở phiên ở repo chính bằng `python -I -B -X utf8 docs/context/session.py` hoặc thêm tên task. Đã chạy thành công tổng quan, FO-CHK-BULK và Buồng phòng. Xem `docs/context/USAGE.md`.
@@ -2512,6 +2514,8 @@ everb và pusher với SafePusherBroadcaster trong AppServiceProvider.php. Cấu
 
 
 ## Recent Changes
+- 2026-12-24: `backend/app/Console/Commands/ResetMultiDbCommand.php` bổ sung `dropStoredProcedures(Connection $connection, string $dbName)` chạy sau xác minh `SELECT DATABASE() === $dbName` và trước `db:wipe`/`migrate:fresh` cho driver `mysql`/`mariadb`, escape backtick và gọi `DROP PROCEDURE IF EXISTS \`{$dbName}\`.\`{$routineName}\`` qua `unprepared()` trên write PDO. Thêm `backend/tests/Feature/ResetMultiDbCommandTest.php` (4 ca).
+
 - 23/12/2026 • 611, 616, 618, 625, 626, 628, 629 qua 48 ca, 21 ca từng lệch. Hồi quy 68 mục khớp 172 + 434 + 39. [frontdesk_16_adjustments.md](docs/reports/frontdesk_16_adjustments.md)
 
 - 2026-12-17 | PMS-CONTEXT: Lệnh mở phiên chỉ đọc, kiểm độ mới của Graphify, dẫn tới kiểm thử phù hợp. Thêm `source_refresh.py` (so bản và ghim có xác nhận), `pms_handoff.py` (bàn giao cục bộ) và `premerge_check.py` (kiểm tra theo phạm vi). Bản Excel Downloads kiểm tra lần này khớp bộ b46fea2d3b4f1d6c.
@@ -2795,10 +2799,6 @@ everb và pusher với SafePusherBroadcaster trong AppServiceProvider.php. Cấu
 
 - 2026-09-29: Checkout mở thanh toán không guest riêng cho dòng phòng ảo; `PaymentController::settlePayment` bỏ giới hạn ngày lưu trú giả với Booking service-only/phòng ảo, không đổi kiểm tra ngày tương lai, ngày cũ/quyền hay kỳ lưu trú phòng thường. Room `004` trên `pms_hkt1` chuyển `is_internal` 0→1 trong transaction có guard chống Booking lưu trú đang hoạt động; folio tồn tại giữ nguyên, không sửa bill/payment. `SalesInvoiceSettlementTest` 9/9, `VirtualRoomFolioTest` 10/10, frontend build đạt. Full suite 437/466 đạt; 24 failure, 2 error, 3 skipped như baseline.
 
-- 2026-09-29: Checkout Phòng ảo đọc Room master bằng `GET /api/rooms?virtual_only=true`; Room chưa có folio hiện placeholder và chỉ gọi endpoint idempotent khi chọn Room có cả tiền tố `0` và cờ nội bộ. Booking/BookingRoom service-only bị chặn ở các API sửa nghiệp vụ lưu trú; UI/API chuyển cọc loại trừ Booking/phòng ảo. `VirtualRoomFolioTest` đạt 10/10 (69 assertions); full suite 436 passed, 24 failed, 2 errors, 3 skipped (số failure/error không tăng so với lượt trước); PHP lint, frontend build và diff-check đạt.
-
-- 2026-09-29: Khi áp dụng Checkout filter, dùng `clearCheckoutPanels()` để xóa cả booking/phòng/khách và lựa chọn dịch vụ/thanh toán cũ. Migration `2026_09_29_150000_create_initial_virtual_room_service_folios.php` đã chạy riêng trên `pms_hkt1`, tạo folio mới cho Room internal không có liên kết đang hoạt động; xác nhận hiện có folio cho `001` và `002`. Không thay đổi bill/import mapping; migration có thể áp dụng riêng cho các branch khác sau khi xác minh Room internal tại branch đó.
-
 - 2026-09-29: Sửa modal Chuyển dịch vụ qua `PATCH /api/booking-rooms/{roomId}/services/folio`: gửi `service_bill_ids` cho bill và `service_ids` mirror nếu có; API xác thực owner nguồn, giữ chặn bill đã thanh toán/chỉnh sửa/Housekeeping và yêu cầu đủ mirror details. Bill không mirror hỗ trợ được; `service_ids` cũ vẫn tương thích. Hỗ trợ bill đã chuyển giữa Booking/phòng với `RentalRoomId2` là owner hiện tại dù `RegisterId1` còn giữ owner gốc. Transfer tests 3/3 (17 assertions), cancel tests 4/4 (19 assertions); frontend build và PHP lint đạt. Toàn bộ class 31/35; 4 lỗi FO/RM/HK post vẫn trả bảng `booking_room_services` rỗng. Chưa nghiệm thu browser.
 
 - 2026-09-29: Checkout tab Phòng ảo nạp trực tiếp folio Reservation/Inhouse vào panel; hủy bill phòng dùng `service_bill_ids` thay vì nhầm `ServiceBill.Ma` thành `BookingRoomService.id`. Backend xác minh owner hiện tại hoặc owner legacy, giữ contract `service_ids`, quyền ngày cũ, chặn Payment/VAT/trạng thái và yêu cầu chọn đủ mirror details nếu có. `BookingRoomServiceFolioTest` mới 4/4 đạt (19 assertions); toàn bộ lớp 28/32, còn 4 lỗi cũ ở các luồng tạo dịch vụ FO/RM/HK do không tạo `booking_room_services`; PHP lint, `git diff --check` và frontend build đạt. Chưa nghiệm thu browser.
@@ -3064,6 +3064,8 @@ everb và pusher với SafePusherBroadcaster trong AppServiceProvider.php. Cấu
 
 
 ## Known Risks
+- 2026-12-24: Sửa `ResetMultiDbCommand::dropStoredProcedures()` mới xác minh qua PHPUnit kết nối giả lập (8/8), chưa chạy `php artisan db:reset-all` trực tiếp trên MySQL thực do thao tác phá hủy DB; khi chạy trực tiếp `php artisan migrate:fresh` ngoài `db:reset-all` trên DB còn `rpt_room_type_statistics` vẫn có thể vướng guard của `2026_12_23_101000_create_frontdesk_room_type_statistics.php`. Ngoài ra, các DB test cũ dạng `pms_codex_*` nếu còn trên MySQL sẽ bị `db:reset-all` quét trừ khi dọn hoặc dùng `--drop-extra`.
+
 - 23/12/2026 • 595, 627, 634, 639 cần duyệt riêng. Xác minh thêm 596, 635, mẫu tùy chỉnh từng chi nhánh và thao tác mở Trả phòng theo vai trò. [frontdesk_16_adjustments.md](docs/reports/frontdesk_16_adjustments.md)
 
 - 2026-12-17 | PMS-CONTEXT: Không tự lấy file Excel mới nhất hoặc đồng bộ Sheets. Graph cũ bị bỏ qua; quan hệ tĩnh chỉ là gợi ý. Test tooling/frontend Checkout không thay nghiệm thu nghiệp vụ; chưa có bảo vệ merge trên remote.

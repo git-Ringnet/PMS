@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\SystemBranch;
 use App\Services\TenantDatabaseService;
 use Illuminate\Console\Command;
+use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
@@ -347,6 +348,8 @@ class ResetMultiDbCommand extends Command
             throw new \RuntimeException("Kết nối {$conn} không trỏ tới database {$dbName}.");
         }
 
+        $this->dropStoredProcedures($connection, $dbName);
+
         $schema = $connection->getSchemaBuilder();
         $migrationTable = config('database.migrations.table', 'migrations');
         // Laravel skips wiping existing tables when the migration repository is missing.
@@ -389,6 +392,39 @@ class ResetMultiDbCommand extends Command
             } else {
                 $this->warn("  ! Thông báo seed {$name}: " . Artisan::output());
             }
+        }
+    }
+
+    /**
+     * Xóa toàn bộ stored procedures của đúng database đích trước khi migrate:fresh.
+     */
+    protected function dropStoredProcedures(Connection $connection, string $dbName): void
+    {
+        if (! in_array($connection->getDriverName(), ['mysql', 'mariadb'], true)) {
+            return;
+        }
+
+        $routines = $connection->select(
+            'SELECT ROUTINE_NAME AS routine_name FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ? AND ROUTINE_TYPE = ?',
+            [$dbName, 'PROCEDURE'],
+            false
+        );
+
+        if ($routines === []) {
+            return;
+        }
+
+        $quotedDb = '`' . str_replace('`', '``', $dbName) . '`';
+
+        foreach ($routines as $routine) {
+            $row = array_change_key_case((array) $routine, CASE_LOWER);
+            $routineName = (string) ($row['routine_name'] ?? '');
+            if ($routineName === '') {
+                continue;
+            }
+
+            $quotedName = '`' . str_replace('`', '``', $routineName) . '`';
+            $connection->unprepared("DROP PROCEDURE IF EXISTS {$quotedDb}.{$quotedName}");
         }
     }
 
