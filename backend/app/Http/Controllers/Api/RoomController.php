@@ -37,7 +37,7 @@ class RoomController extends Controller
             'virtual_only' => 'nullable|in:0,1,true,false',
         ]);
 
-        $query = Room::with(['roomForm', 'roomClass.standardRates.roomForm', 'activeLock', 'allActiveLocks'])
+        $query = Room::with(['roomForm', 'roomClass.standardRates.roomForm', 'roomClass.roomClassGroup', 'activeLock', 'allActiveLocks'])
             ->orderBy('orders', 'asc')
             ->orderBy('room_number', 'asc');
 
@@ -100,6 +100,7 @@ class RoomController extends Controller
                 'roomClass.standardRates.roomForm',
                 'guests.guest',
                 'children',
+                'assignedChildren',
                 'services' => fn($q) => $q->where('service_code', \App\Models\BookingRoomService::CODE_EXTRA_BED)
                     ->whereDate('service_date', $sysDateStr),
                 'specialRequests.specialRequest',
@@ -274,7 +275,7 @@ class RoomController extends Controller
                     \App\Models\BookingRoomGuest::STATUS_CANCELLED,
                 ]);
                 $activeAdultCount = $stayingGuests->count();
-                $assignedChildren = $br->assignedChildren()->get()
+                $assignedChildren = $br->assignedChildren
                     ->reject(fn ($child) => in_array((int) $child->child_status, [
                         \App\Models\BookingRoomGuest::STATUS_CHECKED_OUT,
                         \App\Models\BookingRoomGuest::STATUS_CANCELLED,

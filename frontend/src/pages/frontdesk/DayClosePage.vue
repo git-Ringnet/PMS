@@ -287,7 +287,7 @@ const fetchRealData = async ({ silent = false } = {}) => {
 
     // 2. Lấy danh sách booking từ backend API
     // Dòng 540 (note 26/11): phòng đến không tính đăng ký có tình trạng không ảnh hưởng phòng (is_availability = 0)
-    const bookingsRes = await http.get('/bookings', { params: { stay_only: true, affects_availability: true } })
+    const bookingsRes = await http.get('/bookings', { params: { stay_only: true, affects_availability: true, screen: 'day_close' } })
     if (bookingsRes.data && (bookingsRes.data.success || Array.isArray(bookingsRes.data.data))) {
       const apiData = Array.isArray(bookingsRes.data.data) ? bookingsRes.data.data : (bookingsRes.data || [])
       rawBookings.value = apiData

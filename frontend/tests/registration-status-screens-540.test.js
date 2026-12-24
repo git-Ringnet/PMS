@@ -11,7 +11,7 @@ test('row 540 (note 26/11): Room map – DS phòng đến (CheckInPage) loại �
 
 test('row 540 (note 26/11): Sang ngày – phòng đến loại đăng ký is_availability=0', () => {
   const source = read('../src/pages/frontdesk/DayClosePage.vue')
-  assert.match(source, /http\.get\('\/bookings', \{ params: \{ stay_only: true, affects_availability: true \} \}\)/)
+  assert.match(source, /http\.get\('\/bookings', \{ params: \{ stay_only: true, affects_availability: true, screen: 'day_close' \} \}\)/)
 })
 
 test('row 540 (note 26/11): Kế hoạch phòng không cho kéo xếp phòng cho đăng ký is_availability=0', () => {

@@ -168,7 +168,7 @@ async function loadHotelSettings() {
   }
 }
 
-async function loadDeclarations(rows) {
+async function loadDeclarations(rows, isStale = () => false) {
   if (!isDeclarationTrackingEnabled.value) return
   const bookingRoomIds = [...new Set(rows.map(r => r.bookingRoomId).filter(Boolean).map(String))]
   if (bookingRoomIds.length === 0) {
@@ -177,6 +177,7 @@ async function loadDeclarations(rows) {
   }
   try {
     const res = await fetchResidenceDeclarations({ booking_room_ids: bookingRoomIds })
+    if (isStale()) return
     const list = res?.data?.data || []
     declaredKeys.value = new Set(list.map(d => getDeclarationKey(d.guest_kind, d.guest_id, d.booking_room_id)))
   } catch (err) {
@@ -998,9 +999,14 @@ async function initSystemDate() {
   isoDate.value = `${y}-${m}-${d}`
 }
 
+let bookingLoadSequence = 0
+
 async function loadBookingData() {
+  // Mỗi ngày xem tải một tập dữ liệu riêng: đổi ngày liên tục thì chỉ nhận kết quả của lần gọi mới nhất.
+  const sequence = ++bookingLoadSequence
   try {
-    const res = await fetchBookings({ stay_only: true })
+    const res = await fetchBookings({ stay_only: true, screen: 'residence', stay_date: isoDate.value || undefined })
+    if (sequence !== bookingLoadSequence) return
     const rawList = res?.data?.data || res?.data || []
     if (Array.isArray(rawList)) {
       // Include non-cancelled bookings
@@ -1017,7 +1023,6 @@ async function loadBookingData() {
       })
 
       const mapped = []
-      let seq = 1
       activeBookings.forEach(b => {
         const ma = b.booking_code || b.code || b.id || ''
         const bookingRooms = b.booking_rooms || b.bookingRooms || []
@@ -1069,7 +1074,7 @@ async function loadBookingData() {
                   }
 
                   mapped.push({
-                    id: seq++,
+                    id: `${br.id}|guest|${c.id}`,
                     bookingId: b.id,
                     bookingRoomId: br.id,
                     guestId: c.id,
@@ -1127,7 +1132,7 @@ async function loadBookingData() {
             } else {
               // fallback to booking guest info nếu phòng chưa gán khách cụ thể
               mapped.push({
-                id: seq++,
+                id: `${br.id}|none`,
                 bookingId: b.id,
                 bookingRoomId: br.id,
                 guestId: null,
@@ -1202,7 +1207,7 @@ async function loadBookingData() {
               }
 
               mapped.push({
-                id: seq++,
+                id: `${br.id}|child|${ch.id}`,
                 bookingId: b.id,
                 bookingRoomId: br.id,
                 guestId: ch.id,
@@ -1259,10 +1264,12 @@ async function loadBookingData() {
       })
 
       // Tải DS đã khai báo trước khi hiển thị để khách đã khai báo không bị hiện thoáng qua
-      await loadDeclarations(mapped)
+      await loadDeclarations(mapped, () => sequence !== bookingLoadSequence)
+      if (sequence !== bookingLoadSequence) return
       rowsData.value = mapped
     }
   } catch (err) {
+    if (sequence !== bookingLoadSequence) return
     console.warn('Booking API fetch fallback to empty list:', err)
     rowsData.value = []
   }
@@ -1270,6 +1277,9 @@ async function loadBookingData() {
 
 // isoDate (yyyy-mm-dd) do SingleDatePicker cập nhật; selectedDate (dd/mm/yyyy) dùng để lọc & sao chép
 watch(isoDate, (val) => {
+  // Mỗi ngày chỉ tải khách của ngày đó nên bỏ tick của ngày trước, tránh "đã chọn" mà không xuất được.
+  selectedRows.value = []
+  checkAll.value = false
   if (!val) {
     selectedDate.value = ''
     rowsData.value = []
@@ -1283,8 +1293,10 @@ watch(isoDate, (val) => {
 onMounted(async () => {
   document.addEventListener('click', closeDropdowns)
   await Promise.all([loadNationalities(), loadGuestDefinitions(), loadHotelSettings()])
+  const dateBefore = isoDate.value
   await initSystemDate()
-  loadBookingData()
+  // Đổi ngày thì watch(isoDate) đã tải; chỉ tự tải khi ngày không đổi.
+  if (isoDate.value === dateBefore) loadBookingData()
 })
 
 onUnmounted(() => {
