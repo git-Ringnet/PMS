@@ -66,7 +66,8 @@ final class DesignerTemplateCompiler
             ? "<section class=\"pms-conditional-block\" data-condition-id=\"{$safeId}\" data-visible-by=\"{$visibleWhen}\" data-visible-when=\"{$visibleMode}\">\n"
             : '';
 
-        $out = $conditionOpen . $styleTags . "<div id=\"{$id}\" class=\"{$scopeClass}\" style=\"{$styleCss}\">\n";
+        $keepTogetherAttr = self::shouldKeepTogether($block, $compiledStyles) ? ' data-pms-keep-together="1"' : '';
+        $out = $conditionOpen . $styleTags . "<div id=\"{$id}\" class=\"{$scopeClass}\"{$keepTogetherAttr} style=\"{$styleCss}\">\n";
         $type = (string) ($block['type'] ?? 'text');
 
         if ($type === 'text' || $type === 'divider') {
@@ -124,15 +125,19 @@ final class DesignerTemplateCompiler
         $dataSource = (string) ($block['dataSource'] ?? 'rows');
         $tableClassAttr = $tableClassName !== '' ? " class=\"{$tableClassName}\"" : '';
 
-        $out = "  <table{$tableClassAttr} style=\"width: 100%; border-collapse: collapse; border: none;\">\n";
-
         $hasColWidths = false;
+        $hasConditionalCols = false;
         foreach ($columns as $col) {
             if (! empty($col['width'])) {
                 $hasColWidths = true;
-                break;
+            }
+            if (! empty($col['visibleWhen'])) {
+                $hasConditionalCols = true;
             }
         }
+        $tableLayoutCss = $hasColWidths ? ' table-layout: fixed;' : '';
+        $out = "  <table{$tableClassAttr} style=\"width: 100%; border-collapse: collapse; border: none;{$tableLayoutCss}\">\n";
+
         if ($hasColWidths) {
             $out .= '    <colgroup>';
             foreach ($columns as $col) {
@@ -148,14 +153,33 @@ final class DesignerTemplateCompiler
         $hasTwoTier = ($block['hasTwoTierHeader'] ?? false) === true && $topHeader !== [];
         if ($hasTwoTier) {
             $out .= "      <tr class=\"pms-top-header-row\">\n";
+            $colCursor = 0;
             foreach ($topHeader as $cell) {
                 $topStyle = self::mergeConfiguredStyles(
                     ['textAlign' => $cell['align'] ?? 'center', 'fontWeight' => 'bold'],
                     is_array($cell['style'] ?? null) ? $cell['style'] : []
                 );
                 $colspan = max(1, (int) ($cell['colspan'] ?? 1));
+                $spanAttr = '';
+                if ($hasConditionalCols) {
+                    $coveredIds = [];
+                    if (! empty($cell['columnIds']) && is_array($cell['columnIds'])) {
+                        $coveredIds = array_values(array_filter(array_map(static fn ($id): string => trim((string) $id), $cell['columnIds'])));
+                    } else {
+                        foreach (array_slice($columns, $colCursor, $colspan) as $coveredCol) {
+                            $cid = trim((string) ($coveredCol['id'] ?? ''));
+                            if ($cid !== '') {
+                                $coveredIds[] = $cid;
+                            }
+                        }
+                    }
+                    if ($coveredIds !== []) {
+                        $spanAttr = ' data-pms-span-columns="' . implode(',', $coveredIds) . '"';
+                    }
+                }
+                $colCursor += $colspan;
                 $content = self::contentForTextStyle((string) ($cell['content'] ?? $cell['label'] ?? ''), $topStyle);
-                $out .= "        <th colspan=\"{$colspan}\" style=\"{$thStyle} " . self::styleObjectToCss($topStyle, true) . "\">{$content}</th>\n";
+                $out .= "        <th{$spanAttr} colspan=\"{$colspan}\" style=\"{$thStyle} " . self::styleObjectToCss($topStyle, true) . "\">{$content}</th>\n";
             }
             $out .= "      </tr>\n";
         }
@@ -326,7 +350,24 @@ final class DesignerTemplateCompiler
         }
 
         $columns = is_array($block['columns'] ?? null) ? $block['columns'] : [];
-        $out = "  <table style=\"width: 100%; border-collapse: collapse; border: none;\">\n    <tbody>\n";
+        $hasColWidths = false;
+        foreach ($columns as $col) {
+            if (is_array($col) && ! empty($col['width'])) {
+                $hasColWidths = true;
+                break;
+            }
+        }
+        $tableLayoutCss = $hasColWidths ? ' table-layout: fixed;' : '';
+        $out = "  <table style=\"width: 100%; border-collapse: collapse; border: none;{$tableLayoutCss}\">\n";
+        if ($hasColWidths) {
+            $out .= '    <colgroup>';
+            foreach ($columns as $col) {
+                $width = is_array($col) ? (string) ($col['width'] ?? 'auto') : 'auto';
+                $out .= "<col style=\"width: {$width};\">";
+            }
+            $out .= "</colgroup>\n";
+        }
+        $out .= "    <tbody>\n";
         foreach ($block['rows'] ?? [] as $row) {
             if (! is_array($row)) {
                 continue;
@@ -487,8 +528,43 @@ final class DesignerTemplateCompiler
             }
         }
         $styles['boxSizing'] = 'border-box';
+        if (self::isTruthyKeepTogetherFlag($block['keepTogether'] ?? null)) {
+            if (empty($styles['pageBreakInside'])) {
+                $styles['pageBreakInside'] = 'avoid';
+            }
+            if (empty($styles['breakInside'])) {
+                $styles['breakInside'] = 'avoid';
+            }
+        }
 
         return $styles;
+    }
+
+    private static function shouldKeepTogether(array $block, array $compiledStyles): bool
+    {
+        if (self::isTruthyKeepTogetherFlag($block['keepTogether'] ?? null)) {
+            return true;
+        }
+
+        $pageBreakInside = strtolower(trim((string) ($compiledStyles['pageBreakInside'] ?? '')));
+        $breakInside = strtolower(trim((string) ($compiledStyles['breakInside'] ?? '')));
+
+        return $pageBreakInside === 'avoid' || in_array($breakInside, ['avoid', 'avoid-page'], true);
+    }
+
+    private static function isTruthyKeepTogetherFlag(mixed $flag): bool
+    {
+        if (is_bool($flag)) {
+            return $flag;
+        }
+        if (is_int($flag) || is_float($flag)) {
+            return (int) $flag !== 0;
+        }
+        if (is_string($flag)) {
+            return in_array(strtolower(trim($flag)), ['1', 'true', 'yes', 'on'], true);
+        }
+
+        return false;
     }
 
     private static function normalizeCssDimension(mixed $value): string

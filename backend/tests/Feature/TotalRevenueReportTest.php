@@ -208,9 +208,13 @@ class TotalRevenueReportTest extends TestCase
         $this->assertSame('TOTAL_REVENUE', $definition['code']);
         $this->assertSame('landscape', $definition['page_orientation']);
         $this->assertCount(18, $definition['columns']);
-        foreach (['BÁO CÁO TỔNG DOANH THU', 'FO', 'HK', 'FB', 'Tiền Phòng', 'Ăn Sáng (Tách Từ Tiền Phòng)', 'Showroom', 'M.T.D', 'Y.T.D', 'CTM', 'Phí phục vụ', 'Phí VAT', 'Số tiền đã thanh toán', '20/08/2026', '8.483.500', '8.493.500', '<svg'] as $text) {
+        foreach (['BÁO CÁO TỔNG DOANH THU', 'FO', 'HK', 'FB', 'Tiền Phòng', 'Ăn Sáng (Tách Từ Tiền Phòng)', 'Showroom', 'M.T.D', 'Y.T.D', 'CTM', 'Phí phục vụ', 'Phí VAT', 'Tổng doanh thu', '20/08/2026', '8,483,500', '8,493,500', 'total-revenue-pie', 'data:image/svg+xml;base64,'] as $text) {
             $this->assertStringContainsString($text, $html);
         }
+        $this->assertMatchesRegularExpression(
+            '/<div[^>]*class="[^"]*\btr-chart\b[^"]*"[^>]*data-pms-keep-together="1"|<div[^>]*data-pms-keep-together="1"[^>]*class="[^"]*\btr-chart\b[^"]*"/',
+            $html
+        );
         $this->assertStringContainsString('data-pms-drill="{&quot;report&quot;:&quot;SERVICE_REVENUE_DETAIL&quot;', $html);
         $this->assertStringContainsString('(Doanh thu ghi nhận từ 00:00 20/08/2026 đến 23:59 20/08/2026)', $html);
         $this->assertDoesNotMatchRegularExpression('/\{\{[^}]+\}\}/', $html);
@@ -230,7 +234,7 @@ class TotalRevenueReportTest extends TestCase
         $this->assertStringContainsString('BÁO CÁO DOANH THU DỊCH VỤ CHI TIẾT', $html);
         $this->assertStringContainsString('Dịch vụ: BF - Ăn sáng (tách từ tiền phòng)', $html);
         $this->assertSame(2, substr_count($html, 'Tổng doanh thu theo dịch vụ'));
-        $this->assertStringContainsString('360.113', $html);
+        $this->assertStringContainsString('360,113', $html);
         $this->assertStringContainsString('Tổng doanh thu theo outlet', $html);
         $this->assertStringContainsString('data-pms-booking="GAL4"', $html);
         $this->assertStringContainsString('&lt;b&gt;DDD&lt;/b&gt;', $html);

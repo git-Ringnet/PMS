@@ -25,9 +25,21 @@ class ReportDataExecutorService
             throw new InvalidArgumentException('Unsupported report data source type.');
         }
 
+        $schema = $source->parameter_schema ?? [];
+        $samples = is_array($source->sample_parameters) ? $source->sample_parameters : [];
+        foreach ($schema as $definition) {
+            if (! is_array($definition)) {
+                continue;
+            }
+            $name = (string) ($definition['name'] ?? '');
+            if ($name !== '' && ($definition['required'] ?? true) === false && ! array_key_exists($name, $parameters)) {
+                $parameters[$name] = array_key_exists($name, $samples) ? $samples[$name] : null;
+            }
+        }
+
         return $this->executeProcedure(
             $source->object_name,
-            $source->parameter_schema ?? [],
+            $schema,
             $parameters,
             $source->max_rows,
             $connectionName

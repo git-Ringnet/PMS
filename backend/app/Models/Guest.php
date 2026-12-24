@@ -30,7 +30,12 @@ class Guest extends Model
         });
 
         static::saving(function ($model) {
-            if (empty($model->gender) && !empty($model->title)) {
+            $rawGender = $model->getAttributes()['gender'] ?? null;
+            if ($rawGender === '') {
+                $model->gender = null;
+                $rawGender = null;
+            }
+            if ($rawGender === null && !empty($model->title)) {
                 $matchedTitle = GuestTitle::where('name', $model->title)->orWhere('code', $model->title)->first();
                 if ($matchedTitle) {
                     $model->gender = $matchedTitle->gender;

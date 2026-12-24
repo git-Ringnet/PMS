@@ -184,13 +184,15 @@ class PaymentController extends Controller
         return null;
     }
 
-    /** Ca của thời điểm thao tác hiện tại (dùng cho dòng âm khi xóa/chuyển cọc); null nếu chưa cấu hình ca. */
+    /** Ca của thời điểm thao tác hiện tại (dùng cho dòng âm khi xóa/chuyển cọc); fallback SystemDateRoll, null nếu chưa cấu hình ca. */
     private function currentOperationShift(): ?string
     {
         try {
             return $this->resolvePaymentShift(null, now()->format('H:i'));
         } catch (\Illuminate\Validation\ValidationException) {
-            return null;
+            $rollShift = trim((string) (\App\Models\SystemDateRoll::latest('id')->value('shift') ?? ''));
+
+            return $rollShift !== '' ? $rollShift : null;
         }
     }
 
@@ -448,6 +450,9 @@ class PaymentController extends Controller
         $settlement = DB::transaction(function () use ($validated, $id) {
             $payment = Payment::whereKey($id)->lockForUpdate()->firstOrFail();
             $this->assertActiveDebtPayment($payment);
+            if ($payment->date && Carbon::parse($validated['payment_date'])->toDateString() < Carbon::parse($payment->date)->toDateString()) {
+                abort(422, 'Ngày giải trừ không được nhỏ hơn ngày tạo công nợ.');
+            }
             $paymentMethod = $this->resolveDebtSettlementMethod($validated['payment_method_id']);
 
             $settledAmount = (float) PaymentDebtSettlement::where('payment_id', $payment->id)
@@ -477,28 +482,32 @@ class PaymentController extends Controller
     /** DELETE /payments/{id}/debt-settlements/{settlementId} */
     public function destroyDebtSettlement($id, $settlementId)
     {
-        $payment = Payment::findOrFail($id);
-        $this->assertActiveDebtPayment($payment);
-
-        $settlement = PaymentDebtSettlement::where('payment_id', $payment->id)->findOrFail($settlementId);
-        if ((int) $settlement->edit_flag === 1) {
-            return response()->json(['success' => false, 'message' => 'Dòng giải trừ đã bị xóa.'], 422);
-        }
-
         $systemDate = $this->getSystemDate();
-        if (Carbon::parse($settlement->payment_date)->toDateString() < $systemDate && !$this->canOperateOldDay()) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Tài khoản không được phân quyền xóa giải trừ công nợ ngày cũ (RuleUserCorrectOrPostBillPaymentOldDay).',
-            ], 403);
-        }
+        $canOperateOldDay = $this->canOperateOldDay();
 
-        $settlement->update([
-            'edit_flag' => 1,
-            'deleted_by' => Auth::user()?->username ?? 'system',
-            'deleted_at' => now(),
-            'updated_by' => Auth::user()?->username ?? 'system',
-        ]);
+        DB::transaction(function () use ($id, $settlementId, $systemDate, $canOperateOldDay) {
+            $payment = Payment::whereKey($id)->lockForUpdate()->firstOrFail();
+            $this->assertActiveDebtPayment($payment);
+
+            $settlement = PaymentDebtSettlement::where('payment_id', $payment->id)
+                ->whereKey($settlementId)
+                ->lockForUpdate()
+                ->firstOrFail();
+            if ((int) $settlement->edit_flag === 1) {
+                abort(422, 'Dòng giải trừ đã bị xóa.');
+            }
+
+            if (Carbon::parse($settlement->payment_date)->toDateString() < $systemDate && !$canOperateOldDay) {
+                abort(403, 'Tài khoản không được phân quyền xóa giải trừ công nợ ngày cũ (RuleUserCorrectOrPostBillPaymentOldDay).');
+            }
+
+            $settlement->update([
+                'edit_flag' => 1,
+                'deleted_by' => Auth::user()?->username ?? 'system',
+                'deleted_at' => now(),
+                'updated_by' => Auth::user()?->username ?? 'system',
+            ]);
+        });
 
         return response()->json(['success' => true, 'message' => 'Đã xóa giải trừ công nợ.']);
     }
@@ -915,6 +924,8 @@ class PaymentController extends Controller
             $deletedDescription = $this->withOperationNote((string) $payment->description, ' Correct: ' . $validated['reason']);
 
             // Tạo dòng âm đối trừ với ngày hệ thống hiện tại
+            $origAmount = round((float) $payment->amount, 2);
+            $reversalAmount = abs($origAmount) < 0.01 ? 0.0 : -$origAmount;
             $reversal = Payment::create([
                 'booking_id'        => $payment->booking_id,
                 'booking_room_id'   => $payment->booking_room_id,
@@ -925,8 +936,9 @@ class PaymentController extends Controller
                 'guest_display'     => $payment->guest_display,
                 'description'       => $deletedDescription,
                 'reason'            => $validated['reason'],
-                'amount'            => -abs($payment->amount), // Số âm
+                'amount'            => $reversalAmount,
                 'guest_id'          => $payment->guest_id,
+                'folio_id'          => $payment->folio_id,
                 'pack2'             => $payment->pack2,
                 'pack4'             => $payment->pack4,
                 'payment_method_id' => $payment->payment_method_id,
@@ -1007,6 +1019,15 @@ class PaymentController extends Controller
             abort(403, 'Tài khoản không được phân quyền hủy lần thanh toán có dòng thuộc ngày cũ.');
         }
 
+        // PAY-001: Chặn hủy lần thanh toán công nợ (AC) khi còn dòng giải trừ đang hiệu lực.
+        $hasActiveDebtSettlements = PaymentDebtSettlement::whereIn('payment_id', $payments->pluck('id'))
+            ->where('edit_flag', 0)
+            ->lockForUpdate()
+            ->exists();
+        if ($hasActiveDebtSettlements) {
+            abort(422, 'Không thể hủy lần thanh toán công nợ đã có dòng giải trừ. Vui lòng xóa giải trừ công nợ trước.');
+        }
+
         $paymentCodes = $payments->pluck('payment_id')->filter()->unique()->values();
         $invoiceIds = $payments->pluck('invoice_id')->filter()->unique()->values();
         $bookingId = $selectedPayment->booking_id;
@@ -1023,42 +1044,41 @@ class PaymentController extends Controller
             ]);
         }
 
-        // Cancel every settlement-generated tender line and create a matching audit reversal.
+        // Cancel every settlement-generated tender line and create a matching audit reversal (including 0đ FOC/CL).
         foreach ($payments->reject(fn (Payment $payment) => $this->isTransferableDepositOrAdvance($payment)) as $line) {
-            $reversalId = null;
             $amount = round((float) $line->amount, 2);
+            $reversalAmount = abs($amount) < 0.01 ? 0.0 : -$amount;
             // Task 228: mô tả dòng gốc và dòng âm cùng dạng "nội dung cũ + Correct: lý do", không dùng [REVERSAL].
             $cancelledDescription = $this->withOperationNote((string) $line->description, ' Correct: ' . $reason);
-            if (abs($amount) >= 0.01) {
-                $reversal = Payment::create([
-                    'booking_id' => $line->booking_id,
-                    'booking_room_id' => $line->booking_room_id,
-                    'company_id' => $line->company_id,
-                    'date' => $systemDate,
-                    'open_time' => now()->format('H:i:s'),
-                    'shift' => $this->currentOperationShift(),
-                    'guest_display' => $line->guest_display,
-                    'description' => $cancelledDescription,
-                    'reason' => $reason,
-                    'amount' => -$amount,
-                    'total_amount_before_split' => $line->total_amount_before_split,
-                    'guest_id' => $line->guest_id,
-                    'pack2' => $line->pack2,
-                    'pack4' => $line->pack4,
-                    'payment_method_id' => $line->payment_method_id,
-                    'debit_account' => $line->debit_account,
-                    'currency' => $line->currency,
-                    'bank_account_id' => $line->bank_account_id,
-                    'department_id' => $line->department_id,
-                    'outlet' => $line->outlet,
-                    'image_path' => $line->image_path,
-                    'reversal_ref' => $line->id,
-                    'status' => Payment::STATUS_DELETED,
-                    'edit_flag' => 1,
-                    'created_by' => $username,
-                ]);
-                $reversalId = $reversal->id;
-            }
+            $reversal = Payment::create([
+                'booking_id' => $line->booking_id,
+                'booking_room_id' => $line->booking_room_id,
+                'company_id' => $line->company_id,
+                'date' => $systemDate,
+                'open_time' => now()->format('H:i:s'),
+                'shift' => $this->currentOperationShift(),
+                'guest_display' => $line->guest_display,
+                'description' => $cancelledDescription,
+                'reason' => $reason,
+                'amount' => $reversalAmount,
+                'total_amount_before_split' => $line->total_amount_before_split,
+                'guest_id' => $line->guest_id,
+                'folio_id' => $line->folio_id,
+                'pack2' => $line->pack2,
+                'pack4' => $line->pack4,
+                'payment_method_id' => $line->payment_method_id,
+                'debit_account' => $line->debit_account,
+                'currency' => $line->currency,
+                'bank_account_id' => $line->bank_account_id,
+                'department_id' => $line->department_id,
+                'outlet' => $line->outlet,
+                'image_path' => $line->image_path,
+                'reversal_ref' => $line->id,
+                'status' => Payment::STATUS_DELETED,
+                'edit_flag' => 1,
+                'created_by' => $username,
+            ]);
+            $reversalId = $reversal->id;
 
             // Task 228: dòng thanh toán đã xóa không còn giữ mã thanh toán (payment_id = NULL).
             $line->update([
@@ -1086,9 +1106,18 @@ class PaymentController extends Controller
                 })
                 ->lockForUpdate()
                 ->get()
-                // Task 228: hóa đơn bị hủy bỏ liên kết thanh toán và số tiền (payment_id/payment_code/amount = NULL).
+                // Task 228 & PAY-003: hóa đơn bị hủy bỏ liên kết thanh toán, số tiền = NULL và xóa các cột thuế/doanh thu về 0.
                 ->each(function (SalesInvoice $invoice) use ($invoicePaymentIdColumn): void {
-                    $attributes = ['status' => 3, 'payment_code' => null, 'amount' => null];
+                    $attributes = [
+                        'status' => 3,
+                        'payment_code' => null,
+                        'amount' => null,
+                        'original_rate' => 0,
+                        'service_charge_amount' => 0,
+                        'special_tax' => 0,
+                        'tax' => 0,
+                        'discount' => 0,
+                    ];
                     if ($invoicePaymentIdColumn) {
                         $attributes['payment_id'] = null;
                     }
@@ -1660,6 +1689,48 @@ class PaymentController extends Controller
     }
 
     /**
+     * PAY-005: Luôn giới hạn quyền sở hữu ServiceBill theo phòng hoặc Master của đúng booking
+     * (kể cả khi client gửi kèm service_bill_ids).
+     */
+    private function applySettlementServiceBillOwnershipScope($query, $bookingId, ?string $reqRoomId): void
+    {
+        if ($reqRoomId) {
+            $query->where(function ($q) use ($reqRoomId) {
+                $q->whereRaw('CAST(RentalRoomId2 AS CHAR) = ?', [(string) $reqRoomId])
+                  ->orWhere(function ($fallback) use ($reqRoomId) {
+                      $fallback->where(function ($owner) {
+                          $owner->whereNull('RegisterID2')->orWhere('RegisterID2', '');
+                      })->where(function ($room) {
+                          $room->whereNull('RentalRoomId2')->orWhere('RentalRoomId2', '')->orWhere('RentalRoomId2', '0');
+                      })->whereRaw('CAST(RentalRoomId1 AS CHAR) = ?', [(string) $reqRoomId]);
+                  });
+            });
+
+            return;
+        }
+
+        $query->where(function ($q2) use ($bookingId) {
+            $q2->where(function ($q3) use ($bookingId) {
+                $q3->whereRaw('CAST(RegisterID2 AS CHAR) = ?', [(string) $bookingId])
+                   ->where(function ($q4) {
+                       $q4->whereNull('RentalRoomId2')->orWhere('RentalRoomId2', '')->orWhere('RentalRoomId2', '0');
+                   });
+            })->orWhere(function ($q3) use ($bookingId) {
+                $q3->whereRaw('CAST(RegisterId1 AS CHAR) = ?', [(string) $bookingId])
+                   ->where(function ($owner) {
+                       $owner->whereNull('RegisterID2')->orWhere('RegisterID2', '')->orWhere('RegisterID2', '0');
+                   })
+                   ->where(function ($room1) {
+                       $room1->whereNull('RentalRoomId1')->orWhere('RentalRoomId1', '')->orWhere('RentalRoomId1', '0');
+                   })
+                   ->where(function ($q4) {
+                       $q4->whereNull('RentalRoomId2')->orWhere('RentalRoomId2', '')->orWhere('RentalRoomId2', '0');
+                   });
+            });
+        });
+    }
+
+    /**
      * Thanh toán theo Folio. $booking = null chỉ dùng cho folio phòng ảo ($virtualRoom);
      * luồng booking thường giữ nguyên hành vi.
      */
@@ -1679,7 +1750,7 @@ class PaymentController extends Controller
             'open_time' => 'nullable|date_format:H:i,H:i:s',
             'shift_id' => 'nullable|string|max:20',
             'service_bill_ids' => 'nullable|array',
-            'service_bill_ids.*' => 'integer',
+            'service_bill_ids.*' => 'integer|min:1',
             'zero_balance_close' => 'sometimes|boolean',
         ]);
 
@@ -1797,44 +1868,8 @@ class PaymentController extends Controller
             $unpaidServiceQuery = ServiceBill::query();
             if ($selectedBillIds) {
                 $unpaidServiceQuery->whereIn('Ma', $selectedBillIds);
-            } else {
-                $unpaidServiceQuery->where(function ($q) use ($booking, $bookingId, $reqRoomId) {
-                if ($reqRoomId) {
-                    $q->where(function ($q2) use ($reqRoomId) {
-                        $q2->whereRaw('CAST(RentalRoomId1 AS CHAR) = ?', [(string) $reqRoomId])
-                           ->orWhereRaw('CAST(RentalRoomId2 AS CHAR) = ?', [(string) $reqRoomId]);
-                    });
-                    return;
-                }
-
-                $q->where(function ($q2) use ($bookingId) {
-                    $q2->where(function ($q3) use ($bookingId) {
-                        $q3->whereRaw('CAST(RegisterID2 AS CHAR) = ?', [(string) $bookingId])
-                           ->where(function ($q4) {
-                               $q4->whereNull('RentalRoomId2')->orWhere('RentalRoomId2', '')->orWhere('RentalRoomId2', '0');
-                           });
-                    })->orWhere(function ($q3) use ($bookingId) {
-                        $q3->whereRaw('CAST(RegisterId1 AS CHAR) = ?', [(string) $bookingId])
-                           ->whereNull('RentalRoomId1')
-                           ->where(function ($q4) {
-                               $q4->whereNull('RentalRoomId2')->orWhere('RentalRoomId2', '')->orWhere('RentalRoomId2', '0');
-                           });
-                    });
-                });
-                });
             }
-            if ($reqRoomId) {
-                $unpaidServiceQuery->where(function ($q) use ($reqRoomId) {
-                    $q->whereRaw('CAST(RentalRoomId2 AS CHAR) = ?', [(string) $reqRoomId])
-                      ->orWhere(function ($fallback) use ($reqRoomId) {
-                          $fallback->where(function ($owner) {
-                              $owner->whereNull('RegisterID2')->orWhere('RegisterID2', '');
-                          })->where(function ($room) {
-                              $room->whereNull('RentalRoomId2')->orWhere('RentalRoomId2', '')->orWhere('RentalRoomId2', '0');
-                          })->whereRaw('CAST(RentalRoomId1 AS CHAR) = ?', [(string) $reqRoomId]);
-                      });
-                });
-            }
+            $this->applySettlementServiceBillOwnershipScope($unpaidServiceQuery, $bookingId, $reqRoomId);
             if (!$isFolioA) {
                 $unpaidServiceQuery->where(function ($q) use ($folioId) {
                     $q->where('Folio', (string) $folioId)
@@ -1860,6 +1895,13 @@ class PaymentController extends Controller
                 });
             }
 
+            if ($selectedBillIds) {
+                $matchedBillCount = (clone $unpaidServiceQuery)->count();
+                if ($matchedBillCount !== count($selectedBillIds)) {
+                    abort(422, 'Có bill dịch vụ không thuộc phạm vi thanh toán hoặc đã được thanh toán/hủy.');
+                }
+            }
+
             $outstandingAmount = round(
                 (float) $unpaidServiceQuery->sum('Amount') - (float) $unpaidDepositQuery->sum('amount'),
                 2
@@ -1879,6 +1921,14 @@ class PaymentController extends Controller
             // Tính toán bóc tách thuế phí chi tiết từ các dịch vụ được thanh toán (theo chuẩn vw_018 & Luật thuế)
             $settledBills = (clone $unpaidServiceQuery)->get();
             $submittedPayments = collect($request->input('payments', []));
+            $hasEligibleDeposit = (clone $unpaidDepositQuery)->exists();
+
+            // Chặn tạo SalesInvoice rỗng khi không có bill dịch vụ lẫn cọc/ứng chờ xử lý (vẫn giữ luồng hoàn cọc khi còn cọc chưa dùng).
+            if ($settledBills->isEmpty() && !$hasEligibleDeposit) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'payments' => ['Không có bill dịch vụ hoặc đặt cọc chưa sử dụng nào để thanh toán.'],
+                ]);
+            }
 
             // A zero payment is only a bill-closing row when a real unpaid service
             // bill is fully covered by an eligible deposit/advance in this scope,
@@ -1887,7 +1937,6 @@ class PaymentController extends Controller
             if ($request->boolean('zero_balance_close')) {
                 $serviceAmountForZeroSettlement = round((float) (clone $unpaidServiceQuery)->sum('Amount'), 2);
                 $depositAmountForZeroSettlement = round((float) (clone $unpaidDepositQuery)->sum('amount'), 2);
-                $hasEligibleDeposit = (clone $unpaidDepositQuery)->exists();
 
                 if (
                     $submittedPayments->count() !== 1
@@ -1971,7 +2020,8 @@ class PaymentController extends Controller
             $pack1 = $pack1Methods !== [] ? substr(implode(',', $pack1Methods), 0, 50) : null;
 
             // Tạo hóa đơn bán hàng SalesInvoice
-            $salesInvoice = SalesInvoice::create([
+            $normalizedDept = strtoupper(trim((string) $departmentId));
+            $invoicePayload = [
                 'bill_id'               => $billId,
                 'invoice_date'          => $paymentDate,
                 'payment_date'          => $paymentDate,
@@ -1988,9 +2038,8 @@ class PaymentController extends Controller
                 'exchange_rate'         => 1,
                 'username'              => Auth::user()?->username ?? 'system',
                 'ca'                    => $paymentShift,
-                'outlet'                => in_array(strtoupper(trim((string) $departmentId)), ['FO', 'FRONTDESK', 'RECEPTION'], true) ? 'RC' : 'RC',
+                'outlet'                => in_array($normalizedDept, ['FO', 'FRONTDESK', 'RECEPTION', 'AC', 'MR', ''], true) ? 'RC' : substr($normalizedDept, 0, 10),
                 'department'            => $departmentId ?: 'FO',
-                'pack1'                 => $pack1,
                 'status'                => 1,
                 'booking_id'            => $bookingId,
                 'booking_room_id'       => $reqRoomId ? (string) $reqRoomId : null,
@@ -2001,7 +2050,11 @@ class PaymentController extends Controller
                 'legacy_booking_id'     => $bookingId,
                 'legacy_rental_room_id' => $reqRoomId ? (string) $reqRoomId : null,
                 'legacy_payment_id'     => is_numeric($settlementCode) ? (int) $settlementCode : null,
-            ]);
+            ];
+            if (\Illuminate\Support\Facades\Schema::hasColumn('sales_invoices', 'pack1')) {
+                $invoicePayload['pack1'] = $pack1;
+            }
+            $salesInvoice = SalesInvoice::create($invoicePayload);
 
             $invoiceCode = (string) $salesInvoice->id;
 
@@ -2100,43 +2153,8 @@ class PaymentController extends Controller
             $serviceBillQuery = ServiceBill::query();
             if ($selectedBillIds) {
                 $serviceBillQuery->whereIn('Ma', $selectedBillIds);
-            } else {
-                $serviceBillQuery->where(function ($q) use ($booking, $bookingId, $targetRoomIds, $reqRoomId) {
-                if ($reqRoomId) {
-                    $q->where(function ($q2) use ($reqRoomId) {
-                        $q2->whereRaw('CAST(RentalRoomId1 AS CHAR) = ?', [(string) $reqRoomId])
-                           ->orWhereRaw('CAST(RentalRoomId2 AS CHAR) = ?', [(string) $reqRoomId]);
-                    });
-                } else {
-                    $q->where(function ($q2) use ($bookingId) {
-                        $q2->where(function ($q3) use ($bookingId) {
-                            $q3->whereRaw('CAST(RegisterID2 AS CHAR) = ?', [(string) $bookingId])
-                               ->where(function ($q4) {
-                                   $q4->whereNull('RentalRoomId2')->orWhere('RentalRoomId2', '')->orWhere('RentalRoomId2', '0');
-                               });
-                        })->orWhere(function ($q3) use ($bookingId) {
-                            $q3->whereRaw('CAST(RegisterId1 AS CHAR) = ?', [(string) $bookingId])
-                               ->whereNull('RentalRoomId1')
-                               ->where(function ($q4) {
-                                   $q4->whereNull('RentalRoomId2')->orWhere('RentalRoomId2', '')->orWhere('RentalRoomId2', '0');
-                               });
-                        });
-                    });
-                }
-                });
             }
-            if ($reqRoomId) {
-                $serviceBillQuery->where(function ($q) use ($reqRoomId) {
-                    $q->whereRaw('CAST(RentalRoomId2 AS CHAR) = ?', [(string) $reqRoomId])
-                      ->orWhere(function ($fallback) use ($reqRoomId) {
-                          $fallback->where(function ($owner) {
-                              $owner->whereNull('RegisterID2')->orWhere('RegisterID2', '');
-                          })->where(function ($room) {
-                              $room->whereNull('RentalRoomId2')->orWhere('RentalRoomId2', '')->orWhere('RentalRoomId2', '0');
-                          })->whereRaw('CAST(RentalRoomId1 AS CHAR) = ?', [(string) $reqRoomId]);
-                      });
-                });
-            }
+            $this->applySettlementServiceBillOwnershipScope($serviceBillQuery, $bookingId, $reqRoomId);
             if (!$isFolioA) {
                 $serviceBillQuery->where(function ($q) use ($folioId) {
                     $q->where('Folio', (string) $folioId)
@@ -2170,30 +2188,17 @@ class PaymentController extends Controller
             if ($isFolioA) {
                 $updateServiceBillData['Folio'] = 3;
             }
-            // Task 566: chỉ bill buồng phòng gắn với các bill vừa thanh toán mới được đóng (không theo số phòng/khách).
+            // Task 562 & 566 / PAY-004: chỉ đóng bill buồng phòng khớp trực tiếp BillServiceId của các bill vừa thanh toán;
+            // không dùng orWhereNull('BillServiceId') và không lọc thêm RoomNo/BookingId để bill HK đã chuyển phòng/Master vẫn đóng đúng.
             $paidServiceBillIds = (clone $serviceBillQuery)->pluck('Ma')->all();
             $serviceBillQuery->update($updateServiceBillData);
 
             // 3b. Cập nhật các bill Buồng phòng (HousekeepingServiceBill) liên quan thành Đã thanh toán (Status = 2)
-            $housekeepingQuery = \App\Models\HousekeepingServiceBill::query();
-            if ($reqRoomId) {
-                $roomNos = \App\Models\BookingRoom::where('id', $reqRoomId)->pluck('room_number')->filter()->toArray();
-                if (!empty($roomNos)) {
-                    $housekeepingQuery->whereIn('RoomNo', $roomNos);
-                } else {
-                    $housekeepingQuery->where('BookingId', $bookingId);
-                }
-            } else {
-                // Master settlement không thanh toán bill housekeeping thuộc từng phòng.
-                $housekeepingQuery->whereRaw('1 = 0');
+            if (!empty($paidServiceBillIds)) {
+                \App\Models\HousekeepingServiceBill::whereIn('BillServiceId', $paidServiceBillIds)
+                    ->where('BillEdit', 0)
+                    ->update(['Status' => 2]);
             }
-            if ($reqGuestId) {
-                $housekeepingQuery->where('GuestId', $reqGuestId);
-            }
-            $housekeepingQuery->where(function ($q) use ($paidServiceBillIds) {
-                $q->whereIn('BillServiceId', $paidServiceBillIds)->orWhereNull('BillServiceId');
-            });
-            $housekeepingQuery->where('BillEdit', 0)->update(['Status' => 2]);
 
             // 4. Cập nhật dịch vụ BookingRoomService thuộc Folio này thành Đã thanh toán và chuyển về Folio 3 nếu là Folio A
             if ($reqRoomId && !empty($targetRoomIds)) {
@@ -2233,13 +2238,11 @@ class PaymentController extends Controller
                 }
             }
 
-            // Sync payment_value trên booking (folio phòng ảo không có booking nên bỏ qua)
+            // Sync payment_value trên booking = tổng đặt cọc & thanh toán trước (PAY-006, không gộp thanh toán checkout).
             if ($booking) {
-                $totalDeposit = Payment::where('booking_id', $bookingId)
-                    ->where('edit_flag', 0)
-                    ->whereNull('deleted_at')
-                    ->sum('amount');
-                Booking::where('id', $bookingId)->update(['payment_value' => $totalDeposit]);
+                Booking::where('id', $bookingId)->update([
+                    'payment_value' => $this->bookingDepositAndAdvanceTotal($bookingId),
+                ]);
                 // Thanh toán không tự checkout Master: Master chỉ checkout khi người dùng bấm Checkout Master.
             }
         });

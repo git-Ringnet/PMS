@@ -239,9 +239,9 @@ class ReportDefinitionController extends Controller
         }
     }
 
-    private function systemReportTimestamp(): string
+    private function systemReportTimestamp(?\Carbon\CarbonInterface $systemDate = null): string
     {
-        $systemDate = $this->roomAvailability->getSystemDate();
+        $systemDate ??= $this->roomAvailability->getSystemDate();
         $time = now()->timezone('Asia/Ho_Chi_Minh')->format('H:i:s');
 
         return $systemDate->format('d/m/Y') . ' ' . $time;
@@ -256,15 +256,47 @@ class ReportDefinitionController extends Controller
                 ? 'BÁO CÁO HỦY THANH TOÁN'
                 : 'BÁO CÁO HỦY HÓA ĐƠN';
         }
+        $systemDate = $this->roomAvailability->getSystemDate();
         $data['report'] = [
             'code' => $reportDefinition->code,
             'name' => $reportDefinition->name,
-            'generated_at' => $this->systemReportTimestamp(),
-            'generated_date' => $this->roomAvailability->getSystemDate()->format('d/m/Y'),
+            'generated_at' => $systemDate->format('d/m/Y'),
+            'generated_date' => $systemDate->format('d/m/Y'),
+            'generated_datetime' => $this->systemReportTimestamp($systemDate),
             'generated_by' => $request->user()?->name ?? $request->user()?->username ?? '',
         ];
         $data['hotel'] = $this->hotelContext();
         $data = $this->datasetEnricher->enrich($reportDefinition, $data);
+
+        if (strtoupper((string) $reportDefinition->code) === 'SALESPERSON_REVENUE_SUMMARY') {
+            $data['detail_rows'] = [];
+            $data['detail_totals'] = [];
+            try {
+                $detailDef = ReportDefinition::with('reportDataSource')
+                    ->where('code', 'SALESPERSON_REVENUE_DETAIL')
+                    ->where('is_active', true)
+                    ->first();
+                if ($detailDef && $detailDef->reportDataSource) {
+                    $detailUiDefaults = collect($detailDef->parameter_ui_schema ?? [])
+                        ->filter(fn ($item) => is_array($item) && ! empty($item['name']) && array_key_exists('default', $item))
+                        ->pluck('default', 'name');
+                    $detailParameters = $parameters;
+                    foreach ($detailDef->reportDataSource->parameter_schema ?? [] as $paramDef) {
+                        $paramName = (string) ($paramDef['name'] ?? '');
+                        if ($paramName !== '' && ! array_key_exists($paramName, $detailParameters)) {
+                            $detailParameters[$paramName] = $detailUiDefaults->get($paramName);
+                        }
+                    }
+
+                    $detailData = $this->executeReportSource($detailDef, $detailParameters, $request);
+                    $detailData = $this->datasetEnricher->enrich($detailDef, $detailData);
+                    $data['detail_rows'] = $detailData['rows'] ?? [];
+                    $data['detail_totals'] = $detailData['totals'] ?? [];
+                }
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
 
         if (isset($data['parameters']) && is_array($data['parameters'])) {
             foreach ($data['parameters'] as $key => $value) {
@@ -707,15 +739,21 @@ class ReportDefinitionController extends Controller
     private function markBookingReferences(string $html, ?ReportDefinition $reportDefinition = null, bool $cashierCheckout = false): string
     {
         $fields = ['BookingId', 'BookingCode', 'BookingCode1', 'BookingCodeDisplay', 'booking_code', 'CodeBooking', 'MaBooking', 'Booking'];
-        if ($reportDefinition?->code === 'BOOKING_LOG_BY_TIME') {
+        $code = $reportDefinition?->code;
+        if ($code === 'BOOKING_LOG_BY_TIME') {
             $fields[] = 'BookingID';
         }
+        if ($code === 'TWO_PERIOD_REVENUE') {
+            $fields[] = 'RegisterID2';
+        }
+        if ($code === 'CANCELLED_INVOICES_PAYMENTS') {
+            $fields[] = 'Room1';
+        }
         $pattern = '/\{\{row\.(' . implode('|', $fields) . ')(?:\|[^}]*)?\}\}/';
-        $code = $reportDefinition?->code;
         $extraAttrs = match (true) {
             $code === 'COMPANY_DEBT' => ' data-pms-target="checkout" data-pms-room="{{row.CheckoutRoomId}}" data-pms-room-no="{{row.Room}}"',
-            in_array($code, ['PAID_COMPANY_DEBTS', 'SUMMARY_SERVICE_INVOICES', 'UNPAID_SERVICE_BILLS'], true) => ' data-pms-target="checkout" data-pms-room="{{row.CheckoutRoomId}}"',
-            $cashierCheckout || $code === 'SERVICE_REVENUE_DETAIL' => ' data-pms-target="checkout" data-pms-room="{{row.CheckoutRoomId}}"',
+            in_array($code, ['PAID_COMPANY_DEBTS', 'SUMMARY_SERVICE_INVOICES', 'UNPAID_SERVICE_BILLS', 'TWO_PERIOD_REVENUE'], true) => ' data-pms-target="checkout" data-pms-room="{{row.CheckoutRoomId}}"',
+            $cashierCheckout || in_array($code, ['SERVICE_REVENUE_DETAIL', 'CANCELLED_INVOICES_PAYMENTS'], true) => ' data-pms-target="checkout" data-pms-room="{{row.CheckoutRoomId}}"',
             default => '',
         };
 
@@ -727,7 +765,8 @@ class ReportDefinitionController extends Controller
                 return $placeholder;
             }
             $reference = in_array($matches[1][0], ['Booking', 'BookingCodeDisplay'], true) ? 'BookingId' : $matches[1][0];
-            if (($cashierCheckout && $reference === 'MaBooking')
+            if (($code === 'CANCELLED_INVOICES_PAYMENTS' && $reference === 'Room1')
+                || ($cashierCheckout && $reference === 'MaBooking')
                 || ($code === 'UNPAID_SERVICE_BILLS' && $reference === 'BookingId')) {
                 $reference = 'CheckoutBookingCode';
             }

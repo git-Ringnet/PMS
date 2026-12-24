@@ -34,7 +34,7 @@ return new class
             ['FbRevenue', 'DT F&B', '6%', 'right', 'number'],
             ['OtherRevenue', 'DT Khác', '6%', 'right', 'number'],
             ['TotalRevenue', 'Tổng Doanh Thu', '8%', 'right', 'number'],
-            ['UserCreated', 'Người Tạo', '7%', 'left', 'text'],
+            ['UserCreatedName', 'Người Tạo', '7%', 'left', 'text'],
         ];
 
         return array_map(static function (array $column, int $index): array {
@@ -154,8 +154,10 @@ return new class
             if ($format === 'number') {
                 $value .= '|number';
             }
-            $numAttr = $format === 'number' ? ' data-pms-value-type="number"' : '';
-            $html .= '<td class="'.htmlspecialchars((string) ($column['align'] ?? 'left'), ENT_QUOTES, 'UTF-8').'"'.$numAttr.'>{{'.$value.'}}</td>';
+            $field = (string) ($column['field'] ?? '');
+            $numAttr = $format === 'number' ? ' data-pms-value-type="number"' : ($field === 'BookingCode' ? ' data-pms-value-type="text"' : '');
+            $noTranslate = in_array($field, ['BookingName', 'CompanyName', 'UserCreatedName'], true) ? ' data-no-translate' : '';
+            $html .= '<td class="'.htmlspecialchars((string) ($column['align'] ?? 'left'), ENT_QUOTES, 'UTF-8').'"'.$numAttr.$noTranslate.'>{{'.$value.'}}</td>';
         }
         $html .= '</tr>';
         foreach ($block['customRows'] ?? [] as $row) {
@@ -198,6 +200,6 @@ return new class
 
     public function css(): string
     {
-        return 'body{font-family:Roboto,Arial,sans-serif}.report-header{display:flex;justify-content:space-between;min-height:50px}.hotel-logo img{max-width:120px;max-height:45px;object-fit:contain}.hotel-information{text-align:right;font-size:9px;line-height:1.5}h1{text-align:center;font-size:16px;margin:8px 0 3px}.period{text-align:center;font-style:italic;font-size:9px}.salesperson-detail-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:7.5px;line-height:1.15}.salesperson-detail-table th,.salesperson-detail-table td{border:1px solid #aeb5c0;padding:2px 2px;vertical-align:middle;overflow-wrap:anywhere}.salesperson-detail-table th{background:#d9deea;text-align:center;font-weight:bold}.salesperson-detail-table .pms-group-header td{background:#f1f5f9;font-weight:bold;text-align:left;color:#0f172a}.salesperson-detail-table .pms-group-custom-row td{background:#eef2f7;font-weight:bold}.salesperson-detail-table td.right{text-align:right}.salesperson-detail-table td.center{text-align:center}.salesperson-detail-table td.left{text-align:left}.salesperson-detail-table tfoot td{background:#d9deea;font-weight:bold}.signatures{display:flex;justify-content:space-around;margin-top:24px;font-size:9px;font-weight:bold}@media print{thead{display:table-header-group}tr{break-inside:avoid}}';
+        return 'body{font-family:Roboto,"DejaVu Sans",Arial,sans-serif}.report-header{display:flex;justify-content:space-between;min-height:50px}.hotel-logo img{max-width:120px;max-height:45px;object-fit:contain}.hotel-information{text-align:right;font-size:10.5px;line-height:1.5}h1{text-align:center;font-size:16px;margin:8px 0 3px}.period{text-align:center;font-style:italic;font-size:11px}.salesperson-detail-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:9.5px;line-height:1.15}.salesperson-detail-table th,.salesperson-detail-table td{border:1px solid #aeb5c0;padding:2px 2px;vertical-align:middle;overflow-wrap:anywhere}.salesperson-detail-table th{background:#d9deea;text-align:center;vertical-align:middle;font-weight:bold}.salesperson-detail-table .pms-group-header td{background:#f1f5f9;font-weight:bold;text-align:left;color:#0f172a}.salesperson-detail-table .pms-group-custom-row td{background:#eef2f7;font-weight:bold}.salesperson-detail-table td.right{text-align:right}.salesperson-detail-table td.center{text-align:center}.salesperson-detail-table td.left{text-align:left}.salesperson-detail-table tfoot td{background:#d9deea;font-weight:bold}.signatures{display:flex;justify-content:space-around;margin-top:24px;font-size:10px;font-weight:bold}@media print{thead{display:table-header-group}tr{break-inside:avoid}}';
     }
 };

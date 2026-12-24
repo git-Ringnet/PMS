@@ -141,7 +141,8 @@ return new class
                             ['id' => 'total_note', 'type' => 'text', 'content' => '', 'colspan' => 1, 'align' => 'left', 'style' => ['backgroundColor' => '#f8fafc']],
                         ],
                     ]],
-                    'style' => ['fontSize' => '9px', 'marginTop' => '4px', 'marginBottom' => '0px'],
+                    'tableClassName' => 'due-out-table',
+                    'style' => ['fontSize' => '10.5px', 'marginTop' => '4px', 'marginBottom' => '0px'],
                 ],
             ],
             'footer' => [],
@@ -208,7 +209,7 @@ return new class
     <thead><tr><th>STT</th><th>Mã ĐK</th><th>Tên Khách</th><th>Công Ty</th><th>Phòng</th><th>Loại<br>Phòng</th><th>Ngày Đến</th><th>Ngày Đi</th><th>Đêm</th><th>TG</th><th>N.Lớn<br>T.Em</th><th>Ghi Chú</th></tr></thead>
     <tbody class="pms-grouped-rows" data-source="rows" data-group-by="DepartureDateGroup">
       <tr class="pms-group-header"><td colspan="12" class="date-row" data-pms-value-type="string" data-pms-xl-mig="015500">Ngày: {{row.DepartureDateGroup}}</td></tr>
-      <tr class="pms-detail-row"><td data-pms-value-type="number" data-pms-xl-mig="015500">{{row.STT}}</td><td data-pms-value-type="string" data-pms-xl-mig="015500">{{row.BookingCode}}</td><td data-pms-value-type="string" data-pms-xl-mig="015500">{{row.GuestName}}</td><td data-pms-value-type="string" data-pms-xl-mig="015500">{{row.Company}}</td><td data-pms-value-type="string" data-pms-xl-mig="015500">{{row.Room}}</td><td data-pms-value-type="string" data-pms-xl-mig="015500">{{row.RoomType}}</td><td data-pms-value-type="string" data-pms-xl-mig="015500">{{row.ArrivalDate}}</td><td data-pms-value-type="string" data-pms-xl-mig="015500">{{row.DepartureDate}}</td><td data-pms-value-type="number" data-pms-xl-mig="015500">{{row.RoomNight}}</td><td data-pms-value-type="number" data-pms-xl-mig="015500">{{row.ExtraBed}}</td><td data-pms-value-type="string" data-pms-xl-mig="015500">{{row.AdultChild}}</td><td data-pms-value-type="string" data-pms-xl-mig="015500">{{row.Note}}</td></tr>
+      <tr class="pms-detail-row"><td data-pms-value-type="number" data-pms-xl-mig="015500">{{row.STT}}</td><td data-pms-value-type="string" data-pms-xl-mig="015500">{{row.BookingCode}}</td><td data-no-translate data-pms-value-type="string" data-pms-xl-mig="015500">{{row.GuestName}}</td><td data-no-translate data-pms-value-type="string" data-pms-xl-mig="015500">{{row.Company}}</td><td data-pms-value-type="string" data-pms-xl-mig="015500">{{row.Room}}</td><td data-pms-value-type="string" data-pms-xl-mig="015500">{{row.RoomType}}</td><td data-pms-value-type="string" data-pms-xl-mig="015500">{{row.ArrivalDate}}</td><td data-pms-value-type="string" data-pms-xl-mig="015500">{{row.DepartureDate}}</td><td data-pms-value-type="number" data-pms-xl-mig="015500">{{row.RoomNight}}</td><td data-pms-value-type="number" data-pms-xl-mig="015500">{{row.ExtraBed}}</td><td data-pms-value-type="string" data-pms-xl-mig="015500">{{row.AdultChild}}</td><td data-no-translate data-pms-value-type="string" data-pms-xl-mig="015500">{{row.Note}}</td></tr>
       <tr class="pms-group-footer"><td colspan="2" class="total-label">Tổng Theo Ngày</td><td class="total-value" data-pms-value-type="number" data-pms-xl-mig="015500">{{group.distinct.RentalRoomId}}</td><td colspan="5"></td><td class="total-value" data-pms-value-type="number" data-pms-xl-mig="015500">{{group.sum.RoomNight}}</td><td class="total-value" data-pms-value-type="number" data-pms-xl-mig="015500">{{group.sum.ExtraBed}}</td><td class="total-value" data-pms-value-type="string" data-pms-xl-mig="015500">{{group.sum.Adult}} / {{group.sum.Child}}</td><td></td></tr>
     </tbody>
     <tfoot>
@@ -224,17 +225,17 @@ HTML;
         return <<<'CSS'
 /* pms-number-format:legacy-comma */
 /* pms-xl-css:015500 */
-body { color: #111; font-family: Arial, Helvetica, sans-serif; font-size: 9px; }
+body { color: #111; font-family: Roboto, "DejaVu Sans", Arial, sans-serif; font-size: 10.5px; }
 .hotel-header { display: grid; grid-template-columns: 180px 1fr; align-items: center; min-height: 66px; }
 .hotel-logo { display: flex; align-items: center; min-height: 58px; }
 .hotel-logo-image { display: block; max-width: 120px; max-height: 58px; object-fit: contain; }
 .hotel-logo-fallback { display: grid; place-items: center; width: 56px; height: 56px; background: #1688bd; color: #fff; font-weight: 800; }
-.hotel-information { line-height: 1.8; }
+.hotel-information { line-height: 1.8; font-size: 10.5px; }
 .hotel-information .generated-date { margin-left: 36px; }
 .header-divider { margin: 0 0 5px; border: 0; border-top: 1.5px solid #000; }
-h1 { margin: 0; text-align: center; font-size: 20px; line-height: 1.25; }
-.report-period { display: flex; justify-content: center; gap: 24px; margin: 7px 0 12px; }
-.due-out-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+h1 { margin: 0; text-align: center; font-size: 16px; line-height: 1.25; }
+.report-period { display: flex; justify-content: center; gap: 24px; margin: 7px 0 12px; font-size: 11px; }
+.due-out-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 10.5px; }
 .due-out-table th, .due-out-table td { border: 1px solid #b9c3d0; padding: 4px; line-height: 1.15; vertical-align: middle; overflow-wrap: anywhere; }
 .due-out-table th { background: #d9e1ec; text-align: center; font-weight: 700; }
 .due-out-table tbody td:nth-child(1), .due-out-table tbody td:nth-child(2), .due-out-table tbody td:nth-child(5), .due-out-table tbody td:nth-child(6), .due-out-table tbody td:nth-child(7), .due-out-table tbody td:nth-child(8), .due-out-table tbody td:nth-child(9), .due-out-table tbody td:nth-child(10), .due-out-table tbody td:nth-child(11) { text-align: center; }

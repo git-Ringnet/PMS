@@ -80,16 +80,17 @@ return new class
             'color' => '#1e293b',
             'fontWeight' => 'bold',
             'textAlign' => 'center',
+            'verticalAlign' => 'middle',
             'border' => '1px solid #aeb5c0',
             'padding' => '4px 3px',
-            'fontSize' => '8px',
+            'fontSize' => '9.5px',
             'whiteSpace' => 'normal',
         ];
         $textStyle = [
             'backgroundColor' => '#ffffff',
             'border' => '1px solid #aeb5c0',
             'padding' => '3px 3px',
-            'fontSize' => '7.5px',
+            'fontSize' => '9.5px',
             'verticalAlign' => 'middle',
             'overflowWrap' => 'anywhere',
         ];
@@ -99,19 +100,19 @@ return new class
             ['STT', 'STT', '3%', 'center', null],
             ['Ma', 'Mã HĐ', '5%', 'center', null],
             ['RegisterID2', 'Mã ĐK', '5%', 'center', null],
-            ['ArrivalDateVW', 'Ngày đến', '5%', 'center', null],
-            ['DepartureDateVW', 'Ngày đi', '5%', 'center', null],
-            ['Guest', 'Tên khách', '8%', 'left', null],
-            ['DateHDDV', 'Ngày dịch vụ', '5%', 'center', null],
-            ['DescriptionServive', 'Mô tả', '11%', 'left', null],
-            ['OriginalRate', 'Giá gốc', '7%', 'right', 'number'],
-            ['ServiceChargeAmount', 'Phí dịch vụ', '7%', 'right', 'number'],
-            ['SpecialTaxAmount', 'Thuế đặc biệt', '6%', 'right', 'number'],
+            ['ArrivalDateVW', 'Ngày Đến', '5%', 'center', null],
+            ['DepartureDateVW', 'Ngày Đi', '5%', 'center', null],
+            ['Guest', 'Tên Khách', '8%', 'left', null],
+            ['DateHDDV', 'Ngày Dịch Vụ', '5%', 'center', null],
+            ['DescriptionServive', 'Mô Tả', '11%', 'left', null],
+            ['OriginalRate', 'Giá Gốc', '7%', 'right', 'number'],
+            ['ServiceChargeAmount', 'Phí Dịch Vụ', '7%', 'right', 'number'],
+            ['SpecialTaxAmount', 'Thuế Đặc Biệt', '6%', 'right', 'number'],
             ['TaxAmount', 'Thuế', '5%', 'right', 'number'],
-            ['Amount', 'Doanh thu', '6%', 'right', 'number'],
-            ['PaymentMethod', 'Hình thức thanh toán', '5%', 'center', null],
-            ['Company', 'Công ty', '8%', 'left', null],
-            ['Username', 'Người dùng', '5%', 'center', null],
+            ['Amount', 'Doanh Thu', '6%', 'right', 'number'],
+            ['PaymentMethod', 'Hình Thức Thanh Toán', '5%', 'center', null],
+            ['Company', 'Công Ty', '8%', 'left', null],
+            ['Username', 'Người Dùng', '5%', 'center', null],
             ['OpenTime', 'Giờ', '4%', 'center', null],
         ];
 
@@ -136,7 +137,7 @@ return new class
         $groupHeaderStyle = [
             'border' => '1px solid #aeb5c0',
             'padding' => '4px 6px',
-            'fontSize' => '8px',
+            'fontSize' => '9.5px',
             'fontWeight' => 'bold',
             'textAlign' => 'left',
             'backgroundColor' => '#ffffff',
@@ -145,7 +146,7 @@ return new class
             'backgroundColor' => '#dee2ed',
             'border' => '1px solid #aeb5c0',
             'padding' => '4px 3px',
-            'fontSize' => '8px',
+            'fontSize' => '9.5px',
             'fontWeight' => 'bold',
         ];
 
@@ -181,7 +182,7 @@ return new class
                                 'id' => 'two_period_revenue_hotel_information',
                                 'type' => 'text',
                                 'content' => '<div class="hotel-information"><div><b>Địa chỉ:</b> {{hotel.address}}</div><div><b>Nhân viên:</b> {{report.generated_by}} &nbsp; <b>Ngày:</b> {{report.generated_at}}</div></div>',
-                                'style' => ['textAlign' => 'right', 'fontSize' => '9px'],
+                                'style' => ['textAlign' => 'right', 'fontSize' => '10.5px'],
                             ]],
                         ],
                     ],
@@ -202,7 +203,7 @@ return new class
                     'id' => 'two_period_revenue_period',
                     'type' => 'text',
                     'content' => '<p class="report-period"><b>Ngày:</b> {{parameters.p_from_date}} ~ {{parameters.p_to_date}}</p>',
-                    'style' => ['textAlign' => 'center', 'fontSize' => '9px'],
+                    'style' => ['textAlign' => 'center', 'fontSize' => '11px'],
                 ],
             ],
             'detail' => [[
@@ -395,10 +396,16 @@ return new class
         $html .= '<tr class="pms-detail-row">'.PHP_EOL;
         foreach ($columns as $column) {
             $value = (string) ($column['value'] ?? '');
-            $format = ($column['format'] ?? '') === 'number' ? '|number' : '';
+            $isNum = ($column['format'] ?? '') === 'number';
+            $format = $isNum ? '|number' : '';
             $style = $this->compileStyle($column['cellStyle'] ?? []);
-            $valueType = $value === 'row.Ma' ? ' data-pms-value-type="text"' : '';
-            $html .= '<td style="'.$style.'"'.$valueType.'>{{'.$value.$format.'}}</td>'.PHP_EOL;
+            $valueType = match (true) {
+                $isNum || $value === 'row.STT' => ' data-pms-value-type="number"',
+                in_array($value, ['row.Ma', 'row.RegisterID2', 'row.OpenTime'], true) => ' data-pms-value-type="text"',
+                default => '',
+            };
+            $noTranslate = in_array($value, ['row.Guest', 'row.DescriptionServive', 'row.Company'], true) ? ' data-no-translate' : '';
+            $html .= '<td style="'.$style.'"'.$valueType.$noTranslate.'>{{'.$value.$format.'}}</td>'.PHP_EOL;
         }
         $html .= '</tr>'.PHP_EOL;
 
@@ -432,7 +439,8 @@ return new class
                 $content = '{{'.($cell['binding'] ?? '').(($cell['format'] ?? '') === 'number' ? '|number' : '').'}}';
             }
             $style = $this->compileStyle($cell['style'] ?? []);
-            $html .= '<td colspan="'.max(1, (int) ($cell['colspan'] ?? 1)).'" style="'.$style.'">'.$content.'</td>';
+            $valueType = ($cell['format'] ?? '') === 'number' ? ' data-pms-value-type="number"' : '';
+            $html .= '<td colspan="'.max(1, (int) ($cell['colspan'] ?? 1)).'" style="'.$style.'"'.$valueType.'>'.$content.'</td>';
         }
         return $html.'</tr>'.PHP_EOL;
     }
@@ -453,16 +461,17 @@ return new class
     public function css(): string
     {
         return <<<'CSS'
-.two-period-revenue-report { font-family: Arial, Helvetica, sans-serif; color: #111827; font-size: 8px; }
+.two-period-revenue-report { font-family: Roboto, "DejaVu Sans", Arial, sans-serif; color: #111827; font-size: 9.5px; }
 .hotel-header-band { display: flex; justify-content: space-between; align-items: flex-start; width: 100%; }
 .hotel-header-column { box-sizing: border-box; }
 .hotel-logo { min-height: 42px; display: flex; align-items: center; }
 .hotel-logo img { max-width: 120px; max-height: 42px; object-fit: contain; }
-.hotel-information { text-align: right; line-height: 1.5; color: #111827; }
+.hotel-information { text-align: right; line-height: 1.5; color: #111827; font-size: 10.5px; }
 .header-divider { border: 0; border-top: 1px solid #333333; margin: 2px 0 8px; }
 .report-title { margin: 3px 0 2px; text-align: center; font-size: 16px; font-weight: 700; }
-.report-period { margin: 2px 0 10px; text-align: center; font-size: 9px; }
-.two-period-revenue-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.report-period { margin: 2px 0 10px; text-align: center; font-size: 11px; }
+.two-period-revenue-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 9.5px; }
+.two-period-revenue-table th { text-align: center; vertical-align: middle; border: 1px solid #aeb5c0; }
 .two-period-revenue-table th,
 .two-period-revenue-table td { box-sizing: border-box; vertical-align: middle; line-height: 1.15; overflow-wrap: anywhere; }
 .two-period-revenue-table .pms-detail-row td { background: #ffffff; }

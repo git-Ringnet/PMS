@@ -84,8 +84,8 @@ class RoomOccupancyStatisticsService
 
         // Reservation chưa gán số phòng vẫn giữ một phòng trong dự báo cuối ngày.
         // Dòng đã gán chỉ được tính nếu là phòng thật và không bị khóa OOO/OOS.
-        $forecastQuery = fn () => $availabilityQuery()
-            ->where(function ($query) use ($physicalRoomNumbers, $unavailableRoomNumbers, $hasLegacyRoomClass) {
+        $stayQuery = fn ($excludedRoomNumbers) => $availabilityQuery()
+            ->where(function ($query) use ($physicalRoomNumbers, $excludedRoomNumbers, $hasLegacyRoomClass) {
                 $query->where(function ($unassigned) use ($hasLegacyRoomClass) {
                     $unassigned->where(fn ($number) => $number->whereNull('room_number')->orWhere('room_number', ''));
                     $unassigned->whereDoesntHave('roomClass', function ($class) use ($hasLegacyRoomClass) {
@@ -95,11 +95,14 @@ class RoomOccupancyStatisticsService
                         }
                     });
                 })
-                    ->orWhere(function ($assigned) use ($physicalRoomNumbers, $unavailableRoomNumbers) {
+                    ->orWhere(function ($assigned) use ($physicalRoomNumbers, $excludedRoomNumbers) {
                         $assigned->whereIn('room_number', $physicalRoomNumbers)
-                            ->whereNotIn('room_number', $unavailableRoomNumbers);
+                            ->whereNotIn('room_number', $excludedRoomNumbers);
                     });
             });
+        $forecastQuery = fn () => $stayQuery($unavailableRoomNumbers);
+        // Note 22/12: lượt đi không loại phòng khóa OOO/OOS (khách vẫn phải trả phòng), khớp danh sách Phòng chưa trả.
+        $departureQuery = fn () => $stayQuery(collect());
 
         $projectedQuery = fn () => $forecastQuery()
                 ->whereDate('arrival_date', '<=', $dateString)
@@ -186,8 +189,7 @@ class RoomOccupancyStatisticsService
 
         // Note khách (ô Đã đi 2/9, đúng 2/10): phòng đặt trong ngày chưa gán số phòng vẫn là phòng chưa trả,
         // như danh sách Phòng chưa trả -> dùng cùng tập phòng với ô Đến (gồm phòng chưa gán).
-        $pendingDepartures = $this->summarize(
-            $forecastQuery()
+        $pendingDepartureFilter = fn ($rooms) => $rooms
                 ->where(function ($query) use ($dateString, $isFutureView) {
                     $query->where(function ($checkedIn) use ($dateString, $isFutureView) {
                         // Ngày hệ thống: phòng đang ở đến/quá hạn ngày đi là phòng chưa trả.
@@ -208,12 +210,13 @@ class RoomOccupancyStatisticsService
                                 ->whereDate('departure_date', $dateString);
                         });
                     }
-                }),
-            false,
-            true
-        );
+                });
+        $pendingDepartures = $this->summarize($pendingDepartureFilter($departureQuery()), false, true);
+        // Dự kiến cuối ngày chỉ trừ lượt đi của phòng đang được tính trong "Đang ở" (không gồm phòng khóa).
+        $pendingDeparturesInOccupancy = $this->summarize($pendingDepartureFilter($forecastQuery()), false, true);
         $departuresCheckedOut = $this->summarize(
-            $assignedPhysicalQuery()
+            $availabilityQuery()
+                ->whereIn('room_number', $physicalRoomNumbers)
                 ->where('status', BookingRoom::STATUS_CHECKED_OUT)
                 ->whereDate('CheckoutDate', $dateString),
             false,
@@ -283,9 +286,9 @@ class RoomOccupancyStatisticsService
 
         // Dòng 150 (note 27/11): Phòng ở (dự kiến cuối ngày) = phòng đang ở - phòng còn lại chưa out + phòng còn lại chưa in.
         $occupiedProjected = min($saleableRooms, max(0,
-            $occupiedCurrent['rooms'] - $pendingDepartures['rooms'] + $expectedArrivals['rooms']));
+            $occupiedCurrent['rooms'] - $pendingDeparturesInOccupancy['rooms'] + $expectedArrivals['rooms']));
         $occupiedProjectedPax = max(0,
-            $occupiedCurrent['pax'] - $pendingDepartures['pax'] + $expectedArrivals['pax']);
+            $occupiedCurrent['pax'] - $pendingDeparturesInOccupancy['pax'] + $expectedArrivals['pax']);
         // Phòng ở (ko b/g COMP,HU) = Phòng ở - COMP - HU; Phòng ở (ko b/g HU) = Phòng ở - HU.
         $rate = fn (int $rooms) => $occupancyBaseRooms > 0 ? round($rooms / $occupancyBaseRooms * 100, 2) : 0;
         $compRooms = (int) $forecastBreakdown['forecast_comp_rooms'];

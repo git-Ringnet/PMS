@@ -67,7 +67,7 @@ onUnmounted(() => {
   </div>
   <MainLayout v-if="layoutKept" v-show="!noLayout">
     <router-view v-slot="{ Component, route: activeRoute }">
-      <KeepAlive :max="3">
+      <KeepAlive :max="5">
         <component
           :is="Component"
           v-if="!noLayout && activeRoute.meta.keepAlive"

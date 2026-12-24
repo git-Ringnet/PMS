@@ -10,6 +10,15 @@ use Dompdf\Dompdf;
 use Dompdf\Options;
 use Illuminate\Http\Response;
 use Illuminate\Support\Str;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Style\Alignment;
+use PhpOffice\PhpSpreadsheet\Style\Border;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PhpOffice\PhpWord\PhpWord;
 use PhpOffice\PhpWord\Element\Section;
 use PhpOffice\PhpWord\Shared\Converter;
@@ -43,18 +52,18 @@ class ReportExportService
 
         return match ($format) {
             'pdf' => $this->pdf($template, $html, $fileBase, $normalizedCode),
-            'xlsx' => $this->spreadsheet($template, $data, $html, $fileBase),
+            'xlsx' => $normalizedCode === 'SALESPERSON_REVENUE_SUMMARY'
+                ? $this->exportSalespersonTwoSheetXlsx($template, $data, $fileBase)
+                : $this->spreadsheet($template, $data, $html, $fileBase),
             'docx' => $this->word($template, $data, $fileBase, $wordHtml, $normalizedCode),
         };
     }
 
     private function pdf(Template $template, string $html, string $fileBase, string $reportCode = ''): Response
     {
-        if (in_array($reportCode, self::TC_BC_LT_11_CODES, true)) {
-            $html = $this->preparePdfHtmlForTcBcLt11($html, $reportCode);
-        }
+        $html = $this->preparePdfHtml($html, $reportCode);
 
-        if (substr_count($html, '<tr') > 400) {
+        if (substr_count($html, '<tr') > ReportPdfTableChunker::DEFAULT_THRESHOLD) {
             @ini_set('memory_limit', '1024M');
             @set_time_limit(120);
             $html = $this->splitLargeTablesForPdf($html);
@@ -63,6 +72,7 @@ class ReportExportService
         $options = new Options();
         $options->set('isRemoteEnabled', false);
         $options->set('defaultFont', 'DejaVu Sans');
+        $options->set('defaultMediaType', 'print');
         $dompdf = new Dompdf($options);
         $dompdf->loadHtml($html, 'UTF-8');
         $dompdf->setPaper($this->paperName($template->page_size), $template->page_orientation === 'landscape' ? 'landscape' : 'portrait');
@@ -76,29 +86,111 @@ class ReportExportService
 
     private function preparePdfHtmlForTcBcLt11(string $html, string $reportCode = ''): string
     {
+        return $this->preparePdfHtml($html, $reportCode);
+    }
+
+    private function preparePdfHtml(string $html, string $reportCode = ''): string
+    {
         $normalized = preg_replace(
-            '/font-family\s*:\s*[^;}"]*(?:Arial|Helvetica|Roboto)[^;}"]*/i',
+            '/font-family\s*:\s*[^;}"]*(?:Arial|Helvetica|Roboto|Times New Roman|Times|Tahoma|Calibri|Verdana|Segoe UI)[^;}"]*/i',
             'font-family: "DejaVu Sans", sans-serif',
             $html
         ) ?? $html;
 
-        if ($reportCode === 'TOTAL_REVENUE') {
-            $normalized = $this->rasterizeSvgDataImagesForTotalRevenue($normalized);
+        // DomPDF cannot parse CSS calc() widths (e.g., Designer logo wrappers with width: calc(100% - 20px)).
+        $normalized = preg_replace('/(?<![-\w])width\s*:\s*calc\([^;}"\']+\)/i', 'width: auto', $normalized) ?? $normalized;
+
+        if (stripos($normalized, 'data:image/svg+xml') !== false || stripos($normalized, '<svg') !== false) {
+            $normalized = $this->rasterizeSvgImagesForPdf($normalized);
         }
 
+        $normalized = $this->normalizePdfDomLayouts($normalized);
+
         $pdfCss = <<<'CSS'
-<style id="tc-bc-lt-11-pdf-override">
+<style id="pms-pdf-override">
+html, body {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: auto !important;
+    max-width: none !important;
+}
 body, body *, table, th, td, div, span, p, h1, h2, h3, b, strong {
     font-family: "DejaVu Sans", sans-serif !important;
 }
-.hotel-header, .report-header-grid {
+.hotel-header, .report-header-grid, .hotel-header-band, .report-header, .weekly-room-report-header, .tr-header {
     display: table !important;
     width: 100% !important;
     table-layout: fixed !important;
 }
-.hotel-header > div, .report-header-grid > div {
+.hotel-header > div, .report-header-grid > div, .hotel-header-band > div, .report-header > div, .weekly-room-report-header > div, .tr-header > div {
     display: table-cell !important;
     vertical-align: top !important;
+}
+.report-header.pms-pdf-block-wrapper {
+    display: block !important;
+    width: auto !important;
+}
+.report-header.pms-pdf-block-wrapper > div {
+    display: block !important;
+}
+.report-header.pms-pdf-block-wrapper > .hotel-header {
+    display: table !important;
+    width: 100% !important;
+    table-layout: fixed !important;
+}
+.booking-grid {
+    display: table !important;
+    width: 100% !important;
+    table-layout: fixed !important;
+}
+.booking-grid > div {
+    display: table-cell !important;
+    vertical-align: top !important;
+}
+.booking-grid b, .booking-grid span {
+    display: block !important;
+}
+.signatures, .footer-signatures, .signature-grid, .report-signatures, .cashier-shift-signatures {
+    display: table !important;
+    width: 100% !important;
+    table-layout: fixed !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+}
+.signatures > span, .signatures > div,
+.footer-signatures > div, .footer-signatures > span,
+.signature-grid > div, .signature-grid > span,
+.report-signatures > div, .report-signatures > span,
+.cashier-shift-signatures > div, .cashier-shift-signatures > span {
+    display: table-cell !important;
+    text-align: center !important;
+    vertical-align: top !important;
+    width: auto !important;
+}
+.cashier-shift-filter-summary {
+    display: block !important;
+    text-align: center !important;
+}
+.cashier-shift-filter-summary > span {
+    display: inline-block !important;
+    margin: 0 10px !important;
+}
+.cashier-shift-allocation {
+    display: block !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+}
+.tr-summary {
+    display: table !important;
+    width: 100% !important;
+    table-layout: fixed !important;
+}
+.tr-summary > div {
+    display: table-cell !important;
+    vertical-align: top !important;
+}
+.pms-pdf-table-cell-wrap > table.tr-fees {
+    width: 100% !important;
 }
 .tr-meta, .tr-fees, .tr-legend {
     display: table !important;
@@ -125,6 +217,10 @@ table {
     display: table !important;
     border-collapse: collapse !important;
 }
+table.pms-pdf-chunk-continuation {
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+}
 thead {
     display: table-header-group;
 }
@@ -132,7 +228,8 @@ tr {
     page-break-inside: avoid;
     break-inside: avoid;
 }
-.pms-group-header, .pms-subgroup-header {
+.pms-group-header, .pms-subgroup-header, .pms-subsubgroup-header, .pms-subsubgroup-note,
+tr[data-pms-row-role="group-header"], tr[data-pms-row-role="subgroup-header"], tr[data-pms-row-role="subsubgroup-header"], tr[data-pms-row-role="subsubgroup-note"] {
     page-break-after: avoid;
     break-after: avoid;
 }
@@ -147,9 +244,290 @@ CSS;
     }
 
     /**
-     * Splits oversized HTML tables into smaller table chunks so DomPDF avoids OOM on 700+ row reports.
+     * Converts DomPDF-incompatible inline flex containers, disambiguates full-band `.report-header`
+     * wrappers, and wraps direct child tables inside flex summaries so CSS table-cell layout stays intact.
      */
-    private function splitLargeTablesForPdf(string $html, int $chunkSize = 150): string
+    private function normalizePdfDomLayouts(string $html): string
+    {
+        if (! preg_match('/display\s*:\s*(?:inline-)?flex|report-header|tr-summary|tr-header/i', $html)) {
+            return $html;
+        }
+
+        $document = new DOMDocument('1.0', 'UTF-8');
+        $previous = libxml_use_internal_errors(true);
+        try {
+            $loaded = $document->loadHTML('<?xml encoding="UTF-8">'.$html, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($previous);
+        }
+        if (! $loaded) {
+            return $html;
+        }
+
+        $xpath = new DOMXPath($document);
+        $changed = false;
+
+        // 1. Disambiguate band-wrapper `.report-header` (containing `.hotel-header`, h1, hr, p, or table)
+        //    from 2-column flex `.report-header` (direct children `.hotel-logo` + `.hotel-information`).
+        foreach ($xpath->query('//*[contains(concat(" ", normalize-space(@class), " "), " report-header ")]') as $headerNode) {
+            if (! $headerNode instanceof DOMElement) {
+                continue;
+            }
+            $isBandWrapper = false;
+            foreach ($headerNode->childNodes as $child) {
+                if (! $child instanceof DOMElement) {
+                    continue;
+                }
+                $childTag = strtolower($child->tagName);
+                $childClasses = ' '.trim($child->getAttribute('class')).' ';
+                if (in_array($childTag, ['h1', 'h2', 'h3', 'hr', 'p', 'table'], true) || str_contains($childClasses, ' hotel-header ')) {
+                    $isBandWrapper = true;
+                    break;
+                }
+            }
+            if ($isBandWrapper) {
+                $this->appendDomClass($headerNode, 'pms-pdf-block-wrapper');
+                $changed = true;
+            }
+        }
+
+        // 2. Wrap direct child `<table>` elements inside `.tr-summary` / `.tr-header` in a `<div>`
+        //    so converting the container to `display: table` never turns `<table>` into `display: table-cell`.
+        foreach ($xpath->query('//*[contains(concat(" ", normalize-space(@class), " "), " tr-summary ") or contains(concat(" ", normalize-space(@class), " "), " tr-header ")]') as $flexBox) {
+            if (! $flexBox instanceof DOMElement) {
+                continue;
+            }
+            foreach (iterator_to_array($flexBox->childNodes) as $child) {
+                if (! $child instanceof DOMElement || strtolower($child->tagName) !== 'table') {
+                    continue;
+                }
+                $wrapper = $document->createElement('div');
+                $wrapper->setAttribute('class', 'pms-pdf-table-cell-wrap');
+                $childClasses = ' '.trim($child->getAttribute('class')).' ';
+                if (str_contains($childClasses, ' tr-fees ')) {
+                    $wrapper->setAttribute('style', 'width: 24%;');
+                }
+                $flexBox->insertBefore($wrapper, $child);
+                $wrapper->appendChild($child);
+                $changed = true;
+            }
+        }
+
+        // 3. Convert horizontal inline-flex containers (e.g., 2-col header wrappers & inline signature rows)
+        //    to DomPDF-safe `display: table` with `display: table-cell` children.
+        foreach ($xpath->query('//*[@style]') as $element) {
+            if (! $element instanceof DOMElement) {
+                continue;
+            }
+            $tag = strtolower($element->tagName);
+            if (! in_array($tag, ['div', 'section', 'header', 'footer'], true)) {
+                continue;
+            }
+            $style = $element->getAttribute('style');
+            if (! preg_match('/\bdisplay\s*:\s*(?:inline-)?flex\b/i', $style)) {
+                continue;
+            }
+            if (preg_match('/\bflex-direction\s*:\s*column/i', $style)) {
+                continue;
+            }
+
+            $directChildren = [];
+            foreach ($element->childNodes as $child) {
+                if ($child instanceof DOMElement) {
+                    $directChildren[] = $child;
+                }
+            }
+            if (count($directChildren) < 2) {
+                continue;
+            }
+
+            $newStyle = preg_replace('/\bdisplay\s*:\s*(?:inline-)?flex\b/i', 'display: table', $style) ?? $style;
+            $newStyle = rtrim(trim($newStyle), ';');
+            if (! preg_match('/\bwidth\s*:/i', $newStyle)) {
+                $newStyle .= '; width: 100%';
+            }
+            if (! preg_match('/\btable-layout\s*:/i', $newStyle)) {
+                $newStyle .= '; table-layout: fixed';
+            }
+            $element->setAttribute('style', $newStyle.';');
+            $this->appendDomClass($element, 'pms-pdf-flex-table');
+
+            foreach ($directChildren as $child) {
+                if (strtolower($child->tagName) === 'table') {
+                    $wrapper = $document->createElement('div');
+                    $wrapper->setAttribute('class', 'pms-pdf-table-cell-wrap');
+                    $wrapper->setAttribute('style', 'display: table-cell; vertical-align: top;');
+                    $element->insertBefore($wrapper, $child);
+                    $wrapper->appendChild($child);
+                    continue;
+                }
+                $childStyle = rtrim(trim($child->getAttribute('style')), ';');
+                $childStyle = preg_replace('/\bdisplay\s*:\s*[^;]+/i', '', $childStyle) ?? $childStyle;
+                $childStyle = trim($childStyle, "; \t\n\r");
+                $prefix = $childStyle !== '' ? $childStyle.'; ' : '';
+                $child->setAttribute('style', $prefix.'display: table-cell; vertical-align: top;');
+            }
+            $changed = true;
+        }
+
+        if (! $changed) {
+            return $html;
+        }
+
+        foreach (iterator_to_array($document->childNodes) as $node) {
+            if ($node->nodeType === XML_PI_NODE) {
+                $document->removeChild($node);
+            }
+        }
+
+        return $document->saveHTML() ?: $html;
+    }
+
+    private function appendDomClass(DOMElement $element, string $className): void
+    {
+        $existing = trim($element->getAttribute('class'));
+        $tokens = $existing === '' ? [] : preg_split('/\s+/', $existing);
+        if (! is_array($tokens)) {
+            $tokens = [];
+        }
+        if (! in_array($className, $tokens, true)) {
+            $tokens[] = $className;
+            $element->setAttribute('class', implode(' ', $tokens));
+        }
+    }
+
+    /**
+     * Safely rasterize SVG data URIs (both TOTAL_REVENUE pies and generic basic SVG shapes)
+     * into PNG data URIs for DomPDF without throwing when GD is unavailable.
+     */
+    private function rasterizeSvgImagesForPdf(string $html): string
+    {
+        try {
+            $html = $this->rasterizeSvgDataImagesForTotalRevenue($html);
+        } catch (\Throwable) {
+            // Keep original markup if pie rasterization fails.
+        }
+
+        if (! function_exists('imagecreatetruecolor')) {
+            return $html;
+        }
+
+        try {
+            $html = preg_replace_callback(
+                '/data:image\/svg\+xml;(?:charset=[^;,]+;)?base64,([A-Za-z0-9+\/=%]+)/i',
+                function (array $matches): string {
+                    $svg = base64_decode(rawurldecode($matches[1]), true);
+                    $png = is_string($svg) ? $this->renderBasicSvgToPng($svg) : null;
+
+                    return $png !== null ? 'data:image/png;base64,'.base64_encode($png) : $matches[0];
+                },
+                $html
+            ) ?? $html;
+
+            $html = preg_replace_callback(
+                '/data:image\/svg\+xml(?:;charset=[^;,]+)?(?:;utf8)?,([^"\'\)\s>]+)/i',
+                function (array $matches): string {
+                    if (stripos($matches[0], ';base64,') !== false) {
+                        return $matches[0];
+                    }
+                    $svg = rawurldecode($matches[1]);
+                    $png = $this->renderBasicSvgToPng($svg);
+
+                    return $png !== null ? 'data:image/png;base64,'.base64_encode($png) : $matches[0];
+                },
+                $html
+            ) ?? $html;
+        } catch (\Throwable) {
+            return $html;
+        }
+
+        return $html;
+    }
+
+    private function renderBasicSvgToPng(string $svg): ?string
+    {
+        if (! function_exists('imagecreatetruecolor') || stripos($svg, '<svg') === false) {
+            return null;
+        }
+
+        $width = 180;
+        $height = 180;
+        if (preg_match('/viewBox="[\d.\s-]*\s+[\d.\s-]*\s+([\d.]+)\s+([\d.]+)"/i', $svg, $vb)) {
+            $width = max(16, min(1200, (int) round((float) $vb[1])));
+            $height = max(16, min(1200, (int) round((float) $vb[2])));
+        } else {
+            if (preg_match('/\bwidth="([\d.]+)/i', $svg, $wm)) {
+                $width = max(16, min(1200, (int) round((float) $wm[1])));
+            }
+            if (preg_match('/\bheight="([\d.]+)/i', $svg, $hm)) {
+                $height = max(16, min(1200, (int) round((float) $hm[1])));
+            }
+        }
+
+        $canvas = imagecreatetruecolor($width, $height);
+        if ($canvas === false) {
+            return null;
+        }
+
+        try {
+            $white = imagecolorallocate($canvas, 255, 255, 255);
+            imagefill($canvas, 0, 0, $white);
+
+            $allocateHex = static function ($img, string $hex): int {
+                $clean = ltrim(trim($hex), '#');
+                if (strlen($clean) === 3) {
+                    $clean = $clean[0].$clean[0].$clean[1].$clean[1].$clean[2].$clean[2];
+                }
+                $rgb = strlen($clean) === 6 ? array_map('hexdec', str_split($clean, 2)) : [100, 116, 139];
+
+                return imagecolorallocate($img, (int) $rgb[0], (int) $rgb[1], (int) $rgb[2]);
+            };
+
+            $drawn = false;
+            if (preg_match_all('/<rect\b([^>]*)\/?>/i', $svg, $rects)) {
+                foreach ($rects[1] as $attrs) {
+                    $x = preg_match('/\bx="([\d.-]+)"/i', $attrs, $m) ? (int) round((float) $m[1]) : 0;
+                    $y = preg_match('/\by="([\d.-]+)"/i', $attrs, $m) ? (int) round((float) $m[1]) : 0;
+                    $w = preg_match('/\bwidth="([\d.]+)"/i', $attrs, $m) ? (int) round((float) $m[1]) : $width;
+                    $h = preg_match('/\bheight="([\d.]+)"/i', $attrs, $m) ? (int) round((float) $m[1]) : $height;
+                    $fill = preg_match('/\bfill="(#[0-9a-fA-F]{3,6})"/i', $attrs, $m) ? $m[1] : null;
+                    if ($fill !== null && $w > 0 && $h > 0) {
+                        imagefilledrectangle($canvas, $x, $y, $x + $w, $y + $h, $allocateHex($canvas, $fill));
+                        $drawn = true;
+                    }
+                }
+            }
+            if (preg_match_all('/<circle\b([^>]*)\/?>/i', $svg, $circles)) {
+                foreach ($circles[1] as $attrs) {
+                    $cx = preg_match('/\bcx="([\d.-]+)"/i', $attrs, $m) ? (int) round((float) $m[1]) : (int) ($width / 2);
+                    $cy = preg_match('/\bcy="([\d.-]+)"/i', $attrs, $m) ? (int) round((float) $m[1]) : (int) ($height / 2);
+                    $r = preg_match('/\br="([\d.]+)"/i', $attrs, $m) ? (int) round((float) $m[1]) : 0;
+                    $fill = preg_match('/\bfill="(#[0-9a-fA-F]{3,6})"/i', $attrs, $m) ? $m[1] : null;
+                    if ($fill !== null && $r > 0) {
+                        imagefilledellipse($canvas, $cx, $cy, $r * 2, $r * 2, $allocateHex($canvas, $fill));
+                        $drawn = true;
+                    }
+                }
+            }
+
+            if (! $drawn) {
+                return null;
+            }
+
+            ob_start();
+            imagepng($canvas);
+
+            return ob_get_clean() ?: null;
+        } finally {
+            imagedestroy($canvas);
+        }
+    }
+
+    /**
+     * Splits oversized HTML tables into smaller table chunks so DomPDF avoids OOM on 300+ row reports.
+     */
+    private function splitLargeTablesForPdf(string $html, int $chunkSize = ReportPdfTableChunker::DEFAULT_CHUNK_SIZE): string
     {
         return (new ReportPdfTableChunker())->split($html, $chunkSize);
     }
@@ -165,6 +543,426 @@ CSS;
         }
 
         return $this->legacySpreadsheet($template, $data, $fileBase);
+    }
+
+    private function exportSalespersonTwoSheetXlsx(Template $template, array $data, string $fileBase): StreamedResponse
+    {
+        $spreadsheet = $this->buildSalespersonTwoSheetWorkbook($template, $data);
+
+        return response()->streamDownload(function () use ($spreadsheet): void {
+            (new Xlsx($spreadsheet))->save('php://output');
+        }, $fileBase.'.xlsx', ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
+    }
+
+    public function buildSalespersonTwoSheetWorkbook(Template $template, array $data): Spreadsheet
+    {
+        $params = is_array($data['parameters'] ?? null) ? $data['parameters'] : [];
+        $fromDate = $this->formatDisplayDate($params['p_from_date'] ?? '');
+        $toDate = $this->formatDisplayDate($params['p_to_date'] ?? '');
+        $filterMode = (string) ($params['p_filter_mode'] ?? '1');
+        $modeLabel = in_array(strtolower($filterMode), ['2', 'stay', 'room_night'], true)
+            ? 'Theo đêm phòng ở'
+            : 'Theo ngày đến';
+        $periodLine = sprintf('Từ ngày: %s - Đến ngày: %s | Chế độ lọc: %s', $fromDate, $toDate, $modeLabel);
+
+        $spreadsheet = new Spreadsheet();
+        $spreadsheet->getDefaultStyle()->getFont()->setName('Roboto')->setSize(10);
+
+        // Sheet 1: Tổng hợp
+        $summarySheet = $spreadsheet->getActiveSheet();
+        $summarySheet->setTitle('Tổng hợp');
+        $this->populateSalespersonSummarySheet($summarySheet, $template, $data, $periodLine);
+
+        // Sheet 2: Chi tiết
+        $detailSheet = $spreadsheet->createSheet();
+        $detailSheet->setTitle('Chi tiết');
+        $this->populateSalespersonDetailSheet($detailSheet, $template, $data, $periodLine);
+
+        $spreadsheet->setActiveSheetIndex(0);
+
+        return $spreadsheet;
+    }
+
+    private function populateSalespersonSummarySheet(Worksheet $sheet, Template $template, array $data, string $periodLine): void
+    {
+        $headers = [
+            'Người Bán',
+            'Đêm Phòng',
+            'Phòng Miễn Phí',
+            'Công Suất (%)',
+            'Giá Phòng Trung Bình (Không FOC Và Giảm Giá)',
+            'Giá Phòng Trung Bình',
+            'Doanh Thu',
+            'Doanh Thu Không Bao Gồm Thuế',
+        ];
+        $lastCol = Coordinate::stringFromColumnIndex(count($headers)); // H
+
+        $sheet->setCellValue('A1', 'BÁO CÁO DOANH THU THEO NGƯỜI BÁN');
+        $sheet->mergeCells("A1:{$lastCol}1");
+        $sheet->getStyle('A1')->applyFromArray([
+            'font' => ['bold' => true, 'size' => 14, 'color' => ['rgb' => '0F172A']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
+        ]);
+        $sheet->getRowDimension(1)->setRowHeight(24);
+
+        $sheet->setCellValue('A2', $periodLine);
+        $sheet->mergeCells("A2:{$lastCol}2");
+        $sheet->getStyle('A2')->applyFromArray([
+            'font' => ['italic' => true, 'size' => 10, 'color' => ['rgb' => '334155']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
+        ]);
+        $sheet->getRowDimension(2)->setRowHeight(18);
+        $sheet->getRowDimension(3)->setRowHeight(6);
+
+        $headerRow = 4;
+        foreach ($headers as $idx => $label) {
+            $col = Coordinate::stringFromColumnIndex($idx + 1);
+            $sheet->setCellValueExplicit("{$col}{$headerRow}", $label, DataType::TYPE_STRING);
+        }
+        $sheet->getStyle("A{$headerRow}:{$lastCol}{$headerRow}")->applyFromArray([
+            'font' => ['bold' => true, 'size' => 10, 'color' => ['rgb' => '0F172A']],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'E2E8F0']],
+            'alignment' => [
+                'horizontal' => Alignment::HORIZONTAL_CENTER,
+                'vertical' => Alignment::VERTICAL_CENTER,
+                'wrapText' => true,
+            ],
+            'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '94A3B8']]],
+        ]);
+        $sheet->getRowDimension($headerRow)->setRowHeight(28);
+
+        $rows = is_array($data['rows'] ?? null) ? $data['rows'] : [];
+        $currentRow = $headerRow + 1;
+
+        $sumRoomNights = 0.0;
+        $sumFoc = 0.0;
+        $sumTotalRev = 0.0;
+        $sumRevWithoutTax = 0.0;
+        $sumRoomRev = 0.0;
+        $sumOriginalAmount = 0.0;
+        $sumOccRate = 0.0;
+        $weightedActualAdrNum = 0.0;
+        $weightedRackAdrNum = 0.0;
+        $weightedPaidNights = 0.0;
+        $hasRoomRev = false;
+        $hasOriginalAmount = false;
+        $capacity = 0.0;
+
+        foreach ($rows as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $salesperson = trim((string) ($row['SalesPersonName'] ?? $row['SalesPersonCode'] ?? '')) ?: 'Chưa phân công';
+            $rn = (float) ($row['RoomNights'] ?? 0);
+            $foc = (float) ($row['FocRoomNights'] ?? 0);
+            $hu = (float) ($row['HuRoomNights'] ?? 0);
+            $paid = max(0.0, $rn - $foc - $hu);
+            $occRate = (float) ($row['OccupancyRate'] ?? 0);
+            $rackAdr = (float) ($row['RackADR'] ?? 0);
+            $actualAdr = (float) ($row['ActualADR'] ?? 0);
+            $totalRev = (float) ($row['TotalRevenue'] ?? 0);
+            $revWithoutTax = (float) ($row['RevWithoutTax'] ?? $totalRev);
+
+            $sumRoomNights += $rn;
+            $sumFoc += $foc;
+            $sumTotalRev += $totalRev;
+            $sumRevWithoutTax += $revWithoutTax;
+            $sumOccRate += $occRate;
+            $weightedActualAdrNum += $actualAdr * $rn;
+            $weightedRackAdrNum += $rackAdr * $paid;
+            $weightedPaidNights += $paid;
+            if (array_key_exists('RoomRevenue', $row)) {
+                $hasRoomRev = true;
+                $sumRoomRev += (float) ($row['RoomRevenue'] ?? 0);
+            }
+            if (array_key_exists('OriginalAmount', $row)) {
+                $hasOriginalAmount = true;
+                $sumOriginalAmount += (float) ($row['OriginalAmount'] ?? 0);
+            }
+            if ($capacity <= 0 && isset($row['RoomAvailable']) && is_numeric($row['RoomAvailable'])) {
+                $capacity = (float) $row['RoomAvailable'];
+            }
+
+            $sheet->setCellValueExplicit("A{$currentRow}", $salesperson, DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("B{$currentRow}", $rn, DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit("C{$currentRow}", $foc, DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit("D{$currentRow}", $occRate / 100.0, DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit("E{$currentRow}", $rackAdr, DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit("F{$currentRow}", $actualAdr, DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit("G{$currentRow}", $totalRev, DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit("H{$currentRow}", $revWithoutTax, DataType::TYPE_NUMERIC);
+
+            $sheet->getStyle("B{$currentRow}:C{$currentRow}")->getNumberFormat()->setFormatCode('#,##0');
+            $sheet->getStyle("D{$currentRow}")->getNumberFormat()->setFormatCode('0.00%');
+            $sheet->getStyle("E{$currentRow}:H{$currentRow}")->getNumberFormat()->setFormatCode('#,##0');
+
+            $sheet->getStyle("A{$currentRow}:{$lastCol}{$currentRow}")->applyFromArray([
+                'alignment' => ['vertical' => Alignment::VERTICAL_CENTER],
+                'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'CBD5E1']]],
+            ]);
+            $sheet->getStyle("A{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
+            $sheet->getStyle("B{$currentRow}:{$lastCol}{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+            $sheet->getRowDimension($currentRow)->setRowHeight(20);
+            $currentRow++;
+        }
+
+        $totals = is_array($data['totals'] ?? null) ? $data['totals'] : [];
+        $totalRoomNights = array_key_exists('RoomNights', $totals) ? (float) $totals['RoomNights'] : $sumRoomNights;
+        $totalFoc = array_key_exists('FocRoomNights', $totals) ? (float) $totals['FocRoomNights'] : $sumFoc;
+        $totalOccRate = array_key_exists('OccupancyRate', $totals)
+            ? (float) $totals['OccupancyRate']
+            : ($capacity > 0 ? round(($sumRoomNights * 100.0) / $capacity, 2) : round($sumOccRate, 2));
+        $totalRackAdr = array_key_exists('RackADR', $totals)
+            ? (float) $totals['RackADR']
+            : ($weightedPaidNights > 0
+                ? round(($hasOriginalAmount ? $sumOriginalAmount : $weightedRackAdrNum) / $weightedPaidNights, 0)
+                : 0.0);
+        $totalActualAdr = array_key_exists('ActualADR', $totals)
+            ? (float) $totals['ActualADR']
+            : ($sumRoomNights > 0
+                ? round(($hasRoomRev ? $sumRoomRev : $weightedActualAdrNum) / $sumRoomNights, 0)
+                : 0.0);
+        $totalRev = array_key_exists('TotalRevenue', $totals) ? (float) $totals['TotalRevenue'] : round($sumTotalRev, 0);
+        $totalRevWithoutTax = array_key_exists('RevWithoutTax', $totals) ? (float) $totals['RevWithoutTax'] : round($sumRevWithoutTax, 0);
+
+        $sheet->setCellValueExplicit("A{$currentRow}", 'Tổng cộng', DataType::TYPE_STRING);
+        $sheet->setCellValueExplicit("B{$currentRow}", $totalRoomNights, DataType::TYPE_NUMERIC);
+        $sheet->setCellValueExplicit("C{$currentRow}", $totalFoc, DataType::TYPE_NUMERIC);
+        $sheet->setCellValueExplicit("D{$currentRow}", $totalOccRate / 100.0, DataType::TYPE_NUMERIC);
+        $sheet->setCellValueExplicit("E{$currentRow}", $totalRackAdr, DataType::TYPE_NUMERIC);
+        $sheet->setCellValueExplicit("F{$currentRow}", $totalActualAdr, DataType::TYPE_NUMERIC);
+        $sheet->setCellValueExplicit("G{$currentRow}", $totalRev, DataType::TYPE_NUMERIC);
+        $sheet->setCellValueExplicit("H{$currentRow}", $totalRevWithoutTax, DataType::TYPE_NUMERIC);
+
+        $sheet->getStyle("B{$currentRow}:C{$currentRow}")->getNumberFormat()->setFormatCode('#,##0');
+        $sheet->getStyle("D{$currentRow}")->getNumberFormat()->setFormatCode('0.00%');
+        $sheet->getStyle("E{$currentRow}:H{$currentRow}")->getNumberFormat()->setFormatCode('#,##0');
+
+        $sheet->getStyle("A{$currentRow}:{$lastCol}{$currentRow}")->applyFromArray([
+            'font' => ['bold' => true, 'size' => 10, 'color' => ['rgb' => '0F172A']],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'E2E8F0']],
+            'alignment' => ['vertical' => Alignment::VERTICAL_CENTER],
+            'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '94A3B8']]],
+        ]);
+        $sheet->getStyle("A{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
+        $sheet->getStyle("B{$currentRow}:{$lastCol}{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+        $sheet->getRowDimension($currentRow)->setRowHeight(22);
+
+        $this->finalizeSalespersonSheetLayout($sheet, $template, count($headers), $currentRow);
+    }
+
+    private function populateSalespersonDetailSheet(Worksheet $sheet, Template $template, array $data, string $periodLine): void
+    {
+        $headers = [
+            'Người Bán',
+            'Mã ĐK',
+            'Tên Đăng Ký',
+            'Công Ty',
+            'Phân Loại Khách',
+            'Ngày Đến',
+            'Ngày Đi',
+            'Đêm Phòng',
+            'Người Tạo',
+            'Giá Phòng Trung Bình (Không FOC Và Giảm Giá)',
+            'Giá Phòng Trung Bình',
+            'Doanh Thu Phòng',
+            'Doanh Thu F&B',
+            'Doanh Thu Khác',
+            'Doanh Thu',
+            'Người Lớn',
+            'Trẻ Em',
+        ];
+        $lastCol = Coordinate::stringFromColumnIndex(count($headers)); // Q
+
+        $sheet->setCellValue('A1', 'CHI TIẾT DOANH THU THEO NGƯỜI BÁN');
+        $sheet->mergeCells("A1:{$lastCol}1");
+        $sheet->getStyle('A1')->applyFromArray([
+            'font' => ['bold' => true, 'size' => 14, 'color' => ['rgb' => '0F172A']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
+        ]);
+        $sheet->getRowDimension(1)->setRowHeight(24);
+
+        $sheet->setCellValue('A2', $periodLine);
+        $sheet->mergeCells("A2:{$lastCol}2");
+        $sheet->getStyle('A2')->applyFromArray([
+            'font' => ['italic' => true, 'size' => 10, 'color' => ['rgb' => '334155']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
+        ]);
+        $sheet->getRowDimension(2)->setRowHeight(18);
+        $sheet->getRowDimension(3)->setRowHeight(6);
+
+        $headerRow = 4;
+        foreach ($headers as $idx => $label) {
+            $col = Coordinate::stringFromColumnIndex($idx + 1);
+            $sheet->setCellValueExplicit("{$col}{$headerRow}", $label, DataType::TYPE_STRING);
+        }
+        $sheet->getStyle("A{$headerRow}:{$lastCol}{$headerRow}")->applyFromArray([
+            'font' => ['bold' => true, 'size' => 10, 'color' => ['rgb' => '0F172A']],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'E2E8F0']],
+            'alignment' => [
+                'horizontal' => Alignment::HORIZONTAL_CENTER,
+                'vertical' => Alignment::VERTICAL_CENTER,
+                'wrapText' => true,
+            ],
+            'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '94A3B8']]],
+        ]);
+        $sheet->getRowDimension($headerRow)->setRowHeight(28);
+
+        $detailRows = is_array($data['detail_rows'] ?? null) ? $data['detail_rows'] : [];
+        $currentRow = $headerRow + 1;
+
+        $sumRoomNights = 0.0;
+        $sumPaidNights = 0.0;
+        $weightedRackNum = 0.0;
+        $sumRoomRev = 0.0;
+        $sumFbRev = 0.0;
+        $sumOtherRev = 0.0;
+        $sumTotalRev = 0.0;
+        $sumAdults = 0.0;
+        $sumChildren = 0.0;
+
+        foreach ($detailRows as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $salesperson = trim((string) ($row['SalesPersonName'] ?? $row['SalesPersonCode'] ?? '')) ?: 'Chưa phân công';
+            $bookingCode = (string) ($row['BookingCode'] ?? '');
+            $bookingName = (string) ($row['BookingName'] ?? '');
+            $companyName = (string) ($row['CompanyName'] ?? '');
+            $marketSegment = (string) ($row['MarketSegment'] ?? '');
+            $arrivalDate = $this->formatDisplayDate($row['ArrivalDate'] ?? '');
+            $departureDate = $this->formatDisplayDate($row['DepartureDate'] ?? '');
+            $rn = (float) ($row['RoomNights'] ?? 0);
+            $foc = (float) ($row['FocRoomNights'] ?? 0);
+            $hu = (float) ($row['HuRoomNights'] ?? 0);
+            $paid = max(0.0, $rn - $foc - $hu);
+            $creator = (string) ($row['UserCreatedName'] ?? $row['UserCreated'] ?? '');
+            $arrOriginal = (float) ($row['ArrOriginal'] ?? $row['RackADR'] ?? 0);
+            $arr = (float) ($row['Arr'] ?? $row['ActualADR'] ?? 0);
+            $roomRev = (float) ($row['RoomRevenue'] ?? 0);
+            $fbRev = (float) ($row['FbRevenue'] ?? 0);
+            $otherRev = (float) ($row['OtherRevenue'] ?? 0);
+            $totalRev = (float) ($row['TotalRevenue'] ?? 0);
+            $adults = (float) ($row['Adults'] ?? 0);
+            $children = (float) ($row['Children'] ?? 0);
+
+            $sumRoomNights += $rn;
+            $sumPaidNights += $paid;
+            $weightedRackNum += $arrOriginal * $paid;
+            $sumRoomRev += $roomRev;
+            $sumFbRev += $fbRev;
+            $sumOtherRev += $otherRev;
+            $sumTotalRev += $totalRev;
+            $sumAdults += $adults;
+            $sumChildren += $children;
+
+            $sheet->setCellValueExplicit("A{$currentRow}", $salesperson, DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("B{$currentRow}", $bookingCode, DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("C{$currentRow}", $bookingName, DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("D{$currentRow}", $companyName, DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("E{$currentRow}", $marketSegment, DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("F{$currentRow}", $arrivalDate, DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("G{$currentRow}", $departureDate, DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("H{$currentRow}", $rn, DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit("I{$currentRow}", $creator, DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("J{$currentRow}", $arrOriginal, DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit("K{$currentRow}", $arr, DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit("L{$currentRow}", $roomRev, DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit("M{$currentRow}", $fbRev, DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit("N{$currentRow}", $otherRev, DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit("O{$currentRow}", $totalRev, DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit("P{$currentRow}", $adults, DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit("Q{$currentRow}", $children, DataType::TYPE_NUMERIC);
+
+            $sheet->getStyle("H{$currentRow}")->getNumberFormat()->setFormatCode('#,##0');
+            $sheet->getStyle("J{$currentRow}:Q{$currentRow}")->getNumberFormat()->setFormatCode('#,##0');
+
+            $sheet->getStyle("A{$currentRow}:{$lastCol}{$currentRow}")->applyFromArray([
+                'alignment' => ['vertical' => Alignment::VERTICAL_CENTER],
+                'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'CBD5E1']]],
+            ]);
+            $sheet->getStyle("A{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
+            $sheet->getStyle("B{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle("C{$currentRow}:D{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
+            $sheet->getStyle("E{$currentRow}:G{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle("H{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+            $sheet->getStyle("I{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
+            $sheet->getStyle("J{$currentRow}:Q{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+            $sheet->getRowDimension($currentRow)->setRowHeight(20);
+            $currentRow++;
+        }
+
+        $detailTotals = is_array($data['detail_totals'] ?? null) ? $data['detail_totals'] : [];
+        $totalRackAdr = array_key_exists('RackADR', $detailTotals)
+            ? (float) $detailTotals['RackADR']
+            : ($sumPaidNights > 0 ? round($weightedRackNum / $sumPaidNights, 0) : 0.0);
+        $totalActualAdr = array_key_exists('ActualADR', $detailTotals)
+            ? (float) $detailTotals['ActualADR']
+            : ($sumRoomNights > 0 ? round($sumRoomRev / $sumRoomNights, 0) : 0.0);
+
+        $sheet->setCellValueExplicit("A{$currentRow}", 'Tổng cộng', DataType::TYPE_STRING);
+        $sheet->mergeCells("A{$currentRow}:G{$currentRow}");
+        $sheet->setCellValueExplicit("H{$currentRow}", $sumRoomNights, DataType::TYPE_NUMERIC);
+        $sheet->setCellValueExplicit("I{$currentRow}", '', DataType::TYPE_STRING);
+        $sheet->setCellValueExplicit("J{$currentRow}", $totalRackAdr, DataType::TYPE_NUMERIC);
+        $sheet->setCellValueExplicit("K{$currentRow}", $totalActualAdr, DataType::TYPE_NUMERIC);
+        $sheet->setCellValueExplicit("L{$currentRow}", round($sumRoomRev, 0), DataType::TYPE_NUMERIC);
+        $sheet->setCellValueExplicit("M{$currentRow}", round($sumFbRev, 0), DataType::TYPE_NUMERIC);
+        $sheet->setCellValueExplicit("N{$currentRow}", round($sumOtherRev, 0), DataType::TYPE_NUMERIC);
+        $sheet->setCellValueExplicit("O{$currentRow}", round($sumTotalRev, 0), DataType::TYPE_NUMERIC);
+        $sheet->setCellValueExplicit("P{$currentRow}", $sumAdults, DataType::TYPE_NUMERIC);
+        $sheet->setCellValueExplicit("Q{$currentRow}", $sumChildren, DataType::TYPE_NUMERIC);
+
+        $sheet->getStyle("H{$currentRow}")->getNumberFormat()->setFormatCode('#,##0');
+        $sheet->getStyle("J{$currentRow}:Q{$currentRow}")->getNumberFormat()->setFormatCode('#,##0');
+
+        $sheet->getStyle("A{$currentRow}:{$lastCol}{$currentRow}")->applyFromArray([
+            'font' => ['bold' => true, 'size' => 10, 'color' => ['rgb' => '0F172A']],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'E2E8F0']],
+            'alignment' => ['vertical' => Alignment::VERTICAL_CENTER],
+            'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '94A3B8']]],
+        ]);
+        $sheet->getStyle("A{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
+        $sheet->getStyle("H{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+        $sheet->getStyle("J{$currentRow}:Q{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+        $sheet->getRowDimension($currentRow)->setRowHeight(22);
+
+        $this->finalizeSalespersonSheetLayout($sheet, $template, count($headers), $currentRow);
+    }
+
+    private function finalizeSalespersonSheetLayout(Worksheet $sheet, Template $template, int $columnCount, int $lastRow): void
+    {
+        $lastCol = Coordinate::stringFromColumnIndex($columnCount);
+        for ($colIdx = 1; $colIdx <= $columnCount; $colIdx++) {
+            $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($colIdx))->setAutoSize(true);
+        }
+
+        $sheet->getPageSetup()
+            ->setPaperSize(PageSetup::PAPERSIZE_A4)
+            ->setOrientation(PageSetup::ORIENTATION_LANDSCAPE)
+            ->setFitToPage(true)
+            ->setFitToWidth(1)
+            ->setFitToHeight(0)
+            ->setPrintArea("A1:{$lastCol}{$lastRow}");
+
+        $sheet->getPageMargins()
+            ->setTop(($template->margin_top ?? 10) / 25.4)
+            ->setBottom(($template->margin_bottom ?? 10) / 25.4)
+            ->setLeft(($template->margin_left ?? 10) / 25.4)
+            ->setRight(($template->margin_right ?? 10) / 25.4);
+    }
+
+    private function formatDisplayDate(mixed $value): string
+    {
+        $raw = trim((string) $value);
+        if ($raw === '') {
+            return '';
+        }
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})/', $raw, $matches)) {
+            return "{$matches[3]}/{$matches[2]}/{$matches[1]}";
+        }
+
+        return $raw;
     }
 
     /**
@@ -370,8 +1168,11 @@ CSS;
                 $isTotalOrGroup = $parentName === 'tfoot'
                     || str_contains($rowClasses, ' pms-group-header ')
                     || str_contains($rowClasses, ' pms-subgroup-header ')
+                    || str_contains($rowClasses, ' pms-subsubgroup-header ')
                     || str_contains($rowClasses, ' pms-group-footer ')
                     || str_contains($rowClasses, ' pms-subgroup-footer ')
+                    || str_contains($rowClasses, ' pms-subsubgroup-footer ')
+                    || str_contains($rowClasses, ' pms-group-custom-row ')
                     || str_contains($rowClasses, ' report-total-row ')
                     || str_contains($rowClasses, ' report-grand-total-row ')
                     || str_contains($rowClasses, ' tr-sum-row ')

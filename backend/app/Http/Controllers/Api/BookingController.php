@@ -854,16 +854,54 @@ class BookingController extends Controller
 
                         $paymentMethodInput = $dep['paymentMethodId'] ?? $booking->payment_method_id;
                         $paymentMethod = is_numeric($paymentMethodInput)
-                            ? PaymentMethod::find($paymentMethodInput)
-                            : PaymentMethod::where('code', $paymentMethodInput)->first();
+                            ? (PaymentMethod::find($paymentMethodInput) ?: PaymentMethod::where('code', (string) $paymentMethodInput)->first())
+                            : PaymentMethod::where('code', (string) $paymentMethodInput)->first();
+                        if (!$paymentMethod) {
+                            abort(422, 'Hình thức thanh toán không hợp lệ.');
+                        }
+                        if ($paymentMethod->is_inactive) {
+                            abort(422, 'Hình thức "' . $paymentMethod->name . '" đã ngừng sử dụng.');
+                        }
+                        if (in_array((int) $paymentMethod->payment_group, [4, 5], true)
+                            || $paymentMethod->is_free
+                            || strtoupper((string) $paymentMethod->code) === 'AC') {
+                            abort(422, 'Hình thức "' . $paymentMethod->name . '" không được dùng cho đặt cọc / thanh toán trước. Chỉ chấp nhận Tiền mặt, Thẻ/CK hoặc Voucher.');
+                        }
+
                         $bankAccountId = $dep['bankAccountId'] ?? $dep['bank_account_id'] ?? null;
                         $bankAccount = $this->resolveDepositBankAccount($bankAccountId);
+                        $rawTime = trim((string) ($dep['time'] ?? ''));
+                        if ($rawTime === '') {
+                            $parsedTime = now();
+                        } else {
+                            $parsedTime = null;
+                            foreach (['H:i:s', 'H:i', 'G:i:s', 'G:i'] as $timeFormat) {
+                                try {
+                                    $candidate = Carbon::createFromFormat('!' . $timeFormat, $rawTime);
+                                    if ($candidate !== false && $candidate->format($timeFormat) === $rawTime) {
+                                        $parsedTime = $candidate;
+                                        break;
+                                    }
+                                } catch (\Throwable) {
+                                    // Thử định dạng giờ hợp lệ tiếp theo.
+                                }
+                            }
+                            if (!$parsedTime) {
+                                abort(422, 'Giờ đặt cọc không hợp lệ.');
+                            }
+                        }
+                        $openTime = $parsedTime->format('H:i:s');
+                        $resolvedShift = \App\Services\ActivityLogService::shiftAt($parsedTime->format('H:i'));
+                        if ($resolvedShift === '') {
+                            $resolvedShift = trim((string) (\App\Models\SystemDateRoll::latest('id')->value('shift') ?? ''));
+                        }
 
                         \App\Models\Payment::create([
                             'booking_id'        => $booking->id,
                             'company_id'        => $booking->company_id,
                             'date'              => $paymentDate,
-                            'open_time'         => !empty($dep['time']) ? $dep['time'] . ':00' : now()->format('H:i:s'),
+                            'open_time'         => $openTime,
+                            'shift'             => $resolvedShift !== '' ? $resolvedShift : null,
                             'guest_display'     => $booking->booking_code . ' - ' . $booking->booking_name,
                             'description'       => $dep['note'] ?? 'Đặt cọc',
                             'amount'            => $dep['amount'],
@@ -871,7 +909,7 @@ class BookingController extends Controller
                             'pack2'             => \App\Models\Payment::PACK2_DEPOSIT,
                             // Cọc tạo cùng đăng ký luôn là cọc chung của Master tại Folio 1.
                             'folio_id'          => 1,
-                            'payment_method_id' => $paymentMethod?->code ?? $paymentMethodInput,
+                            'payment_method_id' => $paymentMethod->code,
                             'debit_account'     => $dep['debit_account'] ?? $bankAccount?->accounting_account,
                             'bank_account_id'   => $bankAccount?->id,
                             'department_id'     => $depositDepartmentId,
@@ -882,9 +920,16 @@ class BookingController extends Controller
                         ]);
                     }
 
-                    // Sync tổng cọc vào payment_value
+                    // Sync tổng cọc & thanh toán trước vào payment_value (đồng bộ PaymentController::bookingDepositAndAdvanceTotal)
                     $totalDeposit = \App\Models\Payment::where('booking_id', $booking->id)
-                        ->where('pack2', \App\Models\Payment::PACK2_DEPOSIT)
+                        ->where(function ($query) {
+                            $query->where(function ($deposit) {
+                                $deposit->where('pack2', \App\Models\Payment::PACK2_DEPOSIT)
+                                    ->where(function ($pack4) {
+                                        $pack4->whereNull('pack4')->orWhere('pack4', '!=', 'PY');
+                                    });
+                            })->orWhere('pack4', \App\Models\Payment::PACK4_ADVANCE);
+                        })
                         ->where('edit_flag', 0)
                         ->whereNull('deleted_at')
                         ->sum('amount');
@@ -1852,106 +1897,132 @@ class BookingController extends Controller
                                     ->synchronize($bRoom->fresh(), false, true, true);
                             }
 
-                            // Cập nhật hoặc thêm khách chính (guestName)
-                            $roomGuestName = trim($detail['guestName'] ?? '');
-                            if (empty($roomGuestName)) {
-                                $roomGuestName = 'Guest 1';
-                            }
-                            
-                            $pivot = \App\Models\BookingRoomGuest::where('booking_room_id', $bRoom->id)->where('is_primary', 1)->first();
-                            if ($pivot && $pivot->guest) {
-                                $pivot->guest->update([
-                                    'full_name' => $roomGuestName,
-                                ]);
-                                $pivotUpdate = ['status' => $bRoom->status];
-                                if ((int) $bRoom->status === \App\Models\BookingRoom::STATUS_BOOKED) {
-                                    $pivotUpdate['actual_arrival_date'] = $bRoom->arrival_date;
-                                    $pivotUpdate['actual_checkout_date'] = $bRoom->departure_date;
+                            // Cập nhật hoặc thêm khách chính/phụ chỉ cho phòng đang đặt hoặc đang ở (bỏ qua khách đã out/hủy/chuyển/no-show
+                            // để không phục sinh hoặc xóa nhầm lịch sử khách rời phòng).
+                            if (in_array((int) $bRoom->status, [\App\Models\BookingRoom::STATUS_BOOKED, \App\Models\BookingRoom::STATUS_CHECKED_IN], true)) {
+                                $inactiveGuestStatuses = array_merge(\App\Models\BookingRoomGuest::LEFT_STATUSES, [\App\Models\BookingRoomGuest::STATUS_NOSHOW]);
+                                $roomGuestName = trim($detail['guestName'] ?? '');
+                                if (empty($roomGuestName)) {
+                                    $roomGuestName = 'Guest 1';
                                 }
-                                $pivot->update($pivotUpdate);
-                            } else {
-                                $guest = \App\Models\Guest::create([
-                                    'full_name'        => $roomGuestName,
-                                    'title'            => 'Mr.',
-                                    'nationality_code' => 'VN',
-                                    'guest_status'     => \App\Models\Guest::STATUS_ACTIVE,
-                                ]);
-                                \App\Models\BookingRoomGuest::create([
-                                    'booking_room_id'     => $bRoom->id,
-                                    'guest_id'            => $guest->id,
-                                    'is_primary'          => 1,
-                                    'status'              => $bRoom->status,
-                                    'actual_arrival_date' => $bRoom->arrival_date,
-                                    'checkin_by'          => Auth::user()?->username ?? 'system',
-                                    'breakfast'           => $bRoom->breakfast,
-                                ]);
-                            }
 
-                            // Đồng bộ số lượng adults khách phụ (non-primary)
-                            $targetAdults = (int)($detail['adults'] ?? 2);
-                            $secondaries = \App\Models\BookingRoomGuest::where('booking_room_id', $bRoom->id)
-                                ->where('is_primary', 0)
-                                ->get();
-                            
-                            // Cập nhật status và ngày cho khách phụ hiện có
-                            foreach ($secondaries as $subPivot) {
-                                $subPivotUpdate = ['status' => $bRoom->status];
-                                if ((int) $bRoom->status === \App\Models\BookingRoom::STATUS_BOOKED) {
-                                    $subPivotUpdate['actual_arrival_date'] = $bRoom->arrival_date;
-                                    $subPivotUpdate['actual_checkout_date'] = $bRoom->departure_date;
+                                $pivot = \App\Models\BookingRoomGuest::where('booking_room_id', $bRoom->id)
+                                    ->where('is_primary', 1)
+                                    ->whereNotIn('status', $inactiveGuestStatuses)
+                                    ->first();
+                                if (!$pivot) {
+                                    $pivot = \App\Models\BookingRoomGuest::where('booking_room_id', $bRoom->id)
+                                        ->whereNotIn('status', $inactiveGuestStatuses)
+                                        ->orderBy('id')
+                                        ->first();
+                                    if ($pivot) {
+                                        \App\Models\BookingRoomGuest::where('booking_room_id', $bRoom->id)
+                                            ->whereIn('status', $inactiveGuestStatuses)
+                                            ->where('is_primary', true)
+                                            ->update(['is_primary' => false]);
+                                        $pivot->update(['is_primary' => 1]);
+                                    }
                                 }
-                                $subPivot->update($subPivotUpdate);
-                            }
-
-                            $totalCurrentGuests = 1 + $secondaries->count();
-
-                            if ($totalCurrentGuests < $targetAdults) {
-                                // Cần tạo thêm khách phụ
-                                $needed = $targetAdults - $totalCurrentGuests;
-                                for ($a = 0; $a < $needed; $a++) {
-                                    $seq = $totalCurrentGuests + $a + 1;
-                                    $subGuest = \App\Models\Guest::create([
-                                        'full_name'        => 'Guest ' . $seq,
+                                if ($pivot && $pivot->guest) {
+                                    $pivot->guest->update([
+                                        'full_name' => $roomGuestName,
+                                    ]);
+                                    $pivotUpdate = ['status' => $bRoom->status];
+                                    if ((int) $bRoom->status === \App\Models\BookingRoom::STATUS_BOOKED) {
+                                        $pivotUpdate['actual_arrival_date'] = $bRoom->arrival_date;
+                                        $pivotUpdate['actual_checkout_date'] = $bRoom->departure_date;
+                                    }
+                                    $pivot->update($pivotUpdate);
+                                } else {
+                                    \App\Models\BookingRoomGuest::where('booking_room_id', $bRoom->id)
+                                        ->whereIn('status', $inactiveGuestStatuses)
+                                        ->where('is_primary', true)
+                                        ->update(['is_primary' => false]);
+                                    $guest = \App\Models\Guest::create([
+                                        'full_name'        => $roomGuestName,
                                         'title'            => 'Mr.',
                                         'nationality_code' => 'VN',
                                         'guest_status'     => \App\Models\Guest::STATUS_ACTIVE,
                                     ]);
                                     \App\Models\BookingRoomGuest::create([
                                         'booking_room_id'     => $bRoom->id,
-                                        'guest_id'            => $subGuest->id,
-                                        'is_primary'          => 0,
+                                        'guest_id'            => $guest->id,
+                                        'is_primary'          => 1,
                                         'status'              => $bRoom->status,
                                         'actual_arrival_date' => $bRoom->arrival_date,
                                         'checkin_by'          => Auth::user()?->username ?? 'system',
                                         'breakfast'           => $bRoom->breakfast,
                                     ]);
                                 }
-                            } elseif ($totalCurrentGuests > $targetAdults) {
-                                // Cần xóa bớt khách phụ thừa
-                                $toRemove = $totalCurrentGuests - $targetAdults;
-                                $secondariesToRemove = \App\Models\BookingRoomGuest::where('booking_room_id', $bRoom->id)
-                                    ->where('is_primary', 0)
-                                    ->orderBy('id', 'desc')
-                                    ->take($toRemove)
-                                    ->get();
-                                foreach ($secondariesToRemove as $pivotToRemove) {
-                                    $gId = $pivotToRemove->guest_id;
-                                    $pivotToRemove->delete();
 
-                                    // Chỉ dọn dẹp khách ảo (Guest X) tự sinh nếu không còn bất kỳ liên kết phòng/dịch vụ nào
-                                    if ($gId) {
-                                        try {
-                                            $hasOtherReferences = \App\Models\BookingRoomGuest::where('guest_id', $gId)->exists()
-                                                || \App\Models\BookingRoomService::where('guest_id', $gId)->exists()
-                                                || \App\Models\Payment::where('guest_id', $gId)->exists();
-                                            if (!$hasOtherReferences) {
-                                                $guestObj = \App\Models\Guest::find($gId);
-                                                if ($guestObj && str_starts_with($guestObj->full_name, 'Guest ') && empty($guestObj->id_number) && empty($guestObj->passport_number)) {
-                                                    $guestObj->delete();
+                                // Đồng bộ số lượng adults khách phụ (non-primary, chỉ tính khách đang hoạt động)
+                                $targetAdults = (int)($detail['adults'] ?? 2);
+                                $secondaries = \App\Models\BookingRoomGuest::where('booking_room_id', $bRoom->id)
+                                    ->where('is_primary', 0)
+                                    ->whereNotIn('status', $inactiveGuestStatuses)
+                                    ->get();
+
+                                // Cập nhật status và ngày cho khách phụ hiện có
+                                foreach ($secondaries as $subPivot) {
+                                    $subPivotUpdate = ['status' => $bRoom->status];
+                                    if ((int) $bRoom->status === \App\Models\BookingRoom::STATUS_BOOKED) {
+                                        $subPivotUpdate['actual_arrival_date'] = $bRoom->arrival_date;
+                                        $subPivotUpdate['actual_checkout_date'] = $bRoom->departure_date;
+                                    }
+                                    $subPivot->update($subPivotUpdate);
+                                }
+
+                                $totalCurrentGuests = 1 + $secondaries->count();
+
+                                if ($totalCurrentGuests < $targetAdults) {
+                                    // Cần tạo thêm khách phụ
+                                    $needed = $targetAdults - $totalCurrentGuests;
+                                    for ($a = 0; $a < $needed; $a++) {
+                                        $seq = $totalCurrentGuests + $a + 1;
+                                        $subGuest = \App\Models\Guest::create([
+                                            'full_name'        => 'Guest ' . $seq,
+                                            'title'            => 'Mr.',
+                                            'nationality_code' => 'VN',
+                                            'guest_status'     => \App\Models\Guest::STATUS_ACTIVE,
+                                        ]);
+                                        \App\Models\BookingRoomGuest::create([
+                                            'booking_room_id'     => $bRoom->id,
+                                            'guest_id'            => $subGuest->id,
+                                            'is_primary'          => 0,
+                                            'status'              => $bRoom->status,
+                                            'actual_arrival_date' => $bRoom->arrival_date,
+                                            'checkin_by'          => Auth::user()?->username ?? 'system',
+                                            'breakfast'           => $bRoom->breakfast,
+                                        ]);
+                                    }
+                                } elseif ($totalCurrentGuests > $targetAdults) {
+                                    // Cần xóa bớt khách phụ thừa (chỉ xóa trong nhóm khách phụ đang hoạt động)
+                                    $toRemove = $totalCurrentGuests - $targetAdults;
+                                    $secondariesToRemove = \App\Models\BookingRoomGuest::where('booking_room_id', $bRoom->id)
+                                        ->where('is_primary', 0)
+                                        ->whereNotIn('status', $inactiveGuestStatuses)
+                                        ->orderBy('id', 'desc')
+                                        ->take($toRemove)
+                                        ->get();
+                                    foreach ($secondariesToRemove as $pivotToRemove) {
+                                        $gId = $pivotToRemove->guest_id;
+                                        $pivotToRemove->delete();
+
+                                        // Chỉ dọn dẹp khách ảo (Guest X) tự sinh nếu không còn bất kỳ liên kết phòng/dịch vụ nào
+                                        if ($gId) {
+                                            try {
+                                                $hasOtherReferences = \App\Models\BookingRoomGuest::where('guest_id', $gId)->exists()
+                                                    || \App\Models\BookingRoomService::where('guest_id', $gId)->exists()
+                                                    || \App\Models\Payment::where('guest_id', $gId)->exists();
+                                                if (!$hasOtherReferences) {
+                                                    $guestObj = \App\Models\Guest::find($gId);
+                                                    if ($guestObj && str_starts_with($guestObj->full_name, 'Guest ') && empty($guestObj->id_number) && empty($guestObj->passport_number)) {
+                                                        $guestObj->delete();
+                                                    }
                                                 }
+                                            } catch (\Throwable $ignored) {
+                                                // Không để lỗi dọn dẹp khách ảo làm gián đoạn cập nhật đặt phòng
                                             }
-                                        } catch (\Throwable $ignored) {
-                                            // Không để lỗi dọn dẹp khách ảo làm gián đoạn cập nhật đặt phòng
                                         }
                                     }
                                 }

@@ -267,6 +267,7 @@ return new class
     </tr></tfoot>
   </table>
 
+  <div class="summary-section" data-pms-keep-together="1">
   <h2>BẢNG KÊ CHI TIẾT THEO LOẠI PHÒNG</h2>
   <table class="room-type-summary-table">
     <thead><tr><th>Loại Phòng</th><th>Số lượng</th><th>Đêm</th><th>N.Lớn</th><th>T.Em</th><th>Phần trăm</th></tr></thead>
@@ -274,6 +275,7 @@ return new class
       <tr class="pms-group-footer"><td data-pms-value-type="string" data-pms-xl-mig="015500">{{row.SummaryRoomTypeCode}}</td><td data-pms-value-type="number" data-pms-xl-mig="015500">{{group.sum.RoomQuantity}}</td><td data-pms-value-type="number" data-pms-xl-mig="015500">{{group.sum.RoomNight}}</td><td data-pms-value-type="number" data-pms-xl-mig="015500">{{group.sum.Adult}}</td><td data-pms-value-type="number" data-pms-xl-mig="015500">{{group.sum.InfantChild}}</td><td data-pms-value-type="number" data-pms-xl-mig="015500">{{row.RoomTypePercent}}%</td></tr>
     </tbody>
   <tfoot><tr class="pms-custom-row room-report-total"><td>Tổng số phòng</td><td data-pms-value-type="number">{{aggregate.rows.distinct_count.RentalRoomId|number}}</td><td colspan="4"></td></tr></tfoot></table>
+  </div>
 </div>
 <div class="report-footer-band"></div>
 HTML;
@@ -336,6 +338,8 @@ html body { width: auto !important; font-family: "DejaVu Sans", sans-serif; }
 .room-type-summary-table th:nth-child(1) { width: 25%; }
 .room-type-summary-table th:nth-child(n+2) { width: 15%; }
 /* pms-room-reports-583-fix:end */
+.departure-report-table th, .departure-report-table td { line-height: 1.2; padding: 3px 2px; }
+.summary-section { break-inside: avoid; page-break-inside: avoid; }
 CSS;
     }
 };

@@ -86,7 +86,7 @@ class RoomForecastReportTest extends TestCase
         $this->assertStringContainsString('Giá phòng TB (w/o HU)', $html);
         $this->assertStringContainsString('Giá phòng TB (w/o HU,FOC)', $html);
         $this->assertStringContainsString('DThu/Tổng phòng', $html);
-        $this->assertStringContainsString('1.250.000', $html);
+        $this->assertStringContainsString('1,250,000', $html);
         $this->assertStringContainsString('50.00%', $html);
         $this->assertStringContainsString('23/09/2026', $html);
     }

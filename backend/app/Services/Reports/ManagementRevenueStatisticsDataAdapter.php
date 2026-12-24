@@ -140,6 +140,8 @@ class ManagementRevenueStatisticsDataAdapter
         return $dt ? $dt->format('Y-m-d') : null;
     }
 
+    private const MAX_NUMERIC_COLUMNS_PER_CHUNK = 8;
+
     /**
      * @param array<int, array<string, mixed>> $rows
      * @param array<string, array<string, float>> $dailyByCode
@@ -147,23 +149,154 @@ class ManagementRevenueStatisticsDataAdapter
      */
     private function buildHorizontalTableHtml(array $rows, array $dailyByCode, array $dateColumns): string
     {
-        $dateCount = count($dateColumns);
-        $showSelectedSeparately = $dateCount > 1;
-        $hasDailyColumns = $dateCount >= 1;
+        $chunks = $this->buildColumnChunks($dateColumns);
+        $chunkCount = count($chunks);
+        $parts = [];
 
-        $numericColCount = ($hasDailyColumns ? $dateCount : 1)
-            + ($showSelectedSeparately ? 1 : 0)
-            + 2; // MTD + YTD
+        foreach ($chunks as $chunkIndex => $chunk) {
+            if ($chunkCount > 1) {
+                $title = $this->formatChunkHeading($chunk, $chunkIndex + 1, $chunkCount);
+                $parts[] = '<div class="mgmt-chunk-title" style="font-weight: 600; font-size: 12px; color: #000000D9; margin: 8px 0 4px; page-break-after: avoid; break-after: avoid;">'
+                    . $this->escape($title)
+                    . '</div>';
+            }
+
+            $parts[] = $this->renderChunkTable($rows, $dailyByCode, $chunk['columns'], $chunk['single_day_mode']);
+        }
+
+        return '<div class="report-detail-band">' . implode('', $parts) . '</div>';
+    }
+
+    /**
+     * Partition date + summary columns into horizontal chunks of at most 8 numeric columns
+     * (9 total columns including label) while always keeping Trong Kỳ / MTD / YTD together
+     * in the final chunk.
+     *
+     * @param array<string, string> $dateColumns
+     * @return array<int, array{columns: array<int, array{kind: string, label: string, iso: ?string}>, single_day_mode: bool, first_date: ?string, last_date: ?string, has_summary: bool}>
+     */
+    private function buildColumnChunks(array $dateColumns): array
+    {
+        $dateCount = count($dateColumns);
+        $summaryCols = [
+            ['kind' => 'selected', 'label' => 'Trong Kỳ', 'iso' => null],
+            ['kind' => 'mtd', 'label' => 'Lũy Kế Tháng (MTD)', 'iso' => null],
+            ['kind' => 'ytd', 'label' => 'Lũy Kế Năm (YTD)', 'iso' => null],
+        ];
+
+        if ($dateCount === 0) {
+            return [[
+                'columns' => $summaryCols,
+                'single_day_mode' => false,
+                'first_date' => null,
+                'last_date' => null,
+                'has_summary' => true,
+            ]];
+        }
+
+        if ($dateCount === 1) {
+            $iso = (string) array_key_first($dateColumns);
+            $label = (string) reset($dateColumns);
+
+            return [[
+                'columns' => [
+                    ['kind' => 'day', 'label' => $label, 'iso' => $iso],
+                    ['kind' => 'mtd', 'label' => 'Lũy Kế Tháng (MTD)', 'iso' => null],
+                    ['kind' => 'ytd', 'label' => 'Lũy Kế Năm (YTD)', 'iso' => null],
+                ],
+                'single_day_mode' => true,
+                'first_date' => $label,
+                'last_date' => $label,
+                'has_summary' => true,
+            ]];
+        }
+
+        $dayCols = [];
+        foreach ($dateColumns as $iso => $label) {
+            $dayCols[] = ['kind' => 'day', 'label' => $label, 'iso' => $iso];
+        }
+
+        if ($dateCount + count($summaryCols) <= self::MAX_NUMERIC_COLUMNS_PER_CHUNK) {
+            return [[
+                'columns' => array_merge($dayCols, $summaryCols),
+                'single_day_mode' => false,
+                'first_date' => $dayCols[0]['label'],
+                'last_date' => $dayCols[$dateCount - 1]['label'],
+                'has_summary' => true,
+            ]];
+        }
+
+        $daySlices = array_chunk($dayCols, self::MAX_NUMERIC_COLUMNS_PER_CHUNK);
+        $chunks = [];
+        $lastSliceIdx = count($daySlices) - 1;
+        $summaryMerged = false;
+
+        foreach ($daySlices as $sliceIdx => $slice) {
+            $cols = $slice;
+            $hasSummary = false;
+            if ($sliceIdx === $lastSliceIdx && count($slice) + count($summaryCols) <= self::MAX_NUMERIC_COLUMNS_PER_CHUNK) {
+                $cols = array_merge($cols, $summaryCols);
+                $hasSummary = true;
+                $summaryMerged = true;
+            }
+            $chunks[] = [
+                'columns' => $cols,
+                'single_day_mode' => false,
+                'first_date' => $slice[0]['label'],
+                'last_date' => $slice[count($slice) - 1]['label'],
+                'has_summary' => $hasSummary,
+            ];
+        }
+
+        if (! $summaryMerged) {
+            $chunks[] = [
+                'columns' => $summaryCols,
+                'single_day_mode' => false,
+                'first_date' => null,
+                'last_date' => null,
+                'has_summary' => true,
+            ];
+        }
+
+        return $chunks;
+    }
+
+    /**
+     * @param array{columns: array<int, array{kind: string, label: string, iso: ?string}>, single_day_mode: bool, first_date: ?string, last_date: ?string, has_summary: bool} $chunk
+     */
+    private function formatChunkHeading(array $chunk, int $part, int $totalParts): string
+    {
+        $prefix = "Phần {$part}/{$totalParts}: ";
+        if ($chunk['first_date'] === null) {
+            return $prefix . 'Tổng hợp Trong Kỳ / MTD / YTD';
+        }
+
+        $range = $chunk['first_date'] === $chunk['last_date']
+            ? $chunk['first_date']
+            : ($chunk['first_date'] . ' - ' . $chunk['last_date']);
+
+        return $chunk['has_summary']
+            ? ($prefix . 'Ngày ' . $range . ' & Tổng hợp')
+            : ($prefix . 'Ngày ' . $range);
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $rows
+     * @param array<string, array<string, float>> $dailyByCode
+     * @param array<int, array{kind: string, label: string, iso: ?string}> $numericColumns
+     */
+    private function renderChunkTable(array $rows, array $dailyByCode, array $numericColumns, bool $singleDayMode): string
+    {
+        $numericColCount = count($numericColumns);
         $totalColCount = 1 + $numericColCount;
 
         $itemWidth = $numericColCount <= 3
             ? 46.0
-            : ($numericColCount <= 6 ? 34.0 : 26.0);
+            : ($numericColCount <= 6 ? 32.0 : 24.0);
         $remaining = 100.0 - $itemWidth;
         $singleNumWidth = round($remaining / max(1, $numericColCount), 2);
         $lastNumWidth = round($remaining - ($singleNumWidth * ($numericColCount - 1)), 2);
 
-        $tableLayout = $totalColCount > 10 ? 'auto' : 'fixed';
         $thStyle = 'border: 1px solid #cbd5e1; background: #e2e8f0; color: #000000D9; font-weight: 600; font-size: 12px; text-align: center; vertical-align: middle; padding: 6px 5px;';
 
         $colgroup = '<colgroup><col style="width:' . $itemWidth . '%">';
@@ -175,19 +308,9 @@ class ManagementRevenueStatisticsDataAdapter
 
         $thead = '<thead><tr>';
         $thead .= '<th style="' . $thStyle . ' text-align: center;">Khoản Mục / Chỉ Tiêu</th>';
-        if ($dateCount === 1) {
-            $singleLabel = reset($dateColumns);
-            $thead .= '<th style="' . $thStyle . '">' . $this->escape((string) $singleLabel) . '</th>';
-        } elseif ($dateCount > 1) {
-            foreach ($dateColumns as $label) {
-                $thead .= '<th style="' . $thStyle . '">' . $this->escape($label) . '</th>';
-            }
-            $thead .= '<th style="' . $thStyle . '">Trong Kỳ</th>';
-        } else {
-            $thead .= '<th style="' . $thStyle . '">Trong Kỳ</th>';
+        foreach ($numericColumns as $col) {
+            $thead .= '<th style="' . $thStyle . '">' . $this->escape($col['label']) . '</th>';
         }
-        $thead .= '<th style="' . $thStyle . '">Lũy Kế Tháng (MTD)</th>';
-        $thead .= '<th style="' . $thStyle . '">Lũy Kế Năm (YTD)</th>';
         $thead .= '</tr></thead>';
 
         $tbody = '<tbody>';
@@ -199,7 +322,7 @@ class ManagementRevenueStatisticsDataAdapter
                 $section = trim((string) ($row['SectionGroup'] ?? ''));
                 if ($section !== '' && $section !== $currentSection) {
                     $currentSection = $section;
-                    $tbody .= '<tr class="pms-group-header">'
+                    $tbody .= '<tr class="pms-group-header" data-pms-row-role="group-header">'
                         . '<td colspan="' . $totalColCount . '" style="border: 1px solid #cbd5e1; background: #eef2f7; font-weight: 600; font-size: 12px; color: #000000D9; text-align: left; padding: 5px 6px;">'
                         . $this->escape($section)
                         . '</td></tr>';
@@ -216,40 +339,28 @@ class ManagementRevenueStatisticsDataAdapter
                 $tbody .= '<tr' . $rowClass . '>';
                 $tbody .= '<td class="left" style="' . $tdBase . ' text-align: left;">' . $this->escape($itemName) . '</td>';
 
-                if ($dateCount === 1) {
-                    $iso = (string) array_key_first($dateColumns);
-                    $dayVal = $dailyByCode[$itemCode][$iso] ?? ($row['SelectedAmount'] ?? 0);
+                foreach ($numericColumns as $col) {
+                    $val = match ($col['kind']) {
+                        'day' => $singleDayMode
+                            ? ($dailyByCode[$itemCode][$col['iso']] ?? ($row['SelectedAmount'] ?? 0))
+                            : ($dailyByCode[$itemCode][$col['iso']] ?? 0),
+                        'selected' => $row['SelectedAmount'] ?? 0,
+                        'mtd' => $row['MtdAmount'] ?? 0,
+                        'ytd' => $row['YtdAmount'] ?? 0,
+                        default => 0,
+                    };
+
                     $tbody .= '<td class="num" data-pms-value-type="number" style="' . $tdBase . ' text-align: right; white-space: nowrap;">'
-                        . $this->formatNumeric($dayVal, $itemCode)
-                        . '</td>';
-                } elseif ($dateCount > 1) {
-                    foreach ($dateColumns as $iso => $label) {
-                        $dayVal = $dailyByCode[$itemCode][$iso] ?? 0;
-                        $tbody .= '<td class="num" data-pms-value-type="number" style="' . $tdBase . ' text-align: right; white-space: nowrap;">'
-                            . $this->formatNumeric($dayVal, $itemCode)
-                            . '</td>';
-                    }
-                    $tbody .= '<td class="num" data-pms-value-type="number" style="' . $tdBase . ' text-align: right; white-space: nowrap;">'
-                        . $this->formatNumeric($row['SelectedAmount'] ?? 0, $itemCode)
-                        . '</td>';
-                } else {
-                    $tbody .= '<td class="num" data-pms-value-type="number" style="' . $tdBase . ' text-align: right; white-space: nowrap;">'
-                        . $this->formatNumeric($row['SelectedAmount'] ?? 0, $itemCode)
+                        . $this->formatNumeric($val, $itemCode)
                         . '</td>';
                 }
 
-                $tbody .= '<td class="num" data-pms-value-type="number" style="' . $tdBase . ' text-align: right; white-space: nowrap;">'
-                    . $this->formatNumeric($row['MtdAmount'] ?? 0, $itemCode)
-                    . '</td>';
-                $tbody .= '<td class="num" data-pms-value-type="number" style="' . $tdBase . ' text-align: right; white-space: nowrap;">'
-                    . $this->formatNumeric($row['YtdAmount'] ?? 0, $itemCode)
-                    . '</td>';
                 $tbody .= '</tr>';
             }
         }
         $tbody .= '</tbody>';
 
-        return '<table class="mgmt-table" style="width: 100%; border-collapse: collapse; table-layout: ' . $tableLayout . '; font-family: Roboto, &quot;DejaVu Sans&quot;, sans-serif; font-size: 12px;">'
+        return '<table class="mgmt-table" style="width: 100%; border-collapse: collapse; table-layout: fixed; font-family: Roboto, &quot;DejaVu Sans&quot;, sans-serif; font-size: 12px;">'
             . $colgroup
             . $thead
             . $tbody

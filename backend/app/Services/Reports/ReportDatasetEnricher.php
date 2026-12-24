@@ -234,11 +234,17 @@ class ReportDatasetEnricher
 
         foreach ($rows as $row) {
             $nationality = trim((string) ($row['Nationality'] ?? '')) ?: 'Không xác định';
-            $pax = (int) ($row['TotalPax'] ?? 0);
-            if ($pax <= 0) {
-                $pax = (int) ($row['Adults'] ?? 0) + (int) ($row['Children'] ?? 0) + (int) ($row['ChildrenNK'] ?? 0);
+            $isDetailRow = ! empty($row['IsDetailRow'])
+                || (array_key_exists('DetailRoom', $row) && ! array_key_exists('IsBreakfast', $row) && ! array_key_exists('BookingCode', $row));
+            if ($isDetailRow) {
+                $pax = 1;
+            } else {
+                $pax = (int) ($row['TotalPax'] ?? 0);
                 if ($pax <= 0) {
-                    $pax = 1;
+                    $pax = (int) ($row['Adults'] ?? 0) + (int) ($row['Children'] ?? 0) + (int) ($row['ChildrenNK'] ?? 0);
+                    if ($pax <= 0) {
+                        $pax = 1;
+                    }
                 }
             }
             if (!isset($countries[$nationality])) {

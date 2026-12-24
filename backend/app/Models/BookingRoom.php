@@ -145,9 +145,13 @@ class BookingRoom extends Model
             $model->NumOfDays = $model->NumOfDays === null ? $model->ActutalNumOfDays : $model->NumOfDays;
 
             // Phòng chưa checkout luôn giữ lịch checkout dự kiến để tương thích legacy.
+            // Riêng phòng Day-Use đã nhập giờ đi thực tế (departure_time) thì giữ đúng giờ đó thay vì ép 12:00:00 (Q11).
             if (in_array((int) $model->status, [self::STATUS_BOOKED, self::STATUS_CHECKED_IN], true)) {
                 $model->CheckoutDate = $model->CheckoutDate ?: $model->departure_date;
-                $model->CheckoutTime = $model->CheckoutTime ?: \App\Support\StandardStayTimes::checkOut();
+                $defaultCheckoutTime = ($model->is_day_use && !empty($model->departure_time))
+                    ? $model->departure_time
+                    : \App\Support\StandardStayTimes::checkOut();
+                $model->CheckoutTime = $model->CheckoutTime ?: $defaultCheckoutTime;
             }
         });
 
@@ -183,10 +187,15 @@ class BookingRoom extends Model
                 $model->NumOfDays = $model->ActutalNumOfDays;
             }
 
-            if ($model->isDirty('departure_date')
-                && in_array((int) $model->status, [self::STATUS_BOOKED, self::STATUS_CHECKED_IN], true)) {
-                $model->CheckoutDate = $model->departure_date;
-                $model->CheckoutTime = \App\Support\StandardStayTimes::checkOut();
+            if (in_array((int) $model->status, [self::STATUS_BOOKED, self::STATUS_CHECKED_IN], true)) {
+                if ($model->isDirty('departure_date')) {
+                    $model->CheckoutDate = $model->departure_date;
+                    $model->CheckoutTime = ($model->is_day_use && !empty($model->departure_time))
+                        ? $model->departure_time
+                        : \App\Support\StandardStayTimes::checkOut();
+                } elseif ($model->is_day_use && ($model->isDirty('departure_time') || $model->isDirty('is_day_use')) && !empty($model->departure_time) && !$model->isDirty('CheckoutTime')) {
+                    $model->CheckoutTime = $model->departure_time;
+                }
             }
         });
 
@@ -227,6 +236,13 @@ class BookingRoom extends Model
                 }
             }
 
+            // Note 22/12: đổi ăn sáng của phòng thì khách đang ở / chờ đến trong phòng đổi theo (khách đã trả, đã chuyển giữ lịch sử).
+            if ($isActive && $model->wasChanged('breakfast')) {
+                $model->guests()
+                    ->whereIn('status', [BookingRoomGuest::STATUS_ACTIVE, BookingRoomGuest::STATUS_CHECKED_IN])
+                    ->update(['breakfast' => (bool) $model->breakfast]);
+            }
+
             if (!$isActive || (!$model->wasChanged('departure_date') && !$restoredToActive)) {
                 return;
             }
@@ -261,7 +277,10 @@ class BookingRoom extends Model
             }
             if (in_array((int) $model->status, [self::STATUS_BOOKED, self::STATUS_CHECKED_IN], true)) {
                 $model->CheckoutDate = $model->CheckoutDate ?: $model->departure_date;
-                $model->CheckoutTime = $model->CheckoutTime ?: \App\Support\StandardStayTimes::checkOut();
+                $defaultCheckoutTime = ($model->is_day_use && !empty($model->departure_time))
+                    ? $model->departure_time
+                    : \App\Support\StandardStayTimes::checkOut();
+                $model->CheckoutTime = $model->CheckoutTime ?: $defaultCheckoutTime;
             }
             // If the room is not checked in yet, actual_arrival_date always equals arrival_date
             if ($model->status === self::STATUS_BOOKED) {
@@ -572,124 +591,220 @@ class BookingRoom extends Model
      */
     public function moveToRoom($newRoomNumber, $systemDateStr, $currentUser, $reason = null)
     {
-        $systemDate = \Carbon\Carbon::parse($systemDateStr);
-        $moveTime = now()->format('H:i:s');
-        $originalArrivalDate = $this->actual_arrival_date?->toDateString() ?: $this->arrival_date->toDateString();
-        
-        $attributes = $this->getAttributes();
-        unset($attributes['id']);
-        unset($attributes['created_at']);
-        unset($attributes['updated_at']);
-        unset($attributes['deleted_at']);
-        
-        $attributes['room_number'] = $newRoomNumber;
-        $attributes['arrival_date'] = $systemDate->toDateString();
-        $originalDepartureDate = $this->departure_date->toDateString();
-        $segmentNights = max(0, $systemDate->diffInDays(\Carbon\Carbon::parse($originalDepartureDate), false));
-        $attributes['departure_date'] = $originalDepartureDate;
-        $attributes['ActutalNumOfDays'] = $segmentNights;
-        $attributes['NumOfDays'] = $segmentNights;
-        $attributes['actual_arrival_date'] = $this->actual_arrival_date 
-            ? $this->actual_arrival_date->toDateString() 
-            : $this->arrival_date->toDateString();
-        $attributes['status'] = self::STATUS_CHECKED_IN;
-        $attributes['check_in_user'] = $this->check_in_user ?? $currentUser;
-        $attributes['check_out_user'] = null;
-        $attributes['move_room'] = null;
-        $attributes['CheckoutDate'] = $this->departure_date->toDateString();
-        $attributes['CheckoutTime'] = \App\Support\StandardStayTimes::checkOut();
-        
-        // Tạo phòng mới
-        $newRoom = self::create($attributes);
-        if ($segmentNights === 0) {
-            // The legacy model hook normalizes active zero-length stays to one
-            // night. A move segment must retain the actual [D,D) interval.
-            $newRoom->forceFill([
-                'ActutalNumOfDays' => 0,
-                'NumOfDays' => 0,
-            ])->save();
-        }
-        
-        // Chuyển / Sao chép Khách lưu trú
-        foreach ($this->guests as $gPivot) {
-            \App\Models\BookingRoomGuest::create([
-                'booking_room_id' => $newRoom->id,
-                'guest_id' => $gPivot->guest_id,
-                'is_primary' => $gPivot->is_primary,
-                'status' => BookingRoomGuest::STATUS_CHECKED_IN,
-                'actual_arrival_date' => $systemDate->toDateString(),
-                'actual_arrival_time' => $moveTime,
-                'actual_checkout_date' => $gPivot->actual_checkout_date ?: $this->departure_date->toDateString(),
-                'actual_checkout_time' => \App\Support\StandardStayTimes::checkOut(),
-                'checkin_by' => $currentUser,
-                'breakfast' => $gPivot->breakfast,
-            ]);
-        }
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($newRoomNumber, $systemDateStr, $currentUser, $reason) {
+            if ((int) $this->status !== self::STATUS_CHECKED_IN) {
+                throw new \RuntimeException('Chỉ có thể chuyển phòng đang lưu trú (Checked In).');
+            }
 
-        foreach ($this->guests as $gPivot) {
-            $gPivot->update([
-                'status' => self::STATUS_MOVED,
-                'actual_arrival_date' => $gPivot->actual_arrival_date ?: $originalArrivalDate,
-                'actual_arrival_time' => $gPivot->actual_arrival_time ?: ($this->arrival_time ?: $moveTime),
-                'actual_checkout_date' => $systemDate->toDateString(),
-                'actual_checkout_time' => $moveTime,
-                'checkout_by' => $currentUser,
-            ]);
-        }
-        
-        // Chuyển Trẻ em / Em bé
-        foreach ($this->children as $child) {
-            BookingRoomChild::updateOrCreate(
-                ['booking_child_id' => $child->id, 'booking_room_id' => $this->id],
-                [
-                    'status' => self::STATUS_MOVED,
-                    'actual_checkout_date' => $systemDate->toDateString(),
-                    'actual_checkout_time' => $moveTime,
-                    'checkout_by' => $currentUser,
-                ]
-            );
-            BookingRoomChild::updateOrCreate(
-                ['booking_child_id' => $child->id, 'booking_room_id' => $newRoom->id],
-                [
+            $systemDate = \Carbon\Carbon::parse($systemDateStr)->startOfDay();
+            $moveTime = now()->format('H:i:s');
+            $originalArrivalDate = $this->actual_arrival_date?->toDateString() ?: $this->arrival_date->toDateString();
+            $excludedGuestStatuses = [
+                BookingRoomGuest::STATUS_CANCELLED,
+                BookingRoomGuest::STATUS_NOSHOW,
+                BookingRoomGuest::STATUS_MOVED,
+            ];
+            $inactiveChildStatuses = array_merge(BookingRoomGuest::LEFT_STATUSES, [BookingRoomGuest::STATUS_NOSHOW]);
+
+            $movableGuests = $this->guests()->whereNotIn('status', $excludedGuestStatuses)->get();
+            $stayingGuests = $movableGuests->filter(fn ($g) => (int) $g->status !== BookingRoomGuest::STATUS_CHECKED_OUT);
+            if ($movableGuests->isNotEmpty() && $stayingGuests->isEmpty()) {
+                throw new \RuntimeException('Không có khách đang ở để chuyển phòng.');
+            }
+            $movableGuestIds = $movableGuests->pluck('guest_id')->all();
+
+            $hasChildRecords = $this->children()->exists();
+            $activeChildren = $this->children()
+                ->whereNotIn('child_status', $inactiveChildStatuses)
+                ->get();
+
+            $attributes = $this->getAttributes();
+            unset($attributes['id']);
+            unset($attributes['created_at']);
+            unset($attributes['updated_at']);
+            unset($attributes['deleted_at']);
+
+            $attributes['room_number'] = $newRoomNumber;
+            $attributes['arrival_date'] = $systemDate->toDateString();
+            $originalDepartureDate = $this->departure_date->toDateString();
+            $segmentNights = max(0, $systemDate->diffInDays(\Carbon\Carbon::parse($originalDepartureDate), false));
+            $attributes['departure_date'] = $originalDepartureDate;
+            $attributes['ActutalNumOfDays'] = $segmentNights;
+            $attributes['NumOfDays'] = $segmentNights;
+            $attributes['adults'] = $stayingGuests->isNotEmpty()
+                ? $stayingGuests->count()
+                : max(1, (int) $this->adults);
+            if ($hasChildRecords) {
+                $attributes['babies'] = $activeChildren->where('age_group', 'baby')->count();
+                $attributes['children_qty'] = $activeChildren->count() - $attributes['babies'];
+            }
+            $attributes['actual_arrival_date'] = $this->actual_arrival_date
+                ? $this->actual_arrival_date->toDateString()
+                : $this->arrival_date->toDateString();
+            $attributes['status'] = self::STATUS_CHECKED_IN;
+            $attributes['check_in_user'] = $this->check_in_user ?: $currentUser;
+            $attributes['check_out_user'] = null;
+            $attributes['move_room'] = null;
+            $attributes['CheckoutDate'] = $this->departure_date->toDateString();
+            $attributes['CheckoutTime'] = ($this->is_day_use && !empty($this->departure_time))
+                ? $this->departure_time
+                : \App\Support\StandardStayTimes::checkOut();
+
+            // Tạo phòng mới
+            $newRoom = self::create($attributes);
+            if ($segmentNights === 0) {
+                // The legacy model hook normalizes active zero-length stays to one
+                // night. A move segment must retain the actual [D,D) interval.
+                $newRoom->forceFill([
+                    'ActutalNumOfDays' => 0,
+                    'NumOfDays' => 0,
+                ])->save();
+            }
+
+            // Chuyển / Sao chép Khách lưu trú (bỏ qua khách hủy/no-show/đã chuyển; giữ status=2 cho khách out sớm theo dòng 555)
+            $hasPrimaryStaying = $stayingGuests->contains(fn ($g) => (bool) $g->is_primary);
+            $assignedPrimary = false;
+            foreach ($movableGuests as $gPivot) {
+                if ((int) $gPivot->status === BookingRoomGuest::STATUS_CHECKED_OUT) {
+                    \App\Models\BookingRoomGuest::create([
+                        'booking_room_id' => $newRoom->id,
+                        'guest_id' => $gPivot->guest_id,
+                        'is_primary' => false,
+                        'status' => BookingRoomGuest::STATUS_CHECKED_OUT,
+                        'actual_arrival_date' => $gPivot->actual_arrival_date?->toDateString() ?: $originalArrivalDate,
+                        'actual_arrival_time' => $gPivot->actual_arrival_time ?: ($this->arrival_time ?: $moveTime),
+                        'actual_checkout_date' => $gPivot->actual_checkout_date?->toDateString() ?: $systemDate->toDateString(),
+                        'actual_checkout_time' => $gPivot->actual_checkout_time ?: $moveTime,
+                        'checkin_by' => $gPivot->checkin_by ?: $currentUser,
+                        'checkout_by' => $gPivot->checkout_by ?: $currentUser,
+                        'breakfast' => $gPivot->breakfast,
+                    ]);
+                    continue;
+                }
+
+                $isPrimaryForNew = $hasPrimaryStaying
+                    ? ((bool) $gPivot->is_primary && !$assignedPrimary)
+                    : !$assignedPrimary;
+                if ($isPrimaryForNew) {
+                    $assignedPrimary = true;
+                }
+
+                \App\Models\BookingRoomGuest::create([
+                    'booking_room_id' => $newRoom->id,
+                    'guest_id' => $gPivot->guest_id,
+                    'is_primary' => $isPrimaryForNew,
                     'status' => BookingRoomGuest::STATUS_CHECKED_IN,
                     'actual_arrival_date' => $systemDate->toDateString(),
                     'actual_arrival_time' => $moveTime,
                     'actual_checkout_date' => $this->departure_date->toDateString(),
                     'actual_checkout_time' => \App\Support\StandardStayTimes::checkOut(),
                     'checkin_by' => $currentUser,
-                    'checkout_by' => null,
-                ]
+                    'breakfast' => $gPivot->breakfast,
+                ]);
+            }
+
+            // Đánh dấu phòng cũ: khách out sớm (status=2) chuyển về 100 nhưng giữ nguyên mốc checkout gốc;
+            // khách đang ở chuyển về 100 theo thời điểm chuyển phòng; khách hủy/no-show giữ nguyên trạng thái.
+            foreach ($movableGuests as $gPivot) {
+                if ((int) $gPivot->status === BookingRoomGuest::STATUS_CHECKED_OUT) {
+                    $gPivot->update([
+                        'status' => self::STATUS_MOVED,
+                        'is_primary' => false,
+                    ]);
+                    continue;
+                }
+
+                $gPivot->update([
+                    'status' => self::STATUS_MOVED,
+                    'is_primary' => false,
+                    'actual_arrival_date' => $gPivot->actual_arrival_date ?: $originalArrivalDate,
+                    'actual_arrival_time' => $gPivot->actual_arrival_time ?: ($this->arrival_time ?: $moveTime),
+                    'actual_checkout_date' => $systemDate->toDateString(),
+                    'actual_checkout_time' => $moveTime,
+                    'checkout_by' => $currentUser,
+                ]);
+            }
+
+            // Chuyển Trẻ em / Em bé đang lưu trú (không phục sinh trẻ đã checkout/hủy/no-show/chuyển)
+            foreach ($activeChildren as $child) {
+                BookingRoomChild::updateOrCreate(
+                    ['booking_child_id' => $child->id, 'booking_room_id' => $this->id],
+                    [
+                        'status' => self::STATUS_MOVED,
+                        'actual_checkout_date' => $systemDate->toDateString(),
+                        'actual_checkout_time' => $moveTime,
+                        'checkout_by' => $currentUser,
+                    ]
+                );
+                BookingRoomChild::updateOrCreate(
+                    ['booking_child_id' => $child->id, 'booking_room_id' => $newRoom->id],
+                    [
+                        'status' => BookingRoomGuest::STATUS_CHECKED_IN,
+                        'actual_arrival_date' => $systemDate->toDateString(),
+                        'actual_arrival_time' => $moveTime,
+                        'actual_checkout_date' => $this->departure_date->toDateString(),
+                        'actual_checkout_time' => \App\Support\StandardStayTimes::checkOut(),
+                        'checkin_by' => $currentUser,
+                        'checkout_by' => null,
+                    ]
+                );
+                $child->update([
+                    'booking_room_id' => $newRoom->id,
+                    'child_status' => BookingRoomGuest::STATUS_CHECKED_IN,
+                ]);
+            }
+
+            // Chuyển các dịch vụ tương lai chưa post, bill tại phòng (giữ nguyên bill Master),
+            // khoản thanh toán/hóa đơn thanh toán (dòng 512) và yêu cầu đặc biệt sang phòng mới.
+            $moveService = app(\App\Services\BookingRoomMoveService::class);
+            $moveService->transferUnpostedServices(
+                $this,
+                $newRoom,
+                $systemDate->toDateString(),
+                $originalDepartureDate,
             );
-            $child->update([
-                'booking_room_id' => $newRoom->id,
-                'child_status' => BookingRoomGuest::STATUS_CHECKED_IN,
+            $moveService->activeRoomBillsQuery($this)->update(['RentalRoomId2' => $newRoom->id]);
+            $moveService->transferPayments($this, $newRoom, $movableGuestIds, true);
+            \App\Models\BookingRoomSpecialRequest::where('booking_room_id', $this->id)
+                ->update(['booking_room_id' => $newRoom->id]);
+
+            // Cập nhật thông tin phòng cũ (đã chuyển) theo số đêm của đoạn lưu trú hiện tại
+            $oldPhysicalRoomNumber = $this->room_number;
+            $actualDaysStayed = max(0, \Carbon\Carbon::parse($this->arrival_date->toDateString())->diffInDays($systemDate, false));
+            $this->update([
+                'departure_date' => $systemDate->toDateString(),
+                'ActutalNumOfDays' => $actualDaysStayed,
+                'NumOfDays' => $actualDaysStayed,
+                'departure_time' => $moveTime,
+                'status' => self::STATUS_MOVED,
+                'move_room' => $newRoom->id,
+                'CheckoutDate' => $systemDate->toDateString(),
+                'CheckoutTime' => $moveTime,
+                'reason' => $reason ?: $this->reason,
+                'note' => trim(($this->note ? $this->note . ' | ' : '') . "Đã chuyển sang phòng {$newRoomNumber}" . ($reason ? ": {$reason}" : '')),
+                'check_out_user' => $currentUser,
             ]);
-        }
-        
-        // Chuyển các dịch vụ trong tương lai (từ ngày hệ thống trở đi) sang phòng mới
-        app(\App\Services\BookingRoomMoveService::class)->transferUnpostedServices(
-            $this,
-            $newRoom,
-            $systemDate->toDateString(),
-            $originalDepartureDate,
-        );
-        
-        // Cập nhật thông tin phòng cũ (đã chuyển)
-        $actualDaysStayed = max(0, \Carbon\Carbon::parse($originalArrivalDate)->diffInDays($systemDate));
-        $this->update([
-            'departure_date' => $systemDate->toDateString(),
-            'ActutalNumOfDays' => $actualDaysStayed,
-            'NumOfDays' => $actualDaysStayed,
-            'departure_time' => $moveTime,
-            'status' => self::STATUS_MOVED,
-            'move_room' => $newRoom->id,
-            'CheckoutDate' => $systemDate->toDateString(),
-            'CheckoutTime' => $moveTime,
-            'reason' => $reason ?: $this->reason,
-            'note' => trim(($this->note ? $this->note . ' | ' : '') . "Đã chuyển sang phòng {$newRoomNumber}" . ($reason ? ": {$reason}" : '')),
-            'check_out_user' => $currentUser,
-        ]);
-        
-        return $newRoom;
+
+            // Cập nhật phòng vật lý cũ sang Trống dơ nếu không còn lượt lưu trú khác đang ở tại buồng đó.
+            if (!empty($oldPhysicalRoomNumber)) {
+                $stillOccupied = self::stayOnly()
+                    ->where('room_number', $oldPhysicalRoomNumber)
+                    ->where('status', self::STATUS_CHECKED_IN)
+                    ->where('id', '!=', $this->id)
+                    ->exists();
+                if (!$stillOccupied) {
+                    Room::where('room_number', $oldPhysicalRoomNumber)->update(['room_status_code' => 'vacant_dirty']);
+                }
+            }
+
+            if ($movableGuestIds) {
+                app(\App\Services\GuestStatusSyncService::class)->syncForGuestIds($movableGuestIds);
+            }
+            if ($this->booking_id) {
+                app(\App\Services\BookingStatusSyncService::class)->sync($this->booking_id);
+            }
+
+            return $newRoom;
+        });
     }
 }

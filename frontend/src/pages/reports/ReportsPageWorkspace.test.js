@@ -37,9 +37,10 @@ const workspace = (id = 50, code = 'REVENUE_ARMY', rows = [{ Amount: 123 }]) => 
   }],
 })
 
-const harness = ({ cached = { [armyKey]: workspace() }, query = { report: 'REVENUE_ARMY' }, hydration } = {}) => {
-  const mounted = [], unmounted = [], requests = [], writes = [], toasts = [], replacements = []
+const harness = ({ cached = { [armyKey]: workspace() }, query = { report: 'REVENUE_ARMY' }, path = '/reports', hydration, canOpen = () => true, settings = {}, onGet, onPost } = {}) => {
+  const mounted = [], unmounted = [], activated = [], deactivated = [], requests = [], postCalls = [], getCalls = [], writes = [], toasts = [], replacements = [], pushes = [], openedUrls = [], settingUpdates = []
   const persisted = clone(cached)
+  const localStore = new Map()
   const listeners = new Map(), timers = new Map()
   let clock = 0, timerId = 0
   const window = {
@@ -47,18 +48,39 @@ const harness = ({ cached = { [armyKey]: workspace() }, query = { report: 'REVEN
     clearTimeout(id) { timers.delete(id) },
     addEventListener(name, fn) { listeners.set(name, fn) },
     removeEventListener(name, fn) { if (listeners.get(name) === fn) listeners.delete(name) },
+    open(href) { openedUrls.push(href) },
   }
   const auth = reactive({
     user: { id: 5 }, activeBranch: { id: 8 }, systemDate: '2026-08-31',
-    permissions: ['mgmt.report.view'], isSuperAdmin: false, setSystemDate() {},
+    permissions: ['mgmt.report.view'], isSuperAdmin: false, settings: reactive({ ...settings }),
+    setSystemDate() {},
+    updateUserSettings: async (patch) => { settingUpdates.push(clone(patch)); Object.assign(auth.settings, patch) },
   })
-  const route = reactive({ path: '/reports', query: { ...query } })
+  const route = reactive({ path, query: { ...query } })
+  const resolveModulePath = (p) => {
+    const value = String(p || '')
+    if (value.startsWith('/frontdesk')) return '/frontdesk'
+    if (value.startsWith('/housekeeping')) return '/housekeeping'
+    if (value.startsWith('/reports')) return '/reports'
+    return '/reservation'
+  }
   const environment = {
     computed, reactive, ref, watch, window,
-    localStorage: { getItem: () => null },
+    localStorage: {
+      getItem: k => localStore.has(k) ? localStore.get(k) : null,
+      setItem: (k, v) => localStore.set(k, String(v)),
+    },
     onMounted: fn => mounted.push(fn), onBeforeUnmount: fn => unmounted.push(fn),
+    onActivated: fn => activated.push(fn), onDeactivated: fn => deactivated.push(fn),
+    resolveModulePath,
+    frontdeskModulePath: (p) => resolveModulePath(p) === '/reports' ? '/reports' : '/frontdesk',
+    canOpenScreen: (a, p, q) => canOpen(a, p, q),
     useAuthStore: () => auth, useRoute: () => route,
-    useRouter: () => ({ replace: value => { replacements.push(clone(value)); Object.assign(route, value) } }),
+    useRouter: () => ({
+      replace: value => { replacements.push(clone(value)); Object.assign(route, value) },
+      push: value => { pushes.push(clone(value)); Object.assign(route, value) },
+      resolve: value => ({ href: `${value.path}?${new URLSearchParams(value.query || {}).toString()}` }),
+    }),
     useUiStore: () => ({ showToast: (...args) => toasts.push(args) }),
     useReportStore: () => ({
       hydratePmsWorkspaces: async () => { if (hydration) await hydration.promise },
@@ -67,21 +89,33 @@ const harness = ({ cached = { [armyKey]: workspace() }, query = { report: 'REVEN
     }),
     http: {
       get(url) {
+        getCalls.push(url)
         if (url === '/system-date') return Promise.resolve({ data: { data: { system_date: '2026-08-31' } } })
+        if (onGet) {
+          const handled = onGet(url)
+          if (handled !== undefined) return handled
+        }
         assert.equal(url, '/report-definitions', 'restoring workspace must not execute a report or query another endpoint')
         const pending = deferred()
         requests.push({ ...pending, branch: auth.activeBranch.id, user: auth.user.id })
         return pending.promise
       },
-      post() { assert.fail('workspace restoration must not call execute/render/export') },
+      post(url, payload) {
+        postCalls.push({ url, payload: clone(payload) })
+        if (onPost) return onPost(url, payload)
+        assert.fail('workspace restoration must not call execute/render/export')
+      },
     },
   }
   const scope = effectScope()
   const page = scope.run(() => new Function(...Object.keys(environment), `${setup}\nreturn {
     openTabs, activeTabId, reports, loading, snapshotMatchesReport, createReportTab,
-    saveWorkspace, flushWorkspaceSave, loadReports, closeTab, isParameterDisabled,
-    dropdownSearch, dropdownKey, isSearchableSelect, filteredParameterOptions,
+    defaultParametersForReport, saveWorkspace, flushWorkspaceSave, loadReports, closeTab,
+    selectTab, handleTemplateSaved,
+    isParameterDisabled, dropdownSearch, dropdownKey, isSearchableSelect, filteredParameterOptions,
     multiSelectAllValues, clearMultiSelect, clearSelectValue, selectedSelectLabel,
+    sidebarCollapsed, toggleSidebarCollapsed, openBookingFromReport, handleViewerStateUpdate,
+    isSalespersonInteractiveTab,
   }`)(...Object.values(environment)))
   const settle = async () => { await Promise.resolve(); await nextTick(); await Promise.resolve(); await nextTick() }
   const mount = () => Promise.all(mounted.map(fn => fn()))
@@ -99,7 +133,7 @@ const harness = ({ cached = { [armyKey]: workspace() }, query = { report: 'REVEN
     requests[index].resolve({ data: { data: reports } }); await settle()
   }
   const unmount = () => { unmounted.forEach(fn => fn()); scope.stop() }
-  return { page, auth, route, persisted, requests, writes, toasts, replacements, window, listeners, settle, mount, advance, answer, unmount }
+  return { page, auth, route, persisted, requests, postCalls, getCalls, writes, toasts, replacements, pushes, openedUrls, settingUpdates, window, listeners, settle, mount, advance, answer, unmount }
 }
 
 test('pagehide before hydration or during initial catalogue load preserves cached workspace', async t => {
@@ -290,4 +324,233 @@ test('searchable select and universal multi-select filter, select all, and clear
   tab.parameters.p_services = h.page.multiSelectAllValues(tab, serviceParam)
   h.page.clearMultiSelect(tab, serviceParam)
   assert.deepEqual(tab.parameters.p_services, [])
+})
+
+test('openBookingFromReport routes in same tab preserving active module, checks permissions, and supports Ctrl+dblclick new tab', t => {
+  // 1. /reports stays in /reports
+  const hReports = harness({ path: '/reports' }); t.after(hReports.unmount)
+  hReports.page.openBookingFromReport({ bookingCode: 'BK100', target: 'checkout', roomId: 'R101' })
+  assert.equal(hReports.openedUrls.length, 0)
+  assert.equal(hReports.pushes.length, 1)
+  assert.equal(hReports.pushes[0].path, '/reports')
+  assert.equal(hReports.pushes[0].query.tab, 'checkout')
+  assert.equal(hReports.pushes[0].query.bookingCode, 'BK100')
+  assert.equal(hReports.pushes[0].query.roomId, 'R101')
+
+  // 2. /reservation keeps checkout in /reservation (Sale read-only mode)
+  const hRes = harness({ path: '/reservation', query: { tab: 'reports' } }); t.after(hRes.unmount)
+  hRes.page.openBookingFromReport({ bookingCode: 'BK200', target: 'checkout', roomId: 'R202' })
+  assert.equal(hRes.pushes[0].path, '/reservation')
+  assert.equal(hRes.pushes[0].query.tab, 'checkout')
+
+  // 3. /frontdesk keeps booking in /frontdesk
+  const hFd = harness({ path: '/frontdesk', query: { tab: 'reports' } }); t.after(hFd.unmount)
+  hFd.page.openBookingFromReport({ bookingCode: 'BK300', target: 'booking' })
+  assert.equal(hFd.pushes[0].path, '/frontdesk')
+  assert.equal(hFd.pushes[0].query.tab, 'create-res')
+
+  // 4. /housekeeping falls back to /frontdesk if permitted, otherwise shows warning toast
+  const hHkAllowed = harness({ path: '/housekeeping', query: { tab: 'reports' } }); t.after(hHkAllowed.unmount)
+  hHkAllowed.page.openBookingFromReport({ bookingCode: 'BK400', target: 'checkout', roomId: 'R404' })
+  assert.equal(hHkAllowed.pushes[0].path, '/frontdesk')
+  assert.equal(hHkAllowed.pushes[0].query.tab, 'checkout')
+
+  const hHkDenied = harness({ path: '/housekeeping', query: { tab: 'reports' }, canOpen: () => false }); t.after(hHkDenied.unmount)
+  hHkDenied.page.openBookingFromReport({ bookingCode: 'BK401', target: 'checkout', roomId: 'R405' })
+  assert.equal(hHkDenied.pushes.length, 0)
+  assert.equal(hHkDenied.toasts.length, 1)
+
+  // 5. Ctrl/Cmd + dblclick explicitly opens new tab
+  hReports.page.openBookingFromReport({ bookingCode: 'BK500', target: 'checkout', roomId: 'R500', openInNewTab: true })
+  assert.equal(hReports.openedUrls.length, 1)
+  assert.match(hReports.openedUrls[0], /tab=checkout/)
+})
+
+test('toggleSidebarCollapsed persists per-user setting and defaultParametersForReport honors template non-date defaults', async t => {
+  const h = harness({ settings: { report_sidebar_collapsed: false } }); t.after(h.unmount)
+  assert.equal(h.page.sidebarCollapsed.value, false)
+  h.page.toggleSidebarCollapsed()
+  assert.equal(h.page.sidebarCollapsed.value, true)
+  await h.advance(350)
+  assert.equal(h.settingUpdates.length, 1)
+  assert.equal(h.settingUpdates[0].report_sidebar_collapsed, true)
+
+  const rep = {
+    ...report(63, 'SERVICE_REVENUE_DETAIL'),
+    parameter_ui_schema: [
+      { name: 'p_from_date', control: 'date-range', range_end_parameter: 'p_to_date', default: '$today' },
+      { name: 'p_to_date', control: 'hidden', default: '$today' },
+      { name: 'p_view_free', control: 'checkbox', default: true },
+    ],
+    templates: [{ id: 66, is_default: true, parameter_defaults: { p_from_date: '2025-01-01', p_view_free: false } }],
+  }
+  const defaults = h.page.defaultParametersForReport(rep, 66)
+  // Date keeps $today (systemDate), non-date parameter honors template.parameter_defaults
+  assert.equal(defaults.p_from_date, '2026-08-31')
+  assert.equal(defaults.p_view_free, false)
+
+  // Per-tab viewerState preservation
+  const tab = h.page.createReportTab(rep)
+  h.page.handleViewerStateUpdate(tab, { scrollTop: 420, scrollLeft: 12, currentPage: 3, viewMode: 'single' })
+  assert.deepEqual(tab.viewerState, { scrollTop: 420, scrollLeft: 12, currentPage: 3, viewMode: 'single' })
+})
+
+test('ENGINE-10: switching report tabs does not spuriously re-render selectedTemplateId, while changing template on active tab does', async t => {
+  const repA = {
+    ...report(50, 'REPORT_A'),
+    templates: [{ id: 10, is_default: true }, { id: 11, is_default: false }],
+  }
+  const repB = {
+    ...report(60, 'REPORT_B'),
+    templates: [{ id: 20, is_default: true }],
+  }
+  const cached = {
+    [armyKey]: {
+      activeTabId: 50,
+      openTabs: [
+        { ...workspace(50, 'REPORT_A').openTabs[0], selectedTemplateId: 10, templateSelections: { REPORT_A: 10 } },
+        { ...workspace(60, 'REPORT_B').openTabs[0], selectedTemplateId: 20, templateSelections: { REPORT_B: 20 } },
+      ],
+    },
+  }
+  const h = harness({
+    cached,
+    query: { report: 'REPORT_A' },
+    onPost: (url) => Promise.resolve({ data: { html: `<p>rendered ${url}</p>`, template: { id: 11 } } }),
+  })
+  t.after(h.unmount)
+
+  const mounting = h.mount(); await h.settle(); await h.answer(0, [repA, repB]); await mounting
+  assert.equal(h.postCalls.length, 0)
+
+  // Switch Tab A (template 10) -> Tab B (template 20) -> Tab A (template 10): ZERO /render calls!
+  h.page.selectTab(60); await h.settle()
+  h.page.selectTab(50); await h.settle()
+  assert.equal(h.postCalls.length, 0, 'tab switching must never trigger changeTemplateForTab')
+
+  // Explicitly changing template on active Tab A (10 -> 11) DOES call /render once
+  h.page.openTabs.value[0].selectedTemplateId = 11
+  await h.settle()
+  assert.equal(h.postCalls.length, 1)
+  assert.equal(h.postCalls[0].url, '/report-definitions/50/render')
+  assert.equal(h.postCalls[0].payload.template_id, 11)
+})
+
+test('ENGINE-10: toggling p_show_room_details on EXPECTED_BREAKFAST runs execute without racing render', async t => {
+  const breakfastReport = {
+    id: 70,
+    code: 'EXPECTED_BREAKFAST',
+    name: 'Expected Breakfast',
+    parameter_ui_schema: [
+      { name: 'p_show_room_details', control: 'checkbox', default: false },
+    ],
+    report_data_source: { parameter_schema: [{ name: 'p_show_room_details' }] },
+    templates: [
+      { id: 701, name: 'Tổng hợp', report: 'EXPECTED_BREAKFAST_SUMMARY', is_default: true },
+      { id: 702, name: 'Chi tiết', report: 'EXPECTED_BREAKFAST_DETAIL', is_default: false },
+    ],
+  }
+  const cached = {
+    [armyKey]: {
+      activeTabId: 70,
+      openTabs: [{
+        reportId: 70,
+        code: 'EXPECTED_BREAKFAST',
+        parameters: { p_show_room_details: false },
+        parameterOptions: {},
+        selectedTemplateId: 701,
+        templateSelections: { EXPECTED_BREAKFAST: 701 },
+        dataset: { fields: [{ name: 'Room' }], rows: [{ Room: '101' }], summary: { row_count: 1 } },
+        renderedHtml: '<p>summary</p>',
+        executionReportCode: 'EXPECTED_BREAKFAST',
+      }],
+    },
+  }
+  const h = harness({
+    cached,
+    query: { report: 'EXPECTED_BREAKFAST' },
+    onPost: (url) => Promise.resolve({
+      data: {
+        data: { fields: [{ name: 'Room' }], rows: [{ Room: '101' }], summary: { row_count: 1 } },
+        html: `<p>ok ${url}</p>`,
+        template: { id: 702 },
+      },
+    }),
+  })
+  t.after(h.unmount)
+
+  const mounting = h.mount(); await h.settle(); await h.answer(0, [breakfastReport]); await mounting
+  h.page.openTabs.value[0].parameters.p_show_room_details = true
+  await h.settle()
+
+  assert.equal(h.page.openTabs.value[0].selectedTemplateId, 702)
+  assert.deepEqual(
+    h.postCalls.map(c => c.url),
+    ['/report-definitions/70/execute'],
+    'must execute once without firing a racing /render call',
+  )
+})
+
+test('ENGINE-10: handleTemplateSaved refreshes and re-renders linked report tabs cleanly', async t => {
+  const mainReport = {
+    id: 80,
+    code: 'MAIN_RPT',
+    name: 'Main Report',
+    parameter_ui_schema: [
+      { name: 'p_detail', control: 'checkbox', ui_only: true, view_mode: true, linked_report_code: 'LINKED_RPT', default: false },
+    ],
+    templates: [{ id: 801, name: 'Main Tpl', is_default: true }],
+  }
+  const linkedReport = {
+    id: 81,
+    code: 'LINKED_RPT',
+    name: 'Linked Report',
+    parameter_ui_schema: [],
+    templates: [{ id: 811, name: 'Linked Tpl', is_default: true }],
+  }
+  const refreshedLinked = {
+    ...linkedReport,
+    templates: [{ id: 811, name: 'Linked Tpl Updated', page_orientation: 'landscape', is_default: true }],
+  }
+  const cached = {
+    [armyKey]: {
+      activeTabId: 80,
+      openTabs: [{
+        reportId: 80,
+        code: 'MAIN_RPT',
+        parameters: { p_detail: true },
+        parameterOptions: {},
+        selectedTemplateId: 811,
+        templateSelections: { MAIN_RPT: 801, LINKED_RPT: 811 },
+        dataset: { fields: [{ name: 'Amount' }], rows: [{ Amount: 99 }] },
+        renderedHtml: '<p>old linked</p>',
+        executionReportCode: 'LINKED_RPT',
+      }],
+    },
+  }
+  const h = harness({
+    cached,
+    query: { report: 'MAIN_RPT' },
+    onGet: (url) => {
+      if (url === '/report-definitions/81') return Promise.resolve({ data: { data: refreshedLinked } })
+      return undefined
+    },
+    onPost: () => Promise.resolve({
+      data: { html: '<p>fresh linked</p>', template: refreshedLinked.templates[0] },
+    }),
+  })
+  t.after(h.unmount)
+
+  const mounting = h.mount(); await h.settle(); await h.answer(0, [mainReport, linkedReport]); await mounting
+  await h.page.handleTemplateSaved({ detail: { templateId: 811 } })
+  await h.settle()
+
+  assert.ok(h.getCalls.includes('/report-definitions/81'), 'linked report definition must be refreshed')
+  assert.equal(h.postCalls.length, 1)
+  assert.equal(h.postCalls[0].url, '/report-definitions/81/render')
+  assert.equal(h.page.openTabs.value[0].renderedHtml, '<p>fresh linked</p>')
+  assert.equal(
+    h.page.reports.value.find(r => r.id === 81).templates[0].page_orientation,
+    'landscape',
+  )
 })

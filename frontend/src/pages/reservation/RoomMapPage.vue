@@ -73,8 +73,8 @@ const routeTab = () => {
   return tab || 'room-map'
 }
 const currentTab = ref(routeTab())
-// Dòng 404: các tab giữ lại khi chuyển tab (KeepAlive), quay lại không tải lại
-const KEPT_TABS = { history: ActivityLogTab, search: GeneralSearchPage, 'lock-room': LockRoomPage }
+// Dòng 404 & R581: các tab giữ lại khi chuyển tab (KeepAlive), quay lại không tải lại
+const KEPT_TABS = { history: ActivityLogTab, search: GeneralSearchPage, 'lock-room': LockRoomPage, reports: ReportsPage }
 const keptTabComponent = computed(() => KEPT_TABS[currentTab.value] || null)
 watch(() => [route.path, routeTab()], ([path, tab]) => {
   if (isRoomMapRouteOwned(ownerModulePath, path, tab)) currentTab.value = tab
@@ -3359,9 +3359,9 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
             <!-- Left/Center content container -->
             <div class="flex-1 min-w-0 overflow-hidden bg-white flex flex-col gap-4">
 
-              <!-- Dòng 404: Lịch sử thao tác, Tìm kiếm chung, Khóa phòng được giữ lại khi chuyển tab: quay lại không tải lại, giữ bộ lọc và vị trí cuộn -->
+              <!-- Dòng 404 & R581: Lịch sử thao tác, Tìm kiếm chung, Khóa phòng, Báo cáo được giữ lại khi chuyển tab: quay lại không tải lại, giữ bộ lọc và vị trí cuộn -->
               <div v-show="keptTabComponent" class="h-full overflow-hidden">
-                <KeepAlive :include="['ActivityLogTab', 'GeneralSearchPage', 'LockRoomPage']">
+                <KeepAlive :include="['ActivityLogTab', 'GeneralSearchPage', 'LockRoomPage', 'ReportsPage']" :max="4">
                   <component :is="keptTabComponent" v-if="keptTabComponent" :key="currentTab" />
                 </KeepAlive>
               </div>
@@ -3765,11 +3765,6 @@ const uniqueRegistrationStatuses = computed(() => [...new Set(roomStore.rooms.ma
                     </tr>
                   </tbody>
                 </table>
-              </div>
-
-              <!-- Tab Reports: Báo Cáo -->
-              <div v-else-if="currentTab === 'reports'" class="h-full overflow-hidden bg-white">
-                <ReportsPage />
               </div>
 
               <!-- THE DEFAULT ROOM MAP VIEW -->

@@ -146,20 +146,20 @@ return new class
     private function columns(): array
     {
         return [
-            ['header' => 'STT', 'value' => 'row.STT', 'width' => '4%', 'align' => 'center'],
-            ['header' => 'Mã ĐK', 'value' => 'row.BookingCode', 'width' => '8%'],
-            ['header' => 'Tên Khách', 'value' => 'row.Guest', 'width' => '14%'],
-            ['header' => 'Ngày Đến', 'value' => 'row.ArrivalDate', 'width' => '9%', 'align' => 'center'],
-            ['header' => 'Phòng', 'value' => 'row.Room', 'width' => '6%', 'align' => 'center'],
-            ['header' => 'Loại Phòng', 'value' => 'row.RoomType', 'width' => '11%', 'align' => 'center'],
-            ['header' => 'Giá Phòng', 'value' => 'row.Rate', 'format' => 'number', 'width' => '8%', 'align' => 'right'],
-            ['header' => 'Ngày Chuyển', 'value' => 'row.ArrivalDate1', 'width' => '9%', 'align' => 'center'],
-            ['header' => 'Phòng Chuyển', 'value' => 'row.Room1', 'width' => '7%', 'align' => 'center'],
-            ['header' => 'BK Chuyển', 'value' => 'row.BookingCode1', 'width' => '8%', 'align' => 'center'],
-            ['header' => 'Loại Phòng', 'value' => 'row.RoomType1', 'width' => '11%', 'align' => 'center'],
-            ['header' => 'Giá Phòng', 'value' => 'row.Rate1', 'format' => 'number', 'width' => '8%', 'align' => 'right'],
-            ['header' => 'Người Dùng', 'value' => 'row.Username', 'width' => '8%'],
-            ['header' => 'Lý Do', 'value' => 'row.Reason', 'width' => '9%'],
+            ['header' => 'STT', 'value' => 'row.STT', 'width' => '3.5%', 'align' => 'center'],
+            ['header' => 'Mã ĐK', 'value' => 'row.BookingCode', 'width' => '6.5%'],
+            ['header' => 'Tên Khách', 'value' => 'row.Guest', 'width' => '11%'],
+            ['header' => 'Ngày Đến', 'value' => 'row.ArrivalDate', 'width' => '7%', 'align' => 'center'],
+            ['header' => 'Phòng', 'value' => 'row.Room', 'width' => '5%', 'align' => 'center'],
+            ['header' => 'Loại Phòng', 'value' => 'row.RoomType', 'width' => '6.5%', 'align' => 'center'],
+            ['header' => 'Giá Phòng', 'value' => 'row.Rate', 'format' => 'number', 'width' => '7.5%', 'align' => 'right'],
+            ['header' => 'Ngày Chuyển', 'value' => 'row.ArrivalDate1', 'width' => '7%', 'align' => 'center'],
+            ['header' => 'Phòng Chuyển', 'value' => 'row.Room1', 'width' => '5.5%', 'align' => 'center'],
+            ['header' => 'BK Chuyển', 'value' => 'row.BookingCode1', 'width' => '6.5%', 'align' => 'center'],
+            ['header' => 'Loại Phòng', 'value' => 'row.RoomType1', 'width' => '6.5%', 'align' => 'center'],
+            ['header' => 'Giá Phòng', 'value' => 'row.Rate1', 'format' => 'number', 'width' => '7.5%', 'align' => 'right'],
+            ['header' => 'Người Dùng', 'value' => 'row.Username', 'width' => '7%'],
+            ['header' => 'Lý Do', 'value' => 'row.Reason', 'width' => '13%'],
         ];
     }
 
@@ -201,6 +201,7 @@ return new class
 </div>
 <div class="report-detail-band">
 <table class="room-moves-table">
+<colgroup><col style="width:3.5%"><col style="width:6.5%"><col style="width:11%"><col style="width:7%"><col style="width:5%"><col style="width:6.5%"><col style="width:7.5%"><col style="width:7%"><col style="width:5.5%"><col style="width:6.5%"><col style="width:6.5%"><col style="width:7.5%"><col style="width:7%"><col style="width:13%"></colgroup>
 <thead><tr><th>STT</th><th>Mã ĐK</th><th>Tên Khách</th><th>Ngày Đến</th><th>Phòng</th><th>Loại Phòng</th><th>Giá Phòng</th><th>Ngày Chuyển</th><th>Phòng Chuyển</th><th>BK Chuyển</th><th>Loại Phòng</th><th>Giá Phòng</th><th>Người Dùng</th><th>Lý Do</th></tr></thead>
 <tbody><tr class="pms-detail-row" data-source="rows"><td data-pms-value-type="number" data-pms-xl-mig="015500">{{row.STT}}</td><td data-pms-value-type="string" data-pms-xl-mig="015500">{{row.BookingCode}}</td><td data-pms-value-type="string" data-pms-xl-mig="015500">{{row.Guest}}</td><td data-pms-value-type="string" data-pms-xl-mig="015500">{{row.ArrivalDate}}</td><td data-pms-value-type="string" data-pms-xl-mig="015500">{{row.Room}}</td><td data-pms-value-type="string" data-pms-xl-mig="015500">{{row.RoomType}}</td><td data-pms-value-type="number" data-pms-xl-mig="015500">{{row.Rate|number}}</td><td data-pms-value-type="string" data-pms-xl-mig="015500">{{row.ArrivalDate1}}</td><td data-pms-value-type="string" data-pms-xl-mig="015500">{{row.Room1}}</td><td data-pms-value-type="string" data-pms-xl-mig="015500">{{row.BookingCode1}}</td><td data-pms-value-type="string" data-pms-xl-mig="015500">{{row.RoomType1}}</td><td data-pms-value-type="number" data-pms-xl-mig="015500">{{row.Rate1|number}}</td><td data-pms-value-type="string" data-pms-xl-mig="015500">{{row.Username}}</td><td data-pms-value-type="string" data-pms-xl-mig="015500">{{row.Reason}}</td></tr></tbody>
 <tfoot><tr class="pms-custom-row report-total-row"><td colspan="4" class="total-label" style="text-align:right;font-weight:bold;background:#f8fafc">Tổng số lượt chuyển:</td><td class="total-value" style="text-align:center;font-weight:bold;background:#f8fafc" data-pms-value-type="number" data-pms-xl-mig="015500">{{aggregate.rows.count}}</td><td colspan="9" style="background:#f8fafc"></td></tr></tfoot>

@@ -212,23 +212,130 @@ class BookingRoomMoveService
     }
 
     /**
-     * Dòng 512: khoản thanh toán/cọc và hóa đơn thanh toán đi theo folio sang phòng mới,
-     * giống bill dịch vụ. Chuyển cả phòng (hoặc khách chính) thì mang hết khoản của phòng;
-     * chuyển khách phụ thì chỉ mang khoản của khách đó. Khoản ở master (không gắn phòng) giữ nguyên.
+     * Query active (Edit=0) ServiceBill rows currently owned by a room folio.
+     * Excludes bills currently on Master (blank RentalRoomId2 with non-blank RegisterID2)
+     * and bills already transferred to another room.
+     * Note: RegisterID2 is BIGINT UNSIGNED, so never compare it to '' under MariaDB/MySQL strict mode.
      */
-    public function transferPayments(BookingRoom $source, BookingRoom $target, array $movedGuestIds, bool $moveAll): void
+    public function activeRoomBillsQuery(BookingRoom $source)
     {
+        $isBlankString = fn ($query, string $column) => $query->where(
+            fn ($blank) => $blank->whereNull($column)->orWhere($column, '')->orWhere($column, '0')
+        );
+        $isBlankInt = fn ($query, string $column) => $query->where(
+            fn ($blank) => $blank->whereNull($column)->orWhere($column, 0)
+        );
+
+        return ServiceBill::query()
+            ->where('Edit', 0)
+            ->where(function ($query) use ($source, $isBlankString, $isBlankInt) {
+                $query->where('RentalRoomId2', (string) $source->id)
+                    ->orWhere(function ($legacy) use ($source, $isBlankString, $isBlankInt) {
+                        $legacy->where('RentalRoomId1', (string) $source->id);
+                        $isBlankString($legacy, 'RentalRoomId2');
+                        $isBlankInt($legacy, 'RegisterID2');
+                    });
+            });
+    }
+
+    /**
+     * Dòng 512: khoản thanh toán/cọc và hóa đơn thanh toán đi theo folio sang phòng mới,
+     * giống bill dịch vụ. Chuyển cả phòng (hoặc khách chính ở chế độ gộp) thì mang hết khoản của phòng;
+     * chuyển khách lẻ thì chỉ mang khoản của khách đó (kèm khoản chưa gán khách nếu chuyển khách chính ở chế độ phòng trống).
+     * Khoản ở master (không gắn phòng) giữ nguyên. Khi gộp khác booking, đồng bộ booking_id và bookings.payment_value ở cả hai booking.
+     */
+    public function transferPayments(
+        BookingRoom $source,
+        BookingRoom $target,
+        array $movedGuestIds,
+        bool $moveAll,
+        bool $includeUnassignedGuest = false,
+        ?string $fallbackGuestId = null,
+    ): void {
+        $movedGuestIdStrings = array_map('strval', $movedGuestIds);
         $scope = fn ($query) => $query->where('booking_room_id', $source->id)
-            ->when(! $moveAll, fn ($q) => $q->whereIn('guest_id', $movedGuestIds));
+            ->when(! $moveAll, function ($q) use ($movedGuestIdStrings, $includeUnassignedGuest) {
+                if ($includeUnassignedGuest) {
+                    $q->where(function ($inner) use ($movedGuestIdStrings) {
+                        if ($movedGuestIdStrings) {
+                            $inner->whereIn('guest_id', $movedGuestIdStrings)
+                                ->orWhereNull('guest_id')
+                                ->orWhere('guest_id', '');
+                        } else {
+                            $inner->whereNull('guest_id')->orWhere('guest_id', '');
+                        }
+                    });
+                } else {
+                    $q->whereIn('guest_id', $movedGuestIdStrings);
+                }
+            });
 
-        Payment::query()->where($scope)->update(['booking_room_id' => $target->id]);
+        $isCrossBooking = (string) $source->booking_id !== (string) $target->booking_id;
+        $shouldRemapGuest = $moveAll && $fallbackGuestId !== null && $fallbackGuestId !== '';
 
-        SalesInvoice::query()->where($scope)->get()->each(function (SalesInvoice $invoice) use ($target): void {
-            $invoice->forceFill([
-                'booking_room_id' => $target->id,
-                'guest_room_id' => $invoice->guest_id ? $target->id . $invoice->guest_id : $target->id,
-                'room' => 'R:' . $target->room_number,
-            ])->save();
-        });
+        $paymentsToMove = Payment::query()
+            ->where($scope)
+            ->where(fn ($q) => $q->whereNull('edit_flag')->orWhere('edit_flag', 0))
+            ->get();
+
+        foreach ($paymentsToMove as $payment) {
+            $attrs = ['booking_room_id' => $target->id];
+            if ($isCrossBooking) {
+                $attrs['booking_id'] = $target->booking_id;
+            }
+            if ($shouldRemapGuest && !empty($payment->guest_id) && !in_array((string) $payment->guest_id, $movedGuestIdStrings, true)) {
+                $attrs['guest_id'] = $fallbackGuestId;
+            }
+            $payment->forceFill($attrs)->save();
+        }
+
+        // Chỉ chuyển hóa đơn thanh toán đang hoạt động (không chuyển hóa đơn đã hủy status=0/3).
+        SalesInvoice::query()
+            ->where($scope)
+            ->where(fn ($q) => $q->whereNull('status')->orWhereNotIn('status', [0, 3]))
+            ->get()
+            ->each(function (SalesInvoice $invoice) use ($target, $isCrossBooking, $shouldRemapGuest, $fallbackGuestId, $movedGuestIdStrings): void {
+                $nextGuestId = $invoice->guest_id;
+                if ($shouldRemapGuest && !empty($nextGuestId) && !in_array((string) $nextGuestId, $movedGuestIdStrings, true)) {
+                    $nextGuestId = $fallbackGuestId;
+                }
+                $attrs = [
+                    'booking_room_id' => $target->id,
+                    'guest_id' => $nextGuestId,
+                    'guest_room_id' => $nextGuestId ? $target->id . $nextGuestId : $target->id,
+                    'room' => 'R:' . $target->room_number,
+                ];
+                if ($isCrossBooking) {
+                    $attrs['booking_id'] = $target->booking_id;
+                }
+                $invoice->forceFill($attrs)->save();
+            });
+
+        if ($isCrossBooking && $paymentsToMove->isNotEmpty()) {
+            $this->syncBookingPaymentValue($source->booking_id);
+            $this->syncBookingPaymentValue($target->booking_id);
+        }
+    }
+
+    private function syncBookingPaymentValue($bookingId): void
+    {
+        if (!$bookingId) {
+            return;
+        }
+
+        $total = (float) Payment::where('booking_id', $bookingId)
+            ->where(function ($query) {
+                $query->where(function ($deposit) {
+                    $deposit->where('pack2', Payment::PACK2_DEPOSIT)
+                        ->where(function ($pack4) {
+                            $pack4->whereNull('pack4')->orWhere('pack4', '!=', 'PY');
+                        });
+                })->orWhere('pack4', Payment::PACK4_ADVANCE);
+            })
+            ->where(fn ($q) => $q->whereNull('edit_flag')->orWhere('edit_flag', 0))
+            ->whereNull('deleted_at')
+            ->sum('amount');
+
+        \App\Models\Booking::where('id', $bookingId)->update(['payment_value' => max(0.0, $total)]);
     }
 }
