@@ -144,14 +144,15 @@ final class ReceptionCashierShiftDataAdapter
             );
         }
 
+        // So theo giờ:phút như store của báo cáo, phiếu 13:10:43 vẫn thuộc khoảng lọc đến 13:10.
         $fromTime = trim((string) ($parameters['p_from_time'] ?? ''));
         if ($fromTime !== '') {
-            $query->whereRaw("TIME(COALESCE(p.open_time, TIME(p.created_at))) >= ?", [$fromTime]);
+            $query->whereRaw("SUBSTR(TIME(COALESCE(p.open_time, TIME(p.created_at))), 1, 5) >= ?", [substr($fromTime, 0, 5)]);
         }
 
         $toTime = trim((string) ($parameters['p_to_time'] ?? ''));
         if ($toTime !== '') {
-            $query->whereRaw("TIME(COALESCE(p.open_time, TIME(p.created_at))) <= ?", [$toTime]);
+            $query->whereRaw("SUBSTR(TIME(COALESCE(p.open_time, TIME(p.created_at))), 1, 5) <= ?", [substr($toTime, 0, 5)]);
         }
 
         if (! (bool) ($parameters['p_view_deposit'] ?? true)) {
