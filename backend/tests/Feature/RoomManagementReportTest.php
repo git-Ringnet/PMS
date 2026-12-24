@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Services\RoomManagementReportService;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
@@ -104,6 +105,33 @@ class RoomManagementReportTest extends TestCase
         $this->assertEquals(round($t('occupied') / $t('available') * 100, 2), $t('occ_pct'));
         $this->assertEquals(round($t('room_revenue') / $t('occupied_wo_hu'), 0), $t('arr_wo_hu'));
         $this->assertEquals($t('available') - $t('occupied'), $t('vacant'));
+    }
+
+    /** Dòng 647: các chỉ tiêu trùng với báo cáo Dự đoán bán phòng phải khớp từng ngày. */
+    public function test_statistics_match_room_forecast_report_every_day(): void
+    {
+        [$from, $to] = ['2026-08-30', '2026-09-30'];
+        $rows = array_column(app(RoomManagementReportService::class)->statistics($from, $to)['rows'], 'values', 'key');
+        $map = [
+            'available' => 'RoomAvible', 'ooo' => 'OOO', 'occupied' => 'OccRooms', 'hu' => 'HouseUse', 'comp' => 'FOCAll',
+            'occupied_wo_hu' => 'RoomSales', 'inhouse_guest' => 'OccAdult', 'arrival_room' => 'ArrRooms', 'arrival_guest' => 'ArrAdult',
+            'departure_room' => 'DepRooms', 'departure_guest' => 'DepAdult', 'room_revenue' => 'Revenue', 'occ_pct' => 'PercentOccupancy',
+            'arr_wo_hu' => 'AvgRate', 'arr_wo_hu_comp' => 'AvgRate2',
+        ];
+
+        $forecast = DB::select('CALL rpt_room_forecast(?, ?, ?, ?, ?, ?, ?, ?)', [$from, $to, '', '', '', 0, 1, '']);
+        $this->assertCount(32, $forecast);
+        foreach ($forecast as $day) {
+            $date = Carbon::createFromFormat('d/m/Y', $day->Date)->toDateString();
+            foreach ($map as $key => $column) {
+                $this->assertEqualsWithDelta((float) $day->{$column}, $rows[$key][$date], 0.01, "$key ngày $date");
+            }
+            $this->assertEquals(
+                $rows['occupied'][$date],
+                $rows['definite'][$date] + $rows['tentative'][$date] + $rows['series'][$date] + $rows['allotment'][$date],
+                "Phân loại đặt phòng cộng lại bằng Phòng Ở, ngày $date"
+            );
+        }
     }
 
     public function test_range_over_limit_is_rejected(): void

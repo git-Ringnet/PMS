@@ -14,8 +14,6 @@ class RoomManagementReportService
 {
     public const MAX_DAYS = 62;
 
-    private const DEFAULT_REVENUE_CODES = 'RM,EB,KC';
-
     /** Mã dịch vụ đã có dòng riêng; mã còn lại rơi vào Miscell (sp_232 @Mis). */
     private const KNOWN_SERVICE_CODES = ['RM', 'EB', 'ER', 'UP', 'EP', 'XM', 'PU', 'TO', 'EI', 'LO', 'CN', 'PH', 'MB', 'LA', 'BR', 'BK', 'SP', 'FB', 'RB', 'CB', 'PC', 'BU', 'AL', 'BD', 'BF', 'MC', 'BH', 'IS', 'TT', 'FU', 'HA', 'TG', 'SM', 'CM', 'SB', 'TE', 'BE', 'DO', 'TK', 'XT', 'RF', 'NB', 'RD', 'V1', 'V2', 'V3', 'VA', 'XK', 'DN', 'HN', 'LH', 'MR', 'WS'];
 
@@ -42,15 +40,11 @@ class RoomManagementReportService
             $perDay[$d] = $blank();
         }
 
-        $eligible = (int) DB::table('rooms')->where('is_internal', 0)->where('room_number', 'not like', '0%')->count();
-        foreach ($days as $d) {
-            $perDay[$d]['total_room'] = $eligible;
-        }
-
         $this->fillLocks($perDay, $fromC, $toC);
         $this->fillOccupancy($perDay, $fromC, $toC, $systemDate);
         $this->fillMovements($perDay, $fromC, $toC);
         $this->fillCounters($perDay, $fromC, $toC);
+        $this->applyForecast($perDay, $fromC, $toC);
 
         // Tổng cộng: cộng các số đếm, các chỉ số % / giá bình quân tính lại từ tổng.
         $total = $blank();
@@ -60,6 +54,7 @@ class RoomManagementReportService
                     $total[$key] += $perDay[$d][$key];
                 }
             }
+            $total['avg_revenue'] = ($total['avg_revenue'] ?? 0) + $perDay[$d]['avg_revenue'];
         }
         foreach ($days as $d) {
             $this->deriveStats($perDay[$d]);
@@ -138,8 +133,8 @@ class RoomManagementReportService
         $avail = $m['available'] > 0 ? $m['available'] : 1;
         $m['occ_pct'] = round($m['occupied'] / $avail * 100, 2);
         $m['occ_pct_wo_hu'] = round(($m['occupied'] - $m['hu']) / $avail * 100, 2);
-        $m['arr_wo_hu'] = round($m['room_revenue'] / ($m['occupied_wo_hu'] != 0 ? $m['occupied_wo_hu'] : 1), 0);
-        $m['arr_wo_hu_comp'] = round($m['room_revenue'] / ($m['occupied_wo_hu_comp'] != 0 ? $m['occupied_wo_hu_comp'] : 1), 0);
+        $m['arr_wo_hu'] = round($m['avg_revenue'] / ($m['occupied_wo_hu'] != 0 ? $m['occupied_wo_hu'] : 1), 0);
+        $m['arr_wo_hu_comp'] = round($m['avg_revenue'] / ($m['occupied_wo_hu_comp'] != 0 ? $m['occupied_wo_hu_comp'] : 1), 0);
         $m['vacant'] = $m['available'] - $m['occupied'];
     }
 
@@ -177,107 +172,114 @@ class RoomManagementReportService
     }
 
     /**
-     * Phòng ở / nội bộ / miễn phí / khách ở / doanh thu tiền phòng / phân loại đặt phòng / walk-in.
-     * Ngày đã qua lấy từ bill tiền phòng đã post; từ ngày hệ thống trở đi lấy theo booking (giống Dự đoán bán phòng).
+     * Các chỉ tiêu trùng với báo cáo Dự đoán bán phòng lấy thẳng từ store của báo cáo đó để hai màn luôn khớp
+     * (hệ thống cũ cũng dùng chung func_054). Tổng phòng = phòng có thể bán + phòng khóa hư hỏng, như func_002.
+     */
+    private function applyForecast(array &$perDay, Carbon $from, Carbon $to): void
+    {
+        // Giá bình quân: theo thông số AverageRoomRateIncludedOthersRoomRevenue như Dự đoán bán phòng.
+        $includeOthers = in_array(strtolower(trim((string) DB::table('hotel_configs')
+            ->whereRaw('LOWER(name) = ?', ['averageroomrateincludedothersroomrevenue'])->value('value'))), ['1', 'true', 'yes'], true);
+
+        $rows = DB::select('CALL rpt_room_forecast(?, ?, ?, ?, ?, ?, ?, ?)', [$from->toDateString(), $to->toDateString(), '', '', '', 0, 1, '']);
+        foreach ($rows as $row) {
+            $d = Carbon::createFromFormat('d/m/Y', $row->Date)->toDateString();
+            $perDay[$d] = array_merge($perDay[$d], [
+                'total_room' => (float) $row->RoomAvible + (float) $row->OOO,
+                'ooo' => (float) $row->OOO,
+                'occupied' => (float) $row->OccRooms,
+                'hu' => (float) $row->HouseUse,
+                'comp' => (float) $row->FOCAll,
+                'inhouse_guest' => (float) $row->OccAdult,
+                'arrival_room' => (float) $row->ArrRooms,
+                'arrival_guest' => (float) $row->ArrAdult,
+                'departure_room' => (float) $row->DepRooms,
+                'departure_guest' => (float) $row->DepAdult,
+                'room_revenue' => (float) $row->Revenue,
+                'avg_revenue' => (float) ($includeOthers ? $row->Revenue : $row->RM),
+            ]);
+        }
+    }
+
+    /**
+     * Phân loại Phòng Ở theo tình trạng đăng ký (đảm bảo / chưa đảm bảo / series / allotment) và walk-in.
+     * Đếm cùng tập phòng với Dự đoán bán phòng: bill tiền phòng đã post, và từ ngày hệ thống trở đi thêm đăng ký chưa post.
      */
     private function fillOccupancy(array &$perDay, Carbon $from, Carbon $to, Carbon $systemDate): void
     {
-        $lastPosted = $systemDate->copy()->subDay();
-
-        if ($from->lte($lastPosted)) {
-            $postedTo = $to->min($lastPosted)->toDateString();
-            $rows = DB::select(<<<'SQL'
+        $posted = [];
+        $rows = DB::select(<<<'SQL'
 SELECT DATE(COALESCE(rnb.date, sb.Date)) AS dt,
        br.id AS br_id,
-       MAX(CASE WHEN UPPER(COALESCE(NULLIF(TRIM(rnb.rate_code), ''), br.rate_code, '')) = 'HU' THEN 1 ELSE 0 END) AS is_hu,
-       MAX(CASE WHEN UPPER(COALESCE(NULLIF(TRIM(rnb.rate_code), ''), br.rate_code, '')) = 'FOC'
-                  OR (UPPER(COALESCE(NULLIF(TRIM(rnb.rate_code), ''), br.rate_code, '')) <> 'HU' AND COALESCE(sb.Amount, 0) = 0)
-                THEN 1 ELSE 0 END) AS is_comp,
-       COALESCE(MAX(rnb.adult), MAX(br.adults), 0) AS adults,
        MAX(rs.bk_definite) AS bk_definite,
        MAX(CASE WHEN UPPER(COALESCE(cs.code, '')) = 'WALKIN' THEN 1 ELSE 0 END) AS walk_in
 FROM service_bills sb
 INNER JOIN room_night_bills rnb ON rnb.bill_id = sb.Ma AND rnb.is_room_night = 1
-INNER JOIN booking_rooms br ON br.id = COALESCE(NULLIF(TRIM(sb.RentalRoomId2), ''), NULLIF(TRIM(sb.RentalRoomId1), '')) AND br.deleted_at IS NULL
-INNER JOIN bookings b ON b.id = br.booking_id AND b.deleted_at IS NULL
-LEFT JOIN registration_statuses rs ON (rs.booking_status_id = b.registration_status_id OR rs.id = b.registration_status_id)
+INNER JOIN booking_rooms br ON br.id = COALESCE(NULLIF(TRIM(sb.RentalRoomId1), ''), NULLIF(TRIM(sb.RentalRoomId2), '')) AND br.deleted_at IS NULL
+INNER JOIN bookings b ON b.id = br.booking_id AND b.deleted_at IS NULL AND b.status NOT IN (3, 4)
+LEFT JOIN registration_statuses rs ON rs.booking_status_id = b.registration_status_id
 LEFT JOIN customer_sources cs ON cs.id = b.customer_source_id
 LEFT JOIN rooms r ON r.room_number = br.room_number
 WHERE COALESCE(sb.Edit, 0) = 0 AND COALESCE(sb.Status, 1) <> 3 AND sb.ServiceId = 'RM'
   AND DATE(COALESCE(rnb.date, sb.Date)) BETWEEN ? AND ?
+  AND COALESCE(br.status, 0) IN (0, 1, 2, 100)
+  AND (COALESCE(br.status, 0) <> 100 OR (COALESCE(br.ActutalNumOfDays, 0) > 0
+       AND DATE(COALESCE(rnb.date, sb.Date)) < DATE_ADD(DATE(br.arrival_date), INTERVAL br.ActutalNumOfDays DAY)))
   AND COALESCE(rs.is_availability, 1) = 1
   AND COALESCE(r.is_internal, 0) = 0
   AND (br.room_number IS NULL OR br.room_number NOT LIKE '0%')
 GROUP BY DATE(COALESCE(rnb.date, sb.Date)), br.id
-SQL, [$from->toDateString(), $postedTo]);
+SQL, [$from->toDateString(), $to->toDateString()]);
 
-            foreach ($rows as $row) {
-                $this->addOccupancy($perDay[$row->dt], (int) $row->is_hu, (int) $row->is_comp, (int) $row->adults, $row->bk_definite, (int) $row->walk_in);
-            }
-
-            // Doanh thu tiền phòng ngày đã qua (gồm ăn sáng): bill theo mã cấu hình Revenue + ăn sáng tách gói trên bill phòng.
-            $codes = $this->revenueCodes();
-            $in = implode(',', array_fill(0, count($codes), '?'));
-            $rev = DB::select(
-                "SELECT DATE(sb.Date) AS dt, SUM(COALESCE(sbd.Amount, 0)) AS amt
-                 FROM service_bills sb
-                 INNER JOIN service_bill_details sbd ON sbd.BillServiceId = sb.Ma
-                 WHERE COALESCE(sb.Edit, 0) = 0 AND COALESCE(sb.Status, 1) <> 3
-                   AND COALESCE(sbd.Pack1, '') NOT IN ('MR', 'WD')
-                   AND (UPPER(sbd.ServiceId) IN ($in) OR (UPPER(sbd.ServiceId) = 'BF' AND sb.ServiceId = 'RM'))
-                   AND DATE(sb.Date) BETWEEN ? AND ?
-                 GROUP BY DATE(sb.Date)",
-                array_merge($codes, [$from->toDateString(), $postedTo])
-            );
-            foreach ($rev as $row) {
-                $perDay[$row->dt]['room_revenue'] += (float) $row->amt;
-            }
+        foreach ($rows as $row) {
+            $posted[$row->dt.'|'.$row->br_id] = true;
+            $this->addOccupancy($perDay[$row->dt], $row->bk_definite, (int) $row->walk_in);
         }
 
         $futureFrom = $from->max($systemDate);
-        if ($futureFrom->lte($to)) {
-            $rows = DB::select(<<<'SQL'
-SELECT DATE(br.arrival_date) AS arr, DATE(br.departure_date) AS dep, COALESCE(br.is_day_use, 0) AS is_day_use,
-       UPPER(COALESCE(br.rate_code, '')) AS rate_code, COALESCE(br.rate, 0) AS rate, COALESCE(br.adults, 0) AS adults,
+        if ($futureFrom->gt($to)) {
+            return;
+        }
+
+        $rows = DB::select(<<<'SQL'
+SELECT x.* FROM (
+SELECT br.id AS br_id, COALESCE(br.status, 0) AS status, COALESCE(br.is_day_use, 0) AS is_day_use, DATE(br.arrival_date) AS arr,
+       DATE(COALESCE(br.CheckoutDate, DATE_ADD(br.arrival_date, INTERVAL COALESCE(br.ActutalNumOfDays, 0) DAY), br.departure_date)) AS dep,
+       DATE(DATE_ADD(br.arrival_date, INTERVAL COALESCE(br.ActutalNumOfDays, 0) DAY)) AS moved_to,
+       EXISTS (SELECT 1 FROM service_bills sb
+               WHERE COALESCE(NULLIF(TRIM(sb.RentalRoomId1), ''), NULLIF(TRIM(sb.RentalRoomId2), '')) = br.id AND sb.ServiceId = 'RM'
+                 AND COALESCE(sb.Edit, 0) = 0 AND COALESCE(sb.Status, 1) <> 3 AND DATE(sb.Date) = DATE(br.arrival_date)) AS has_rm_bill,
        rs.bk_definite AS bk_definite, CASE WHEN UPPER(COALESCE(cs.code, '')) = 'WALKIN' THEN 1 ELSE 0 END AS walk_in
 FROM booking_rooms br
 INNER JOIN bookings b ON b.id = br.booking_id AND b.deleted_at IS NULL AND b.status NOT IN (3, 4)
-LEFT JOIN registration_statuses rs ON (rs.booking_status_id = b.registration_status_id OR rs.id = b.registration_status_id)
+LEFT JOIN registration_statuses rs ON rs.booking_status_id = b.registration_status_id
 LEFT JOIN customer_sources cs ON cs.id = b.customer_source_id
 LEFT JOIN rooms r ON r.room_number = br.room_number
-WHERE br.deleted_at IS NULL AND br.status IN (0, 1, 2)
-  AND DATE(br.departure_date) >= ? AND DATE(br.arrival_date) <= ?
+WHERE br.deleted_at IS NULL AND COALESCE(br.status, 0) IN (0, 1, 2, 100)
   AND COALESCE(rs.is_availability, 1) = 1
   AND COALESCE(r.is_internal, 0) = 0
   AND (br.room_number IS NULL OR br.room_number NOT LIKE '0%')
+) x
+WHERE x.dep >= ? AND x.arr <= ?
 SQL, [$futureFrom->toDateString(), $to->toDateString()]);
 
-            foreach ($rows as $row) {
-                $isHu = $row->rate_code === 'HU' ? 1 : 0;
-                $isComp = ($row->rate_code === 'FOC' || ($row->rate_code !== 'HU' && (float) $row->rate == 0.0)) ? 1 : 0;
-                $arr = Carbon::parse($row->arr);
-                $dep = Carbon::parse($row->dep);
-                $sameDay = $arr->eq($dep);
-                for ($c = $futureFrom->copy(); $c->lte($to); $c->addDay()) {
-                    $inStay = $c->gte($arr) && $c->lt($dep);
-                    $dayUse = $sameDay && (int) $row->is_day_use === 1 && $c->eq($arr);
-                    if (! $inStay && ! $dayUse) {
-                        continue;
-                    }
-                    $d = $c->toDateString();
-                    $this->addOccupancy($perDay[$d], $isHu, $isComp, (int) $row->adults, $row->bk_definite, (int) $row->walk_in);
-                    $perDay[$d]['room_revenue'] += (float) $row->rate;
+        foreach ($rows as $row) {
+            for ($c = $futureFrom->copy(); $c->lte($to); $c->addDay()) {
+                $d = $c->toDateString();
+                $moved = (int) $row->status === 100;
+                $inStay = $d >= $row->arr && $d < $row->dep && (! $moved || $d < $row->moved_to);
+                // Nghỉ giờ chưa có bill tiền phòng vẫn tính 1 phòng, như Dự đoán bán phòng.
+                $dayUse = in_array((int) $row->status, [0, 1], true) && (int) $row->is_day_use === 1
+                    && (int) $row->has_rm_bill === 0 && $row->arr === $row->dep && $d === $row->arr;
+                if (($inStay || $dayUse) && ! isset($posted[$d.'|'.$row->br_id])) {
+                    $this->addOccupancy($perDay[$d], $row->bk_definite, (int) $row->walk_in);
                 }
             }
         }
     }
 
-    private function addOccupancy(array &$day, int $isHu, int $isComp, int $adults, $bkDefinite, int $walkIn): void
+    private function addOccupancy(array &$day, $bkDefinite, int $walkIn): void
     {
-        $day['occupied']++;
-        $day['hu'] += $isHu;
-        $day['comp'] += $isComp;
-        $day['inhouse_guest'] += $adults;
         $day['walk_in'] += $walkIn;
         if ($bkDefinite === null || (int) $bkDefinite === 1) {
             $day['definite']++;
@@ -572,14 +574,6 @@ SQL, [$scanFrom->toDateString(), $scanTo->toDateString()]);
     }
 
     /* ------------------------------------------------------------------ */
-
-    private function revenueCodes(): array
-    {
-        $value = DB::table('hotel_configs')->whereRaw('LOWER(name) = ?', ['revenue'])->value('value');
-        $list = array_filter(array_map(fn ($c) => strtoupper(trim($c)), explode(',', (string) ($value ?: self::DEFAULT_REVENUE_CODES))));
-
-        return array_values($list) ?: explode(',', self::DEFAULT_REVENUE_CODES);
-    }
 
     private function operationDate(): ?Carbon
     {
