@@ -749,11 +749,15 @@ class ReportDefinitionController extends Controller
         if ($code === 'CANCELLED_INVOICES_PAYMENTS') {
             $fields[] = 'Room1';
         }
+        // Hóa đơn bán hàng: nhấp đúp cột Phòng mở hóa đơn của đăng ký, hoặc của đúng phòng nếu là bill phòng.
+        if ($code === 'SALES_INVOICES') {
+            $fields[] = 'Room';
+        }
         $pattern = '/\{\{row\.(' . implode('|', $fields) . ')(?:\|[^}]*)?\}\}/';
         $extraAttrs = match (true) {
             $code === 'COMPANY_DEBT' => ' data-pms-target="checkout" data-pms-room="{{row.CheckoutRoomId}}" data-pms-room-no="{{row.Room}}"',
             in_array($code, ['PAID_COMPANY_DEBTS', 'SUMMARY_SERVICE_INVOICES', 'UNPAID_SERVICE_BILLS', 'TWO_PERIOD_REVENUE'], true) => ' data-pms-target="checkout" data-pms-room="{{row.CheckoutRoomId}}"',
-            $cashierCheckout || in_array($code, ['SERVICE_REVENUE_DETAIL', 'CANCELLED_INVOICES_PAYMENTS'], true) => ' data-pms-target="checkout" data-pms-room="{{row.CheckoutRoomId}}"',
+            $cashierCheckout || in_array($code, ['SERVICE_REVENUE_DETAIL', 'CANCELLED_INVOICES_PAYMENTS', 'SALES_INVOICES'], true) => ' data-pms-target="checkout" data-pms-room="{{row.CheckoutRoomId}}"',
             default => '',
         };
 
@@ -767,7 +771,8 @@ class ReportDefinitionController extends Controller
             $reference = in_array($matches[1][0], ['Booking', 'BookingCodeDisplay'], true) ? 'BookingId' : $matches[1][0];
             if (($code === 'CANCELLED_INVOICES_PAYMENTS' && $reference === 'Room1')
                 || ($cashierCheckout && $reference === 'MaBooking')
-                || ($code === 'UNPAID_SERVICE_BILLS' && $reference === 'BookingId')) {
+                || ($code === 'UNPAID_SERVICE_BILLS' && $reference === 'BookingId')
+                || ($code === 'SALES_INVOICES' && $reference === 'Room')) {
                 $reference = 'CheckoutBookingCode';
             }
 
