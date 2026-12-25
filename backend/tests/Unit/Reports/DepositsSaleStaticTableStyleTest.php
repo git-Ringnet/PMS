@@ -13,8 +13,10 @@ class DepositsSaleStaticTableStyleTest extends TestCase
         $allocation = collect($definition['content_json']['detail'])
             ->firstWhere('id', 'deposits_sale_allocation');
 
-        $this->assertSame('normal', $allocation['rows'][0]['style']['fontWeight']);
-        $this->assertSame('HTTT', $allocation['rows'][0]['cells'][0]['content']);
+        $this->assertSame('table', $allocation['type']);
+        $this->assertSame('dynamic', $allocation['tableType']);
+        $this->assertSame('HTTT', $allocation['columns'][0]['header']);
+        $this->assertSame('normal', $allocation['columns'][0]['cellStyle']['fontWeight']);
         $this->assertStringContainsString('font-weight: normal', $definition['content_html']);
         $this->assertStringNotContainsString('<b>HTTT</b>', $definition['content_html']);
     }

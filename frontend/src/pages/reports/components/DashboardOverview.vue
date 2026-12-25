@@ -159,6 +159,7 @@ const donutSold = computed(() => {
 const topGroups = [
   { key: 'company', label: 'Công ty' },
   { key: 'market', label: 'Thị trường' },
+  { key: 'source', label: 'Nguồn khách' },
   { key: 'nationality', label: 'Quốc tịch' },
 ]
 const topRows = computed(() => {

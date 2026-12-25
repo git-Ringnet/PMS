@@ -104,16 +104,20 @@ class ProductExcelImportExportTest extends TestCase
         $spreadsheet = IOFactory::load($response->getFile()->getPathname());
 
         $productSheet = $spreadsheet->getSheetByName('Sản phẩm');
-        $this->assertSame('Đang Sử Dụng (1/0)', $productSheet->getCell('J1')->getValue());
+        $this->assertSame('', (string) $productSheet->getCell('E2')->getValue());
+        $this->assertSame('Tiền Tệ', $productSheet->getCell('G1')->getValue());
+        $this->assertSame('VND', $productSheet->getCell('G2')->getValue());
+        $this->assertSame('Ghi Chú', $productSheet->getCell('H1')->getValue());
+        $this->assertSame('Đang Sử Dụng (1/0)', $productSheet->getCell('K1')->getValue());
         $this->assertSame('MB-00' . $product->id, $productSheet->getCell('D2')->getValue());
-        $this->assertSame(1, $productSheet->getCell('J2')->getValue());
         $this->assertSame(1, $productSheet->getCell('K2')->getValue());
         $this->assertSame(1, $productSheet->getCell('L2')->getValue());
         $this->assertSame(1, $productSheet->getCell('M2')->getValue());
-        $this->assertEquals(5, $productSheet->getCell('O2')->getValue());
-        $this->assertNotNull($productSheet->getCell('P2')->getValue());
-        $this->assertEquals(0, $productSheet->getCell('P2')->getValue());
-        $this->assertEquals(10, $productSheet->getCell('Q2')->getValue());
+        $this->assertSame(1, $productSheet->getCell('N2')->getValue());
+        $this->assertEquals(5, $productSheet->getCell('P2')->getValue());
+        $this->assertNotNull($productSheet->getCell('Q2')->getValue());
+        $this->assertEquals(0, $productSheet->getCell('Q2')->getValue());
+        $this->assertEquals(10, $productSheet->getCell('R2')->getValue());
 
         $categorySheet = $spreadsheet->getSheetByName('Nhóm sản phẩm');
         $this->assertSame('MB', $categorySheet->getCell('C2')->getValue());
@@ -220,6 +224,49 @@ class ProductExcelImportExportTest extends TestCase
         $this->assertEquals(30000.0, (float) $created->price);
         $this->assertTrue($created->open_key);
         $this->assertStringStartsWith('MB-', (string) $created->product_code);
+    }
+
+    public function test_import_allows_new_row_with_currency_column_and_legacy_vnd_unit(): void
+    {
+        HousekeepingOutlet::firstOrCreate(['code' => 'AM'], ['name' => 'Amenity']);
+        $category = ProductCategory::create(['name' => 'Vật dụng phòng', 'outlet' => 'AM']);
+        UnitOfMeasure::firstOrCreate(['code' => '001'], ['name' => 'Bịch']);
+        \App\Models\Currency::create(['code' => 'VND', 'name' => 'Vietnamese Dong', 'country' => 'Vietnam', 'is_main' => true, 'is_active' => true]);
+
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Sản phẩm');
+        $sheet->fromArray(['ID', 'Tên Sản Phẩm', 'Mã Nhóm', 'Mã Sản Phẩm', 'Mã Đơn Vị Tính', 'Giá', 'Tiền Tệ', 'Ghi Chú'], null, 'A1');
+        $sheet->fromArray([null, 'Túi rác nhỏ', $category->id, 'AM-148', 'VNĐ', 25000, 'VND', 'Thêm từ file xuất'], null, 'A2');
+
+        $path = tempnam(sys_get_temp_dir(), 'pms-products-currency-');
+        (new Xlsx($spreadsheet))->save($path);
+
+        $response = app(ProductController::class)->importExcel($this->importRequest($path));
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertDatabaseHas('products', [
+            'name' => 'Túi rác nhỏ',
+            'product_category_id' => $category->id,
+            'product_code' => 'AM-148',
+            'currency' => 'VNĐ',
+            'price' => 25000,
+            'note' => 'Thêm từ file xuất',
+        ]);
+
+        // Invalid currency code must be rejected when Currency table has data
+        $badSpreadsheet = new Spreadsheet();
+        $badSheet = $badSpreadsheet->getActiveSheet();
+        $badSheet->setTitle('Sản phẩm');
+        $badSheet->fromArray(['ID', 'Tên Sản Phẩm', 'Mã Nhóm', 'Mã Sản Phẩm', 'Mã Đơn Vị Tính', 'Giá', 'Tiền Tệ', 'Ghi Chú'], null, 'A1');
+        $badSheet->fromArray([null, 'SP sai tiền tệ', $category->id, 'AM-149', '001', 15000, 'ZZZ', ''], null, 'A2');
+
+        $badPath = tempnam(sys_get_temp_dir(), 'pms-products-bad-currency-');
+        (new Xlsx($badSpreadsheet))->save($badPath);
+
+        $badResponse = app(ProductController::class)->importExcel($this->importRequest($badPath));
+        $this->assertSame(422, $badResponse->getStatusCode());
+        $this->assertStringContainsString('Mã tiền tệ ZZZ không tồn tại', collect($badResponse->getData(true)['errors'])->pluck('message')->implode(' | '));
     }
 
     private function newTemplateFile(array $rows): string
