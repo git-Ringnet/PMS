@@ -11,7 +11,7 @@ import {
 } from '@/services/booking-service'
 import { useUiStore } from '@/stores/ui-store'
 import SingleDatePicker from '@/components/SingleDatePicker.vue'
-import { guestStayInRoom, isResidenceRowVisible, matchesDeclarationFilter } from '@/utils/residence-room-visibility'
+import { guestStayInRoom, isResidenceRowVisible, stayStartRoom, matchesDeclarationFilter } from '@/utils/residence-room-visibility'
 
 const uiStore = useUiStore()
 
@@ -1044,7 +1044,8 @@ async function loadBookingData() {
             const isMovedRoom = !!oldBr
             const oldArrStr = oldBr ? (oldBr.arrival_date || '') : ''
             const newArrStr = br.arrival_date || ''
-            const oldArr = parseDate(oldArrStr)
+            // Dòng 650: chuyển nhiều lần thì so với ngày đến của phòng đầu tiên, không phải phòng liền trước.
+            const oldArr = isMovedRoom ? parseDate(stayStartRoom(bookingRooms, br).arrival_date || '') : null
             const newArr = parseDate(newArrStr)
             const isStayedThenMoved = !!(isMovedRoom && oldArr && newArr && oldArr.getTime() < newArr.getTime())
             const isSameDayMoved = !!(isMovedRoom && oldArr && newArr && oldArr.getTime() === newArr.getTime())
