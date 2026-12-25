@@ -15,6 +15,8 @@ class NightAuditUpdated implements ShouldBroadcastNow
     public $status; // 'started' | 'running' | 'completed' | 'failed'
     public $message;
     public $payload;
+    /** Các chi nhánh dùng chung kênh realtime: máy nhận dựa vào mã này để bỏ qua tín hiệu của chi nhánh khác. */
+    public $branch_code;
 
     /**
      * Create a new event instance.
@@ -24,6 +26,7 @@ class NightAuditUpdated implements ShouldBroadcastNow
         $this->status = $status;
         $this->message = $message;
         $this->payload = $payload;
+        $this->branch_code = request()->attributes->get('_branch_code');
     }
 
     /**

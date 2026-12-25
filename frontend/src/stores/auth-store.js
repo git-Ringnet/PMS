@@ -2,6 +2,7 @@ import { locationScopedCode } from '@/utils/permission-scope.js'
 import { defineStore } from 'pinia'
 import http from '@/services/http'
 import { setModuleMenuItems } from '@/utils/module-menu'
+import { clearSessionDate } from './night-audit-session'
 
 const cleanOldLocalConfigs = () => {
   const oldKeys = [
@@ -185,6 +186,7 @@ export const useAuthStore = defineStore('auth', {
         const response = await http.post('/login', { username, password })
         const { token, user, permissions, branches, active_branch, roles, applications, screen_paths, permission_aliases } = response.data
 
+        clearSessionDate(localStorage)
         this.token = token
         this.setScreenPaths(screen_paths)
         this.setPermissionAliases(permission_aliases)
@@ -216,6 +218,8 @@ export const useAuthStore = defineStore('auth', {
           const { useNightAuditStore } = await import('./night-audit-store')
           const nightAuditStore = useNightAuditStore()
           await nightAuditStore.checkCurrentStatus()
+          // Ghi mốc ngày hệ thống của phiên vừa đăng nhập
+          await nightAuditStore.checkSystemDate()
         } catch (_) {}
 
         return user
@@ -276,6 +280,7 @@ export const useAuthStore = defineStore('auth', {
         localStorage.removeItem('pms_permission_aliases')
         localStorage.removeItem('pms_module_menu')
         localStorage.removeItem('pms_applications')
+        clearSessionDate(localStorage)
         localStorage.removeItem('pms_token')
         localStorage.removeItem('pms_permissions')
         localStorage.removeItem('pms_branches')

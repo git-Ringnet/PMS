@@ -5,6 +5,7 @@ import { useAuthStore } from './auth-store'
 import { useUiStore } from './ui-store'
 import router from '@/router'
 import { NIGHT_AUDIT_RUN_TIMEOUT_MS, isServerAuditResponse, resolveAuditOutcome } from './night-audit-outcome'
+import { hasRolledSinceLogin, isSignalForBranch, isStaleAuditSignal, readSessionDate } from './night-audit-session'
 
 export const defaultAuditSteps = [
   { order: 1, code: 'PRE_CHECK', nameEn: 'Check In/Out Conditions', nameVi: 'Kiểm tra điều kiện phòng đến/đi', status: 'pending' },
@@ -39,6 +40,8 @@ export const useNightAuditStore = defineStore('nightAudit', () => {
   const currentStepIndex = ref(0)
   const progressPercent = ref(0)
   const executorUsername = ref('')
+  // Giờ hoàn tất thật do server trả về (máy biết muộn không hiện giờ của chính nó)
+  const finishedAt = ref(null)
   const auditRunError = ref('')
   const auditErrorDetails = ref(null)
   // Chỉ true khi server thật sự báo lỗi và đã rollback (không phải timeout phía trình duyệt)
@@ -53,6 +56,10 @@ export const useNightAuditStore = defineStore('nightAudit', () => {
   let redirectTimer = null
   let pollTimer = null
   let verifyTimer = null
+  let isCheckingDate = false
+
+  const currentBranchCode = () => localStorage.getItem('selected_branch_code') || authStore.activeBranch?.code || ''
+  const isStaleSignal = (payload) => isStaleAuditSignal(payload, readSessionDate(localStorage, currentBranchCode()))
 
   // BroadcastChannel API: Đồng bộ tức thì 0ms giữa các tabs trong cùng trình duyệt
   const bc = (typeof window !== 'undefined' && 'BroadcastChannel' in window)
@@ -62,6 +69,7 @@ export const useNightAuditStore = defineStore('nightAudit', () => {
   if (bc) {
     bc.onmessage = (event) => {
       const data = event.data || {}
+      if (isStaleSignal(data.payload)) return
       if (data.type === 'progress') {
         if (!isInitiator.value) {
           handleProgressUpdate(data.payload, false)
@@ -90,7 +98,7 @@ export const useNightAuditStore = defineStore('nightAudit', () => {
   })
 
   const finishStepText = computed(() => {
-    const now = new Date()
+    const now = finishedAt.value ? new Date(finishedAt.value) : new Date()
     const d = String(now.getDate()).padStart(2, '0')
     const m = String(now.getMonth() + 1).padStart(2, '0')
     const y = now.getFullYear()
@@ -154,7 +162,8 @@ export const useNightAuditStore = defineStore('nightAudit', () => {
       }
       uiStore.showToast('Sang ngày thành công! Vui lòng đăng nhập lại.', 'success')
       router.push('/login')
-      showModal.value = false
+      // Trả store về ban đầu để lần đăng nhập sau trên cùng tab vẫn nhận tín hiệu và tự kiểm tra ngày
+      closeModal()
     }, 3000)
   }
 
@@ -214,6 +223,7 @@ export const useNightAuditStore = defineStore('nightAudit', () => {
     auditRunStatus.value = 'succeeded'
     currentStepIndex.value = 17
     progressPercent.value = 100
+    finishedAt.value = payload?.finished_at || null
 
     if (payload?.username) {
       executorUsername.value = payload.username
@@ -351,6 +361,52 @@ export const useNightAuditStore = defineStore('nightAudit', () => {
   }
 
   /**
+   * Tín hiệu realtime từ server: chỉ nhận của chi nhánh đang làm việc và của lần sang ngày sau khi đăng nhập
+   */
+  function handleRealtimeEvent(event = {}) {
+    if (!isSignalForBranch(event, currentBranchCode()) || isStaleSignal(event.payload)) return
+    if (event.status === 'started' || event.status === 'progress') {
+      handleProgressUpdate(event.payload)
+    } else if (event.status === 'completed') {
+      handleCompleted(event.payload)
+    } else if (event.status === 'failed') {
+      handleFailed({ error_message: event.message, ...event.payload })
+    }
+  }
+
+  /**
+   * Tín hiệu realtime chỉ phát một lần, máy mất kết nối đúng lúc đó sẽ lỡ.
+   * Tự hỏi lại ngày hệ thống: đã sang ngày kể từ lúc đăng nhập thì đăng xuất như bình thường.
+   */
+  async function checkSystemDate() {
+    const token = authStore.token
+    if (!token || isCheckingDate || isInitiator.value || auditRunStatus.value === 'succeeded') return
+    isCheckingDate = true
+    try {
+      // Đã thấy tiến trình nhưng lỡ tín hiệu kết thúc
+      if (isRunning.value) {
+        await checkCurrentStatus(false)
+        return
+      }
+      const branchCode = currentBranchCode()
+      const res = await http.get('/system-date')
+      const systemDate = res.data?.data?.system_date
+      // Trong lúc chờ đã đăng xuất, đổi chi nhánh hoặc nhận được tín hiệu realtime
+      const isOutdated = () => authStore.token !== token || currentBranchCode() !== branchCode
+        || isRunning.value || auditRunStatus.value === 'succeeded'
+      if (isOutdated() || !hasRolledSinceLogin(localStorage, branchCode, systemDate)) return
+
+      const run = (await fetchAuditStatus())?.latest_run
+      if (isOutdated()) return
+      await handleCompleted(run?.status === 'succeeded' && run.target_system_date === systemDate ? run : {}, false)
+    } catch (_) {
+      // Mất mạng: lần kiểm tra sau sẽ hỏi lại
+    } finally {
+      isCheckingDate = false
+    }
+  }
+
+  /**
    * Khởi chạy Sang ngày từ phía Initiator
    */
   async function fetchAuditStatus() {
@@ -480,6 +536,8 @@ export const useNightAuditStore = defineStore('nightAudit', () => {
     triggerNightAudit,
     closeModal,
     checkCurrentStatus,
+    checkSystemDate,
+    handleRealtimeEvent,
     startPolling,
     stopPolling,
     handleProgressUpdate,
