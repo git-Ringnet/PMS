@@ -2709,7 +2709,8 @@ function startRoomMapSync() {
 
   window.addEventListener('hotel-config-updated', loadRoomStatusPermission)
   document.addEventListener('visibilitychange', refreshWhenVisible)
-  roomMapSyncTimer = window.setInterval(refreshRoomMapSnapshot, 15000)
+  // Tab trình duyệt đang ẩn thì không tải lại định kỳ; hiện lại là refreshWhenVisible tải ngay.
+  roomMapSyncTimer = window.setInterval(() => { if (!document.hidden) refreshRoomMapSnapshot() }, 15000)
 }
 
 function stopRoomMapSync() {

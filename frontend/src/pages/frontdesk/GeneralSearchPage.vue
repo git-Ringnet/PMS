@@ -1171,6 +1171,8 @@ const quickFilterValues = computed(() => {
 })
 
 watch(quickFilterValues, () => {
+  // Lúc đang mở trang (gán ngày mặc định) onMounted sẽ tự tìm, không tìm thêm lần nữa.
+  if (!generalSearchReady) return
   clearTimeout(autoSearchTimer)
   autoSearchTimer = setTimeout(() => search(1), 350)
 }, { deep: true })

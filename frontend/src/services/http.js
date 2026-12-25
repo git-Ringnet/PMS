@@ -1,5 +1,6 @@
 import axios from 'axios'
 import { currentScreenIsViewOnly } from '@/utils/module-menu'
+import { installGetCoalescing } from '@/utils/coalesce-get'
 
 const http = axios.create({
   baseURL: '/api',
@@ -135,5 +136,11 @@ http.interceptors.response.use(
     return Promise.reject(error)
   }
 )
+
+installGetCoalescing(http, () => [
+  localStorage.getItem('pms_token') || sessionStorage.getItem('pms_token'),
+  localStorage.getItem('selected_branch_code'),
+  localStorage.getItem('selected_branch_id'),
+].join(':'))
 
 export default http
