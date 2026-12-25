@@ -70,22 +70,24 @@ onUnmounted(() => {
   <div v-if="noLayout">
     <router-view />
   </div>
-  <MainLayout v-if="layoutKept" v-show="!noLayout">
-    <router-view v-slot="{ Component, route: activeRoute }">
-      <KeepAlive :max="5">
+  <div v-if="layoutKept" v-show="!noLayout">
+    <MainLayout>
+      <router-view v-slot="{ Component, route: activeRoute }">
+        <KeepAlive :max="5">
+          <component
+            :is="Component"
+            v-if="!noLayout && activeRoute.meta.keepAlive"
+            :key="activeRoute.name"
+          />
+        </KeepAlive>
         <component
+          v-if="!noLayout && !activeRoute.meta.keepAlive"
           :is="Component"
-          v-if="!noLayout && activeRoute.meta.keepAlive"
-          :key="activeRoute.name"
+          :key="activeRoute.fullPath"
         />
-      </KeepAlive>
-      <component
-        v-if="!noLayout && !activeRoute.meta.keepAlive"
-        :is="Component"
-        :key="activeRoute.fullPath"
-      />
-    </router-view>
-  </MainLayout>
+      </router-view>
+    </MainLayout>
+  </div>
 
   <!-- Global UI Elements -->
   <ToastContainer />

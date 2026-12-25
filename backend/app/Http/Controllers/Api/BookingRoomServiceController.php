@@ -4441,13 +4441,13 @@ class BookingRoomServiceController extends Controller
     /**
      * Day-use contributes revenue by default but contributes an occupancy
      * room-night only when the legacy setting explicitly enables it.
+     * Keep aligned with NightAuditController::roomNightFlag(): equal dates
+     * alone (e.g. shifted Late Check-in / early checkout) must not flip this flag.
      */
     private function roomNightFlag(?BookingRoom $room, ?Booking $booking = null): int
     {
         $isDayUse = (bool) ($room?->is_day_use ?? false)
-            || (bool) ($booking?->is_day_use ?? false)
-            || ($room && $room->arrival_date && $room->departure_date && Carbon::parse($room->arrival_date)->startOfDay()->equalTo(Carbon::parse($room->departure_date)->startOfDay()))
-            || ($booking && $booking->arrival_date && $booking->departure_date && Carbon::parse($booking->arrival_date)->startOfDay()->equalTo(Carbon::parse($booking->departure_date)->startOfDay()));
+            || (bool) ($booking?->is_day_use ?? false);
         if (!$isDayUse) {
             return 1;
         }

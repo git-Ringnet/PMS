@@ -34,6 +34,7 @@ const dayHeader = (ymd) => {
 const dmy = (ymd) => (ymd ? ymd.split('-').reverse().join('/') : '')
 
 const number = (value, format) => {
+  if (format === 'pair') return value ?? '0/0'
   const n = Number(value) || 0
   if (format === 'pct') return `${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`
   return Math.round(n).toLocaleString('en-US')
