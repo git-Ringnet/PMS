@@ -339,5 +339,31 @@ class SystemConfigurationSeeder extends Seeder
                 'created_at' => now(),
             ]
         );
+
+        // Seed SP1600 report configuration defaults (chỉ chèn khi thiếu, không ghi đè cấu hình chi nhánh)
+        $reportDefaults = [
+            'Revenue' => ['RM', 'Mã dịch vụ tính vào doanh thu phòng trong báo cáo (legacy SP1600.Revenue).'],
+            'RevenueER' => ['CN', 'Mã dịch vụ tính vào doanh thu extra rollaway / phụ thu phòng trong báo cáo (legacy SP1600.RevenueER).'],
+            'AverageRoomRateIncludedOthersRoomRevenue' => ['1', 'Giá phòng bình quân có bao gồm doanh thu phòng khác hay không (1=Có, 0=Không).'],
+            'IsRoomNightRoomDayUse' => ['0', 'Có tính đêm phòng (room night) cho phòng Day Use hay không (1=Có, 0=Không).'],
+            'IncludeDayUseInRoomRevenue' => ['1', 'Có cộng doanh thu phòng Day Use vào doanh thu phòng trong báo cáo hay không (1=Có, 0=Không).'],
+            'FrmOOO_DefineLockByTime' => ['23:59', 'Mốc giờ (HH:mm) xác định phòng khóa OOO còn được tính cho ngày kết thúc khóa.'],
+        ];
+        $now = now();
+        foreach ($reportDefaults as $configName => [$configValue, $configDescription]) {
+            $exists = \Illuminate\Support\Facades\DB::table('hotel_configs')
+                ->whereRaw('LOWER(name) = ?', [strtolower($configName)])
+                ->exists();
+            if (! $exists) {
+                \Illuminate\Support\Facades\DB::table('hotel_configs')->insert([
+                    'name' => $configName,
+                    'value' => $configValue,
+                    'description' => $configDescription,
+                    'is_visible' => 1,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+            }
+        }
     }
 }

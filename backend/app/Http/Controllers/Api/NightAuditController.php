@@ -538,7 +538,7 @@ class NightAuditController extends Controller
                 $nightDate     = $arrivalDate->copy();
 
                 while ($nightDate->lt($departureDate)) {
-                    $this->postSingleNightCharge($room, $nightDate->copy(), $chargeOption, $username, $reasonText, true);
+                    $this->postSingleNightCharge($room, $nightDate->copy(), $chargeOption, $username, $reasonText, true, true);
 
                     // Post dịch vụ bổ sung (extra bed, phụ thu...) cho từng đêm khi all_charged
                     if ($chargeOption === 'all_charged') {
@@ -1330,7 +1330,7 @@ class NightAuditController extends Controller
     /**
      * Helper: Post tiền phòng cho 1 đêm
      */
-    private function postSingleNightCharge($room, $date, $chargeOption, $user, $reason, $isNoshow = false)
+    private function postSingleNightCharge($room, $date, $chargeOption, $user, $reason, $isNoshow = false, $forceNotRoomNight = false)
     {
         $booking = $room->booking;
         $primaryGuest = $room->guests()->where('is_primary', 1)->with('guest')->first()
@@ -1562,7 +1562,7 @@ class NightAuditController extends Controller
             'bill_id'          => $bill->Ma,
             'adult'            => max(1, (int)$room->adults),
             'child'            => (int)$room->children_qty,
-            'is_room_night'    => $this->roomNightFlag($room, $booking),
+            'is_room_night'    => $forceNotRoomNight ? 0 : $this->roomNightFlag($room, $booking),
             'breakfast_amount' => $breakfastAmount,
             'extrabed_amount'  => (float)($room->extra_bed_rate ?? 0) * (int)($room->extra_bed_qty ?? 0),
             'date'             => $date->toDateString(),
