@@ -344,7 +344,7 @@ class Tasks562_563_566_584ReportsTest extends TestCase
         ]), app(TemplateRendererService::class));
 
         $this->assertStringContainsString('<td colspan="2">Hình thức thanh toán</td><td colspan="2">Ghi chú</td><td>Tổng tiền</td><td colspan="3">NV thanh toán</td>', $companyRendered);
-        $this->assertStringContainsString('<td colspan="6">Số tiền còn nợ</td><td class="money">100.000</td><td colspan="3"></td>', $companyRendered);
+        $this->assertStringContainsString('<td colspan="6">Số tiền còn nợ</td><td class="money">100,000</td><td colspan="3"></td>', $companyRendered);
 
         $minibarProductTemplate = require database_path('report_templates/minibar_invoices_by_product_reference.php');
         $minibarRendered = $minibarProductTemplate->render([
