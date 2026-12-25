@@ -78,8 +78,13 @@ class RoomManagementController extends Controller
             }
             // strictNullComparison=true: ô giá trị 0 vẫn được ghi (mặc định 0 bị coi là rỗng)
             $sheet->fromArray($line, null, 'A'.$r, true);
-            $format = ($row['format'] ?? 'money') === 'pct' ? '0.00"%"' : '#,##0';
-            $sheet->getStyle('B'.$r.':'.Coordinate::stringFromColumnIndex(count($head)).$r)->getNumberFormat()->setFormatCode($format);
+            $fmt = $row['format'] ?? 'money';
+            if ($fmt === 'pair') {
+                $sheet->getStyle('B'.$r.':'.Coordinate::stringFromColumnIndex(count($head)).$r)->getNumberFormat()->setFormatCode('@');
+            } else {
+                $format = $fmt === 'pct' ? '0.00"%"' : '#,##0';
+                $sheet->getStyle('B'.$r.':'.Coordinate::stringFromColumnIndex(count($head)).$r)->getNumberFormat()->setFormatCode($format);
+            }
             if (($row['style'] ?? '') === 'bold' || ($row['style'] ?? '') === 'red') {
                 $sheet->getStyle('A'.$r.':'.Coordinate::stringFromColumnIndex(count($head)).$r)->getFont()->setBold(true);
             }

@@ -36,7 +36,14 @@ class RoomManagementReportService
         }
 
         $days = $this->dayList($fromC, $toC);
-        $blank = fn () => array_fill_keys(array_keys(self::statMetricKeys()), 0.0);
+        $blank = fn () => array_merge(
+            array_fill_keys(array_keys(self::statMetricKeys()), 0.0),
+            [
+                'inhouse_adult' => 0, 'inhouse_child' => 0,
+                'arrival_adult' => 0, 'arrival_child' => 0,
+                'departure_adult' => 0, 'departure_child' => 0,
+            ]
+        );
         $perDay = [];
         foreach ($days as $d) {
             $perDay[$d] = $blank();
@@ -56,9 +63,12 @@ class RoomManagementReportService
         $total = $blank();
         foreach ($days as $d) {
             foreach (self::statMetricKeys() as $key => $meta) {
-                if ($meta['sum']) {
+                if ($meta['sum'] && $meta['format'] !== 'pair') {
                     $total[$key] += $perDay[$d][$key];
                 }
+            }
+            foreach (['inhouse_adult', 'inhouse_child', 'arrival_adult', 'arrival_child', 'departure_adult', 'departure_child'] as $pk) {
+                $total[$pk] += $perDay[$d][$pk];
             }
         }
         foreach ($days as $d) {
@@ -113,11 +123,11 @@ class RoomManagementReportService
             'occ_pct_wo_hu' => ['label' => 'Công Suất (Không Gồm Nội Bộ)', 'format' => 'pct', 'style' => '', 'sum' => false],
             'arr_wo_hu' => ['label' => 'Giá Phòng Trung Bình (Không Gồm Nội Bộ)', 'format' => 'money', 'style' => '', 'sum' => false],
             'arr_wo_hu_comp' => ['label' => 'Giá Phòng Trung Bình (Không Gồm Nội Bộ,MP)', 'format' => 'money', 'style' => '', 'sum' => false],
-            'inhouse_guest' => ['label' => 'Khách Ở', 'format' => 'int', 'style' => '', 'sum' => true],
+            'inhouse_guest' => ['label' => 'Khách Ở (Ng.lớn/T.em)', 'format' => 'pair', 'style' => '', 'sum' => true],
             'arrival_room' => ['label' => 'Phòng Đến', 'format' => 'int', 'style' => 'red', 'sum' => true],
-            'arrival_guest' => ['label' => 'Khách Đến', 'format' => 'int', 'style' => '', 'sum' => true],
+            'arrival_guest' => ['label' => 'Khách Đến (Ng.lớn/T.em)', 'format' => 'pair', 'style' => '', 'sum' => true],
             'departure_room' => ['label' => 'Phòng Đi', 'format' => 'int', 'style' => 'red', 'sum' => true],
-            'departure_guest' => ['label' => 'Khách Đi', 'format' => 'int', 'style' => '', 'sum' => true],
+            'departure_guest' => ['label' => 'Khách Đi (Ng.lớn/T.em)', 'format' => 'pair', 'style' => '', 'sum' => true],
             'room_revenue' => ['label' => 'Doanh Thu Tiền Phòng (Gồm Ăn Sáng)', 'format' => 'money', 'style' => 'bold', 'sum' => true],
             'extra_bed' => ['label' => 'Thêm Giường', 'format' => 'int', 'style' => '', 'sum' => true],
             'back_to_back' => ['label' => 'Phòng Khách Đi-Đến Liên Tục', 'format' => 'int', 'style' => '', 'sum' => true],
@@ -141,6 +151,9 @@ class RoomManagementReportService
         $m['arr_wo_hu'] = round($m['room_revenue'] / ($m['occupied_wo_hu'] != 0 ? $m['occupied_wo_hu'] : 1), 0);
         $m['arr_wo_hu_comp'] = round($m['room_revenue'] / ($m['occupied_wo_hu_comp'] != 0 ? $m['occupied_wo_hu_comp'] : 1), 0);
         $m['vacant'] = $m['available'] - $m['occupied'];
+        $m['inhouse_guest'] = ((int) ($m['inhouse_adult'] ?? 0)).'/'.((int) ($m['inhouse_child'] ?? 0));
+        $m['arrival_guest'] = ((int) ($m['arrival_adult'] ?? 0)).'/'.((int) ($m['arrival_child'] ?? 0));
+        $m['departure_guest'] = ((int) ($m['departure_adult'] ?? 0)).'/'.((int) ($m['departure_child'] ?? 0));
     }
 
     /** Phòng khóa OOO / OOS theo ngày (mỗi phòng tính 1 lần mỗi ngày). */
@@ -194,12 +207,13 @@ SELECT DATE(COALESCE(rnb.date, sb.Date)) AS dt,
                   OR (UPPER(COALESCE(NULLIF(TRIM(rnb.rate_code), ''), br.rate_code, '')) <> 'HU' AND COALESCE(sb.Amount, 0) = 0)
                 THEN 1 ELSE 0 END) AS is_comp,
        COALESCE(MAX(rnb.adult), MAX(br.adults), 0) AS adults,
+       COALESCE(MAX(rnb.child), MAX(br.children_qty), 0) + COALESCE(MAX(br.babies), 0) AS children,
        MAX(rs.bk_definite) AS bk_definite,
        MAX(CASE WHEN UPPER(COALESCE(cs.code, '')) = 'WALKIN' THEN 1 ELSE 0 END) AS walk_in
 FROM service_bills sb
 INNER JOIN room_night_bills rnb ON rnb.bill_id = sb.Ma AND rnb.is_room_night = 1
 INNER JOIN booking_rooms br ON br.id = COALESCE(NULLIF(TRIM(sb.RentalRoomId2), ''), NULLIF(TRIM(sb.RentalRoomId1), '')) AND br.deleted_at IS NULL
-INNER JOIN bookings b ON b.id = br.booking_id AND b.deleted_at IS NULL
+INNER JOIN bookings b ON b.id = br.booking_id AND b.deleted_at IS NULL AND b.status <> 4
 LEFT JOIN registration_statuses rs ON (rs.booking_status_id = b.registration_status_id OR rs.id = b.registration_status_id)
 LEFT JOIN customer_sources cs ON cs.id = b.customer_source_id
 LEFT JOIN rooms r ON r.room_number = br.room_number
@@ -212,7 +226,7 @@ GROUP BY DATE(COALESCE(rnb.date, sb.Date)), br.id
 SQL, [$from->toDateString(), $postedTo]);
 
             foreach ($rows as $row) {
-                $this->addOccupancy($perDay[$row->dt], (int) $row->is_hu, (int) $row->is_comp, (int) $row->adults, $row->bk_definite, (int) $row->walk_in);
+                $this->addOccupancy($perDay[$row->dt], (int) $row->is_hu, (int) $row->is_comp, (int) $row->adults, (int) $row->children, $row->bk_definite, (int) $row->walk_in);
             }
 
             // Doanh thu tiền phòng ngày đã qua (gồm ăn sáng): bill theo mã cấu hình Revenue + ăn sáng tách gói trên bill phòng.
@@ -239,6 +253,7 @@ SQL, [$from->toDateString(), $postedTo]);
             $rows = DB::select(<<<'SQL'
 SELECT DATE(br.arrival_date) AS arr, DATE(br.departure_date) AS dep, COALESCE(br.is_day_use, 0) AS is_day_use,
        UPPER(COALESCE(br.rate_code, '')) AS rate_code, COALESCE(br.rate, 0) AS rate, COALESCE(br.adults, 0) AS adults,
+       COALESCE(br.children_qty, 0) + COALESCE(br.babies, 0) AS children,
        rs.bk_definite AS bk_definite, CASE WHEN UPPER(COALESCE(cs.code, '')) = 'WALKIN' THEN 1 ELSE 0 END AS walk_in
 FROM booking_rooms br
 INNER JOIN bookings b ON b.id = br.booking_id AND b.deleted_at IS NULL AND b.status NOT IN (3, 4)
@@ -265,19 +280,20 @@ SQL, [$futureFrom->toDateString(), $to->toDateString()]);
                         continue;
                     }
                     $d = $c->toDateString();
-                    $this->addOccupancy($perDay[$d], $isHu, $isComp, (int) $row->adults, $row->bk_definite, (int) $row->walk_in);
+                    $this->addOccupancy($perDay[$d], $isHu, $isComp, (int) $row->adults, (int) $row->children, $row->bk_definite, (int) $row->walk_in);
                     $perDay[$d]['room_revenue'] += (float) $row->rate;
                 }
             }
         }
     }
 
-    private function addOccupancy(array &$day, int $isHu, int $isComp, int $adults, $bkDefinite, int $walkIn): void
+    private function addOccupancy(array &$day, int $isHu, int $isComp, int $adults, int $children, $bkDefinite, int $walkIn): void
     {
         $day['occupied']++;
         $day['hu'] += $isHu;
         $day['comp'] += $isComp;
-        $day['inhouse_guest'] += $adults;
+        $day['inhouse_adult'] += $adults;
+        $day['inhouse_child'] += $children;
         $day['walk_in'] += $walkIn;
         if ($bkDefinite === null || (int) $bkDefinite === 1) {
             $day['definite']++;
@@ -296,7 +312,7 @@ SQL, [$futureFrom->toDateString(), $to->toDateString()]);
         $f = $from->toDateString();
         $t = $to->toDateString();
         $movement = "FROM booking_rooms br
-                 INNER JOIN bookings b ON b.id = br.booking_id AND b.deleted_at IS NULL
+                 INNER JOIN bookings b ON b.id = br.booking_id AND b.deleted_at IS NULL AND b.status NOT IN (3, 4)
                  LEFT JOIN registration_statuses rs ON (rs.booking_status_id = b.registration_status_id OR rs.id = b.registration_status_id)
                  WHERE br.deleted_at IS NULL
                    AND COALESCE(rs.is_availability, 1) = 1
@@ -311,15 +327,17 @@ SQL, [$futureFrom->toDateString(), $to->toDateString()]);
                          AND prior_room.deleted_at IS NULL AND prior_room.move_room = br.id
                    )";
 
-        foreach (DB::select("SELECT DATE(br.arrival_date) AS dt, COUNT(*) AS rooms, COALESCE(SUM(br.adults), 0) AS guests, SUM(CASE WHEN COALESCE(br.is_day_use, 0) = 1 THEN 1 ELSE 0 END) AS day_use $arrivals AND DATE(br.arrival_date) BETWEEN ? AND ? GROUP BY DATE(br.arrival_date)", [$f, $t]) as $r) {
+        foreach (DB::select("SELECT DATE(br.arrival_date) AS dt, COUNT(*) AS rooms, COALESCE(SUM(br.adults), 0) AS adults, COALESCE(SUM(COALESCE(br.children_qty, 0) + COALESCE(br.babies, 0)), 0) AS children, SUM(CASE WHEN COALESCE(br.is_day_use, 0) = 1 THEN 1 ELSE 0 END) AS day_use $arrivals AND DATE(br.arrival_date) BETWEEN ? AND ? GROUP BY DATE(br.arrival_date)", [$f, $t]) as $r) {
             $perDay[$r->dt]['arrival_room'] += (int) $r->rooms;
-            $perDay[$r->dt]['arrival_guest'] += (int) $r->guests;
+            $perDay[$r->dt]['arrival_adult'] += (int) $r->adults;
+            $perDay[$r->dt]['arrival_child'] += (int) $r->children;
             $perDay[$r->dt]['day_use'] += (int) $r->day_use;
         }
 
-        foreach (DB::select("SELECT DATE(COALESCE(br.CheckoutDate, br.departure_date)) AS dt, COUNT(*) AS rooms, COALESCE(SUM(br.adults), 0) AS guests $base AND DATE(COALESCE(br.CheckoutDate, br.departure_date)) BETWEEN ? AND ? GROUP BY DATE(COALESCE(br.CheckoutDate, br.departure_date))", [$f, $t]) as $r) {
+        foreach (DB::select("SELECT DATE(COALESCE(br.CheckoutDate, br.departure_date)) AS dt, COUNT(*) AS rooms, COALESCE(SUM(br.adults), 0) AS adults, COALESCE(SUM(COALESCE(br.children_qty, 0) + COALESCE(br.babies, 0)), 0) AS children $base AND DATE(COALESCE(br.CheckoutDate, br.departure_date)) BETWEEN ? AND ? GROUP BY DATE(COALESCE(br.CheckoutDate, br.departure_date))", [$f, $t]) as $r) {
             $perDay[$r->dt]['departure_room'] += (int) $r->rooms;
-            $perDay[$r->dt]['departure_guest'] += (int) $r->guests;
+            $perDay[$r->dt]['departure_adult'] += (int) $r->adults;
+            $perDay[$r->dt]['departure_child'] += (int) $r->children;
         }
 
         // Đi-đến liên tục: cùng một phòng vừa có khách đi vừa có khách đến trong ngày.
