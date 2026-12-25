@@ -1459,7 +1459,13 @@ class ReportSpreadsheetExportService
 
     private function setNodeValue(Worksheet $sheet, string $cell, DOMNode $node): void
     {
-        if ($this->numericCellsEnabled && $node instanceof DOMElement && strtolower($node->tagName) === 'td') {
+        // A subtotal in a TH can explicitly declare its numeric binding. Keep
+        // plain header labels (years, dates, room codes) as text.
+        if ($this->numericCellsEnabled && $node instanceof DOMElement && (
+            strtolower($node->tagName) === 'td'
+            || (strtolower($node->tagName) === 'th'
+                && in_array(strtolower(trim($node->getAttribute('data-pms-value-type'))), ['number', 'percent'], true))
+        )) {
             $value = $this->numericCellValue($node);
             if ($value !== null) {
                 [$number, $format] = $value;
@@ -1520,7 +1526,7 @@ class ReportSpreadsheetExportService
             if ($val == 0.0) {
                 $val = 0.0;
             }
-            $format = $decimals > 0 ? '0.'.str_repeat('0', min($decimals, 2)).'%' : '0%';
+            $format = $decimals > 0 ? '0.'.str_repeat('0', $decimals).'%' : '0%';
 
             return [$val, $format];
         }
@@ -1564,7 +1570,7 @@ class ReportSpreadsheetExportService
             $val = 0.0;
         }
 
-        return [$val, '#,##0'.($decimals > 0 ? '.'.str_repeat('0', min($decimals, 4)) : '')];
+        return [$val, '#,##0'.($decimals > 0 ? '.'.str_repeat('0', $decimals) : '')];
     }
 
     /** Drops whitespace runs left at the edges by template indentation. */

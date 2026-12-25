@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\Template;
+use App\Services\Reports\ReportExportService;
 use App\Services\Reports\TotalRevenueDataAdapter;
 use App\Services\TemplateRendererService;
 use Tests\TestCase;
@@ -212,12 +214,33 @@ class TotalRevenueReportTest extends TestCase
             $this->assertStringContainsString($text, $html);
         }
         $this->assertMatchesRegularExpression(
-            '/<div[^>]*class="[^"]*\btr-chart\b[^"]*"[^>]*data-pms-keep-together="1"|<div[^>]*data-pms-keep-together="1"[^>]*class="[^"]*\btr-chart\b[^"]*"/',
+            '/<div[^>]*class="[^"]*\btr-chart\b[^"]*"[^>]*data-pms-keep-together="1"[^>]*data-pms-page-before="1"/',
             $html
         );
         $this->assertStringContainsString('data-pms-drill="{&quot;report&quot;:&quot;SERVICE_REVENUE_DETAIL&quot;', $html);
         $this->assertStringContainsString('(Doanh thu ghi nhận từ 00:00 20/08/2026 đến 23:59 20/08/2026)', $html);
         $this->assertDoesNotMatchRegularExpression('/\{\{[^}]+\}\}/', $html);
+    }
+
+    public function test_pdf_export_breaks_total_revenue_chart_onto_new_page(): void
+    {
+        $definition = $this->template()->definition();
+        $data = (new TotalRevenueDataAdapter())->adapt($this->dataset([
+            $this->row('DAY', '2026-08-20', 'RM', 'FO', 1, 8483500),
+            $this->row('DAY', '2026-08-20', 'SR', 'FO', 0, 10000),
+        ]));
+        $html = (new TemplateRendererService())->render($definition['content_html'], $definition['css'], $data);
+
+        $template = new Template([
+            'page_size' => 'A4',
+            'page_orientation' => 'landscape',
+        ]);
+        $response = app(ReportExportService::class)->download('pdf', $template, $data, $html, 'TOTAL_REVENUE');
+        $pdf = $response->getContent();
+
+        $this->assertIsString($pdf);
+        $this->assertStringStartsWith('%PDF-', $pdf);
+        $this->assertSame(2, preg_match_all('/\/Type\s*\/Page\b/', $pdf));
     }
 
     public function test_detail_template_groups_by_service_and_escapes_user_text(): void

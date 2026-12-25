@@ -23,9 +23,28 @@ class HotelSetting extends Model
 
     public static function bookingCodePrefix(): string
     {
-        $setting = static::query()->first();
+        // Mỗi đăng ký trong danh sách đều gọi hàm này: chỉ đọc DB một lần cho mỗi request và mỗi chi nhánh.
+        $attributes = request()->attributes;
+        $key = static::prefixCacheKey();
 
-        return $setting ? strtoupper(trim((string) $setting->prefix_booking_id)) : 'GAL';
+        if (!$attributes->has($key)) {
+            $setting = static::query()->first();
+            $attributes->set($key, $setting ? strtoupper(trim((string) $setting->prefix_booking_id)) : 'GAL');
+        }
+
+        return $attributes->get($key);
+    }
+
+    protected static function booted(): void
+    {
+        $forget = fn () => request()->attributes->remove(static::prefixCacheKey());
+        static::saved($forget);
+        static::deleted($forget);
+    }
+
+    private static function prefixCacheKey(): string
+    {
+        return '_booking_code_prefix.' . (new static)->getConnection()->getName();
     }
 
     use HasFactory;

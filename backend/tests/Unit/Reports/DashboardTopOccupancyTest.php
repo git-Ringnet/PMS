@@ -65,4 +65,25 @@ class DashboardTopOccupancyTest extends TestCase
         $this->assertEquals(['KOR' => 2, 'VNM' => 1, '' => 1], $totals);
         $this->assertSame(4, $rows->sum('room_nights'));
     }
+
+    public function test_top_groups_supports_guest_source_field(): void
+    {
+        $sourceNight = fn (int $bookingId, int $nights, string $source) => (object) [
+            'night_date' => '2026-09-05',
+            'booking_id' => $bookingId,
+            'source_name' => $source,
+            'room_nights' => $nights,
+        ];
+
+        $rows = $this->invoke('topGroups', collect([
+            $sourceNight(1, 2, 'Khách trực tiếp'),
+            $sourceNight(2, 1, 'Booking.com'),
+            $sourceNight(3, 1, 'Khách trực tiếp'),
+        ]), 'source_name', 180);
+
+        $this->assertSame([
+            ['name' => 'Khách trực tiếp', 'room_nights' => 3, 'occupancy_rate' => 1.67],
+            ['name' => 'Booking.com', 'room_nights' => 1, 'occupancy_rate' => 0.56],
+        ], $rows);
+    }
 }

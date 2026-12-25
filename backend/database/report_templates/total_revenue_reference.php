@@ -153,7 +153,7 @@ return new class
 
     private function chartHtml(): string
     {
-        return '<div class="tr-chart" data-pms-keep-together="1"><div class="tr-chart-image">{{revenue.chart_image}}</div><table class="tr-legend"><tbody><tr class="pms-detail-row" data-source="revenue.chart_legend"><td><span class="tr-swatch" style="background:{{item.Color}}"></span>{{item.Label}}: {{item.Percent}}</td></tr></tbody></table></div>';
+        return '<div class="tr-chart" data-pms-keep-together="1" data-pms-page-before="1"><div class="tr-chart-image">{{revenue.chart_image}}</div><table class="tr-legend"><tbody><tr class="pms-detail-row" data-source="revenue.chart_legend"><td><span class="tr-swatch" style="background:{{item.Color}}"></span>{{item.Label}}: {{item.Percent}}</td></tr></tbody></table></div>';
     }
 
     public function css(): string

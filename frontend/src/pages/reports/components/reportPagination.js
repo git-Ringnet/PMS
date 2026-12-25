@@ -34,6 +34,7 @@ const PAGE_BREAK_CLASS = 'pms-page-break'
 const SPLIT_TABLE_ATTR = 'data-pms-split-table'
 const SPLIT_SECTION_ATTR = 'data-pms-split-section'
 const KEEP_TOGETHER_ATTR = 'data-pms-keep-together'
+const PAGE_BEFORE_ATTR = 'data-pms-page-before'
 const ROWSPAN_CLONE_ATTR = 'data-pms-rowspan-clone'
 const ORIG_ROWSPAN_ATTR = 'data-pms-orig-rowspan'
 
@@ -168,6 +169,7 @@ const isHeaderRow = row => row.parentElement?.tagName === 'THEAD'
   || (row.cells.length > 0 && [...row.cells].every(cell => cell.tagName === 'TH'))
 
 const isExplicitPageBreak = element => Boolean(element?.classList?.contains(PAGE_BREAK_CLASS))
+const isPageBefore = element => Boolean(element?.hasAttribute?.(PAGE_BEFORE_ATTR))
 
 const isPageBreakMarkerRow = row => Boolean(
   row?.classList?.contains(SPACER_CLASS)
@@ -801,9 +803,11 @@ export function paginateReportDocument(doc, paper, gap = PAGE_GAP) {
       continue
     }
 
+    // Task 595: khối có data-pms-page-before luôn bắt đầu trang mới nếu không đứng sẵn ở đầu trang.
+    const forcePageBefore = isPageBefore(element) && top > pageStart + 1 && !isPrecededByPageBreakMarker(element)
     const inDeadZone = top >= contentEnd - 0.5
     const overflows = bottom > contentEnd + 0.1
-    let needsBreak = inDeadZone || overflows
+    let needsBreak = forcePageBefore || inDeadZone || overflows
     let breakTarget = element
 
     // ENGINE-04: Không để tiêu đề nhóm / mục đứng mồ côi cuối trang khi dòng nội dung đầu tiên bị đẩy sang trang sau.

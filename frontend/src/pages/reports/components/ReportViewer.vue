@@ -80,6 +80,7 @@ let resizeObserver = null
 let loadToken = 0
 let zoomSaveTimer = null
 let scrollEmitTimer = null
+let pendingViewStateEmit = null
 let pendingRestoreState = props.initialState ? initialView : null
 let deactivatedState = null
 let isRestoringScroll = false
@@ -183,15 +184,27 @@ const emitViewState = (overrideState = null, tabKey = props.tabKey) => {
   emit('update:view-state', { tabKey, ...snapshot })
 }
 
+const flushPendingViewStateEmit = () => {
+  if (!scrollEmitTimer) return
+  window.clearTimeout(scrollEmitTimer)
+  scrollEmitTimer = null
+  const pending = pendingViewStateEmit
+  pendingViewStateEmit = null
+  if (pending) emitViewState(pending.snapshot, pending.tabKey)
+}
+
 const scheduleViewStateEmit = () => {
   if (isRestoringScroll || paginating.value) return
   const capturedTabKey = props.tabKey
   const snapshot = captureCurrentState()
   lastKnownState = snapshot
+  pendingViewStateEmit = { snapshot, tabKey: capturedTabKey }
   if (scrollEmitTimer) window.clearTimeout(scrollEmitTimer)
   scrollEmitTimer = window.setTimeout(() => {
     scrollEmitTimer = null
-    emitViewState(snapshot, capturedTabKey)
+    const pending = pendingViewStateEmit
+    pendingViewStateEmit = null
+    if (pending) emitViewState(pending.snapshot, pending.tabKey)
   }, 120)
 }
 
@@ -561,6 +574,7 @@ watch(
     if (scrollEmitTimer) {
       window.clearTimeout(scrollEmitTimer)
       scrollEmitTimer = null
+      pendingViewStateEmit = null
     }
     if (nextTabKey !== prevTabKey) {
       if (prevTabKey !== '' && prevTabKey !== undefined && prevTabKey !== null) {
@@ -652,6 +666,7 @@ onDeactivated(() => {
   if (scrollEmitTimer) {
     window.clearTimeout(scrollEmitTimer)
     scrollEmitTimer = null
+    pendingViewStateEmit = null
   }
   deactivatedState = captureCurrentState()
   emitViewState(deactivatedState, props.tabKey)
@@ -667,7 +682,7 @@ onActivated(async () => {
 
 onBeforeUnmount(() => {
   if (zoomSaveTimer) window.clearTimeout(zoomSaveTimer)
-  if (scrollEmitTimer) window.clearTimeout(scrollEmitTimer)
+  flushPendingViewStateEmit()
   cleanupPrintHost()
   resizeObserver?.disconnect()
   frame.value?.contentDocument?.removeEventListener('dblclick', handleDoubleClick)

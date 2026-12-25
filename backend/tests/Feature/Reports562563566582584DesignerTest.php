@@ -244,7 +244,7 @@ class Reports562563566582584DesignerTest extends TestCase
         $debtBody = preg_replace('~.*<body[^>]*>(.*)</body>.*~s', '$1', $debtHtml);
         $this->assertSame(1, substr_count($debtBody, 'company-total-row'));
         $this->assertSame(1, substr_count($debtBody, 'settlement-header-row'));
-        $this->assertStringContainsString('1.000.000', $debtBody);
+        $this->assertStringContainsString('1,000,000', $debtBody);
         $this->assertStringContainsString('.settlement-header-row td { background: #e2e8f0 !important; font-weight: 700 !important;', $debtHtml);
         $this->assertStringContainsString('.company-total-row td', $debtHtml);
 
