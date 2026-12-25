@@ -35,7 +35,7 @@ class TcBcLt04ExportCompatibilityTest extends TestCase
         $this->assertStringContainsString('size: A3 landscape;', $html);
     }
 
-    public function test_numeric_cells_require_report_opt_in_and_keep_codes_as_text(): void
+    public function test_numeric_cells_are_enabled_by_default_and_keep_codes_as_text(): void
     {
         $html = <<<'HTML'
 <html><body><table>
@@ -66,7 +66,13 @@ HTML;
 
         $unmarked = new Template(['name' => 'Khác', 'page_size' => 'A4']);
         $unmarkedSheet = app(ReportSpreadsheetExportService::class)->build($unmarked, $html)->getActiveSheet();
-        $this->assertSame(DataType::TYPE_STRING, $unmarkedSheet->getCell('B2')->getDataType());
+        $this->assertSame(DataType::TYPE_NUMERIC, $unmarkedSheet->getCell('B2')->getDataType());
+        $this->assertSame('7,550,000', $unmarkedSheet->getCell('B2')->getFormattedValue());
+        $this->assertSame('0012', $unmarkedSheet->getCell('A2')->getValue());
+        $unmarked->css = '/* pms-excel-numeric:off */';
+        $optOut = app(ReportSpreadsheetExportService::class)->build($unmarked, $html)->getActiveSheet();
+        $this->assertSame(DataType::TYPE_STRING, $optOut->getCell('B2')->getDataType());
+        $this->assertSame('7,550,000', $optOut->getCell('B2')->getValue());
     }
 
     public function test_fallback_xlsx_preserves_native_numeric_values_and_text_codes(): void

@@ -26,7 +26,8 @@ class NewMissingReportsContractsTest extends TestCase
                     'Room' => 95, 'PerGuestNight' => 58.33,
                 ]],
                 'expectedNumeric' => [123, 175],
-                'expectedString' => ['58.33%', 'Vietnam ( Việt Nam )'],
+                'expectedPercent' => '58.33%',
+                'expectedString' => ['Vietnam ( Việt Nam )'],
             ],
             [
                 'file' => 'accommodation_register_dk14_reference.php',
@@ -94,6 +95,7 @@ class NewMissingReportsContractsTest extends TestCase
                 ]],
                 'expectedNumeric' => [125000000, 950000000],
                 'expectedString' => ['1. Tiền phòng lưu trú (Room Charge)'],
+                'expectedNumberFormat' => 'pms-number-format:en-us-decimal',
             ],
         ];
 
@@ -102,15 +104,19 @@ class NewMissingReportsContractsTest extends TestCase
             $def = $provider->definition();
 
             $this->assertSame($case['report'], $def['report']);
-            $this->assertStringContainsString('pms-number-format:legacy-comma', $def['css']);
+            $expectedNumberFormat = $case['expectedNumberFormat'] ?? 'pms-number-format:legacy-comma';
+            $this->assertStringContainsString($expectedNumberFormat, $def['css']);
 
-            $html = $renderer->render($def['content_html'], $def['css'], [
+            $renderData = [
                 'rows' => $case['rows'],
                 'parameters' => $case['params'],
                 'hotel' => ['name' => 'Test Hotel', 'address' => 'Address', 'logo' => ''],
                 'report' => ['generated_by' => 'admin', 'generated_at' => '08/12/2026 10:00'],
                 'summary' => ['row_count' => count($case['rows'])],
-            ], $def);
+            ];
+            $html = method_exists($provider, 'render')
+                ? $provider->render($renderData, $renderer)
+                : $renderer->render($def['content_html'], $def['css'], $renderData, $def);
 
             $this->assertDoesNotMatchRegularExpression('/\{\{[^}]+\}\}/', $html);
 
@@ -128,17 +134,25 @@ class NewMissingReportsContractsTest extends TestCase
 
             $sheet = $exporter->build($tpl, $html)->getActiveSheet();
             $numericValues = [];
+            $percentValues = [];
             $stringValues = [];
             foreach ($sheet->getRowIterator() as $row) {
                 foreach ($row->getCellIterator() as $cell) {
                     if ($cell->getDataType() === DataType::TYPE_NUMERIC) {
                         $numericValues[] = (float) $cell->getValue();
+                        if (isset($case['expectedPercent'])) {
+                            $percentValues[$cell->getFormattedValue()] = (float) $cell->getValue();
+                        }
                     } elseif ($cell->getDataType() === DataType::TYPE_STRING) {
                         $stringValues[] = (string) $cell->getValue();
                     }
                 }
             }
 
+            if (isset($case['expectedPercent'])) {
+                $this->assertArrayHasKey($case['expectedPercent'], $percentValues);
+                $this->assertEqualsWithDelta(0.5833, $percentValues[$case['expectedPercent']], 0.000001);
+            }
             foreach ($case['expectedNumeric'] as $expected) {
                 $this->assertContains((float) $expected, $numericValues, $case['report'] . ' missing numeric value ' . $expected);
             }

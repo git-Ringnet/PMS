@@ -26,14 +26,31 @@ class RoomForecastRevenueConfigTest extends TestCase
         $detail = $definition['content_json']['detail'][1];
 
         $this->assertSame('truthy', $detail['visibleWhenMode']);
-        $fields = array_map(static fn (array $c): string => (string) $c['field'], $detail['columns']);
+        $fields = array_map(static fn(array $c): string => (string) $c['field'], $detail['columns']);
         $this->assertSame([
-            'Date', 'DepRooms', 'DepAdult', 'ArrRooms', 'ArrAdult', 'OccRooms', 'OccAdult',
-            'HouseUse', 'FOCAll', 'RoomSales', 'RM', 'RMDay', 'ER', 'Revenue',
-            'AvgRate', 'AvgRate2', 'RoomAvible', 'PercentOccupancy', 'PercentOccupancy1', 'RevPAR',
+            'Date',
+            'DepRooms',
+            'DepAdult',
+            'ArrRooms',
+            'ArrAdult',
+            'OccRooms',
+            'OccAdult',
+            'HouseUse',
+            'FOCAll',
+            'RoomSales',
+            'RM',
+            'RMDay',
+            'ER',
+            'Revenue',
+            'AvgRate',
+            'AvgRate2',
+            'RoomAvible',
+            'PercentOccupancy',
+            'PercentOccupancy1',
+            'RevPAR',
         ], $fields);
 
-        $headers = array_map(static fn (array $c): string => (string) $c['header'], $detail['columns']);
+        $headers = array_map(static fn(array $c): string => (string) $c['header'], $detail['columns']);
         $this->assertStringContainsString('DT phòng', $headers[10]);
         $this->assertStringContainsString('P.Theo giờ', $headers[11]);
         $this->assertStringContainsString('DT phòng khác', $headers[12]);
@@ -152,8 +169,12 @@ class RoomForecastRevenueConfigTest extends TestCase
             return;
         }
         DB::table('hotel_configs')->insert([
-            'name' => $name, 'value' => $value, 'description' => 'test', 'is_visible' => 1,
-            'created_at' => now(), 'updated_at' => now(),
+            'name' => $name,
+            'value' => $value,
+            'description' => 'test',
+            'is_visible' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
         ]);
     }
 
@@ -168,7 +189,7 @@ class RoomForecastRevenueConfigTest extends TestCase
             $query->where('br.id', '<>', $exceptId);
         }
         $id = $query->orderBy('br.id')->value('br.id');
-        if (! $id) {
+        if (!$id) {
             $this->markTestSkipped('Không có booking_room để dựng dữ liệu.');
         }
         DB::table('booking_rooms')->where('id', $id)->update(['is_day_use' => $dayUse]);
@@ -179,7 +200,7 @@ class RoomForecastRevenueConfigTest extends TestCase
     private function bill(string $serviceId, int $amount, ?string $bookingRoomId): void
     {
         DB::table('service_bills')->insert([
-            'Date' => self::DATE.' 10:00:00',
+            'Date' => self::DATE . ' 10:00:00',
             'OpenTime' => '10:00',
             'Guest' => 'Test',
             'DepartmentId' => 'FO',
