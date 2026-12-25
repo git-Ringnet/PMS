@@ -100,7 +100,7 @@ class MenuProductSeeder extends Seeder
                     Product::firstOrCreate(
                         ['name' => $name, 'product_category_id' => $category->id],
                         [
-                            'currency' => 'VNĐ',
+                            'currency' => $this->resolveUnitCode($categoryName, $name),
                             'price' => $price,
                             'note' => $faker->sentence(),
                             'change_table' => false,
@@ -141,7 +141,7 @@ class MenuProductSeeder extends Seeder
             Product::create([
                 'product_category_id' => $category->id,
                 'name' => $categoryName . ' - Mẫu ' . $faker->unique()->randomNumber(4),
-                'currency' => 'VNĐ',
+                'currency' => $this->resolveUnitCode($categoryName, $categoryName),
                 'price' => $price,
                 'note' => $faker->sentence(),
                 'change_table' => false,
@@ -163,5 +163,35 @@ class MenuProductSeeder extends Seeder
             ]);
             $totalItems++;
         }
+    }
+
+    private function resolveUnitCode(string $categoryName, string $productName): string
+    {
+        $cat = mb_strtolower($categoryName);
+        $name = mb_strtolower($productName);
+
+        if (str_contains($cat, 'dép')) {
+            return '008'; // Đôi
+        }
+        if (str_contains($cat, 'giặt & ủi') || str_contains($name, 'bộ suit')) {
+            return '002'; // Bộ
+        }
+        if (str_contains($cat, 'nước ngọt') || str_contains($cat, 'bia') || str_contains($cat, 'nước suối') || str_contains($cat, 'rượu')) {
+            return '005'; // Chai
+        }
+        if (str_contains($cat, 'sữa tắm') && !str_contains($name, 'xà phòng')) {
+            return '005'; // Chai
+        }
+        if (str_contains($cat, 'bánh') || str_contains($cat, 'trái cây') || str_contains($cat, 'trà')) {
+            return '001'; // Bịch
+        }
+        if (str_contains($name, 'bàn chải') || str_contains($name, 'bút bi')) {
+            return '004'; // Cây
+        }
+        if (str_contains($cat, 'giặt khô') || str_contains($cat, 'giặt ướt') || str_contains($cat, 'ủi đồ')) {
+            return '006'; // Chiếc
+        }
+
+        return '003'; // Cái
     }
 }

@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\DB;
  *  - sp_117: doanh thu hôm qua / tuần này / tháng này, đã và chưa thanh toán;
  *  - sp_136: dự đoán bán phòng Ngày / Tháng / Năm (chỉ số phòng/doanh thu lấy từ thủ tục rpt_room_forecast
  *    của báo cáo Dự đoán bán phòng);
- *  - Top 5 theo công ty, thị trường, quốc tịch: đêm phòng và công suất lấy từ rpt_company_occupancy_items,
+ *  - Top 5 theo công ty, thị trường, nguồn khách, quốc tịch: đêm phòng và công suất lấy từ rpt_company_occupancy_items,
  *    cùng cách tính với báo cáo Công suất công ty để hai nơi khớp số.
  */
 class DashboardOverviewService
@@ -376,6 +376,7 @@ class DashboardOverviewService
                 'top' => [
                     'company' => $this->topGroups($occupancyWindow, 'company_name', $capacity),
                     'market' => $this->topGroups($occupancyWindow, 'market_name', $capacity),
+                    'source' => $this->topGroups($occupancyWindow, 'source_name', $capacity),
                     'nationality' => $this->topGroups($nationalityWindow, 'nationality_name', $capacity),
                 ],
             ];
@@ -497,9 +498,10 @@ SELECT DATE_FORMAT(ActivityDate, '%Y-%m-%d') AS night_date,
        BookingId AS booking_id,
        CompanyName AS company_name,
        COALESCE(NULLIF(MarketName, ''), MarketCode) AS market_name,
+       COALESCE(NULLIF(SourceName, ''), SourceCode) AS source_name,
        SUM(RoomNight) AS room_nights
 FROM tmp_company_occ_items
-GROUP BY ActivityDate, BookingId, CompanyName, MarketName, MarketCode
+GROUP BY ActivityDate, BookingId, CompanyName, MarketName, MarketCode, SourceName, SourceCode
 HAVING SUM(RoomNight) > 0
 SQL, [], false);
         $capacities = DB::select(

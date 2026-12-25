@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Currency;
 use App\Models\HousekeepingOutlet;
 use App\Models\Product;
 use App\Models\ProductCategory;
@@ -187,6 +188,11 @@ class ProductController extends Controller
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Sản phẩm');
 
+        $defaultCurrency = Currency::query()
+            ->where('is_main', true)
+            ->value('code');
+        $defaultCurrency = trim((string) ($defaultCurrency ?: 'VND'));
+
         $headers = [
             'ID',
             'Tên Sản Phẩm',
@@ -194,6 +200,7 @@ class ProductController extends Controller
             'Mã Sản Phẩm',
             'Mã Đơn Vị Tính',
             'Giá',
+            'Tiền Tệ',
             'Ghi Chú',
             'Tên Nhóm',
             'Outlet',
@@ -208,7 +215,13 @@ class ProductController extends Controller
         ];
         $sheet->fromArray($headers, null, 'A1');
         $sheet->freezePane('A2');
-        $sheet->setAutoFilter('A1:Q1');
+        $sheet->setAutoFilter('A1:R1');
+
+        $unitLookup = [];
+        foreach (UnitOfMeasure::query()->get(['code', 'name']) as $unit) {
+            $unitLookup[mb_strtolower(trim((string) $unit->code))] = $unit->code;
+            $unitLookup[mb_strtolower(trim((string) $unit->name))] = $unit->code;
+        }
 
         $row = 2;
         foreach ($products as $product) {
@@ -219,13 +232,20 @@ class ProductController extends Controller
             $outletKey = mb_strtolower(trim((string) ($category?->outlet ?? '')));
             $outlet = $outletKey !== '' ? ($outletByKey[$outletKey] ?? null) : null;
 
+            $rawUnit = trim((string) ($product->currency ?? ''));
+            $unitKey = mb_strtolower($rawUnit);
+            $exportUnitCode = $unitKey !== '' && isset($unitLookup[$unitKey])
+                ? $unitLookup[$unitKey]
+                : (in_array(mb_strtoupper($rawUnit), ['VNĐ', 'VND'], true) ? '' : $rawUnit);
+
             $sheet->fromArray([
                 $product->id,
                 $product->name,
                 $product->product_category_id,
                 $productCode,
-                $product->currency,
+                $exportUnitCode,
                 (float) ($product->price ?? 0),
+                $defaultCurrency,
                 $product->note,
                 $category?->name ?? '',
                 $outlet?->code ?? ($category?->outlet ?? ''),
@@ -240,7 +260,7 @@ class ProductController extends Controller
             ], null, 'A' . $row, true);
             $row++;
         }
-        foreach (range('A', 'Q') as $col) {
+        foreach (range('A', 'R') as $col) {
             $sheet->getColumnDimension($col)->setAutoSize(true);
         }
 
@@ -306,6 +326,7 @@ class ProductController extends Controller
 
             $isNewTemplate = ($normalizedHeaders[4] ?? '') === 'mã đơn vị tính';
             $isLegacyTemplate = in_array($normalizedHeaders[4] ?? '', ['tiền tệ', 'đơn vị tính', 'don vi tinh'], true);
+            $hasCurrencyColumn = in_array($normalizedHeaders[6] ?? '', ['tiền tệ', 'tien te', 'currency'], true);
             $hasValidCoreHeaders = count($normalizedHeaders) >= 6
                 && ($normalizedHeaders[1] ?? '') === 'tên sản phẩm'
                 && in_array($normalizedHeaders[2] ?? '', ['mã nhóm', 'nhóm sản phẩm'], true)
@@ -317,7 +338,7 @@ class ProductController extends Controller
                     'message' => 'Cấu trúc file Excel không đúng mẫu sản phẩm.',
                     'errors' => [[
                         'row' => 1,
-                        'message' => 'Cần giữ nguyên dòng tiêu đề chuẩn (ID, Tên Sản Phẩm, Mã Nhóm, Mã Sản Phẩm, Mã Đơn Vị Tính, Giá, Ghi Chú).',
+                        'message' => 'Cần giữ nguyên dòng tiêu đề chuẩn (ID, Tên Sản Phẩm, Mã Nhóm, Mã Sản Phẩm, Mã Đơn Vị Tính, Giá, Tiền Tệ, Ghi Chú).',
                     ]],
                 ], 422);
             }
@@ -339,7 +360,8 @@ class ProductController extends Controller
                 $productCode = trim((string) ($row[3] ?? '')) ?: null;
                 $unitCode = trim((string) ($row[4] ?? ''));
                 $parsedPrice = $this->parseExcelNumber($row[5] ?? null, allowBlankAsZero: true);
-                $note = trim((string) ($row[6] ?? '')) ?: null;
+                $currencyCode = $hasCurrencyColumn ? trim((string) ($row[6] ?? '')) : '';
+                $note = trim((string) ($row[$hasCurrencyColumn ? 7 : 6] ?? '')) ?: null;
 
                 if ($name === '') {
                     $errors[] = ['row' => $rowNumber, 'message' => 'Tên sản phẩm là bắt buộc.'];
@@ -347,7 +369,7 @@ class ProductController extends Controller
                 if (!$categoryId) {
                     $errors[] = ['row' => $rowNumber, 'message' => 'Mã nhóm là bắt buộc và phải là số nguyên.'];
                 }
-                if ($isNewTemplate && $unitCode === '') {
+                if ($isNewTemplate && $unitCode === '' && !$productId) {
                     $errors[] = ['row' => $rowNumber, 'message' => 'Mã đơn vị tính là bắt buộc.'];
                 }
                 if ($isNewTemplate && ($parsedPrice === null || $parsedPrice < 0)) {
@@ -379,7 +401,7 @@ class ProductController extends Controller
                 }
 
                 $price = $parsedPrice ?? 0.0;
-                $records[] = compact('rowNumber', 'productId', 'name', 'categoryId', 'productCode', 'unitCode', 'price', 'note', 'optional');
+                $records[] = compact('rowNumber', 'productId', 'name', 'categoryId', 'productCode', 'unitCode', 'currencyCode', 'price', 'note', 'optional');
             }
 
             if (empty($records) && empty($errors)) {
@@ -413,9 +435,23 @@ class ProductController extends Controller
                 $dbCodes[mb_strtolower(trim((string) $existing->product_code))] = (int) $existing->id;
             }
 
+            $currencyLookup = [];
+            if ($hasCurrencyColumn) {
+                foreach (Currency::query()->get(['code', 'name']) as $currency) {
+                    $currencyLookup[mb_strtoupper(trim((string) $currency->code))] = $currency->code;
+                    if (!empty($currency->name)) {
+                        $currencyLookup[mb_strtoupper(trim((string) $currency->name))] = $currency->code;
+                    }
+                }
+            }
+
             $seenFileCodes = [];
             foreach ($records as &$record) {
                 $existingProduct = $record['productId'] ? $existingProductsById->get($record['productId']) : null;
+
+                if ($isNewTemplate && $record['unitCode'] === '' && !$existingProduct) {
+                    $errors[] = ['row' => $record['rowNumber'], 'message' => 'Mã đơn vị tính là bắt buộc.'];
+                }
 
                 if ($isNewTemplate && $record['categoryId'] && !$knownCategoryIds->has($record['categoryId'])) {
                     $errors[] = ['row' => $record['rowNumber'], 'message' => "Mã nhóm {$record['categoryId']} không tồn tại."];
@@ -423,16 +459,24 @@ class ProductController extends Controller
 
                 if ($record['unitCode'] !== '') {
                     $unitKey = mb_strtolower($record['unitCode']);
+                    $upperUnit = mb_strtoupper($record['unitCode']);
                     if (isset($unitLookup[$unitKey])) {
                         $record['unitCode'] = $unitLookup[$unitKey];
-                    } elseif (
-                        $existingProduct
-                        && in_array(mb_strtoupper($record['unitCode']), ['VNĐ', 'VND'], true)
-                        && in_array(mb_strtoupper(trim((string) $existingProduct->currency)), ['VNĐ', 'VND'], true)
-                    ) {
-                        $record['unitCode'] = $existingProduct->currency;
+                    } elseif (in_array($upperUnit, ['VNĐ', 'VND'], true)) {
+                        // Cho phép giữ giá trị VNĐ/VND từ file xuất cũ/dữ liệu legacy khi cập nhật hoặc thêm mới theo mẫu đã xuất.
+                        $record['unitCode'] = $existingProduct && in_array(mb_strtoupper(trim((string) $existingProduct->currency)), ['VNĐ', 'VND'], true)
+                            ? $existingProduct->currency
+                            : $record['unitCode'];
                     } elseif ($isNewTemplate) {
                         $errors[] = ['row' => $record['rowNumber'], 'message' => "Mã đơn vị tính {$record['unitCode']} không tồn tại."];
+                    }
+                }
+
+                if ($hasCurrencyColumn && $record['currencyCode'] !== '' && !empty($currencyLookup)) {
+                    $rawCurrency = mb_strtoupper($record['currencyCode']);
+                    $normalizedCurrency = $rawCurrency === 'VNĐ' ? 'VND' : $rawCurrency;
+                    if (!isset($currencyLookup[$rawCurrency]) && !isset($currencyLookup[$normalizedCurrency])) {
+                        $errors[] = ['row' => $record['rowNumber'], 'message' => "Mã tiền tệ {$record['currencyCode']} không tồn tại."];
                     }
                 }
 

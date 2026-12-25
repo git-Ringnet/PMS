@@ -11,6 +11,22 @@
 
 
 
+## [2026-12-25] - Báo cáo / Hoàn thiện phiên Codex 24/12 & vá nhân đôi EB trong ER (`rpt_room_forecast`)
+
+- **Phạm vi**:
+  - Tạo migration mới `backend/database/migrations/2026_12_25_090000_fix_room_forecast_er_eb_double_count.php` (dùng `ReportProcedurePatch`, thêm `UPPER(TRIM(...)) NOT IN ('RM', 'EB')` cho `has_er`, `er_amt`, `posted_er`) và test `backend/tests/Feature/RoomForecastErEbDoubleCountTest.php`; cập nhật chú thích placeholder `2026_12_24_140000_fix_room_forecast_er_eb_double_count.php` (do đã ghi nhận trong bảng `migrations` trên `pms_hkt1`).
+  - Sửa `backend/database/migrations/2026_12_24_110000_fix_wave2_daily_summary.php`: bổ sung `COALESCE(Status, 1) <> 3` vào khối doanh thu & `v_foc_day`/`v_foc_month`, chuẩn hóa `UPPER(TRIM(...))` cho `ServiceId` và 8 biến danh sách mã dịch vụ.
+  - Sửa `frontend/src/pages/reservation/components/BookingPrintPreviewModal.vue`: chỉ fallback `unassigned` khi HTTP `422` có `errors.template_id`; bổ sung 4 khóa tiếng Anh mới vào `backend/database/data/i18n/en.json` (`7,340` khóa) và ca kiểm thử `422` vào `frontend/tests/report-uat-browser.py`.
+  - Sửa `frontend/src/components/ReportHeaderMenuTree.vue`: thêm `@focusin`, `group-focus-within/report-item` và giới hạn `maxHeight`/`overflowY` cho submenu nhóm cha gần đáy viewport.
+  - Xác nhận không cần sửa `ReportSpreadsheetExportService.php` (đã chặn `$decimals > 8` và `%` tối đa 4 chữ số) và `DashboardOverviewService.php` (1:1 theo booking cho luồng live/fallback và snapshot hợp lệ).
+- **Kiểm chứng**:
+  - Tái hiện lỗi trước sửa (`550000.0` vs `350000.0`), vòng migration `UP -> IDEM UP -> DOWN -> RE-UP` trên `pms_uat19_integrated_01736e` khớp MD5 (`aa7fc1bfbf49d351c8b5caab536768b7` / `8fe9095a274bd83fa71a54d96b6273a2`), sau sửa `RoomForecastErEbDoubleCountTest` Đạt `1/1` (`7` assertions).
+  - `RoomReportsDecemberParityTest` Đạt `4/4` (`32` assertions) trên `pms_uat19_integrated_01736e`; `backend/tests/Reports19/management.php` Đạt `23/23`.
+  - Bộ PHPUnit 10 suite Đạt `31/31` (`478` assertions, 3 skipped MySQL-only) + 2 unit test Excel chạy lại ngoài sandbox Đạt `4/4` (`49` assertions).
+  - `frontend`: `npm run build` Đạt (`11.00s`). `en.json` hợp lệ (`7,340` khóa).
+  - Chưa chạy: `php artisan migrate` trên `pms_hkt1..4`, `i18n:sync`, Playwright `report-uat-browser.py` (môi trường thiếu module `playwright`), và `verify_report_money19.php` (DB `pms_uat19_money` sẵn dữ liệu `CA` cũ). Chưa commit.
+
+
 ## [2026-12-24] - Hệ thống / Console Commands: Xóa toàn bộ stored procedures trước `migrate:fresh` trong `db:reset-all`
 
 - **Phạm vi**:

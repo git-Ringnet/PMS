@@ -143,21 +143,31 @@ const currentBalance = computed(() => {
 const slotHtml = ref('')
 const slotTemplateName = ref('')
 const slotType = ref('')
+const slotStatus = ref('idle') // 'idle' | 'loading' | 'loaded' | 'unassigned' | 'error'
+const slotErrorMessage = ref('')
 const slotFrameRef = ref(null)
 let slotRequestId = 0
+
+const showBuiltInTemplate = computed(() => !slotHtml.value && (slotStatus.value === 'idle' || slotStatus.value === 'unassigned'))
+const isPrintActionDisabled = computed(() => slotStatus.value === 'loading' || slotStatus.value === 'error')
+
 async function loadSlotTemplate() {
   const requestId = ++slotRequestId
   const isRegistrationCard = currentType.value === 'registration_card'
   if (!props.isOpen || (!isRegistrationCard && !usesBookingConfirmationSlot(currentType.value))) {
     slotHtml.value = ''
+    slotTemplateName.value = ''
     slotType.value = ''
+    slotStatus.value = 'idle'
+    slotErrorMessage.value = ''
     return
   }
-  // Đổi sang loại mẫu khác: bỏ bản in cũ ngay, không để in nhầm mẫu trong lúc chờ
-  if (slotType.value !== currentType.value) {
-    slotHtml.value = ''
-    slotType.value = currentType.value
-  }
+  // Bỏ bản in cũ ngay khi đổi mẫu hoặc đổi đăng ký để không in nhầm dữ liệu cũ trong lúc chờ
+  slotHtml.value = ''
+  slotTemplateName.value = ''
+  slotErrorMessage.value = ''
+  slotType.value = currentType.value
+  slotStatus.value = 'loading'
   try {
     const data = isRegistrationCard ? buildRegistrationCardTemplateData({
       printData: props.printData || {},
@@ -172,13 +182,30 @@ async function loadSlotTemplate() {
       ? await http.post(`/print-template-slots/${PRINT_SLOTS.registrationCard}/render`, { data })
       : await http.post(`/print-template-slots/${BOOKING_CONFIRMATION_SLOT}/render`, { data })
     if (requestId !== slotRequestId) return
-    slotHtml.value = response.data?.html || ''
+    const renderedHtml = response.data?.html || ''
+    if (!renderedHtml) {
+      slotStatus.value = 'error'
+      slotErrorMessage.value = 'Không tải được nội dung mẫu in đã chọn.'
+      return
+    }
+    slotHtml.value = renderedHtml
     slotTemplateName.value = response.data?.template?.name || ''
+    slotStatus.value = 'loaded'
   } catch (error) {
     if (requestId !== slotRequestId) return
     slotHtml.value = ''
     slotTemplateName.value = ''
-    if (error.response?.status !== 422) console.error(error)
+    const isUnassignedTemplate = error.response?.status === 422
+      && Array.isArray(error.response?.data?.errors?.template_id)
+      && error.response.data.errors.template_id.length > 0
+    if (isUnassignedTemplate) {
+      slotStatus.value = 'unassigned'
+      slotErrorMessage.value = ''
+      return
+    }
+    slotStatus.value = 'error'
+    slotErrorMessage.value = 'Không thể tải mẫu in đã chọn. Vui lòng thử lại.'
+    console.error(error)
   }
 }
 watch(
@@ -192,7 +219,22 @@ function fitSlotFrame() {
   if (frame && doc?.body) frame.style.height = `${doc.documentElement.scrollHeight}px`
 }
 
+watch(
+  [slotFrameRef, slotHtml],
+  ([frame, html]) => {
+    if (!frame || !html) return
+    const doc = frame.contentDocument
+    if (!doc) return
+    doc.open()
+    doc.write(html)
+    doc.close()
+    fitSlotFrame()
+  },
+  { flush: 'post' }
+)
+
 function handlePrint() {
+  if (isPrintActionDisabled.value) return
   if (slotHtml.value && slotFrameRef.value?.contentWindow) {
     slotFrameRef.value.contentWindow.focus()
     slotFrameRef.value.contentWindow.print()
@@ -206,7 +248,7 @@ const uiStore = useUiStore()
 const paperRef = ref(null)
 const exportingFormat = ref('')
 async function handleExport(format) {
-  if (!paperRef.value || exportingFormat.value) return
+  if (!paperRef.value || exportingFormat.value || isPrintActionDisabled.value) return
   exportingFormat.value = format
   try {
     const html = slotHtml.value || await buildPrintExportHtml(paperRef.value)
@@ -329,7 +371,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyDown))
             :key="fmt.key"
             type="button"
             :data-testid="`print-export-${fmt.key}`"
-            :disabled="!!exportingFormat"
+            :disabled="!!exportingFormat || isPrintActionDisabled"
             @click="handleExport(fmt.key)"
             class="btn-pms-secondary h-8 px-3 text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-wait"
             :title="`Xuất file ${fmt.label}`"
@@ -340,8 +382,9 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyDown))
           </button>
           <button
             type="button"
+            :disabled="isPrintActionDisabled"
             @click="handlePrint"
-            class="btn-pms-primary h-8 px-5 font-bold text-xs flex items-center gap-1.5 cursor-pointer shadow-md hover:brightness-110 active:scale-95"
+            class="btn-pms-primary h-8 px-5 font-bold text-xs flex items-center gap-1.5 cursor-pointer shadow-md hover:brightness-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
             title="In ra máy in hoặc lưu PDF (Ctrl+P)"
           >
             <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -378,12 +421,24 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyDown))
             v-if="slotHtml"
             ref="slotFrameRef"
             data-testid="booking-confirmation-slot-frame"
-            :srcdoc="slotHtml"
             class="block w-full min-h-[297mm] border-0 bg-white"
             :title="slotTemplateName"
             @load="fitSlotFrame"
           ></iframe>
-          <div v-if="!slotHtml && currentType === 'confirmation_vn'" class="template-confirmation-vn">
+          <div
+            v-else-if="slotStatus === 'loading'"
+            class="flex min-h-[240px] items-center justify-center text-xs font-medium text-slate-500"
+          >
+            Đang tải mẫu in đã chọn...
+          </div>
+          <div
+            v-else-if="slotStatus === 'error'"
+            class="flex min-h-[240px] flex-col items-center justify-center gap-2 text-center text-xs text-rose-600"
+          >
+            <p class="font-semibold">{{ slotErrorMessage || 'Không thể tải mẫu in đã chọn.' }}</p>
+            <button type="button" class="btn-pms-secondary h-8" @click="loadSlotTemplate">Thử lại</button>
+          </div>
+          <div v-if="showBuiltInTemplate && currentType === 'confirmation_vn'" class="template-confirmation-vn">
             <!-- Header Logo & Tiêu đề -->
             <table class="w-full border-none border-collapse mb-3">
               <tbody>
@@ -638,7 +693,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyDown))
           <!-- ============================================================== -->
           <!-- MẪU 2: XÁC NHẬN ĐẶT PHÒNG ENG (BookingConfirmationForSalesTulip.xlsx) -->
           <!-- ============================================================== -->
-          <div v-else-if="!slotHtml && currentType === 'confirmation_eng'" class="template-confirmation-eng">
+          <div v-else-if="showBuiltInTemplate && currentType === 'confirmation_eng'" class="template-confirmation-eng">
             <!-- Header datetime & Title -->
             <div class="flex justify-between items-start mb-2">
               <div class="text-base font-black text-[#1b3764]">{{ hotel.name_en || hotel.name }}</div>
@@ -792,7 +847,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyDown))
           <!-- ============================================================== -->
           <!-- MẪU 3: PHIẾU ĐĂNG KÝ KHÁCH (RegistrationFormMultipleRoomTulip.xlsx) -->
           <!-- ============================================================== -->
-          <div v-else-if="!slotHtml && currentType === 'registration_card'" class="template-registration-card">
+          <div v-else-if="showBuiltInTemplate && currentType === 'registration_card'" class="template-registration-card">
             <!-- Header section với Logo & hotline -->
             <table class="w-full border-none border-collapse mb-2">
               <tbody>

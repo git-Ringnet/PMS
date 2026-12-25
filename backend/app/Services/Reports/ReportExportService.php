@@ -204,6 +204,10 @@ body, body *, table, th, td, div, span, p, h1, h2, h3, b, strong {
     page-break-inside: avoid !important;
     break-inside: avoid !important;
 }
+.tr-chart[data-pms-page-before="1"] {
+    page-break-before: always !important;
+    break-before: page !important;
+}
 .tr-chart-image {
     display: inline-block !important;
     vertical-align: middle !important;
