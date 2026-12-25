@@ -7334,5 +7334,9 @@
     "BÁO CÁO DOANH THU THEO NGƯỜI BÁN": "SALESPERSON REVENUE REPORT",
     "Chọn ngày đến": "Select arrival date",
     "Kỳ báo cáo": "Report period",
-    "Kỳ so sánh": "Comparison period"
+    "Kỳ so sánh": "Comparison period",
+    "Đang tải mẫu in đã chọn...": "Loading selected print template...",
+    "Không thể tải mẫu in đã chọn.": "Unable to load the selected print template.",
+    "Không tải được nội dung mẫu in đã chọn.": "Unable to load content for the selected print template.",
+    "Không thể tải mẫu in đã chọn. Vui lòng thử lại.": "Unable to load the selected print template. Please try again."
 }
