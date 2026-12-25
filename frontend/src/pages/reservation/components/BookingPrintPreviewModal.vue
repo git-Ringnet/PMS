@@ -141,7 +141,6 @@ const currentBalance = computed(() => {
 // Task 572 (note 03/12): Xác nhận đặt phòng in theo mẫu đã chọn ở Định nghĩa khách sạn › Mẫu in.
 // Vị trí BOOKING_CONFIRMATION chưa chọn mẫu (API báo 422) thì dùng mẫu có sẵn như trước.
 const slotHtml = ref('')
-const slotTemplateName = ref('')
 const slotType = ref('')
 const slotStatus = ref('idle') // 'idle' | 'loading' | 'loaded' | 'unassigned' | 'error'
 const slotErrorMessage = ref('')
@@ -156,7 +155,6 @@ async function loadSlotTemplate() {
   const isRegistrationCard = currentType.value === 'registration_card'
   if (!props.isOpen || (!isRegistrationCard && !usesBookingConfirmationSlot(currentType.value))) {
     slotHtml.value = ''
-    slotTemplateName.value = ''
     slotType.value = ''
     slotStatus.value = 'idle'
     slotErrorMessage.value = ''
@@ -164,7 +162,6 @@ async function loadSlotTemplate() {
   }
   // Bỏ bản in cũ ngay khi đổi mẫu hoặc đổi đăng ký để không in nhầm dữ liệu cũ trong lúc chờ
   slotHtml.value = ''
-  slotTemplateName.value = ''
   slotErrorMessage.value = ''
   slotType.value = currentType.value
   slotStatus.value = 'loading'
@@ -189,12 +186,10 @@ async function loadSlotTemplate() {
       return
     }
     slotHtml.value = renderedHtml
-    slotTemplateName.value = response.data?.template?.name || ''
     slotStatus.value = 'loaded'
   } catch (error) {
     if (requestId !== slotRequestId) return
     slotHtml.value = ''
-    slotTemplateName.value = ''
     const isUnassignedTemplate = error.response?.status === 422
       && Array.isArray(error.response?.data?.errors?.template_id)
       && error.response.data.errors.template_id.length > 0
@@ -319,7 +314,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyDown))
                 {{ booking.booking_code || 'BK' }} - {{ booking.booking_name || 'Khách' }}
               </span>
             </h2>
-            <p v-if="slotHtml" class="text-xs text-slate-500" data-testid="booking-confirmation-slot-name">Theo mẫu đã chọn: {{ slotTemplateName }}</p>
+            <p v-if="slotHtml" class="text-xs text-slate-500" data-testid="booking-confirmation-slot-name">Theo mẫu đã chọn</p>
             <p v-else class="text-[11px] text-slate-500">Mẫu in khổ giấy tiêu chuẩn A4, chuẩn xác theo mẫu Excel thực tế của hệ thống</p>
           </div>
         </div>
@@ -422,7 +417,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyDown))
             ref="slotFrameRef"
             data-testid="booking-confirmation-slot-frame"
             class="block w-full min-h-[297mm] border-0 bg-white"
-            :title="slotTemplateName"
+            title="Xem trước mẫu in"
             @load="fitSlotFrame"
           ></iframe>
           <div
