@@ -4,11 +4,11 @@ Tài liệu giúp người kiểm thử biết mỗi con số trên 3 báo cáo 
 
 **Câu truy vấn để tự chạy**: file `docs/sql/TRUY_VAN_KIEM_TRA_BAO_CAO.txt` (dán vào Adminer › Câu lệnh SQL, chỉ đọc dữ liệu).
 
-| Phần | Dùng để |
+| Câu | Dùng để |
 |---|---|
-| Công suất công ty | Mỗi dòng là một khoản tiền của một phòng trong một ngày, cột "Nguồn" cho biết lấy từ đâu. Dòng `>>> TỔNG CÔNG TY` bằng dòng công ty trên báo cáo, `>>> TỔNG BÁO CÁO` bằng dòng tổng |
-| Chi tiết công suất công ty | Từng booking |
-| Dự đoán bán phòng | Mỗi dòng là một khoản tiền (phòng, mã đăng ký, số bill, số tiền, cộng vào cột nào). Dòng `>>> TỔNG NGÀY` bằng cột Doanh Thu của ngày đó |
+| 1 | Dự đoán bán phòng: mỗi dòng là một khoản tiền (phòng, mã đăng ký, số bill, số tiền, cộng vào cột nào). Dòng `>>> TỔNG NGÀY` bằng cột Doanh Thu của ngày đó |
+| 2 | Công suất công ty: mỗi dòng là một booking (một phòng) trong một ngày. Dòng `>>> TỔNG CÔNG TY` bằng dòng công ty trên báo cáo, `>>> TỔNG BÁO CÁO` bằng dòng tổng |
+| 3 | Chi tiết công suất công ty: từng booking, cột "Nguồn số liệu" cho biết lấy từ đâu |
 
 Mỗi câu là một khối độc lập: sửa ngày ở phần `tham_so` đầu câu rồi bấm Thực hiện. Cả 3 câu đã được đối chiếu ra đúng số với báo cáo.
 
@@ -28,16 +28,15 @@ Ngày hệ thống là ngày nghiệp vụ hiện hành của PMS (ngày hiện 
 
 | Loại ngày | Báo cáo dự đoán bán phòng | Báo cáo công suất công ty / chi tiết |
 |---|---|---|
-| Ngày **trước** ngày hệ thống (đã Sang ngày) | Tiền đã post thực tế (`service_bills`) | Tiền đã post thực tế (`service_bills`), giống Dự đoán bán phòng. Riêng Phòng có thể bán lấy số chụp lúc Sang ngày |
+| Ngày **trước** ngày hệ thống (đã Sang ngày) | Tiền đã post thực tế (`service_bills`) | Bảng chụp lúc Sang ngày (`night_audit_company_occupancy_snapshots`) |
 | Ngày hệ thống (hôm nay) và **tương lai** | Tiền đã post + tiền dự kiến của các đêm chưa post | Như Dự đoán bán phòng: bill đã post của ngày đó + tiền dự kiến của phòng chưa post |
 
 Ngày chọn trước ngày bắt đầu vận hành (`hotel_configs.name = 'OperationDate'`) sẽ bị bỏ, báo cáo bắt đầu từ ngày vận hành.
 
 ### 0.2. Booking và phòng được tính
 
-- Không tính booking đã xóa (`bookings.deleted_at` có giá trị), booking hủy tổng (`bookings.status = 3`).
-- Booking No-show (`bookings.status = 4`) và booking có tình trạng đăng ký không giữ phòng (`registration_statuses.is_availability = 0`): không tính đêm phòng, khách, tiền dự kiến. **Riêng bill tiền phòng đã post (tiền phạt không đến) vẫn tính vào doanh thu phòng**, như hệ thống cũ (sp_023, sp_055, sp_078).
-- Bill tiền phòng đã chuyển sang phòng khác vẫn thuộc phòng gốc (`service_bills.RentalRoomId1`), tức vẫn thuộc booking và công ty gốc.
+- Không tính booking đã xóa (`bookings.deleted_at` có giá trị), booking hủy tổng (`bookings.status = 3`), booking No-show (`bookings.status = 4`).
+- Không tính booking có tình trạng đăng ký không giữ phòng (`registration_statuses.is_availability = 0`, ví dụ Waiting/Cancelled).
 - Không tính phòng nội bộ (`rooms.is_internal = 1`) và phòng ảo (số phòng bắt đầu bằng `0`).
 - Trạng thái phòng (`booking_rooms.status`): 0 = Đăng ký, 1 = Đang ở, 2 = Đã trả, 3 = Hủy, 100 = Phòng cũ đã chuyển sang phòng khác.
 
@@ -49,16 +48,14 @@ Khi chọn một người, báo cáo **chỉ lấy booking có người bán (`b
 
 ### 0.4. Cấu hình ảnh hưởng đến số tiền (`hotel_configs`)
 
-Cả 3 báo cáo xếp doanh thu theo cùng 2 thông số `Revenue` và `RevenueER`. Đổi thông số thì số của **cả ngày cũ lẫn ngày tới** đổi theo.
-
 | Tên cấu hình | Ý nghĩa | Mặc định nếu không khai báo |
 |---|---|---|
-| `Revenue` | Các mã dịch vụ được cộng vào Doanh thu phòng. Mã không có ở đây (kể cả giường phụ `EB`) nằm ở cột Khác / F&B của Công suất công ty, không có trong Dự đoán bán phòng | Dự đoán bán phòng: `RM,EB,ER,LO,TB,DN,GN,HN,HT,LH,MR,MS,NB,TO,WS,EI`; Công suất công ty: `RM`. **Phải khai báo thì các báo cáo mới khớp nhau** |
-| `RevenueER` | Trong các mã của `Revenue`, mã nào là phụ thu (tách cột ER). Mã chỉ có ở đây mà không có trong `Revenue` thì **không** tính vào doanh thu phòng | Dự đoán bán phòng: `ER,LO,TB,DN,GN,HN,HT,LH,MR,MS,NB,TO,WS,EI`; Công suất công ty: `ER` |
-| `AverageRoomRateIncludedOthersRoomRevenue` | Tử số của giá phòng trung bình: 1 = toàn bộ doanh thu phòng (mọi mã trong `Revenue`), 0 = chỉ tiền phòng `RM`. Không bao giờ cộng cột Khác / F&B | Dự đoán bán phòng: 0; Công suất công ty: 1 |
+| `Revenue` | Các mã dịch vụ được cộng vào Doanh thu phòng | `RM,EB,ER,LO,TB,DN,GN,HN,HT,LH,MR,MS,NB,TO,WS,EI` |
+| `RevenueER` | Các mã dịch vụ được tính là phụ thu (ER) | `ER,LO,TB,DN,GN,HN,HT,LH,MR,MS,NB,TO,WS,EI` |
+| `AverageRoomRateIncludedOthersRoomRevenue` | Giá phòng trung bình có cộng các khoản ngoài tiền phòng không (1 = có) | Dự đoán bán phòng: 0; Công suất công ty: 1 |
 | `FocBaoGomCompliment` | Mã giá `CP` có được tính là phòng miễn phí không (chỉ Công suất công ty) | 0 |
 
-Giá ăn sáng người lớn / trẻ em: `hotel_configs` tên `BreakfastRateLon`, `BreakfastRateChild`; không khai báo thì lấy `hotel_settings.breakfast_adult_rate`, `hotel_settings.breakfast_child_rate`.
+Giá ăn sáng người lớn / trẻ em: `hotel_settings.breakfast_adult_rate`, `hotel_settings.breakfast_child_rate`.
 
 ---
 
@@ -71,7 +68,7 @@ Mỗi dòng là một ngày `d` trong khoảng đã chọn. Mỗi phòng đặt 
 | Cột | Cách tính cho ngày `d` |
 |---|---|
 | **P.Đi / K.Đi** | Phòng trạng thái 0, 1, 2 có `departure_date = d`. K.Đi = tổng `adults + children_qty` của các phòng đó |
-| **P.Đến / K.Đến** | Tính theo **phòng gốc**, vào ngày khách đến thật (trạng thái 0, 1, 2 và phòng gốc đã chuyển đi). Phòng có được do chuyển phòng hoặc tách khách sang **không** tính là phòng đến. Gộp vào phòng có sẵn: cả hai phòng vẫn tính phòng đến theo ngày đến của mình, khách gộp sang chỉ tính ở phòng gốc. K.Đến = người lớn + trẻ em lúc đến |
+| **P.Đến / K.Đến** | Phòng trạng thái 0, 1, 2 có ngày đến thật `= d`. Ngày đến thật là ngày sớm nhất trong `arrival_date`, `actual_arrival_date` và ngày đến của phòng cũ trước khi chuyển sang phòng này (`booking_rooms.move_room`). Phòng chuyển giữa chừng **không** được tính là phòng đến mới |
 | **P.Ở / K.Ở** | Phòng có `arrival_date <= d < departure_date`. Phòng ở trong ngày (ngày đến = ngày đi) chỉ được tính khi là Day use hoặc đã post 1 đêm tiền phòng RM ngày đó |
 | **Nội bộ** (HU) | Trong số P.Ở: phòng nội bộ hoặc mã giá `HU` |
 | **Phòng MP** (FOC) | Trong số P.Ở, trừ Nội bộ: giá phòng `rate = 0` hoặc mã giá bắt đầu bằng `FOC` |
@@ -89,12 +86,12 @@ Doanh thu ngày `d` = **phần đã post** + **phần dự kiến**.
 | RM | Bill mã `RM` của phòng không phải Day use |
 | RMDay | Bill mã `RM` của phòng Day use |
 | EB | Bill mã `EB` |
-| ER | Bill có mã thuộc cấu hình `RevenueER`, cộng thêm EB nếu EB nằm trong `Revenue`. EB chỉ cộng 1 lần dù khai ở cả `Revenue` lẫn `RevenueER` |
+| ER | Bill có mã thuộc cấu hình `RevenueER` (cộng thêm EB nếu EB nằm trong `Revenue`) |
 | Khác | Bill có mã thuộc `Revenue` nhưng không phải RM/EB |
 
-**Phần dự kiến**: chỉ tính khi ngày `d` ≥ ngày hệ thống. Mỗi phòng đang ở ngày `d` mà **chưa có bill RM ngày đó** được cộng:
+**Phần dự kiến**: chỉ tính khi ngày `d` ≥ ngày hệ thống, **hoặc** ngày `d` chưa có bill nào được post. Mỗi phòng đang ở ngày `d` mà **chưa có bill RM ngày đó** được cộng:
 
-- Tiền phòng = dịch vụ RM chưa post của phòng trong ngày `d` (`booking_room_services`, `service_code = 'RM'`, chưa có số bill và chưa có giờ post). Nếu không có thì lấy giá phòng `booking_rooms.rate`; mã giá `FOC`/`HU` tính 0. Phòng theo giờ đã trả thì không còn tiền dự kiến.
+- Tiền phòng = dịch vụ RM chưa post của phòng trong ngày `d` (`booking_room_services`, `service_code = 'RM'`, `is_posted = 0`). Nếu không có thì lấy giá phòng `booking_rooms.rate`; mã giá `FOC`/`HU` tính 0.
 - Giường phụ (nếu chưa post EB) = dịch vụ EB chưa post trong ngày, không có thì `extra_bed_rate × extra_bed_qty`.
 - Phụ thu và các khoản khác = dịch vụ chưa post trong ngày `d` của `booking_room_services` theo mã cấu hình.
 
@@ -119,7 +116,7 @@ Làm tròn: tiền làm tròn đến đồng, tỉ lệ làm tròn 2 chữ số 
 
 ### 1.4. Câu truy vấn đối chiếu
 
-Xem `docs/sql/TRUY_VAN_KIEM_TRA_BAO_CAO.txt` (phần Dự đoán bán phòng).
+Xem `docs/sql/TRUY_VAN_KIEM_TRA_BAO_CAO.txt` (câu 1).
 
 ---
 
@@ -129,31 +126,31 @@ Mỗi dòng là một công ty (booking không có công ty gộp vào **KHÁCH 
 
 ### 2.1. Nguồn dữ liệu theo từng ngày trong khoảng chọn
 
-Giống Báo cáo dự đoán bán phòng và hệ thống cũ (`func_store148` → `func_054`), mỗi phòng mỗi ngày `d` gồm 2 phần:
+**Ngày trước ngày hệ thống**: đọc bảng `night_audit_company_occupancy_snapshots`. Bảng này được ghi **lúc Sang ngày** từ các bill của ngày đóng sổ, mỗi booking một dòng:
 
-**1. Bill đã post cho ngày `d`** (cả ngày cũ lẫn ngày tới): `service_bills`, ngày = `room_night_bills.date`, không có thì `service_bills.Date`.
-
-| Khoản | Bill nào |
+| Cột trong snapshot | Lấy từ bill (`service_bills` của ngày đóng sổ) |
 |---|---|
-| Tiền phòng | Mã có trong `Revenue`, trừ `EB` và mã phụ thu |
-| Giường phụ | Mã `EB`, khi `EB` có trong `Revenue` |
-| Phụ thu | Mã có trong cả `Revenue` và `RevenueER` |
-| F&B | Mã không có trong `Revenue`, bộ phận `DepartmentId = 'FB'` |
-| Khác | Các bill còn lại (ăn sáng `BF` post riêng, minibar, giảm giá, `EB` khi không khai báo trong `Revenue`...) |
-| Đêm phòng | Bill `RM` là 1 đêm (`room_night_bills.is_room_night = 1`) của booking có giữ phòng |
-| FOC | Đêm phòng có mã giá bắt đầu `FOC`, hoặc giá đêm = 0 (`CP` nếu bật `FocBaoGomCompliment`) |
-| HU | Đêm phòng có mã giá `HU` |
-| Giá gốc | `OriginalAmount` của các dòng chi tiết tiền phòng |
+| `room_revenue` | Bill có mã thuộc `Revenue` (trừ EB và mã ER) |
+| `extra_bed_revenue` | Bill mã `EB` |
+| `extra_rollaway_revenue` | Bill có mã thuộc `RevenueER` |
+| `fb_revenue` | Bill có bộ phận `DepartmentId = 'FB'` |
+| `other_revenue` | Các bill còn lại (gồm bill ăn sáng `BF` post riêng, minibar, giảm giá...) |
+| `breakfast_revenue` | `room_night_bills.breakfast_amount`, không có thì tổng dòng `BF` của bill |
+| `room_night` | Số bill tiền phòng là 1 đêm (`room_night_bills.is_room_night = 1`) |
+| `foc_room_nights` | Đêm phòng có mã giá bắt đầu `FOC`, hoặc giá đêm = 0 (`CP` nếu bật `FocBaoGomCompliment`) |
+| `hu_room_nights` | Đêm phòng có mã giá `HU` |
+| `original_total` | Giá gốc (`OriginalAmount`) của các dòng chi tiết tiền phòng |
 
-**2. Tiền dự kiến**, chỉ khi ngày `d` ≥ ngày hệ thống: phòng đặt (`booking_rooms`, trạng thái khác 3 và 100, `arrival_date <= d < departure_date`; Day use tính 1 đêm vào ngày đến), **kể cả phòng chưa xếp số phòng**:
+> **Quan trọng khi kiểm thử**: số liệu ngày quá khứ là con số **tại thời điểm Sang ngày**. Sửa, chuyển hoặc xóa bill của ngày cũ **sau** khi đã Sang ngày thì báo cáo này không đổi, còn Báo cáo dự đoán bán phòng (đọc bill trực tiếp) sẽ đổi. Ngày chưa từng Sang ngày thì không có dữ liệu quá khứ.
 
-- Phòng chưa có bill RM trong ngày `d`: 1 đêm phòng, tiền phòng = dịch vụ `RM` chưa post của ngày `d` (`booking_room_services`, chưa có số bill và chưa có giờ post), không có thì `booking_rooms.rate`; mã giá `FOC`/`HU` tính 0. Phòng theo giờ đã trả thì không còn tiền dự kiến.
-- Phòng chưa có bill EB trong ngày `d`: giường phụ = dịch vụ `EB` chưa post, không có thì `extra_bed_rate × extra_bed_qty`.
-- Các dịch vụ chưa post khác của ngày `d`: xếp cột như bảng trên.
+**Ngày hệ thống và tương lai**: giống Báo cáo dự đoán bán phòng và hệ thống cũ (`func_store148` → `func_054`), mỗi phòng mỗi ngày `d` gồm 2 phần:
 
-**Bỏ chọn "bao gồm ăn sáng"** (chỉ báo cáo tổng, báo cáo chi tiết không có ô này): bill đã post trừ `room_night_bills.breakfast_amount`, không có thì trừ dòng `BF` của bill; phần dự kiến trừ số người lớn × giá ăn sáng người lớn + tiền ăn sáng trẻ em, chỉ với phòng có ăn sáng.
-
-> **Khi kiểm thử**: sửa, chuyển hoặc xóa bill của ngày đã Sang ngày, hoặc đổi thông số `Revenue`, thì cả 3 báo cáo cùng đổi theo. Trước ngày 24/12/2026, Công suất công ty giữ số chụp lúc Sang ngày nên lệch với Dự đoán bán phòng.
+1. **Bill đã post cho ngày `d`** (`service_bills`, ngày = `room_night_bills.date`, không có thì `service_bills.Date`): phân loại giống bảng snapshot ở trên (tiền phòng, giường phụ, phụ thu, F&B, khác; bill RM là 1 đêm phòng).
+2. **Tiền dự kiến** của phòng đặt (`booking_rooms`, trạng thái khác 3 và 100, `arrival_date <= d < departure_date`; Day use tính 1 đêm vào ngày đến), **kể cả phòng chưa xếp số phòng**:
+   - Phòng chưa có bill RM trong ngày `d`: 1 đêm phòng, tiền phòng = dịch vụ `RM` chưa post của ngày `d` (`booking_room_services`, `is_posted = 0`), không có thì `booking_rooms.rate` (mã giá `FOC`/`HU` tính 0). Tắt "bao gồm ăn sáng" thì trừ dịch vụ `BF` chưa post của ngày `d`.
+   - Phòng chưa có bill EB trong ngày `d`: giường phụ = dịch vụ `EB` chưa post, không có thì `extra_bed_rate × extra_bed_qty`.
+   - Phụ thu, F&B, khác = dịch vụ chưa post của ngày `d` theo mã `RevenueER`, bộ phận `FB`, các mã còn lại.
+   - FOC = mã giá bắt đầu `FOC` hoặc tiền phòng = 0; HU = mã giá `HU`.
 
 **Phòng có thể bán của khoảng chọn** = tổng phòng có thể bán từng ngày:
 
@@ -166,40 +163,42 @@ Giống Báo cáo dự đoán bán phòng và hệ thống cũ (`func_store148` 
 |---|---|
 | Số phòng | Cộng số phòng của từng ngày (1 phòng ở 3 ngày tính 3) |
 | Đêm phòng | Tổng đêm phòng |
-| Số khách | Cộng số người lớn của từng ngày (không tính trẻ em, em bé) |
-| Đêm khách | Tổng `người lớn × đêm` |
+| Số khách | Cộng số khách của từng ngày (người lớn + trẻ em + em bé) |
+| Đêm khách | Tổng `(người lớn + trẻ em) × đêm` |
 | FOC / HU | Tổng đêm FOC / đêm HU |
 | Công suất % | `Đêm phòng / Phòng có thể bán của khoảng chọn × 100` (nhóm theo ngày thì chia cho phòng có thể bán của ngày đó) |
-| Doanh thu phòng | Tiền phòng + giường phụ + phụ thu = mọi mã trong `Revenue`, bằng cột Doanh Thu của Dự đoán bán phòng |
+| Doanh thu phòng | Tiền phòng + giường phụ + phụ thu |
 | F&B, Khác | Như mục 2.1 |
 | Tổng doanh thu | Doanh thu phòng + F&B + Khác |
 | % doanh thu | `Tổng doanh thu của dòng / Tổng doanh thu tất cả dòng × 100` |
-| Giá TB | `Tử số / (Đêm phòng − HU)`. Tử số = Doanh thu phòng nếu `AverageRoomRateIncludedOthersRoomRevenue = 1`, ngược lại chỉ tiền phòng `RM` (không gồm tiền phạt không đến) |
-| ADR thực tế | `Tiền phòng RM (không gồm giường phụ, phụ thu, tiền phạt không đến) / Đêm phòng` |
+| Giá TB | `(Doanh thu phòng + Khác nếu AverageRoomRateIncludedOthersRoomRevenue = 1) / (Đêm phòng − HU)` |
+| ADR thực tế | `Tiền phòng (không gồm giường phụ, phụ thu) / Đêm phòng` |
 | ADR gốc (Rack) | `Giá gốc / (Đêm phòng − FOC − HU)` |
 
 ### 2.3. Câu truy vấn đối chiếu
 
-Xem `docs/sql/TRUY_VAN_KIEM_TRA_BAO_CAO.txt` (phần Công suất công ty).
+Xem `docs/sql/TRUY_VAN_KIEM_TRA_BAO_CAO.txt` (câu 2).
 
 ---
 
 ## 3. Báo cáo chi tiết công suất công ty (`rpt_company_occupancy_detail`)
 
-Mỗi dòng là một booking, kể cả booking ở vắt qua ngày hệ thống. Dùng chung nguồn và cách xếp cột với mục 2.1, nên tổng Doanh thu phòng bằng báo cáo tổng.
+Mỗi dòng là một booking. Dùng chung nguồn với mục 2: ngày quá khứ đọc snapshot, ngày hôm nay và tương lai đọc bill đã post + tiền dự kiến. Một booking ở vắt qua ngày hệ thống sẽ ra **2 dòng**, một dòng phần đã qua và một dòng phần còn lại.
 
-| Cột | Công thức |
-|---|---|
-| Số đêm | Số đêm của booking **nằm trong khoảng chọn** (phòng ở lâu nhất) |
-| Số phòng | Số phòng của booking có ở trong khoảng chọn |
-| Đêm phòng, Đêm khách | Như mục 2.1, 2.2 |
-| Doanh thu phòng, F&B, Khác | Như mục 2.1 |
-| Giá TB | `Tiền phòng RM (không gồm tiền phạt không đến) / Đêm phòng` |
-| Giá TB gốc | `Giá gốc / (Đêm phòng − FOC − HU)` |
+| Cột | Phần quá khứ (snapshot) | Phần hôm nay / tương lai (đặt phòng) |
+|---|---|---|
+| Số đêm | Số đêm của booking **nằm trong khoảng chọn** | Số đêm phòng nhiều nhất của 1 phòng trong booking |
+| Số phòng | Số phòng có đêm phòng trong ngày | Số phòng có đêm phòng |
+| Đêm phòng | Tổng `room_night` các ngày | Như mục 2.1 (bill RM đã post + đêm dự kiến) |
+| Đêm khách | Tổng `guest_night` | Như mục 2.1 |
+| Doanh thu phòng | Tiền phòng + giường phụ + phụ thu đã chụp | Tiền phòng + giường phụ + phụ thu như mục 2.1 |
+| F&B, Khác | Theo snapshot | Như mục 2.1 |
+| Giá TB | `Doanh thu phòng / Đêm phòng` | như bên trái |
+| Giá TB gốc | `Giá gốc / Đêm phòng` | như bên trái |
 
 Dòng không có đêm phòng và không có doanh thu sẽ bị ẩn.
 
-Câu truy vấn đối chiếu: `docs/sql/TRUY_VAN_KIEM_TRA_BAO_CAO.txt` (phần Chi tiết công suất công ty).
+Câu truy vấn đối chiếu: `docs/sql/TRUY_VAN_KIEM_TRA_BAO_CAO.txt` (câu 3).
 
 ---
 
@@ -207,11 +206,10 @@ Câu truy vấn đối chiếu: `docs/sql/TRUY_VAN_KIEM_TRA_BAO_CAO.txt` (phần
 
 | Tình huống | Dự đoán bán phòng | Công suất công ty |
 |---|---|---|
-| Thông số `Revenue` không khai báo | Dùng danh sách mặc định dài | Chỉ tính `RM` |
-| Phòng đã có một bill dịch vụ thuộc `Revenue` trong ngày và còn dịch vụ khác chưa post (từ ngày hệ thống trở đi) | Không cộng dịch vụ còn lại | Có cộng |
-| Bỏ chọn "bao gồm ăn sáng" | Trừ ăn sáng | Báo cáo tổng trừ, báo cáo chi tiết không trừ |
+| Sửa / chuyển / xóa bill của ngày đã Sang ngày | Đổi theo bill mới | Giữ số lúc Sang ngày |
+| Ngày quá khứ chưa Sang ngày | Có số (đọc bill trực tiếp) | Không có dữ liệu |
 | Đếm đêm phòng | Đếm phòng ở (`P.Ở`) | Đếm bill RM 1 đêm phòng + đêm dự kiến. Bill RM post cho ngày phòng không còn ở vẫn được đếm |
 | Tổng doanh thu | Chỉ mã doanh thu phòng (`Revenue`) | Gồm cả F&B và Khác (minibar, ăn sáng post riêng, giảm giá...). So **Doanh thu phòng** với Doanh Thu của Dự đoán bán phòng |
 | Bộ lọc người bán | Theo người bán/người tạo booking **hoặc người post bill** | Theo người bán/người tạo booking |
 
-Khi đối chiếu chéo nên chọn cùng khoảng ngày, để trống bộ lọc Người bán, giữ ô "bao gồm ăn sáng", và kiểm tra thông số `Revenue` đã được khai báo.
+Khi đối chiếu chéo nên chọn cùng khoảng ngày, để trống bộ lọc Người bán, và chọn ngày quá khứ đã Sang ngày mà chưa sửa bill sau đó.
