@@ -585,6 +585,8 @@ watch(
       currentPage.value = restored.currentPage
       pendingRestoreState = restored
       lastKnownState = restored
+      // Iframe còn cao theo tab trước thì báo cáo ngắn hơn bị đo thừa trang; đưa về 1 trang để đo lại khi tải xong.
+      if (props.html !== lastLoadedHtml) pageCount.value = 1
       nextTick(() => {
         if (pendingRestoreState && props.html && props.html === lastLoadedHtml && !paginating.value) {
           const stateToRestore = pendingRestoreState
@@ -597,8 +599,10 @@ watch(
     if (nextVersion !== prevVersion) {
       const resetState = { scrollTop: 0, scrollLeft: 0, currentPage: 1, viewMode: viewMode.value }
       currentPage.value = 1
-      pageCount.value = 1
-      pendingRestoreState = resetState
+      // HTML giống hệt lần trước thì iframe không tải lại: giữ số trang đã chia, nếu đặt về 1 sẽ kẹt ở 1/1.
+      const sameDocument = Boolean(props.html) && props.html === lastLoadedHtml
+      if (!sameDocument) pageCount.value = 1
+      pendingRestoreState = sameDocument ? null : resetState
       lastKnownState = resetState
       scroller.value?.scrollTo({ top: 0, left: 0 })
       emitViewState(resetState, nextTabKey)
