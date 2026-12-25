@@ -36,6 +36,20 @@ class TcBcLt01And04ParityReportTest extends TestCase
         $this->assertStringContainsString('data-pms-room="{{row.CheckoutRoomId}}"', $unpaidHtml);
     }
 
+    /** Dòng 649: nhấp đúp Mã ĐK hoặc Phòng mở hóa đơn của đăng ký hoặc của đúng phòng. */
+    public function test_departure_revenue_opens_checkout_of_booking_or_room(): void
+    {
+        $controller = app(ReportDefinitionController::class);
+        $method = new ReflectionMethod($controller, 'markBookingReferences');
+        $method->setAccessible(true);
+        $html = (require database_path('report_templates/revenue_by_departure_date_reference.php'))->html();
+        $marked = $method->invoke($controller, $html, new ReportDefinition(['code' => 'REVENUE_BY_DEPARTURE_DATE']));
+
+        $link = '<span class="pms-booking-ref" data-pms-booking="{{row.CodeBooking}}" data-pms-target="checkout" data-pms-room="{{row.CheckoutRoomId}}">';
+        $this->assertStringContainsString($link.'{{row.CodeBooking}}</span>', $marked);
+        $this->assertStringContainsString($link.'{{row.RoomNumber}}</span>', $marked);
+    }
+
     public function test_paid_company_debts_rowspan_merges_in_html_and_excel_export(): void
     {
         $templateDef = (require database_path('report_templates/paid_company_debts_reference.php'))->definition();
