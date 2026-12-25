@@ -264,7 +264,7 @@ const saveQuickBranch = async () => {
               </select>
               <button 
                 @click="openQuickBranch" 
-                class="w-[30px] h-[30px] bg-[#8dcbf4] hover:bg-[#70b2db] text-white rounded font-bold text-base cursor-pointer border-none flex items-center justify-center transition-colors shadow-xs"
+                class="btn-pms-primary w-8 !px-0 text-base"
                 title="Thêm nhanh chi nhánh"
               >
                 +
@@ -370,7 +370,7 @@ const saveQuickBranch = async () => {
     <div class="mt-8 flex items-center justify-end border-t border-slate-100 pt-4 w-full">
       <button 
         @click="handleSave"
-        class="px-5 py-2 bg-[#8dcbf4] hover:bg-[#70b2db] text-white rounded-md font-bold text-xs cursor-pointer border-none flex items-center gap-1.5 shadow-sm transition-all duration-200 transform active:scale-95"
+        class="btn-pms-primary"
       >
         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
@@ -382,7 +382,7 @@ const saveQuickBranch = async () => {
     <!-- Quick Add Branch Dialog -->
     <div v-if="isQuickBranchOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs">
       <div class="bg-white rounded-xl w-full max-w-sm shadow-2xl overflow-hidden border border-slate-100 animate-in">
-        <div class="bg-[#8dcbf4] px-5 py-3 flex items-center justify-between text-white">
+        <div class="bg-[var(--pms-custom-theme,#006bdb)] px-5 py-3 flex items-center justify-between text-white">
           <h2 class="text-xs font-bold uppercase tracking-wider">Thêm nhanh chi nhánh</h2>
           <button @click="isQuickBranchOpen = false" class="text-white/80 hover:text-white bg-transparent border-none cursor-pointer text-lg font-light">✕</button>
         </div>
@@ -397,10 +397,10 @@ const saveQuickBranch = async () => {
           </div>
         </div>
         <div class="bg-slate-50 px-5 py-3 flex items-center justify-end gap-2 border-t border-slate-100">
-          <button @click="isQuickBranchOpen = false" class="px-4 py-1.5 bg-[#8dcbf4] hover:bg-[#70b2db] text-white rounded-md font-bold text-xs cursor-pointer border-none flex items-center gap-1 transition-colors">
+          <button @click="isQuickBranchOpen = false" class="btn-pms-primary">
             ✕ Đóng
           </button>
-          <button @click="saveQuickBranch" class="px-4 py-1.5 bg-[#8dcbf4] hover:bg-[#70b2db] text-white rounded-md font-bold text-xs cursor-pointer border-none flex items-center gap-1 transition-colors">
+          <button @click="saveQuickBranch" class="btn-pms-primary">
             Lưu
           </button>
         </div>

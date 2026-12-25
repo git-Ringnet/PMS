@@ -443,16 +443,16 @@ onMounted(async () => {
       </div>
       <button
         v-if="canEdit || canCreate"
-        class="px-2.5 py-1 rounded-md border border-slate-300 bg-white cursor-pointer hover:bg-slate-50 font-semibold"
+        class="btn-pms-secondary"
         @click="openLangModal"
       >⚙ Quản lý ngôn ngữ</button>
 
       <div class="ml-auto flex items-center gap-2">
-        <button v-if="canCreate" class="px-2.5 py-1 rounded-md border border-slate-300 bg-white cursor-pointer hover:bg-slate-50 font-semibold" @click="openAddModal">+ Thêm dòng</button>
-        <button class="px-2.5 py-1 rounded-md border border-slate-300 bg-white cursor-pointer hover:bg-slate-50 font-semibold" @click="doExport">Xuất Excel (CSV)</button>
+        <button v-if="canCreate" class="btn-pms-secondary" @click="openAddModal">+ Thêm dòng</button>
+        <button class="btn-pms-secondary" @click="doExport">Xuất Excel (CSV)</button>
         <button
           v-if="canEdit"
-          class="px-2.5 py-1 rounded-md border border-slate-300 bg-white cursor-pointer hover:bg-slate-50 font-semibold disabled:opacity-50"
+          class="btn-pms-secondary"
           :disabled="importing"
           @click="fileInput?.click()"
         >{{ importing ? 'Đang nhập...' : 'Nhập từ file' }}</button>
@@ -623,16 +623,16 @@ onMounted(async () => {
         <!-- Thanh lưu + phân trang -->
         <div class="flex items-center gap-3 px-4 py-2 border-t border-slate-200 bg-white">
           <div class="flex items-center gap-1">
-            <button class="px-2 py-1 rounded border border-slate-300 bg-white cursor-pointer disabled:opacity-40" :disabled="meta.current_page <= 1" @click="goPage(meta.current_page - 1)">‹</button>
+            <button class="btn-pms-secondary" :disabled="meta.current_page <= 1" @click="goPage(meta.current_page - 1)">‹</button>
             <span class="px-2">Trang {{ meta.current_page }} / {{ meta.last_page }}</span>
-            <button class="px-2 py-1 rounded border border-slate-300 bg-white cursor-pointer disabled:opacity-40" :disabled="meta.current_page >= meta.last_page" @click="goPage(meta.current_page + 1)">›</button>
+            <button class="btn-pms-secondary" :disabled="meta.current_page >= meta.last_page" @click="goPage(meta.current_page + 1)">›</button>
           </div>
           <span class="text-slate-400">Ô để trống = dùng chữ mặc định (chữ mờ). Ô đỏ nhạt = chưa có bản dịch.</span>
           <div v-if="canEdit" class="ml-auto flex items-center gap-2">
             <span v-if="changeCount" class="text-amber-700 font-semibold">{{ changeCount }} ô chưa lưu</span>
-            <button v-if="changeCount" class="px-3 py-1.5 rounded-md border border-slate-300 bg-white cursor-pointer hover:bg-slate-50" @click="discardAll">Hủy thay đổi</button>
+            <button v-if="changeCount" class="btn-pms-secondary" @click="discardAll">Hủy thay đổi</button>
             <button
-              class="px-4 py-1.5 rounded-md border-none bg-sky-600 text-white font-bold cursor-pointer hover:bg-sky-700 disabled:opacity-40"
+              class="btn-pms-primary"
               :disabled="!changeCount || saving"
               @click="saveAll"
             >{{ saving ? 'Đang lưu...' : 'Lưu' }}</button>
@@ -683,7 +683,7 @@ onMounted(async () => {
               <input v-model="langForm.code" placeholder="Mã: ja, km, ko, zh-CN" class="w-36 h-8 px-2 border border-slate-300 rounded" />
               <input v-model="langForm.name" placeholder="Tên: 日本語, ខ្មែរ..." class="flex-1 h-8 px-2 border border-slate-300 rounded" />
               <input v-model="langForm.flag" placeholder="Cờ 🇯🇵" class="w-20 h-8 px-2 border border-slate-300 rounded" />
-              <button class="px-3 h-8 rounded-md border-none bg-sky-600 text-white font-bold cursor-pointer hover:bg-sky-700" @click="addLanguage">Thêm</button>
+              <button class="btn-pms-primary" @click="addLanguage">Thêm</button>
             </div>
             <p v-if="langError" class="mt-2 text-red-600 font-semibold">{{ langError }}</p>
             <p class="mt-2 text-[11px] text-slate-400">Ngôn ngữ mới chưa dịch chữ nào sẽ tạm hiển thị tiếng Việt. Dịch dần trong bảng, bằng Chế độ dịch, hoặc nhập từ file Excel.</p>
@@ -714,8 +714,8 @@ onMounted(async () => {
           </label>
           <p v-if="addError" class="text-red-600 font-semibold">{{ addError }}</p>
           <div class="flex justify-end gap-2">
-            <button class="px-3 py-1.5 rounded-md border border-slate-300 bg-white cursor-pointer" @click="showAddModal = false">Hủy</button>
-            <button class="px-4 py-1.5 rounded-md border-none bg-sky-600 text-white font-bold cursor-pointer" @click="submitAdd">Thêm</button>
+            <button class="btn-pms-secondary" @click="showAddModal = false">Hủy</button>
+            <button class="btn-pms-primary" @click="submitAdd">Thêm</button>
           </div>
         </div>
       </div>

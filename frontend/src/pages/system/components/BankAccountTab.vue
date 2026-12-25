@@ -307,7 +307,7 @@ function formatDate(value) {
         </div>
         <button 
           @click="loadAccounts"
-          class="px-4 py-1.5 bg-[#8dcbf4] hover:bg-[#70b2db] text-white rounded-md font-bold text-xs cursor-pointer border-none flex items-center justify-center transition-colors shadow-xs h-[30px] whitespace-nowrap"
+          class="btn-pms-primary"
         >
           Tìm Kiếm
         </button>
@@ -339,7 +339,7 @@ function formatDate(value) {
         <button 
           v-if="canManage"
           @click="openCreate"
-          class="px-3 py-1.5 bg-[#8dcbf4] hover:bg-[#70b2db] text-white rounded-md text-xs font-bold border-none cursor-pointer flex items-center gap-1 shadow-xs transition-colors h-[30px]"
+          class="btn-pms-primary"
         >
           <span class="inline-flex items-center justify-center border border-white rounded-full w-3.5 h-3.5 text-center text-[10px] font-extrabold leading-none">+</span>
           Thêm
@@ -348,7 +348,7 @@ function formatDate(value) {
         <!-- Help Button -->
         <button 
           type="button"
-          class="w-[30px] h-[30px] hover:bg-slate-50 text-slate-400 hover:text-slate-600 border border-slate-200 rounded flex items-center justify-center bg-white cursor-pointer transition-colors shrink-0" 
+          class="w-8 h-8 hover:bg-slate-50 text-slate-400 hover:text-slate-600 border border-slate-200 rounded flex items-center justify-center bg-white cursor-pointer transition-colors shrink-0" 
           title="Trợ giúp"
         >
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -360,7 +360,7 @@ function formatDate(value) {
         <div class="relative popover-container">
           <button 
             @click="toggleColumnSelector"
-            class="w-[30px] h-[30px] hover:bg-slate-50 text-slate-400 hover:text-slate-600 border border-slate-200 rounded flex items-center justify-center bg-white cursor-pointer transition-colors shrink-0"
+            class="w-8 h-8 hover:bg-slate-50 text-slate-400 hover:text-slate-600 border border-slate-200 rounded flex items-center justify-center bg-white cursor-pointer transition-colors shrink-0"
             title="Thiết lập cột"
           >
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -449,7 +449,7 @@ function formatDate(value) {
                 <button 
                   type="button" 
                   @click.stop="remove(account)" 
-                  class="p-1 bg-[#8dcbf4] hover:bg-[#70b2db] text-white rounded cursor-pointer border-none transition-colors inline-flex items-center justify-center w-6 h-6" 
+                  class="p-1 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded cursor-pointer border-none bg-transparent transition-colors inline-flex items-center justify-center" 
                   title="Xóa tài khoản"
                 >
                   <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
@@ -471,7 +471,7 @@ function formatDate(value) {
     >
       <div class="bg-white rounded-lg w-full max-w-2xl shadow-2xl overflow-hidden border border-slate-100 animate-in select-text">
         <!-- Header -->
-        <div class="bg-[#8dcbf4] px-5 py-3 flex items-center justify-between text-white border-b border-slate-200 select-none">
+        <div class="bg-[var(--pms-custom-theme,#006bdb)] px-5 py-3 flex items-center justify-between text-white border-b border-slate-200 select-none">
           <h2 class="text-sm font-bold tracking-wide">
             {{ isEditing ? (canManage ? 'Chỉnh Sửa Tài Khoản Ngân Hàng' : 'Xem Tài Khoản Ngân Hàng') : 'Thêm Tài Khoản Ngân Hàng' }}
           </h2>
@@ -484,7 +484,7 @@ function formatDate(value) {
             type="button" 
             @click="formTab = 'bank'" 
             class="border-b-2 px-4 pb-2 text-xs font-bold transition-colors cursor-pointer border-none bg-transparent" 
-            :class="formTab === 'bank' ? 'border-[#0ea5e9] text-[#0ea5e9]' : 'border-transparent text-slate-500 hover:text-slate-700'"
+            :class="formTab === 'bank' ? 'border-[#0088ff] text-[#0088ff]' : 'border-transparent text-slate-500 hover:text-slate-700'"
           >
             1. Tài Khoản Ngân Hàng
           </button>
@@ -492,7 +492,7 @@ function formatDate(value) {
             type="button" 
             @click="formTab = 'tax'" 
             class="border-b-2 px-4 pb-2 text-xs font-bold transition-colors cursor-pointer border-none bg-transparent" 
-            :class="formTab === 'tax' ? 'border-[#0ea5e9] text-[#0ea5e9]' : 'border-transparent text-slate-500 hover:text-slate-700'"
+            :class="formTab === 'tax' ? 'border-[#0088ff] text-[#0088ff]' : 'border-transparent text-slate-500 hover:text-slate-700'"
           >
             2. Thông Tin Hạch Toán Thuế/Phí Cà Thẻ
           </button>
@@ -672,14 +672,14 @@ function formatDate(value) {
           <button 
             type="button" 
             @click="nextFormTab" 
-            class="px-4 py-1.5 border border-slate-300 rounded text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 cursor-pointer transition-colors"
+            class="btn-pms-secondary"
           >
             Tiếp
           </button>
           <button 
             type="button" 
             @click="closeForm" 
-            class="px-4 py-1.5 border border-slate-300 rounded text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 cursor-pointer transition-colors"
+            class="btn-pms-secondary"
           >
             Hủy
           </button>
@@ -688,7 +688,7 @@ function formatDate(value) {
             type="button" 
             @click="save" 
             :disabled="saving" 
-            class="px-4 py-1.5 bg-[#8dcbf4] hover:bg-[#70b2db] text-white rounded text-xs font-bold border-none cursor-pointer transition-colors shadow-xs disabled:opacity-50"
+            class="btn-pms-primary"
           >
             {{ saving ? 'Đang lưu...' : 'Lưu' }}
           </button>
