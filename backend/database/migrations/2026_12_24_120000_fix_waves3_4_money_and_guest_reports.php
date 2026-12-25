@@ -29,26 +29,21 @@ return new class extends Migration
         }
 
         $procedures = new ReportProcedurePatch;
-        $procedures->apply($this->procedureChanges(), $rollback);
+        $changes = $this->procedureChanges($db, $rollback);
+        $procedures->apply($changes, $rollback);
         try {
             $db->transaction(function () use ($db, $rollback): void {
                 $this->updateTotalRevenueTemplates($db, $rollback);
             });
         } catch (Throwable $exception) {
-            $procedures->apply($this->procedureChanges(), ! $rollback);
+            $procedures->apply($changes, ! $rollback);
             throw $exception;
         }
     }
 
-    private function procedureChanges(): array
+    private function procedureChanges(Connection $db, bool $rollback): array
     {
-        return [
-            'rpt_deposits_sale' => [[
-                <<<'SQL'
-          AND COALESCE(p.pack2, '') = 'DPR'
-          AND (COALESCE(p_shift, '') <> '' OR COALESCE(p_from_time, '') = '' OR COALESCE(p_to_time, '') = '' OR p.open_time BETWEEN p_from_time AND p_to_time)
-SQL,
-                <<<'SQL'
+        $afterSql = <<<'SQL'
           AND COALESCE(p.pack2, '') = 'DPR'
           AND COALESCE(p.pack4, '') NOT IN ('AP', 'PY')
           AND (
@@ -67,8 +62,31 @@ SQL,
                   )
               )
           )
-SQL,
-            ]],
+SQL;
+
+        $beforeRaw = <<<'SQL'
+          AND COALESCE(p.pack2, '') = 'DPR'
+          AND (COALESCE(p_shift, '') <> '' OR COALESCE(p_from_time, '') = '' OR COALESCE(p_to_time, '') = '' OR p.open_time BETWEEN p_from_time AND p_to_time)
+SQL;
+
+        $beforeMysql8 = <<<'SQL'
+          AND COALESCE(p.pack2, '') = 'DPR'
+          AND (COALESCE(p_shift, '') <> '' OR COALESCE(p_from_time, '') = '' OR COALESCE(p_to_time, '') = '' OR TIME_FORMAT(p.open_time, '%H:%i') BETWEEN TIME_FORMAT(p_from_time, '%H:%i') AND TIME_FORMAT(p_to_time, '%H:%i'))
+SQL;
+
+        $beforeSql = $beforeRaw;
+        if (! $rollback) {
+            $definition = $db->selectOne('SHOW CREATE PROCEDURE `rpt_deposits_sale`', [], false);
+            $current = str_replace("\r\n", "\n", (string) ($definition->{'Create Procedure'} ?? ''));
+            if (str_contains($current, $beforeMysql8)) {
+                $beforeSql = $beforeMysql8;
+            }
+        } else {
+            $beforeSql = $beforeMysql8;
+        }
+
+        return [
+            'rpt_deposits_sale' => [[$beforeSql, $afterSql]],
         ];
     }
 

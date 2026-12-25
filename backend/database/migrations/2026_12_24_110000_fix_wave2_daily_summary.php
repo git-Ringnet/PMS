@@ -298,7 +298,7 @@ BEGIN
                    AND v_date <= v_system_date
                    AND v_date = DATE(rl.end_date)
                    AND TIME(rl.end_date) < COALESCE(
-                       (SELECT CAST(NULLIF(TRIM(value), '') AS TIME) FROM hotel_configs WHERE name = 'FrmOOO_DefineLockByTime' LIMIT 1),
+                       (SELECT CAST(CASE WHEN TRIM(value) <> '' THEN TRIM(value) END AS TIME) FROM hotel_configs WHERE name = 'FrmOOO_DefineLockByTime' LIMIT 1),
                        '00:00:00'
                    )
                )
@@ -615,7 +615,7 @@ BEGIN
                    AND v_date <= v_system_date
                    AND v_date = DATE(rl.end_date)
                    AND TIME(rl.end_date) < COALESCE(
-                       (SELECT CAST(NULLIF(TRIM(value), '') AS TIME) FROM hotel_configs WHERE name = 'FrmOOO_DefineLockByTime' LIMIT 1),
+                       (SELECT CAST(CASE WHEN TRIM(value) <> '' THEN TRIM(value) END AS TIME) FROM hotel_configs WHERE name = 'FrmOOO_DefineLockByTime' LIMIT 1),
                        '00:00:00'
                    )
                )
