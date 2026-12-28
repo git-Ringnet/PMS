@@ -123,7 +123,7 @@ const setPositionForBranch = (branchId, positionId) => {
 }
 
 const loadPermissionData = async (userId) => {
-  if (!userId) return
+  if (!userId) return false
   permLoading.value = true
   try {
     const [orgRes, userOrgRes, branchRes] = await Promise.all([
@@ -131,6 +131,8 @@ const loadPermissionData = async (userId) => {
       fetchUserOrganization(userId),
       allBranches.value.length ? Promise.resolve({ data: { data: allBranches.value } }) : fetchSystemBranchesList(),
     ])
+    // Đã chuyển sang nhân viên khác trong lúc chờ thì bỏ kết quả này
+    if (currentId.value !== userId) return false
     organization.value = orgRes.data.data || []
     userPermData.value = userOrgRes.data.data || {}
     allBranches.value = branchRes.data.data || []
@@ -152,12 +154,29 @@ const loadPermissionData = async (userId) => {
     }))
     selectedWarehouseBranchId.value = Number(primaryBranchId || selectedBranches.value[0]?.branch_id) || null
     if (selectedWarehouseBranchId.value) await loadWarehousesForBranch(selectedWarehouseBranchId.value)
+    return true
   } catch (e) {
     console.error('Lỗi load permissions:', e)
     uiStore.showToast('Không thể tải phân quyền nhân viên', 'error')
+    return false
   } finally {
     permLoading.value = false
   }
+}
+
+// Mỗi lần mở cửa sổ sửa chỉ tải phân quyền một lần, để không đè lên thay đổi chưa lưu
+let permissionRequest = null
+
+const ensurePermissionData = (userId) => {
+  if (permissionRequest?.userId !== userId) {
+    const request = { userId }
+    request.promise = loadPermissionData(userId).then((loaded) => {
+      if (!loaded && permissionRequest === request) permissionRequest = null
+      return loaded
+    })
+    permissionRequest = request
+  }
+  return permissionRequest.promise
 }
 
 const isBranchSelected = (branchId) => selectedBranches.value.some(b => b.branch_id === branchId)
@@ -500,6 +519,7 @@ const openAddModal = async () => {
   selectedWarehouses.value = []
   selectedWarehouseBranchId.value = null
   userPermData.value = null
+  permissionRequest = null
   isModalOpen.value = true
   // Load tổ chức để dropdown vị trí có dữ liệu ngay
   if (organization.value.length === 0) {
@@ -540,8 +560,13 @@ const openEditModal = async (item) => {
   activeModalTab.value = 'info'
   tempSignatureFile.value = null
   signaturePreviewUrl.value = null
+  selectedBranches.value = []
+  selectedWarehouses.value = []
+  selectedWarehouseBranchId.value = null
   userPermData.value = null
+  permissionRequest = null
   isModalOpen.value = true
+  ensurePermissionData(item.id)
   // Load tổ chức để dropdown vị trí có dữ liệu ngay
   if (organization.value.length === 0) {
     try {
@@ -560,7 +585,7 @@ const openEditModal = async (item) => {
 // Khi chuyển sang tab permission và đang edit mode → load data
 watch(activeModalTab, async (tab) => {
   if (tab === 'permission' && isEditMode.value && currentId.value) {
-    await loadPermissionData(currentId.value)
+    await ensurePermissionData(currentId.value)
   }
 })
 
@@ -576,6 +601,14 @@ const saveItem = async () => {
   if (!form.value.email) {
     uiStore.showToast('Vui lòng nhập email nhân viên', 'warning')
     return
+  }
+
+  if (isEditMode.value) {
+    const userId = currentId.value
+    loading.value = true
+    const loaded = await ensurePermissionData(userId)
+    loading.value = false
+    if (!loaded || currentId.value !== userId || !isModalOpen.value) return
   }
 
   if (!hasValidPermissionSelection()) {
