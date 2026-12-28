@@ -11,6 +11,29 @@
 
 
 
+## [2026-12-28] - COMPANY_OCCUPANCY & DETAIL: Sửa cột 7 (Giá Phòng TB Không FOC/HU) khớp cột 8 (RM+EB+ER, khử double-count)
+
+- **Phạm vi**:
+  - Migration mới `backend/database/migrations/2026_12_28_200000_fix_company_occupancy_rack_adr_match_col8.php` (`ReportProcedurePatch`, round-trip `up->down->up` PASS trên `mysql_hkt1`, đồng bộ `mysql_hkt1..4`):
+    - Cập nhật `OriginalTotal` ở cả nhánh posted (`y.is_room=1 OR y.is_er=1 OR y.service_code='EB'`) và forecast (`e.rm_part*e.rm_price - bf + e.eb_part*e.eb_price + e.er_amt`, `e.rate_code NOT LIKE 'HU%'`) khớp đúng cột `8`.
+    - Gỡ bỏ phần cộng trùng `+ CASE WHEN ... THEN extra_bed + extra_rollaway ELSE 0 END` ở cả 2 nhánh (snapshot + live) trong cả `rpt_company_occupancy` và `rpt_company_occupancy_detail`.
+- **Kiểm chứng (2 subagent song song trên `pms_HKT1_backup_2026_12_28_15_32_15.sql` kỳ `01/09..30/09`, đã xóa DB tạm)**:
+  - `Company Occupancy Verifier`: PASS — `9/9` công ty `Diff = 0`; `CTY0001` `RackADR = 928,051` (`109,509,983 / 118`); `TOTAL` `summary_rack_adr = 921,293` (`185,179,983 / 201`).
+  - `Company Occ Detail Verifier`: PASS — `52/52` booking `Diff = 0.00`; `summary_average_rate_original = 921,293`; `Delta Summary vs Detail = 0.00`; `BF=0` không có dòng âm hay double-count. Chưa commit.
+
+
+## [2026-12-28] - Task 596 & Task 639: Vá Phí AS & colspan header REVENUE_BY_DEPARTURE_DATE, kiểm chứng song song trên backup deploy
+
+- **Phạm vi**:
+  - Migration mới `backend/database/migrations/2026_12_28_190000_fix_revenue_by_departure_date_breakfast_and_header.php` (`ReportProcedurePatch` + patch `templates#54`, round-trip `up->down->up` PASS trên `mysql_hkt1`, migrate `mysql_hkt1..4`):
+    - `rpt_revenue_by_departure_date`: bỏ `AND fi.outlet = 'RC'` ở `BreakfastCharge`.
+    - `templates#54` & `backend/database/report_templates/revenue_by_departure_date_reference.php`: sửa `FO colspan="7"` (từ `8`) và `F&B Revenue colspan="5"` (từ `4`).
+- **Kiểm chứng (2 subagent song song trên `pms_HKT1_backup_2026_12_28_15_32_15.sql`, đã xóa DB tạm)**:
+  - `Task 596 Verifier`: PASS — MD5 `0bfd282a...` đồng nhất 4/4 DB; `05/09` trả `0` dòng (`GAL23`/`207` không còn hiện); `30/08..15/09` `13/13` dòng đều `Rate=0.00` (`Compliment`/`HU`).
+  - `Task 639 Verifier`: PASS — MD5 `750221f3...` đồng nhất 4/4 DB; `BreakfastCharge: 0 → 810,000`, `OtherRevenue: 810,000 → 0`, `BreakfastSplitdown = 66,060,000`, `TotalRevenue = 171,279,983 === rpt_summary_service_invoices`; render `tpl#54` đặt `AS Từ Tiền Phòng` đúng cột đầu dưới `F&B Revenue`.
+  - Giải thích `GAL42` (`rm=602/803`): net `RM` sau điều chỉnh (`650k`, `0`) nhỏ hơn phần ăn sáng tách ra (`1,080k`, `720k`) nên `RoomCharge` âm (`-430k`, `-720k`), `TotalRevenue` vẫn đúng (`650k`, `500k`). Chưa commit.
+
+
 ## [2026-12-28] - Vá 3 lỗi kiểm toán backup deploy (cashier shift dup + internal room 001 leaks)
 
 - **Phạm vi**:
