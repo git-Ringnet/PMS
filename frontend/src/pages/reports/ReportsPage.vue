@@ -115,6 +115,7 @@ const saveWorkspace = (key = workspaceOwnerKey) => {
       executionReportCode: tab.executionReportCode,
       viewerState: cloneWorkspaceValue(tab.viewerState),
       viewStyle: tab.viewStyle || 'interactive',
+      savedSystemDate: tab.savedSystemDate || systemDate.value || '',
       ...(tab.code === 'SERVICE_REVENUE_DETAIL' ? {
         serviceDetailLookup: tab.report.parameter_ui_schema?.find(field => field.name === 'p_services')?.options_source,
       } : {}),
@@ -620,8 +621,29 @@ const restoredParameters = (report, snapshot) => {
   }))
 }
 
+const defaultTemplateForModule = (report) => {
+  const templates = report?.templates || []
+  if (report?.code === 'ROOM_FORECAST' && route.path.startsWith('/housekeeping')) {
+    const hkTemplate = templates.find(item => item.report === 'ROOM_FORECAST_HOUSEKEEPING_13')
+    if (hkTemplate) return hkTemplate
+  }
+  return templates.find(item => item.is_default) || templates[0] || null
+}
+
 const createReportTab = (report, snapshot = null) => {
   const usable = snapshotMatchesReport(report, snapshot)
+  const isStaleSystemDate = Boolean(
+    usable
+    && snapshot?.savedSystemDate
+    && systemDate.value
+    && String(snapshot.savedSystemDate).slice(0, 10) !== String(systemDate.value).slice(0, 10),
+  )
+  const freshUsable = usable && !isStaleSystemDate
+  const moduleDefault = defaultTemplateForModule(report)
+  const initialTemplateId = report.templates.some(item => Number(item.id) === Number(snapshot?.selectedTemplateId))
+    && !(report.code === 'ROOM_FORECAST' && route.path.startsWith('/housekeeping') && !snapshot?.selectedTemplateId)
+    ? snapshot.selectedTemplateId
+    : moduleDefault?.id || null
   return reactive({
   id: report.id,
   code: report.code,
@@ -632,18 +654,17 @@ const createReportTab = (report, snapshot = null) => {
     ...Object.fromEntries((report.parameter_ui_schema || []).map(parameter => [parameter.name, parameter.options || []])),
     ...(usable ? snapshot.parameterOptions : {}),
   },
-  selectedTemplateId: report.templates.some(item => Number(item.id) === Number(snapshot?.selectedTemplateId))
-    ? snapshot.selectedTemplateId
-    : report.templates.find(item => item.is_default)?.id || report.templates[0]?.id || null,
-  templateSelections: usable && snapshot?.templateSelections
+  selectedTemplateId: initialTemplateId,
+  templateSelections: freshUsable && snapshot?.templateSelections
     ? snapshot.templateSelections
     : {
-        [report.code]: report.templates.find(item => item.is_default)?.id || report.templates[0]?.id || null,
+        [report.code]: initialTemplateId,
       },
-  dataset: usable ? snapshot.dataset || null : null,
-  renderedHtml: usable ? snapshot.renderedHtml || '' : '',
-  executionReportCode: usable ? snapshot?.executionReportCode || null : null,
-  viewerState: usable && snapshot?.viewerState
+  dataset: freshUsable ? snapshot.dataset || null : null,
+  renderedHtml: freshUsable ? snapshot.renderedHtml || '' : '',
+  savedSystemDate: freshUsable ? snapshot?.savedSystemDate || systemDate.value || '' : (systemDate.value || ''),
+  executionReportCode: freshUsable ? snapshot?.executionReportCode || null : null,
+  viewerState: freshUsable && snapshot?.viewerState
     ? { ...snapshot.viewerState }
     : { scrollTop: 0, scrollLeft: 0, currentPage: 1, viewMode: 'continuous' },
   renderVersion: 0,
@@ -1345,8 +1366,27 @@ watch(pmsWorkspaceKey, async (nextKey, previousKey) => {
   await loadReports({ restore: true })
 }, { flush: 'sync' })
 
+const handleNightAuditCompleted = async () => {
+  if (!pageActive) return
+  await fetchSystemDate()
+  const activeDate = systemDate.value || ''
+  for (const tab of openTabs.value) {
+    if (!tab) continue
+    tab.savedSystemDate = ''
+    if (tab.dataset && !tab.executing) {
+      await executeTab(tab)
+      tab.savedSystemDate = activeDate
+    } else {
+      tab.dataset = null
+      tab.renderedHtml = ''
+    }
+  }
+  flushWorkspaceSave()
+}
+
 onMounted(async () => {
   window.addEventListener('pms:report-template-saved', handleTemplateSaved)
+  window.addEventListener('pms:night-audit-completed', handleNightAuditCompleted)
   window.addEventListener('pagehide', flushWorkspaceSave)
   window.addEventListener('pointerdown', closeReportDropdowns, true)
   window.addEventListener('keydown', closeReportDropdowns)
@@ -1388,6 +1428,7 @@ onBeforeUnmount(() => {
   workspaceOwnerKey = null
   workspaceLoadGeneration += 1
   window.removeEventListener('pms:report-template-saved', handleTemplateSaved)
+  window.removeEventListener('pms:night-audit-completed', handleNightAuditCompleted)
   window.removeEventListener('pagehide', flushWorkspaceSave)
   window.removeEventListener('pointerdown', closeReportDropdowns, true)
   window.removeEventListener('keydown', closeReportDropdowns)

@@ -11,6 +11,34 @@
 
 
 
+## [2026-12-28] - Đối chiếu đa ngày 69/69 báo cáo & vá lỗi CheckoutDate fallback (ActutalNumOfDays=1)
+
+- **Phạm vi**:
+  - Clone `pms_hkt1` → `pms_report_audit_20261228` (`126` bảng, `76` SP), nạp dữ liệu đa ngày (`2026-09-01` → `2026-09-10`, mốc `system_date=2026-09-05`) gồm đầy đủ tình huống (group, move_room chuyển tiếp, Day Use, HU, FOC, phòng nội bộ `001`, hủy 1/2, No-Show, early CO, đa quốc tịch, OOO/OOS, MB/LD/BR, `service_bill_details`, `housekeeping_service_bill_details`, `sales_invoices`, `room_status_change_logs`, `payment_debt_settlements`, `noshow_logs`, `booking_room_special_requests`). Đã xóa DB tạm sau khi kiểm chứng.
+  - Tạo migration mới `backend/database/migrations/2026_12_28_130000_fix_checkout_date_fallback_order_in_forecast_reports.php` đảo thứ tự `COALESCE(CheckoutDate, departure_date, DATE_ADD(arrival_date, INTERVAL COALESCE(ActutalNumOfDays, 0) DAY))` cho `10` SP (`rpt_room_forecast`, `rpt_weekly_room_report`, `rpt_inhouse_rooms`, `rpt_inhouse_guests`, `rpt_expected_breakfast_1/2`, `rpt_extra_bed`, `rpt_complimentary_rooms`, `rpt_day_use_rooms`, `rpt_room_special_requests`) và chạy sạch trên `pms_hkt1..4`.
+- **Kiểm chứng**:
+  - Thực thi `69/69` báo cáo: `OK=69, ERROR=0` (`58` có dữ liệu, `11` rỗng do thiếu seed phụ chuyên biệt).
+  - Đối chiếu chéo 3 chiều (`ROOM_FORECAST` vs `STARLET_ROOM_FORECAST` vs `ROOM_USAGE_SITUATION` `05/09..10/09`): nâng từ `3/6` → **`6/6` ngày khớp tuyệt đối** (`Occ`, `Avail`, `OOO`, `Revenue`: `4.65M / 5.10M / 2.15M / 2.15M / 2.15M / 0`).
+  - Đối chiếu chéo các nhóm: `COMPANY_OCC` vs `DETAIL` (`16 RN / 17,000,000`), `SALESPERSON` Summary vs Detail (`17,900,000`), `ARRIVING` vs `DUE_IN` (`11/11` phòng), `DEPARTING` vs `DUE_OUT` (`11/11` phòng), `BOOKING_LOG` `644` (`Create` trước `Cancel`, fallback `OTA`), `BC178` (`0` vi phạm `max_rate`), `0` rò phòng nội bộ `001`, `0` zero-date/`NaN`.
+  - Migration round-trip `up->down->up` PASS trên DB tạm; PHPUnit 5 suite `RoomForecast*` + `ThreeReportsParityTest`: **`13/13 PASS` (`0` fail, `5` skip, `236` assertions)**. Chưa commit.
+
+
+## [2026-12-28] - Báo cáo P1–P4: Hoàn thiện 644, 654, BP163, 14 menu thiếu, BC178, Sp_029 & tự reload tab khi sang ngày (653)
+
+- **Phạm vi**:
+  - Tạo 3 migration mới và chạy sạch lên cả 4 DB chi nhánh `pms_hkt1..4` (kiểm vòng `up -> down -> up` trên `pms_hkt1`):
+    - `2026_12_28_100000_fix_booking_log_nationality_and_hk_room_forecast.php`: vá Task `644` (`rpt_booking_log_by_time` fallback `c.market_id`, sort `Create` trước `Cancel`, Template `#73` `Loại`→`Thị Trường`/`row.Type`), Task `654` (`rpt_nationality_statistics_with_details` sửa đảo `luotguest`/`guestnight` và lỗi nhân `DATEDIFF`), `BP163` (mẫu `ROOM_FORECAST_HOUSEKEEPING_13` 13 cột ẩn 4 cột tài chính).
+    - `2026_12_28_110000_restore_missing_registration_and_hk_report_menus.php`: bổ sung `2` menu `reservation` + `12` menu `housekeeping`.
+    - `2026_12_28_120000_create_room_usage_situation_and_inhouse_by_rate_reports.php`: tạo mới `INHOUSE_ROOMS_BY_RATE` (`BC178`, gắn `frontdesk`) và `ROOM_USAGE_SITUATION` (`Sp_029` tái dựng từ đặc tả Excel, gắn `frontdesk` + `housekeeping`).
+  - Tạo 3 file mẫu tham chiếu mới: `room_forecast_housekeeping_13_reference.php`, `inhouse_rooms_by_rate_reference.php`, `room_usage_situation_reference.php`. (Giữ nguyên `booking_log_by_time_reference.php` để bảo toàn anchor cho `TcBcLt11ReportTest` / migration lịch sử `2026_12_15_140000`.)
+  - Frontend: `night-audit-store.js` phát `pms:night-audit-completed`; `ReportsPage.vue` tự reload tab báo cáo đang mở, loại bỏ HTML cũ khác `savedSystemDate`, và tự chọn mẫu HK 13 cột cho `ROOM_FORECAST` tại `/housekeeping`.
+- **Kiểm chứng**:
+  - `php -l` 7/7 file PASS; migration đồng bộ 4/4 DB (`total_visible=68 | res=64 fo=68 hk=23 mg=17`).
+  - E2E số liệu thực tế trong transaction rollback (`mysql_hkt1`): **`8/8 PASS` (`0` sai lệch, `0` dòng rò rỉ)**.
+  - FE: `node --test src/pages/reports/components/*.test.js` **`39/39 PASS`**, `npm run build` **`5.62s`**.
+  - BE: `TcBcLt11ReportTest` **`18/18 PASS`** (`123` assertions). Đợt quét 312 test báo cáo trước sửa: `0` `REAL_BUG` (chỉ có 11 test kiểm dấu `.`, 2 schema SQLite cũ, 5 thiếu `UAT11_*`/leak config, 2 test ngoài báo cáo). Chưa commit.
+
+
 ## [2026-12-25] - Báo cáo / Hoàn thiện phiên Codex 24/12 & vá nhân đôi EB trong ER (`rpt_room_forecast`)
 
 - **Phạm vi**:

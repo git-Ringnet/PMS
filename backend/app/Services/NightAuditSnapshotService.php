@@ -401,7 +401,7 @@ class NightAuditSnapshotService
             ->whereNotNull('b.id')
             ->whereNull('b.deleted_at')
             ->where('b.status', '<>', 3)
-            ->whereRaw('COALESCE(rs.is_availability, rs_legacy.is_availability, 1) = 1')
+            ->whereRaw('(COALESCE(rs.is_availability, rs_legacy.is_availability, 1) = 1 OR COALESCE(b.status, 0) = 4 OR COALESCE(br.status, 0) = 4 OR COALESCE(b.registration_status_id, 0) = 25)')
             ->where(static function ($query): void {
                 $query->whereNull('r.is_internal')->orWhere('r.is_internal', 0);
             })
@@ -412,7 +412,7 @@ class NightAuditSnapshotService
                 'sb.Ma as bill_id', 'sb.DepartmentId as department_id', 'sb.ServiceId as service_id', 'sb.Amount as amount',
                 'rnb.is_room_night', 'rnb.adult as rnb_adult', 'rnb.child as rnb_child', 'rnb.breakfast_amount', 'rnb.rate_code as rnb_rate_code', 'rnb.rate as rnb_rate',
                 'b.id as booking_id', 'b.status as booking_status', 'b.booking_name', 'b.booking_date', 'b.arrival_date', 'b.departure_date', 'b.sales_person', 'b.created_by', 'b.external_booking_code',
-                'br.id as booking_room_id', 'br.adults as booking_room_adults', 'br.children_qty as booking_room_children', 'br.babies as booking_room_babies',
+                'br.id as booking_room_id', 'br.status as room_status', 'br.adults as booking_room_adults', 'br.children_qty as booking_room_children', 'br.babies as booking_room_babies',
                 'c.id as company_id', 'c.code as company_code', 'c.name as company_name',
                 'm.id as market_id', 'm.code as market_code', 'm.name as market_name',
                 'cs.id as source_id', 'cs.code as source_code', 'cs.name as source_name',
@@ -550,6 +550,7 @@ class NightAuditSnapshotService
                 && $bill->is_room_night !== null
                 && (int) $bill->is_room_night === 1
                 && (int) ($bill->booking_status ?? 0) !== 4
+                && (int) ($bill->room_status ?? 0) !== 4
                 && ! $supplementalBillIds->has((int) $bill->bill_id);
             if ($isRoomNight) {
                 $group['room_night']++;
