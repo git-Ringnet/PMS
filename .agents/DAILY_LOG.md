@@ -11,6 +11,20 @@
 
 
 
+## [2026-12-28] - RETURNING_GUESTS: Sửa 3 điểm nghiệp vụ (chuyển phòng, lọc giai đoạn ở, loại hủy/no-show)
+
+- **Phạm vi**:
+  - Tạo migration mới `backend/database/migrations/2026_12_28_150000_fix_returning_guests_business_rules.php` (có `down()` khôi phục nguyên bản `sp_291`/`2026_12_19_020000`):
+    - Bỏ `HAVING COUNT(*) = 1`, đổi sang `HAVING COUNT(DISTINCT booking_id) > 1` để giữ khách quay lại có chuyển phòng trong 1 booking.
+    - Đổi `VisitKey = CAST(b.id AS CHAR)` để `Total visit` đếm đúng số booking (`2` thay vì `3`).
+    - Đổi `p_filter_by_stay = 1` sang lọc dòng trực tiếp giao khoảng `[p_from_date, p_to_date]`.
+    - Đưa `COALESCE(brg.status, br.status, 0) IN (0, 1, 2)` vào `base_rows` để loại booking hủy/no-show khỏi cả đếm lượt lẫn hiển thị.
+  - Cập nhật `.codex/docs/reports/returning_guests.md`.
+- **Kiểm chứng**:
+  - Test 8 ca biên trên DB cô lập `pms_rg_audit_tmp` (đã xóa) + render HTML qua `TemplateRendererService`: `Case A` (`STT=1`, `Total visit: 2`, `Rev=1,800,000 + 300,000`), `Case B` chuyển phòng (`STT=2`, `Total visit: 2`, giữ đủ 3 dòng phòng), `Case C` chỉ chuyển phòng 1 booking (loại), `Case D` trùng tên khác PP (loại), `Case E` PP rỗng (loại), `Case F` 2 `guest_id` cùng PP (`filter=0` đủ 2 booking, `filter=1` chỉ giữ dòng trong kỳ), `Case G` có lượt hủy `status=3` (loại), `Tổng số khách: 3`.
+  - Migration round-trip `up->down->up` PASS trên `pms_hkt1`; đã áp dụng lên cả `pms_hkt1..4`. Chưa commit.
+
+
 ## [2026-12-28] - Task 525: Tinh gọn header báo cáo & gom dropdown Xuất file trên toolbar
 
 - **Phạm vi**:
