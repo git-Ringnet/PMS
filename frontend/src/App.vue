@@ -9,6 +9,7 @@ import AuthPasswordModal from '@/components/AuthPasswordModal.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import echo from '@/services/echo'
 import { useNightAuditStore } from '@/stores/night-audit-store'
+import { SYSTEM_DATE_CHECK_MS } from '@/stores/night-audit-session'
 
 const route = useRoute()
 const nightAuditStore = useNightAuditStore()
@@ -24,26 +25,27 @@ watch(() => [route.name, route.meta.noLayout, route.meta.guest], () => {
   else if (route.meta.guest) layoutKept.value = false
 }, { immediate: true })
 
+let systemDateTimer = null
+const checkSystemDate = () => nightAuditStore.checkSystemDate()
+const checkSystemDateWhenVisible = () => {
+  if (document.visibilityState === 'visible') checkSystemDate()
+}
+
 onMounted(async () => {
   // Lắng nghe qua Echo cho tất cả các tài khoản đang đăng nhập
   if (echo) {
     echo.channel('pms-channel')
-      .listen('.night.audit.updated', (e) => {
-        if (e.status === 'started' || e.status === 'progress') {
-          nightAuditStore.handleProgressUpdate(e.payload)
-        } else if (e.status === 'completed') {
-          nightAuditStore.handleCompleted(e.payload)
-        } else if (e.status === 'failed') {
-          nightAuditStore.handleFailed({
-            error_message: e.message,
-            ...e.payload
-          })
-        }
-      })
+      .listen('.night.audit.updated', nightAuditStore.handleRealtimeEvent)
   }
+
+  // Máy lỡ tín hiệu realtime (sleep, rớt mạng) tự phát hiện đã sang ngày
+  systemDateTimer = setInterval(checkSystemDate, SYSTEM_DATE_CHECK_MS)
+  document.addEventListener('visibilitychange', checkSystemDateWhenVisible)
+  window.addEventListener('online', checkSystemDate)
 
   // Khởi tạo kiểm tra trạng thái từ backend (qua endpoint public)
   await nightAuditStore.checkCurrentStatus()
+  await checkSystemDate()
 })
 
 // Khi chuyển trang (route change), kiểm tra lại nếu đang trong phiên sang ngày
@@ -55,8 +57,11 @@ watch(() => route.path, async () => {
 
 onUnmounted(() => {
   if (echo) {
-    echo.channel('pms-channel').stopListening('.night.audit.updated')
+    echo.channel('pms-channel').stopListening('.night.audit.updated', nightAuditStore.handleRealtimeEvent)
   }
+  clearInterval(systemDateTimer)
+  document.removeEventListener('visibilitychange', checkSystemDateWhenVisible)
+  window.removeEventListener('online', checkSystemDate)
   nightAuditStore.stopPolling()
 })
 </script>

@@ -263,7 +263,7 @@ onMounted(load)
       <label class="flex items-center gap-3 cursor-pointer select-none w-fit">
         <button type="button" role="switch" :aria-checked="settings.autoLogoutEnabled"
           class="relative w-11 h-6 rounded-full border-none cursor-pointer transition-colors"
-          :class="settings.autoLogoutEnabled ? 'bg-sky-500' : 'bg-slate-300'" @click="toggleAutoLogout">
+          :class="settings.autoLogoutEnabled ? 'bg-[#0088ff]' : 'bg-slate-300'" @click="toggleAutoLogout">
           <span class="absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-all" :class="settings.autoLogoutEnabled ? 'left-[22px]' : 'left-0.5'"></span>
         </button>
         <span class="font-semibold">Tự động đăng xuất</span>
@@ -288,7 +288,7 @@ onMounted(load)
       <label class="flex items-center gap-3 cursor-pointer select-none w-fit">
         <button type="button" role="switch" :aria-checked="settings.ipRestrictionEnabled"
           class="relative w-11 h-6 rounded-full border-none cursor-pointer transition-colors"
-          :class="settings.ipRestrictionEnabled ? 'bg-sky-500' : 'bg-slate-300'" @click="toggleIpRestriction">
+          :class="settings.ipRestrictionEnabled ? 'bg-[#0088ff]' : 'bg-slate-300'" @click="toggleIpRestriction">
           <span class="absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-all" :class="settings.ipRestrictionEnabled ? 'left-[22px]' : 'left-0.5'"></span>
         </button>
         <span class="font-semibold">Giới hạn theo địa chỉ IP</span>
@@ -297,7 +297,7 @@ onMounted(load)
         <p class="mt-2 text-xs text-slate-500">Tính năng giúp thiết lập các địa chỉ IP được phép truy cập vào hệ thống (nhập IP đơn hoặc dải CIDR, ví dụ 192.168.1.0/24).</p>
         <div class="flex items-center gap-5 mt-2 text-xs">
           <button type="button" class="flex items-center gap-1.5 text-sky-600 bg-transparent border-none cursor-pointer p-0 hover:text-sky-800" @click="openIpModal()">
-            <span class="w-4 h-4 rounded-full bg-sky-500 text-white text-xs leading-4 text-center">+</span> Thêm địa chỉ IP
+            <span class="w-4 h-4 rounded-full bg-[#0088ff] text-white text-xs leading-4 text-center">+</span> Thêm địa chỉ IP
           </button>
           <button type="button" class="flex items-center gap-1.5 text-sky-600 bg-transparent border-none cursor-pointer p-0 hover:text-sky-800" @click="showMyIp = !showMyIp">
             <span class="w-4 h-4 rounded-full bg-sky-200 text-sky-700 text-[10px] leading-4 text-center">◉</span> Xem địa chỉ IP của tôi
@@ -331,7 +331,7 @@ onMounted(load)
       <label class="flex items-center gap-3 cursor-pointer select-none w-fit mt-6">
         <button type="button" role="switch" :aria-checked="settings.timeRestrictionEnabled"
           class="relative w-11 h-6 rounded-full border-none cursor-pointer transition-colors"
-          :class="settings.timeRestrictionEnabled ? 'bg-sky-500' : 'bg-slate-300'" @click="toggleTimeRestriction">
+          :class="settings.timeRestrictionEnabled ? 'bg-[#0088ff]' : 'bg-slate-300'" @click="toggleTimeRestriction">
           <span class="absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-all" :class="settings.timeRestrictionEnabled ? 'left-[22px]' : 'left-0.5'"></span>
         </button>
         <span class="font-semibold">Giới hạn theo thời gian</span>
@@ -339,7 +339,7 @@ onMounted(load)
       <div v-if="settings.timeRestrictionEnabled">
         <p class="mt-2 text-xs text-slate-500">Thiết lập các khoảng thời gian mà người dùng được phép truy cập vào hệ thống (giờ Việt Nam).</p>
         <button type="button" class="flex items-center gap-1.5 mt-2 text-xs text-sky-600 bg-transparent border-none cursor-pointer p-0 hover:text-sky-800" @click="openTimeModal()">
-          <span class="w-4 h-4 rounded-full bg-sky-500 text-white text-xs leading-4 text-center">+</span> Thêm thời gian
+          <span class="w-4 h-4 rounded-full bg-[#0088ff] text-white text-xs leading-4 text-center">+</span> Thêm thời gian
         </button>
 
         <table class="w-full mt-3 border border-slate-200 border-collapse text-sm">
@@ -365,7 +365,7 @@ onMounted(load)
       <!-- Người dùng không bị giới hạn -->
       <h3 class="mt-6 font-bold">Danh sách người dùng không bị giới hạn quyền</h3>
       <button type="button" class="flex items-center gap-1.5 mt-2 text-xs text-sky-600 bg-transparent border-none cursor-pointer p-0 hover:text-sky-800" @click="openUserModal">
-        <span class="w-4 h-4 rounded-full bg-sky-500 text-white text-xs leading-4 text-center">+</span> Thêm người dùng
+        <span class="w-4 h-4 rounded-full bg-[#0088ff] text-white text-xs leading-4 text-center">+</span> Thêm người dùng
       </button>
       <table v-if="exemptUsers.length" class="w-full mt-3 border border-slate-200 border-collapse text-sm">
         <thead>

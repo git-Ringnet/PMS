@@ -266,7 +266,7 @@ const handleConfirmDelete = async () => {
         </div>
         <button 
           @click="handleSearch"
-          class="px-4 py-1.5 bg-[#8dcbf4] hover:bg-[#70b2db] text-white rounded-md font-bold text-xs cursor-pointer border-none flex items-center justify-center transition-colors shadow-xs h-[30px] whitespace-nowrap"
+          class="btn-pms-primary"
         >
           Tìm Kiếm
         </button>
@@ -277,14 +277,14 @@ const handleConfirmDelete = async () => {
         <!-- Add Button -->
         <button 
           @click="openAddModal"
-          class="px-3 py-1.5 bg-[#8dcbf4] hover:bg-[#70b2db] text-white rounded-md text-xs font-bold border-none cursor-pointer flex items-center gap-1 shadow-xs transition-colors h-[30px]"
+          class="btn-pms-primary"
         >
           <span class="inline-flex items-center justify-center border border-white rounded-full w-3.5 h-3.5 text-center text-[10px] font-extrabold leading-none">+</span>
           Thêm
         </button>
 
         <!-- Help Info -->
-        <button class="w-[30px] h-[30px] hover:bg-slate-50 text-slate-400 hover:text-slate-600 border border-slate-200 rounded flex items-center justify-center bg-white cursor-pointer transition-colors shrink-0">
+        <button class="w-8 h-8 hover:bg-slate-50 text-slate-400 hover:text-slate-600 border border-slate-200 rounded flex items-center justify-center bg-white cursor-pointer transition-colors shrink-0">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M9.879 7.519c1.171-1.025 3.071-1.025 4.242 0 1.172 1.025 1.172 2.687 0 3.712-.203.179-.43.326-.67.442-.745.361-1.45.999-1.45 1.827v.75M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9 5.25h.008v.008H12v-.008z" />
           </svg>
@@ -294,7 +294,7 @@ const handleConfirmDelete = async () => {
         <div class="relative popover-container">
           <button 
             @click="toggleColumnSelector"
-            class="w-[30px] h-[30px] hover:bg-slate-50 text-slate-400 hover:text-slate-600 border border-slate-200 rounded flex items-center justify-center bg-white cursor-pointer transition-colors shrink-0"
+            class="w-8 h-8 hover:bg-slate-50 text-slate-400 hover:text-slate-600 border border-slate-200 rounded flex items-center justify-center bg-white cursor-pointer transition-colors shrink-0"
           >
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.43l-1.003.828c-.293.241-.438.613-.43.992a7.723 7.723 0 010 .255c-.008.378.137.75.43.991l1.004.827c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.43l1.004-.827c.292-.24.437-.613.43-.992a6.932 6.932 0 010-.255c.007-.378-.138-.75-.43-.991l-1.004-.827a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.645-.869l.214-1.28z" />
@@ -366,7 +366,7 @@ const handleConfirmDelete = async () => {
             <td class="p-2 border-r border-slate-200 text-center">
               <button 
                 @click.stop="handleDelete(item)"
-                class="p-1 bg-[#8dcbf4] hover:bg-[#70b2db] text-white rounded cursor-pointer border-none transition-colors inline-flex items-center justify-center w-6 h-6"
+                class="p-1 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded cursor-pointer border-none bg-transparent transition-colors inline-flex items-center justify-center"
                 title="Xóa chi nhánh"
               >
                 <!-- SVG Delete Trash Can -->
@@ -388,9 +388,9 @@ const handleConfirmDelete = async () => {
 
     <!-- Pagination dummy mimicking layout -->
     <div v-if="sortedBranches.length > 0" class="flex items-center justify-end mt-3 gap-1 select-none shrink-0">
-      <button class="px-2.5 py-1 border border-slate-200 rounded text-xs text-slate-500 bg-white hover:bg-slate-50 cursor-pointer disabled:opacity-40">&lt;</button>
+      <button class="btn-pms-secondary">&lt;</button>
       <button class="px-2.5 py-1 border border-sky-400 rounded text-xs text-sky-600 bg-sky-50 font-bold cursor-pointer">1</button>
-      <button class="px-2.5 py-1 border border-slate-200 rounded text-xs text-slate-500 bg-white hover:bg-slate-50 cursor-pointer disabled:opacity-40">&gt;</button>
+      <button class="btn-pms-secondary">&gt;</button>
     </div>
 
     <!-- Modal Add/Edit -->
@@ -399,7 +399,7 @@ const handleConfirmDelete = async () => {
       class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs"
     >
       <div class="bg-white rounded-lg w-full max-w-2xl shadow-2xl overflow-hidden border border-slate-100 animate-in select-none">
-        <div class="bg-[#8dcbf4] px-5 py-3 flex items-center justify-between text-white border-b border-slate-200">
+        <div class="bg-[var(--pms-custom-theme,#006bdb)] px-5 py-3 flex items-center justify-between text-white border-b border-slate-200">
           <h2 class="text-sm font-bold tracking-wide">
             {{ isEditMode ? 'Chỉnh Sửa Chi Nhánh' : 'Thêm Chi Nhánh' }}
           </h2>
@@ -499,7 +499,7 @@ const handleConfirmDelete = async () => {
         <div class="bg-slate-50 px-6 py-4 flex items-center justify-between border-t border-slate-100">
           <button 
             type="button"
-            class="px-4 py-1.5 bg-[#8dcbf4] hover:bg-[#70b2db] text-white rounded-md font-bold text-xs cursor-pointer border-none shadow-xs transition-colors"
+            class="btn-pms-primary"
           >
             Nâng Cao
           </button>
@@ -515,7 +515,7 @@ const handleConfirmDelete = async () => {
             <button 
               type="button"
               @click="saveItem"
-              class="px-5 py-1.5 bg-[#8dcbf4] hover:bg-[#70b2db] text-white rounded-md font-bold text-xs cursor-pointer border-none shadow-xs transition-colors"
+              class="btn-pms-primary"
             >
               Lưu
             </button>
@@ -532,7 +532,7 @@ const handleConfirmDelete = async () => {
     >
       <div class="bg-white rounded-lg w-full max-w-lg shadow-2xl overflow-hidden border border-slate-200 animate-in select-none">
         <!-- Header -->
-        <div class="bg-[#8dcbf4] px-5 py-3 flex items-center justify-between text-white border-b border-slate-200">
+        <div class="bg-[var(--pms-custom-theme,#006bdb)] px-5 py-3 flex items-center justify-between text-white border-b border-slate-200">
           <h2 class="text-sm font-bold tracking-wide">
             Xác Nhận Khởi Tạo Chi Nhánh & Database
           </h2>
@@ -584,7 +584,7 @@ const handleConfirmDelete = async () => {
           <button 
             type="button"
             @click="handleConfirmCreate"
-            class="px-5 py-1.5 bg-[#8dcbf4] hover:bg-[#70b2db] text-white rounded-md font-bold text-xs cursor-pointer border-none shadow-xs transition-colors"
+            class="btn-pms-primary"
           >
             Tạo Chi Nhánh
           </button>

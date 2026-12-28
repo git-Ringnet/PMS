@@ -29,3 +29,9 @@ test('dòng 444: màn xem trước có nút xuất PDF / Excel / Word gọi API 
   assert.match(modal, /http\.post\('\/booking-print-exports'/)
   assert.match(modal, /printExportFileName\(currentType\.value, booking\.value\.booking_code\)/)
 })
+
+test('dòng 444: xem trước mẫu in không hiện tên mẫu do đơn vị đặt', () => {
+  const modal = readFileSync(new URL('../src/pages/reservation/components/BookingPrintPreviewModal.vue', import.meta.url), 'utf8')
+  const template = modal.slice(modal.indexOf('<template>'))
+  assert.doesNotMatch(template, /slotTemplateName/)
+})

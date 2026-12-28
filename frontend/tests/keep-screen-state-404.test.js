@@ -54,7 +54,12 @@ test('dòng 404: quay lại In phân công phòng làm mới ngầm', () => {
 })
 
 test('dòng 404: module Đặt phòng giữ lại tab Lịch sử thao tác, Tìm kiếm chung, Khóa phòng', () => {
-  assert.match(roomMap, /<KeepAlive :include="\['ActivityLogTab', 'GeneralSearchPage', 'LockRoomPage'\]">/)
+  assert.match(roomMap, /<KeepAlive :include="\['ActivityLogTab', 'GeneralSearchPage', 'LockRoomPage', 'ReportsPage'\]" :max="4">/)
   assert.doesNotMatch(roomMap, /v-else-if="currentTab === 'lock-room'"/)
   assert.doesNotMatch(roomMap, /<div v-if="currentTab === 'history'"/)
+})
+
+test('dòng 404: module Buồng phòng giữ lại tab Tìm kiếm chung', () => {
+  const hk = src('pages/housekeeping/HousekeepingPage.vue')
+  assert.match(hk, /<KeepAlive :include="\[[^\]]*'GeneralSearchPage'[^\]]*\]"/)
 })
