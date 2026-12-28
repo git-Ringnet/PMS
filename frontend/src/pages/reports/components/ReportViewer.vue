@@ -694,6 +694,7 @@ defineExpose({ printAll, printCurrentPage, exportAsImage, getPageCount: () => pa
 <template>
   <section class="relative flex min-h-0 min-w-0 flex-1 flex-col bg-slate-200">
     <div class="flex h-11 shrink-0 flex-wrap items-center justify-center gap-1 border-b border-slate-300 bg-white px-3 text-xs text-slate-700">
+      <slot name="toolbar-left" />
       <button type="button" class="report-viewer-icon" :disabled="currentPage <= 1" title="Trang đầu" @click="goToPage(1)"><ChevronFirst class="h-4 w-4" /></button>
       <button type="button" class="report-viewer-icon" :disabled="currentPage <= 1" title="Trang trước" @click="goToPage(currentPage - 1)"><ChevronLeft class="h-4 w-4" /></button>
       <select :value="currentPage" class="h-8 w-28 rounded-lg border border-slate-200 bg-white px-2 text-xs font-normal text-[#000000D9]" title="Chọn trang" @change="goToPage($event.target.value)">
@@ -718,6 +719,7 @@ defineExpose({ printAll, printCurrentPage, exportAsImage, getPageCount: () => pa
       <span class="mx-2 h-5 w-px bg-slate-200" />
       <button type="button" class="btn-pms-secondary h-8" :disabled="printing || paginating" @click="printAll"><Printer class="h-4 w-4" /> In tất cả</button>
       <button type="button" class="btn-pms-secondary h-8" :disabled="printing || paginating" @click="printCurrentPage"><Printer class="h-4 w-4" /> In trang đang xem</button>
+      <slot name="toolbar-actions" />
     </div>
 
     <div ref="scroller" class="relative min-h-0 flex-1 overflow-auto p-6" @scroll="handleScroll">

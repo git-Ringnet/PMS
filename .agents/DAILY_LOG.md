@@ -11,6 +11,30 @@
 
 
 
+## [2026-12-28] - Task 525: Tinh gọn header báo cáo & gom dropdown Xuất file trên toolbar
+
+- **Phạm vi**:
+  - `frontend/src/pages/reports/components/ReportViewer.vue`: thêm `<slot name="toolbar-left" />` và `<slot name="toolbar-actions" />` trên thanh toolbar cùng hàng với zoom/điều hướng trang/in.
+  - `frontend/src/pages/reports/ReportsPage.vue`: bỏ thanh `<header>` (tiêu đề + `Mẫu đầu ra` + 4 nút xuất lẻ + nút `In` trùng), chuyển nút `Bảng tương tác` (`SALESPERSON_REVENUE_SUMMARY`) sang `#toolbar-left`, gom `Excel (.xlsx)` / `PDF (.pdf)` / `Hình ảnh (PNG)` (hoặc `Tất cả trang` / `Trang hiện tại` khi nhiều trang) / `Word (.docx)` vào 1 dropdown `Xuất file ▾` giữ nguyên `v-feature` `/housekeeping`, chỉ hiện `Mẫu đầu ra` trong sidebar `Điều kiện báo cáo` khi báo cáo có `> 1` mẫu.
+  - i18n: chạy `extract-i18n.mjs`, bổ sung `"Hình ảnh (PNG)": "Image (PNG)"` vào `backend/database/data/i18n/en.json`, chạy `php artisan i18n:sync`.
+- **Kiểm chứng**:
+  - `node --test src/pages/reports/components/*.test.js src/pages/reports/ReportsPageWorkspace.test.js`: **`53/53 PASS` (`0` fail, `0` skip)**.
+  - `cd frontend; npm run build`: **PASS (`5.27s`)**.
+  - Kiểm thử giao diện thủ công: chờ người dùng nghiệm thu. Chưa commit.
+
+
+## [2026-12-28] - Kiểm chứng 69/69 báo cáo trên backup thật `pms_HKT1_backup_2026_12_28_10_22_33.sql` & vá `NATIONALITY_STATISTICS` (381→361)
+
+- **Phạm vi**:
+  - Import backup thật (`59` bookings, `128` rooms, `232` guests, `375` `service_bills`, `99` `payments`, `65` `sales_invoices`, `37` HK bills, `92` snapshots) vào DB cô lập `pms_hkt1_uat_backup_20261228`, áp dụng đủ 4 migration `2026_12_28_*`, đã xóa DB tạm sau kiểm chứng.
+  - Tạo migration mới `backend/database/migrations/2026_12_28_140000_fix_nationality_guest_nights_clamp_to_range.php` clamp `guest_nights` chế độ `luotguest` trong `[v_from, v_to]` của `rpt_nationality_statistics_with_details` và chạy sạch lên `pms_hkt1..4`.
+- **Kiểm chứng**:
+  - Thực thi `69/69` báo cáo trên dữ liệu thật: `OK=69/69`, `ERROR=0`, `67/69` có dữ liệu thật (`2` báo cáo rỗng: `CANCELLED_INVOICES_PAYMENTS`, `RETURNING_GUESTS`).
+  - **Giải mã ảnh lỗi `2026-09-07`**: `COMPANY_OCCUPANCY` (`27,750,000`) === `COMPANY_OCCUPANCY_DETAIL` (`27,750,000`) === `service_bills` thô (`27,750,000`, diff `0đ`); `05/09` (`36,259,983`), `06/09` (`39,310,000`), cả giai đoạn `30/08..10/09` (`210 RN / 189,409,983 === 189,409,983`), `SALESPERSON` Summary vs Detail (`190,879,983 === 190,879,983`). Ảnh chụp thiếu `2,250,000đ` ở `CTY0001` là do server cũ chưa chạy `2026_12_25_100000` (chưa tính `BK55` No-Show `rs=25`).
+  - `NATIONALITY_STATISTICS` (`654`): `up->down->up` PASS; `luotguest` vs `guestnight` khớp tuyệt đối **`361 === 361`**.
+  - Lưu ý còn mở: `ROOM_FORECAST` vs `STARLET_ROOM_FORECAST` (`08/09`, `09/09`) lệch `1,550,000đ` (`BK55` No-Show `950,000` + `EB` `600,000`). Chưa commit.
+
+
 ## [2026-12-28] - Đối chiếu đa ngày 69/69 báo cáo & vá lỗi CheckoutDate fallback (ActutalNumOfDays=1)
 
 - **Phạm vi**:
