@@ -132,9 +132,9 @@ return new class
         foreach (array_slice($this->columns(), 0, 6) as $column) {
             $headers[] = ['label' => $column['header'], 'rowspan' => 2, 'width' => $column['width'], 'align' => 'center'];
         }
-        $headers[] = ['label' => 'FO', 'colspan' => 8, 'align' => 'center'];
+        $headers[] = ['label' => 'FO', 'colspan' => 7, 'align' => 'center'];
         $headers[] = ['label' => 'Doanh Thu HK', 'colspan' => 3, 'align' => 'center'];
-        $headers[] = ['label' => 'F&B Revenue', 'colspan' => 4, 'align' => 'center'];
+        $headers[] = ['label' => 'F&B Revenue', 'colspan' => 5, 'align' => 'center'];
         foreach (array_slice($this->columns(), 21, 3) as $column) {
             $headers[] = ['label' => $column['header'], 'rowspan' => 2, 'width' => $column['width'], 'align' => 'center'];
         }
