@@ -1,5 +1,12 @@
 # Project Memory — PMS
 
+- 2026-12-28 (`RETURNING_GUESTS`) — Sửa 3 điểm nghiệp vụ báo cáo Khách quay lại (`2026_12_28_150000_fix_returning_guests_business_rules.php`, đã duyệt lệch legacy `sp_291`).
+  - **Trạng thái hiện tại (Current Status)**: Migration [`2026_12_28_150000_fix_returning_guests_business_rules.php`](file:///c:/Users/Nguyen%20Tho%20Thang/OneDrive/Desktop/PMS/PMS/backend/database/migrations/2026_12_28_150000_fix_returning_guests_business_rules.php) đã chạy sạch round-trip `up->down->up` trên `pms_hkt1` và áp dụng lên cả `pms_hkt1..4`. Đã kiểm chứng 8 ca biên trên DB cô lập (tự xóa) + render HTML qua `TemplateRendererService`:
+    - Giữ khách quay lại có chuyển phòng trong 1 booking (`COUNT(DISTINCT booking_id) > 1`, bỏ `HAVING COUNT(*) = 1`); đổi `VisitKey = CAST(b.id AS CHAR)` nên `Total visit` đếm đúng `2` booking thay vì `3`.
+    - `p_filter_by_stay = 1` lọc trực tiếp các dòng giao `[p_from_date, p_to_date]` thay vì lọc theo `guest_id`.
+    - Loại `stay_status NOT IN (0, 1, 2)` ngay từ `base_rows` (booking hủy/no-show không còn bị tính hoặc hiển thị).
+  - Chưa commit.
+
 - 2026-12-28 (Task `525`) — Bỏ thanh header tiêu đề & `Mẫu đầu ra` ở `ReportsPage.vue`, gom xuất file (`Excel`, `PDF`, `Hình ảnh PNG`, `Word`) vào dropdown `Xuất file ▾` trên toolbar `ReportViewer.vue`; chỉ hiện `Mẫu đầu ra` trong sidebar `Điều kiện báo cáo` khi báo cáo có `> 1` mẫu.
   - **Trạng thái hiện tại (Current Status)**: Đã sửa [`ReportViewer.vue`](file:///c:/Users/Nguyen%20Tho%20Thang/OneDrive/Desktop/PMS/PMS/frontend/src/pages/reports/components/ReportViewer.vue) (thêm slot `#toolbar-left`, `#toolbar-actions`) và [`ReportsPage.vue`](file:///c:/Users/Nguyen%20Tho%20Thang/OneDrive/Desktop/PMS/PMS/frontend/src/pages/reports/ReportsPage.vue) (bỏ `<header>`, giữ nút `Bảng tương tác` qua `#toolbar-left`, gom 4 định dạng vào dropdown `Xuất file ▾` kèm `v-feature` `/housekeeping`, đổi `imageExportMenuOpen` → `exportMenuOpen` và `[data-report-export-menu]`, hiện `Mẫu đầu ra` trong sidebar khi `templates.length > 1`). Cập nhật i18n `ui-strings.json` + `en.json` (`"Hình ảnh (PNG)": "Image (PNG)"`). Kiểm chứng: FE report tests **`53/53 PASS` (`0` fail, `0` skip)**, `npm run build` (**`5.27s`**). Chưa commit.
 
