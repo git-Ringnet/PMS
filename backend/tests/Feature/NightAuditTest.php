@@ -71,6 +71,20 @@ class NightAuditTest extends TestCase
             ->assertJsonPath('data.last_rolled_at', Carbon::today()->setTime(9, 5, 33)->format('Y-m-d H:i:s'));
     }
 
+    public function test_night_audit_realtime_signals_carry_branch_code()
+    {
+        \Illuminate\Support\Facades\Event::fake([\App\Events\NightAuditUpdated::class]);
+
+        $this->actingAs($this->user)
+            ->postJson('/api/night-audit/run', ['occupied_to_dirty' => false, 'empty_to_inspect' => false])
+            ->assertSuccessful();
+
+        $branchCode = strtoupper((string) config('database_domains.default_branch_code', 'HKT1'));
+        $events = \Illuminate\Support\Facades\Event::dispatched(\App\Events\NightAuditUpdated::class)->map(fn ($args) => $args[0]);
+        $this->assertEqualsCanonicalizing(['started', 'progress', 'completed'], $events->pluck('status')->unique()->values()->all());
+        $this->assertSame([$branchCode], $events->pluck('branch_code')->unique()->values()->all());
+    }
+
     public function test_check_status_returns_pending_checkins_and_checkouts()
     {
         // Lấy ngày hệ thống hiện tại

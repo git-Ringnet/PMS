@@ -114,10 +114,11 @@ class ProductExcelImportExportTest extends TestCase
         $this->assertSame(1, $productSheet->getCell('L2')->getValue());
         $this->assertSame(1, $productSheet->getCell('M2')->getValue());
         $this->assertSame(1, $productSheet->getCell('N2')->getValue());
-        $this->assertEquals(5, $productSheet->getCell('P2')->getValue());
-        $this->assertNotNull($productSheet->getCell('Q2')->getValue());
-        $this->assertEquals(0, $productSheet->getCell('Q2')->getValue());
-        $this->assertEquals(10, $productSheet->getCell('R2')->getValue());
+        $this->assertSame('% Phí Phục Vụ', $productSheet->getCell('O1')->getValue());
+        $this->assertEquals(5, $productSheet->getCell('O2')->getValue());
+        $this->assertNotNull($productSheet->getCell('P2')->getValue());
+        $this->assertEquals(0, $productSheet->getCell('P2')->getValue());
+        $this->assertEquals(10, $productSheet->getCell('Q2')->getValue());
 
         $categorySheet = $spreadsheet->getSheetByName('Nhóm sản phẩm');
         $this->assertSame('MB', $categorySheet->getCell('C2')->getValue());

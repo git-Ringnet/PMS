@@ -2,8 +2,8 @@
 // Hàm thuần để test được; mọi thời gian là timestamp 0h của ngày (hoặc null).
 //
 // status: 0 đăng ký, 1 đang ở, 2 đã trả, 100 phòng cũ đã chuyển đi.
-// isSameDayMoved: phòng mới được chuyển tới cùng ngày với ngày đến của phòng cũ (vừa check in rồi chuyển) — hiện ở danh sách chính.
-// isStayedThenMoved: phòng mới được chuyển tới sau khi đã ở ít nhất 1 đêm ở phòng cũ.
+// isSameDayMoved: phòng mới được chuyển tới cùng ngày với ngày đến của phòng đầu tiên (vừa check in rồi chuyển) — hiện ở danh sách chính.
+// isStayedThenMoved: phòng mới được chuyển tới sau khi khách đã ở ít nhất 1 đêm ở các phòng trước đó.
 // Note 21/12: phòng còn đang ở nhưng một khách đã chuyển đi (100) hoặc đã trả lẻ (2) thì khách đó tính theo ngày rời
 // phòng của chính mình; khách còn ở vẫn theo phòng (actual_checkout_date của họ chỉ là ngày đi dự kiến).
 export function guestStayInRoom(room, pivot) {
@@ -12,6 +12,21 @@ export function guestStayInRoom(room, pivot) {
   // Giữ nguyên chuỗi ngày của API (dạng UTC): cắt chuỗi sẽ lùi một ngày theo giờ Việt Nam.
   const departureDate = (left && pivot.actual_checkout_date) || room.departureDate
   return { status: guestStatus === 100 ? 100 : Number(room.status), departureDate }
+}
+
+// Dòng 650: phòng nhận khách đầu tiên của chuỗi chuyển phòng (603 -> 703 -> 803 trả về 603). Phòng không do chuyển tới thì
+// trả về chính nó. Phải lần về đầu chuỗi: chỉ xét phòng liền trước thì 703 -> 803 cùng ngày bị coi là vừa check in.
+export function stayStartRoom(rooms, room) {
+  const seen = new Set()
+  let current = room
+  while (current && !seen.has(String(current.id))) {
+    seen.add(String(current.id))
+    const id = String(current.id)
+    const previous = rooms.find(item => String(item.move_room) === id) || current.moved_from_room || current.movedFromRoom
+    if (!previous) break
+    current = previous
+  }
+  return current
 }
 
 export function isResidenceRowVisible(row, targetTime, filters = {}) {
@@ -23,7 +38,8 @@ export function isResidenceRowVisible(row, targetTime, filters = {}) {
   // Phòng chuyển) và các ngày đang ở trước ngày chuyển. Chuyển ngay trong ngày đến (0 đêm) thì không hiển thị.
   if (status === 100) {
     if (arrTime == null || arrTime === depTime) return false
-    if (arrTime === targetTime) return true
+    // Dòng 650: phòng giữa chuỗi chuyển phòng vẫn là phòng chuyển tới.
+    if (arrTime === targetTime) return row.isStayedThenMoved ? !!filters.roomMove : true
     return inRange ? !!filters.inHouse : false
   }
 

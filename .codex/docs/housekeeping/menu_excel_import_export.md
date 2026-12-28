@@ -7,7 +7,7 @@
 
 ## Template hiện hành
 
-- Sheet `Sản phẩm`: `ID`, `Tên Sản Phẩm`, `Mã Nhóm`, `Mã Sản Phẩm`, `Mã Đơn Vị Tính`, `Giá`, `Ghi Chú`, cùng các cột bổ sung `Tên Nhóm`, `Outlet`, `Đang Sử Dụng (1/0)`, `Mở Bán (1/0)`, `Theo Dõi Tồn (1/0)`, `Giá Linh Động (1/0)`, `Giá Gốc Chưa Thuế`, `% Phí Phục Vụ`, `% Thuế Đặc Biệt`, `% VAT`.
+- Sheet `Sản phẩm`: `ID`, `Tên Sản Phẩm`, `Mã Nhóm`, `Mã Sản Phẩm`, `Mã Đơn Vị Tính`, `Giá`, `Tiền Tệ`, `Ghi Chú`, cùng các cột bổ sung `Tên Nhóm`, `Outlet`, `Đang Sử Dụng (1/0)`, `Mở Bán (1/0)`, `Theo Dõi Tồn (1/0)`, `Giá Linh Động (1/0)`, `% Phí Phục Vụ`, `% Thuế Đặc Biệt`, `% VAT`.
 - Khi xuất Excel, các sản phẩm chưa có `product_code` được tự sinh mã (`{OUTLET}-{ID}`), sheet `Nhóm sản phẩm` khớp cả mã lẫn tên outlet từ `housekeeping_outlets`.
 - Sheet tham chiếu `Đơn vị tính`: mã và tên từ `units_of_measure` đang hoạt động.
 - Sheet tham chiếu `Nhóm sản phẩm`: ID nhóm, tên nhóm, mã outlet và tên outlet từ `product_categories`/`housekeeping_outlets`.

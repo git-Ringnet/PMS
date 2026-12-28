@@ -359,7 +359,7 @@ class NightAuditSnapshotService
             ->get(['name', 'value'])
             ->mapWithKeys(static fn (HotelConfig $item): array => [strtolower((string) $item->name) => (string) $item->value]);
         $revenueCodes = $this->reportServiceCodes($config->get('revenue'), ['RM']);
-        $extraRollawayCodes = $this->reportServiceCodes($config->get('revenueer'), ['ER']);
+        $extraRollawayCodes = $this->reportServiceCodes($config->get('revenueer'), ['CN']);
         $averageIncludesOther = $this->reportBooleanConfig($config->get('averageroomrateincludedothersroomrevenue'), true);
         $focIncludesCompliment = $this->reportBooleanConfig($config->get('focbaogomcompliment'), false);
 
@@ -383,7 +383,7 @@ class NightAuditSnapshotService
 
         $bills = DB::table('service_bills as sb')
             ->leftJoin('room_night_bills as rnb', 'rnb.bill_id', '=', 'sb.Ma')
-            ->leftJoin('booking_rooms as br', 'br.id', '=', DB::raw("COALESCE(NULLIF(TRIM(sb.RentalRoomId2), ''), NULLIF(TRIM(sb.RentalRoomId1), ''))"))
+            ->leftJoin('booking_rooms as br', 'br.id', '=', DB::raw("COALESCE(NULLIF(NULLIF(TRIM(COALESCE(sb.RentalRoomId1, '')), ''), '0'), NULLIF(NULLIF(TRIM(COALESCE(sb.RentalRoomId2, '')), ''), '0'))"))
             ->leftJoin('bookings as b', 'b.id', '=', DB::raw('COALESCE(br.booking_id, NULLIF(sb.RegisterID2, 0), sb.RegisterId1)'))
             ->leftJoin('companies as c', 'c.id', '=', DB::raw('COALESCE(b.company_id, sb.CompanyId2, sb.CompanyId1)'))
             ->leftJoin('markets as m', 'm.id', '=', 'b.market_id')
@@ -400,7 +400,7 @@ class NightAuditSnapshotService
             ->where('sb.Status', '<>', 3)
             ->whereNotNull('b.id')
             ->whereNull('b.deleted_at')
-            ->whereNotIn('b.status', [3, 4])
+            ->where('b.status', '<>', 3)
             ->whereRaw('COALESCE(rs.is_availability, rs_legacy.is_availability, 1) = 1')
             ->where(static function ($query): void {
                 $query->whereNull('r.is_internal')->orWhere('r.is_internal', 0);
@@ -411,7 +411,7 @@ class NightAuditSnapshotService
             ->get([
                 'sb.Ma as bill_id', 'sb.DepartmentId as department_id', 'sb.ServiceId as service_id', 'sb.Amount as amount',
                 'rnb.is_room_night', 'rnb.adult as rnb_adult', 'rnb.child as rnb_child', 'rnb.breakfast_amount', 'rnb.rate_code as rnb_rate_code', 'rnb.rate as rnb_rate',
-                'b.id as booking_id', 'b.booking_name', 'b.booking_date', 'b.arrival_date', 'b.departure_date', 'b.sales_person', 'b.created_by', 'b.external_booking_code',
+                'b.id as booking_id', 'b.status as booking_status', 'b.booking_name', 'b.booking_date', 'b.arrival_date', 'b.departure_date', 'b.sales_person', 'b.created_by', 'b.external_booking_code',
                 'br.id as booking_room_id', 'br.adults as booking_room_adults', 'br.children_qty as booking_room_children', 'br.babies as booking_room_babies',
                 'c.id as company_id', 'c.code as company_code', 'c.name as company_name',
                 'm.id as market_id', 'm.code as market_code', 'm.name as market_name',
@@ -436,7 +436,9 @@ class NightAuditSnapshotService
             if ($code === 'BF') {
                 $detailByBill[$billId]['breakfast'] += (float) $detail->Amount;
             }
-            $detailByBill[$billId]['original'] += (float) ($detail->OriginalAmount ?? $detail->DetailBillOriginalAmount ?? $detail->Amount);
+            if ($code === 'EB' || in_array($code, $revenueCodes, true) || in_array($code, $extraRollawayCodes, true)) {
+                $detailByBill[$billId]['original'] += (float) ($detail->OriginalAmount ?? $detail->DetailBillOriginalAmount ?? $detail->Amount);
+            }
         }
 
         $prefix = (string) (HotelSetting::query()->value('prefix_booking_id') ?? '');
@@ -547,6 +549,7 @@ class NightAuditSnapshotService
                 && $serviceCode === 'RM'
                 && $bill->is_room_night !== null
                 && (int) $bill->is_room_night === 1
+                && (int) ($bill->booking_status ?? 0) !== 4
                 && ! $supplementalBillIds->has((int) $bill->bill_id);
             if ($isRoomNight) {
                 $group['room_night']++;
@@ -854,7 +857,18 @@ class NightAuditSnapshotService
         $extraBed = (int) $inhouseRooms->sum('extra_bed_qty');
         $babyCot = (int) $inhouseRooms->sum('baby_cot_qty');
 
-        // 4. Doanh thu RM, EB, ER từ ServiceBill đã post (loại Status=3, nội bộ, 0%, booking xóa/hủy; giữ RM No-Show đã post theo RC-5)
+        // 4. Doanh thu theo cấu hình hotel_configs (mặc định SP1600: Revenue=RM, RevenueER=CN)
+        // Loại Status=3, nội bộ, 0%, booking xóa/hủy; giữ RM No-Show đã post theo legacy sp_023/RC-5.
+        $config = HotelConfig::query()
+            ->get(['name', 'value'])
+            ->mapWithKeys(static fn (HotelConfig $item): array => [strtolower((string) $item->name) => (string) $item->value]);
+        $revenueCodes = $this->reportServiceCodes($config->get('revenue'), ['RM']);
+        $extraRollawayCodes = array_values(array_diff(
+            $this->reportServiceCodes($config->get('revenueer'), ['CN']),
+            ['RM', 'EB']
+        ));
+        $avgIncludesOther = $this->reportBooleanConfig($config->get('averageroomrateincludedothersroomrevenue'), true);
+
         $rmBills = (float) $this->filteredAuditBillsQuery($dateStr, false)
             ->where('sb.ServiceId', 'RM')
             ->sum('sb.Amount');
@@ -863,14 +877,26 @@ class NightAuditSnapshotService
             ->where('sb.ServiceId', 'EB')
             ->sum('sb.Amount');
 
-        $erBills = (float) $this->filteredAuditBillsQuery($dateStr, false)
-            ->where('sb.ServiceId', 'ER')
-            ->sum('sb.Amount');
+        $erBills = $extraRollawayCodes !== []
+            ? (float) $this->filteredAuditBillsQuery($dateStr, false)
+                ->whereIn(DB::raw('UPPER(TRIM(sb.ServiceId))'), $extraRollawayCodes)
+                ->sum('sb.Amount')
+            : 0.0;
 
-        $totalRevenue = (float) $rmBills + (float) $ebBills + (float) $erBills;
+        $otherRevenueCodes = array_values(array_diff($revenueCodes, ['RM', 'EB']));
+        $otherRevBills = $otherRevenueCodes !== []
+            ? (float) $this->filteredAuditBillsQuery($dateStr, false)
+                ->whereIn(DB::raw('UPPER(TRIM(sb.ServiceId))'), $otherRevenueCodes)
+                ->sum('sb.Amount')
+            : 0.0;
 
-        $avgRate = $roomSales > 0 ? round($totalRevenue / $roomSales, 2) : 0;
-        $avgRate2 = ($roomSales - $focAll) > 0 ? round($totalRevenue / ($roomSales - $focAll), 2) : 0;
+        $totalRevenue = (in_array('RM', $revenueCodes, true) ? $rmBills : 0.0)
+            + (in_array('EB', $revenueCodes, true) ? $ebBills : 0.0)
+            + $otherRevBills;
+
+        $avgBaseRevenue = $avgIncludesOther ? $totalRevenue : $rmBills;
+        $avgRate = $roomSales > 0 ? round($avgBaseRevenue / $roomSales, 2) : 0;
+        $avgRate2 = ($roomSales - $focAll) > 0 ? round($avgBaseRevenue / ($roomSales - $focAll), 2) : 0;
 
         // 5. Total Rooms & OOO
         $totalPhysicalRooms = (int) $this->sellableRoomsQuery()->count();
