@@ -262,7 +262,7 @@ async function saveCopy() {
         <div class="flex items-center justify-between">
           <span class="font-bold text-slate-800 text-xs uppercase tracking-wide">Role</span>
           <button
-            class="px-3 py-1 bg-[#0ea5e9] hover:bg-[#0284c7] text-white rounded font-bold text-xs border-none cursor-pointer shadow-2xs transition-colors inline-flex items-center gap-1"
+            class="btn-pms-primary"
             @click="openCreate"
           >
             + Thêm
@@ -277,7 +277,7 @@ async function saveCopy() {
           :key="role.id"
           class="w-full text-left px-4 py-2.5 transition-colors cursor-pointer border-none border-l-4 text-xs block"
           :class="selectedRole?.id === role.id
-            ? 'bg-sky-50/70 border-l-[#0ea5e9] text-[#0ea5e9] font-bold shadow-2xs'
+            ? 'bg-sky-50/70 border-l-[#0088ff] text-[#0088ff] font-bold shadow-2xs'
             : 'border-l-transparent text-slate-700 hover:bg-slate-50 font-normal'"
           @click="chooseRole(role)"
         >
@@ -316,7 +316,7 @@ async function saveCopy() {
         <!-- Right actions -->
         <div class="ml-auto flex items-center gap-2">
           <button
-            class="px-3 py-1.5 border border-slate-300 hover:bg-slate-100 text-slate-700 rounded-md text-xs font-semibold cursor-pointer bg-white transition-colors"
+            class="btn-pms-secondary"
             :disabled="!selectedRole"
             data-testid="role-edit-btn"
             @click="openEdit"
@@ -324,7 +324,7 @@ async function saveCopy() {
             Sửa vai trò
           </button>
           <button
-            class="px-3 py-1.5 border border-red-300 hover:bg-red-50 text-red-600 rounded-md text-xs font-semibold cursor-pointer bg-white transition-colors"
+            class="btn-pms-danger"
             :disabled="!selectedRole"
             data-testid="role-delete-btn"
             @click="removeRole(selectedRole)"
@@ -332,14 +332,14 @@ async function saveCopy() {
             Xóa vai trò
           </button>
           <button
-            class="px-3 py-1.5 border border-slate-300 hover:bg-slate-100 text-slate-700 rounded-md text-xs font-semibold cursor-pointer bg-white transition-colors"
+            class="btn-pms-secondary"
             :disabled="!selectedRole"
             @click="openCopy"
           >
             Copy phân quyền
           </button>
           <button
-            class="px-3 py-1.5 border border-slate-300 hover:bg-slate-100 text-slate-700 rounded-md text-xs font-semibold cursor-pointer bg-white transition-colors"
+            class="btn-pms-secondary"
             data-testid="manage-screens-btn"
             @click="screensListModal = true"
           >
@@ -347,7 +347,7 @@ async function saveCopy() {
           </button>
           <span v-if="dirty" class="text-amber-600 font-semibold text-[11px]" data-testid="matrix-dirty">Chưa lưu</span>
           <button
-            class="px-5 py-1.5 bg-[#72c6e6] hover:bg-[#5db3d4] text-white rounded-md font-bold text-xs border-none cursor-pointer shadow-xs transition-colors"
+            class="btn-pms-primary"
             :disabled="!selectedRole"
             @click="saveMatrix()"
           >
@@ -358,7 +358,7 @@ async function saveCopy() {
 
       <!-- Sub-bar matching image3.png: "Màn hình" -->
       <div class="px-5 py-2 bg-white border-b border-slate-200 flex items-center justify-between">
-        <span class="text-[#0ea5e9] font-extrabold text-xs">Màn hình</span>
+        <span class="text-[#0088ff] font-extrabold text-xs">Màn hình</span>
         <span class="text-slate-400 text-[11px] font-medium">{{ selectedCount }} quyền được cấp cho vai trò này</span>
       </div>
 
@@ -379,7 +379,7 @@ async function saveCopy() {
       <!-- Modal: Thêm vai trò -->
       <div v-if="createModal" class="fixed inset-0 z-[100] bg-black/50 grid place-items-center p-4">
         <div class="bg-white w-[480px] rounded-lg shadow-2xl overflow-hidden border border-slate-200 animate-in">
-          <header class="px-5 py-3 bg-[#72c6e6] text-white font-bold text-sm flex items-center justify-between">
+          <header class="px-5 py-3 bg-[var(--pms-custom-theme,#006bdb)] text-white font-bold text-sm flex items-center justify-between">
             <span>{{ editingRoleId ? 'Sửa vai trò' : 'Thêm vai trò' }}</span>
             <button @click="createModal = false" class="text-white hover:text-slate-100 bg-transparent border-none cursor-pointer text-lg font-light leading-none">✕</button>
           </header>
@@ -407,7 +407,7 @@ async function saveCopy() {
           </div>
           <footer class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2.5">
             <button class="px-4 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-md font-bold text-xs border-none cursor-pointer" @click="createModal = false">Cancel</button>
-            <button class="px-5 py-1.5 bg-[#72c6e6] hover:bg-[#5db3d4] text-white rounded-md font-bold text-xs border-none cursor-pointer shadow-xs" @click="saveRole">{{ editingRoleId ? 'Lưu' : 'Tạo' }}</button>
+            <button class="btn-pms-primary" @click="saveRole">{{ editingRoleId ? 'Lưu' : 'Tạo' }}</button>
           </footer>
         </div>
       </div>
@@ -415,7 +415,7 @@ async function saveCopy() {
       <!-- Modal: Copy phân quyền -->
       <div v-if="copyModal" class="fixed inset-0 z-[100] bg-black/50 grid place-items-center p-4">
         <div class="bg-white w-[460px] rounded-lg shadow-2xl overflow-hidden border border-slate-200 animate-in">
-          <header class="px-5 py-3 bg-[#72c6e6] text-white font-bold text-sm flex items-center justify-between">
+          <header class="px-5 py-3 bg-[var(--pms-custom-theme,#006bdb)] text-white font-bold text-sm flex items-center justify-between">
             <span>Copy phân quyền</span>
             <button @click="copyModal = false" class="text-white hover:text-slate-100 bg-transparent border-none cursor-pointer text-lg font-light leading-none">✕</button>
           </header>
@@ -438,7 +438,7 @@ async function saveCopy() {
           </div>
           <footer class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2.5">
             <button class="px-4 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-md font-bold text-xs border-none cursor-pointer" @click="copyModal = false">Cancel</button>
-            <button class="px-5 py-1.5 bg-[#72c6e6] hover:bg-[#5db3d4] text-white rounded-md font-bold text-xs border-none cursor-pointer shadow-xs" @click="saveCopy">Tạo phân quyền</button>
+            <button class="btn-pms-primary" @click="saveCopy">Tạo phân quyền</button>
           </footer>
         </div>
       </div>

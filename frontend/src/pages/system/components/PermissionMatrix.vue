@@ -48,7 +48,7 @@ const headerTitle = (section) => (section.access
       <div class="flex items-center gap-2.5 px-3 py-2 bg-slate-100/90 border-b border-slate-200">
         <button
           type="button"
-          class="w-4 h-4 rounded-xs bg-[#72c6e6] text-white flex items-center justify-center font-black text-xs shrink-0 leading-none border-none cursor-pointer"
+          class="w-4 h-4 rounded-xs bg-[#0088ff] text-white flex items-center justify-center font-black text-xs shrink-0 leading-none border-none cursor-pointer"
           @click="toggleCollapse(section.key)"
         >{{ collapsed[section.key] ? '+' : '-' }}</button>
         <label class="flex items-center gap-2 cursor-pointer" :title="headerTitle(section)">

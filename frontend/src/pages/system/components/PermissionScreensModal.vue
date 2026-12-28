@@ -93,7 +93,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 <template>
   <div class="fixed inset-0 z-[100] bg-black/50 grid place-items-center p-4">
     <div class="bg-white w-full max-w-5xl h-[80vh] rounded-xl shadow-2xl flex flex-col overflow-hidden border border-slate-200" data-testid="permission-screens-modal">
-      <header class="px-5 py-3 bg-[#72c6e6] text-white font-bold text-sm flex items-center justify-between">
+      <header class="px-5 py-3 bg-[var(--pms-custom-theme,#006bdb)] text-white font-bold text-sm flex items-center justify-between">
         <span>Danh mục màn hình phân quyền</span>
         <button @click="emit('close')" class="text-white hover:text-slate-100 bg-transparent border-none cursor-pointer text-lg font-light leading-none">✕</button>
       </header>
@@ -128,10 +128,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
               <td class="p-2.5">{{ actionText(item) }}</td>
               <td class="p-2.5 text-center">{{ item.role_count }}</td>
               <td class="p-2.5 text-center">
-                <button class="px-3 py-1 mr-1 border border-slate-300 rounded-md bg-white hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer" @click="startEdit(item)">Đổi tên</button>
+                <button class="btn-pms-secondary mr-1" @click="startEdit(item)">Đổi tên</button>
                 <button
                   v-if="item.is_custom"
-                  class="px-3 py-1 border rounded-md font-semibold border-red-300 text-red-600 bg-white hover:bg-red-50 cursor-pointer"
+                  class="btn-pms-danger"
                   title="Xóa màn hình tự thêm"
                   @click="removeScreen(item)"
                 >Xóa</button>
@@ -145,7 +145,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
     <div v-if="editing" class="fixed inset-0 z-[110] bg-black/40 grid place-items-center p-4">
       <div class="bg-white w-[480px] rounded-xl shadow-2xl overflow-hidden border border-slate-200">
-        <header class="px-5 py-3 bg-[#72c6e6] text-white font-bold text-sm flex items-center justify-between">
+        <header class="px-5 py-3 bg-[var(--pms-custom-theme,#006bdb)] text-white font-bold text-sm flex items-center justify-between">
           <span>Đổi tên màn hình</span>
           <button @click="editing = null" class="text-white bg-transparent border-none cursor-pointer text-lg font-light leading-none">✕</button>
         </header>

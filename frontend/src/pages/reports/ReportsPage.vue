@@ -779,7 +779,10 @@ const reportParametersPayload = (tab, report = tab.report) => {
   const definitions = report.parameter_ui_schema || []
   const parameterNames = [...new Set([
     ...reportParameterNames(report),
-    ...definitions.filter(definition => !definition.ui_only).map(definition => definition.name).filter(Boolean),
+    ...definitions
+      .filter(definition => !definition.ui_only || definition.name === 'p_show_detail')
+      .map(definition => definition.name)
+      .filter(Boolean),
   ])]
   return Object.fromEntries(
     parameterNames.map(name => {

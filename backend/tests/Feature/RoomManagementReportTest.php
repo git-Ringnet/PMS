@@ -124,7 +124,10 @@ class RoomManagementReportTest extends TestCase
         foreach ($forecast as $day) {
             $date = Carbon::createFromFormat('d/m/Y', $day->Date)->toDateString();
             foreach ($map as $key => $column) {
-                $this->assertEqualsWithDelta((float) $day->{$column}, $rows[$key][$date], 0.01, "$key ngày $date");
+                $actual = in_array($key, ['inhouse_guest', 'arrival_guest', 'departure_guest'], true)
+                    ? (float) explode('/', (string) $rows[$key][$date])[0]
+                    : $rows[$key][$date];
+                $this->assertEqualsWithDelta((float) $day->{$column}, $actual, 0.01, "$key ngày $date");
             }
             $this->assertEquals(
                 $rows['occupied'][$date],

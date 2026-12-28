@@ -342,7 +342,7 @@ const savePermissionMatrix = async () => {
       <div class="h-10 px-3 flex items-center justify-between bg-slate-50/90 border-b border-slate-200">
         <span class="font-bold text-slate-800 text-xs">Cơ cấu tổ chức</span>
         <button
-          class="w-5 h-5 rounded-full bg-[#72c6e6] hover:bg-[#5db3d4] text-white font-bold text-xs flex items-center justify-center border-none cursor-pointer transition-colors shadow-2xs"
+          class="w-5 h-5 rounded-full bg-[#0088ff] hover:bg-[#0077e6] text-white font-bold text-xs flex items-center justify-center border-none cursor-pointer transition-colors shadow-2xs"
           title="Thêm bộ phận mới"
           @click="openCreateDepartment"
         >
@@ -357,7 +357,7 @@ const savePermissionMatrix = async () => {
           <!-- Department row -->
           <div class="group flex items-center gap-2 px-3 py-1.5 hover:bg-slate-50 transition-colors cursor-pointer" @click="toggleDept(department.id)">
             <span
-              class="w-3.5 h-3.5 rounded-xs bg-[#72c6e6] text-white flex items-center justify-center font-black text-[10px] shrink-0 select-none leading-none transition-colors hover:bg-[#5db3d4]"
+              class="w-3.5 h-3.5 rounded-xs bg-[#0088ff] text-white flex items-center justify-center font-black text-[10px] shrink-0 select-none leading-none transition-colors hover:bg-[#0077e6]"
               :title="collapsedDepts.has(department.id) ? 'Mở rộng' : 'Thu gọn'"
             >
               {{ collapsedDepts.has(department.id) ? '+' : '-' }}
@@ -366,7 +366,7 @@ const savePermissionMatrix = async () => {
               {{ department.name }}
             </span>
             <button
-              class="opacity-0 group-hover:opacity-100 px-1 rounded text-[#0ea5e9] hover:bg-sky-100 text-[11px] font-semibold border-none bg-transparent cursor-pointer transition-opacity"
+              class="opacity-0 group-hover:opacity-100 px-1 rounded text-[#0088ff] hover:bg-sky-100 text-[11px] font-semibold border-none bg-transparent cursor-pointer transition-opacity"
               title="Sửa bộ phận (chỉ sửa tên)"
               data-testid="edit-department"
               @click.stop="openEditDepartment(department)"
@@ -382,7 +382,7 @@ const savePermissionMatrix = async () => {
               Xóa
             </button>
             <button
-              class="opacity-0 group-hover:opacity-100 w-4 h-4 rounded text-[#0ea5e9] hover:bg-sky-100 flex items-center justify-center font-bold text-xs border-none bg-transparent cursor-pointer transition-opacity"
+              class="opacity-0 group-hover:opacity-100 w-4 h-4 rounded text-[#0088ff] hover:bg-sky-100 flex items-center justify-center font-bold text-xs border-none bg-transparent cursor-pointer transition-opacity"
               title="Thêm vị trí vào bộ phận này"
               @click.stop="openPosition(department)"
             >
@@ -397,7 +397,7 @@ const savePermissionMatrix = async () => {
               :key="position.id"
               class="w-full text-left pl-8 pr-3 py-1.5 transition-colors cursor-pointer border-none text-xs block truncate"
               :class="selectedPosition?.id === position.id
-                ? 'bg-[#72c6e6] text-white font-bold shadow-2xs'
+                ? 'bg-[#0088ff] text-white font-bold shadow-2xs'
                 : 'bg-transparent text-slate-700 hover:bg-slate-100/70 font-normal'"
               @click="selectPosition(department, position)"
             >
@@ -416,7 +416,7 @@ const savePermissionMatrix = async () => {
           <button
             class="h-full px-4 text-xs font-bold border-none cursor-pointer transition-colors flex items-center"
             :class="activeRightTab === 'apps'
-              ? 'bg-white text-[#0ea5e9] border-t-2 border-t-[#0ea5e9] border-x border-slate-200 font-extrabold -mb-[1px]'
+              ? 'bg-white text-[#0088ff] border-t-2 border-t-[#0088ff] border-x border-slate-200 font-extrabold -mb-[1px]'
               : 'bg-transparent text-slate-600 hover:text-slate-900'"
             @click="activeRightTab = 'apps'"
           >
@@ -425,7 +425,7 @@ const savePermissionMatrix = async () => {
           <button
             class="h-full px-4 text-xs font-bold border-none cursor-pointer transition-colors flex items-center"
             :class="activeRightTab === 'users'
-              ? 'bg-white text-[#0ea5e9] border-t-2 border-t-[#0ea5e9] border-x border-slate-200 font-extrabold -mb-[1px]'
+              ? 'bg-white text-[#0088ff] border-t-2 border-t-[#0088ff] border-x border-slate-200 font-extrabold -mb-[1px]'
               : 'bg-transparent text-slate-600 hover:text-slate-900'"
             @click="activeRightTab = 'users'"
           >
@@ -435,7 +435,7 @@ const savePermissionMatrix = async () => {
 
         <div v-if="selectedPosition" class="flex items-center gap-3">
           <button
-            class="text-[#0ea5e9] hover:text-[#0284c7] font-semibold text-xs border-none bg-transparent cursor-pointer"
+            class="text-[#0088ff] hover:text-[#0077e6] font-semibold text-xs border-none bg-transparent cursor-pointer"
             @click="openPosition(selectedDepartment, selectedPosition)"
           >
             Sửa vị trí
@@ -457,7 +457,7 @@ const savePermissionMatrix = async () => {
       <div v-else-if="activeRightTab === 'apps'" class="flex-1 overflow-y-auto p-5">
         <!-- Button Thêm ứng dụng (matching image1.png: sky-blue rounded button) -->
         <button
-          class="px-4 py-1.5 bg-[#72c6e6] hover:bg-[#5db3d4] text-white rounded-md font-bold text-xs border-none cursor-pointer shadow-2xs transition-colors mb-5 inline-flex items-center gap-1.5"
+          class="btn-pms-primary mb-5"
           data-testid="position-add-application"
           @click="openAddApplication"
         >
@@ -476,7 +476,7 @@ const savePermissionMatrix = async () => {
               <div class="w-8 h-8 bg-[#0ea5e9] rounded-sm rotate-45 flex items-center justify-center shadow-2xs">
                 <div class="w-4 h-4 bg-white -rotate-45 rounded-2xs"></div>
               </div>
-              <span class="text-[10px] font-black text-[#0ea5e9] tracking-wider mt-1 uppercase">
+              <span class="text-[10px] font-black text-[#0088ff] tracking-wider mt-1 uppercase">
                 {{ application.code }}
               </span>
             </div>
@@ -494,7 +494,7 @@ const savePermissionMatrix = async () => {
                   Xóa
                 </button>
                 <button
-                  class="text-[#0ea5e9] hover:text-[#0284c7] font-bold text-xs border-none bg-transparent cursor-pointer p-0"
+                  class="text-[#0088ff] hover:text-[#0077e6] font-bold text-xs border-none bg-transparent cursor-pointer p-0"
                   @click="openApplication(application.code)"
                 >
                   Sửa
@@ -536,7 +536,7 @@ const savePermissionMatrix = async () => {
       <div v-if="showApplicationModal" class="fixed inset-0 z-[100] bg-black/50 grid place-items-center p-4">
         <div class="bg-white w-full max-w-4xl rounded-lg shadow-2xl overflow-hidden border border-slate-200 animate-in">
           <!-- Sky-blue banner header matching image2.png -->
-          <header class="px-5 py-3 bg-[#72c6e6] text-white flex items-center justify-between">
+          <header class="px-5 py-3 bg-[var(--pms-custom-theme,#006bdb)] text-white flex items-center justify-between">
             <h3 class="text-sm font-bold tracking-wide text-white m-0">{{ applicationModalMode === 'add' ? 'Thêm ứng dụng' : 'Sửa ứng dụng' }}</h3>
             <button
               @click="showApplicationModal = false"
@@ -604,7 +604,7 @@ const savePermissionMatrix = async () => {
                     <td class="p-2.5 text-center border-slate-200">
                       <button
                         v-if="row.enabled && row.role_id"
-                        class="px-4 py-1 bg-[#72c6e6] hover:bg-[#5db3d4] text-white rounded-md text-xs font-bold border-none cursor-pointer transition-colors shadow-2xs"
+                        class="btn-pms-primary"
                         @click="openPermission({ role_id: Number(row.role_id), system_branch_id: row.branch.id, application_code: selectedApplicationCode })"
                       >
                         Cấu hình
@@ -626,7 +626,7 @@ const savePermissionMatrix = async () => {
               Cancel
             </button>
             <button
-              class="px-6 py-1.5 bg-[#72c6e6] hover:bg-[#5db3d4] text-white rounded-md font-bold text-xs border-none cursor-pointer shadow-xs transition-colors"
+              class="btn-pms-primary"
               @click="saveApplication"
             >
               Lưu
@@ -639,7 +639,7 @@ const savePermissionMatrix = async () => {
       <div v-if="showPermissionModal" class="fixed inset-0 z-[110] bg-black/50 grid place-items-center p-4">
         <div class="bg-white w-full max-w-5xl h-[85vh] rounded-lg shadow-2xl flex flex-col overflow-hidden border border-slate-200 animate-in">
           <!-- Sky-blue header banner matching image3.png -->
-          <header class="px-5 py-3 bg-[#72c6e6] text-white flex items-center justify-between">
+          <header class="px-5 py-3 bg-[var(--pms-custom-theme,#006bdb)] text-white flex items-center justify-between">
             <h3 class="text-sm font-bold tracking-wide text-white m-0">Phân Quyền</h3>
             <button
               @click="showPermissionModal = false"
@@ -651,7 +651,7 @@ const savePermissionMatrix = async () => {
 
           <!-- Sub-bar matching image3.png -->
           <div class="px-5 py-2 bg-slate-50 border-b border-slate-200 flex items-center gap-2">
-            <span class="text-[#0ea5e9] font-bold text-xs">Màn hình</span>
+            <span class="text-[#0088ff] font-bold text-xs">Màn hình</span>
           </div>
 
           <!-- Body -->
@@ -671,7 +671,7 @@ const savePermissionMatrix = async () => {
               Cancel
             </button>
             <button
-              class="px-6 py-1.5 bg-[#72c6e6] hover:bg-[#5db3d4] text-white rounded-md font-bold text-xs border-none cursor-pointer shadow-xs transition-colors"
+              class="btn-pms-primary"
               @click="savePermissionMatrix"
             >
               Lưu
@@ -683,7 +683,7 @@ const savePermissionMatrix = async () => {
       <!-- Modal: Thêm bộ phận -->
       <div v-if="showDepartmentModal" class="fixed inset-0 z-[100] bg-black/50 grid place-items-center p-4">
         <div class="bg-white w-[420px] rounded-lg shadow-2xl overflow-hidden border border-slate-200 animate-in">
-          <header class="px-5 py-3 bg-[#72c6e6] text-white font-bold text-sm flex items-center justify-between">
+          <header class="px-5 py-3 bg-[var(--pms-custom-theme,#006bdb)] text-white font-bold text-sm flex items-center justify-between">
             <span>{{ departmentForm.id ? 'Sửa' : 'Thêm' }} bộ phận</span>
             <button @click="showDepartmentModal = false" class="text-white hover:text-slate-100 bg-transparent border-none cursor-pointer text-lg font-light leading-none">✕</button>
           </header>
@@ -712,7 +712,7 @@ const savePermissionMatrix = async () => {
           </div>
           <footer class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2.5">
             <button class="px-4 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-md font-bold text-xs border-none cursor-pointer" @click="showDepartmentModal = false">Cancel</button>
-            <button class="px-5 py-1.5 bg-[#72c6e6] hover:bg-[#5db3d4] text-white rounded-md font-bold text-xs border-none cursor-pointer shadow-xs" @click="saveDepartment">Lưu</button>
+            <button class="btn-pms-primary" @click="saveDepartment">Lưu</button>
           </footer>
         </div>
       </div>
@@ -720,7 +720,7 @@ const savePermissionMatrix = async () => {
       <!-- Modal: Thêm/Sửa vị trí công việc -->
       <div v-if="showPositionModal" class="fixed inset-0 z-[100] bg-black/50 grid place-items-center p-4">
         <div class="bg-white w-[460px] rounded-lg shadow-2xl overflow-hidden border border-slate-200 animate-in">
-          <header class="px-5 py-3 bg-[#72c6e6] text-white font-bold text-sm flex items-center justify-between">
+          <header class="px-5 py-3 bg-[var(--pms-custom-theme,#006bdb)] text-white font-bold text-sm flex items-center justify-between">
             <span>{{ positionForm.id ? 'Sửa' : 'Thêm' }} vị trí công việc</span>
             <button @click="showPositionModal = false" class="text-white hover:text-slate-100 bg-transparent border-none cursor-pointer text-lg font-light leading-none">✕</button>
           </header>
@@ -757,7 +757,7 @@ const savePermissionMatrix = async () => {
           </div>
           <footer class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2.5">
             <button class="px-4 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-md font-bold text-xs border-none cursor-pointer" @click="showPositionModal = false">Cancel</button>
-            <button class="px-5 py-1.5 bg-[#72c6e6] hover:bg-[#5db3d4] text-white rounded-md font-bold text-xs border-none cursor-pointer shadow-xs" @click="savePosition">Lưu</button>
+            <button class="btn-pms-primary" @click="savePosition">Lưu</button>
           </footer>
         </div>
       </div>

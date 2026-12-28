@@ -800,7 +800,7 @@ const changePage = (page) => {
         </div>
         <button
           @click="handleSearch"
-          class="px-4 py-1.5 bg-[#72c6e6] hover:bg-[#5db3d4] text-white rounded-md font-bold text-xs cursor-pointer border-none flex items-center justify-center transition-colors shadow-2xs h-[30px] whitespace-nowrap"
+          class="btn-pms-primary"
         >
           Tìm Kiếm
         </button>
@@ -811,20 +811,20 @@ const changePage = (page) => {
         <!-- Add Button with round plus icon -->
         <button
           @click="openAddModal"
-          class="w-[30px] h-[30px] rounded-full border border-[#72c6e6] text-[#0ea5e9] hover:bg-sky-50 font-bold text-sm flex items-center justify-center bg-white cursor-pointer transition-colors shrink-0 shadow-2xs"
+          class="w-8 h-8 rounded-full border border-[#0088ff] text-[#0088ff] hover:bg-sky-50 font-bold text-sm flex items-center justify-center bg-white cursor-pointer transition-colors shrink-0 shadow-2xs"
           title="Thêm nhân viên mới"
         >
           +
         </button>
         <button
           @click="openAddModal"
-          class="px-3.5 py-1.5 bg-[#72c6e6] hover:bg-[#5db3d4] text-white rounded-md text-xs font-bold border-none cursor-pointer flex items-center gap-1 shadow-2xs transition-colors h-[30px]"
+          class="btn-pms-primary"
         >
           Thêm
         </button>
 
         <!-- Help Info -->
-        <button class="w-[30px] h-[30px] hover:bg-slate-50 text-slate-400 hover:text-slate-600 border border-slate-200 rounded flex items-center justify-center bg-white cursor-pointer transition-colors shrink-0">
+        <button class="w-8 h-8 hover:bg-slate-50 text-slate-400 hover:text-slate-600 border border-slate-200 rounded flex items-center justify-center bg-white cursor-pointer transition-colors shrink-0">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M9.879 7.519c1.171-1.025 3.071-1.025 4.242 0 1.172 1.025 1.172 2.687 0 3.712-.203.179-.43.326-.67.442-.745.361-1.45.999-1.45 1.827v.75M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9 5.25h.008v.008H12v-.008z" />
           </svg>
@@ -834,7 +834,7 @@ const changePage = (page) => {
         <div class="relative popover-container">
           <button
             @click="toggleColumnSelector"
-            class="w-[30px] h-[30px] hover:bg-slate-50 text-slate-400 hover:text-slate-600 border border-slate-200 rounded flex items-center justify-center bg-white cursor-pointer transition-colors shrink-0"
+            class="w-8 h-8 hover:bg-slate-50 text-slate-400 hover:text-slate-600 border border-slate-200 rounded flex items-center justify-center bg-white cursor-pointer transition-colors shrink-0"
             title="Tùy chọn cột hiển thị"
           >
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -945,7 +945,7 @@ const changePage = (page) => {
       <button
         @click="changePage(currentPage - 1)"
         :disabled="currentPage === 1"
-        class="px-2.5 py-1 border border-slate-200 rounded text-xs text-slate-500 bg-white hover:bg-slate-50 cursor-pointer disabled:opacity-40"
+        class="btn-pms-secondary"
       >
         &lt;
       </button>
@@ -961,7 +961,7 @@ const changePage = (page) => {
       <button
         @click="changePage(currentPage + 1)"
         :disabled="currentPage === lastPage"
-        class="px-2.5 py-1 border border-slate-200 rounded text-xs text-slate-500 bg-white hover:bg-slate-50 cursor-pointer disabled:opacity-40"
+        class="btn-pms-secondary"
       >
         &gt;
       </button>
@@ -974,7 +974,7 @@ const changePage = (page) => {
     >
       <div class="bg-white rounded-lg w-full max-w-4xl shadow-2xl overflow-hidden border border-slate-200 animate-in select-none">
         <!-- Sky-blue Header matching image4.png -->
-        <div class="bg-[#72c6e6] px-5 py-3 flex items-center justify-between text-white">
+        <div class="bg-[var(--pms-custom-theme,#006bdb)] px-5 py-3 flex items-center justify-between text-white">
           <h2 class="text-sm font-bold tracking-wide text-white m-0">
             {{ isEditMode ? 'Chỉnh Sửa Nhân Viên' : 'Thêm Nhân Viên' }}
           </h2>
@@ -988,7 +988,7 @@ const changePage = (page) => {
             @click="activeModalTab = 'info'"
             class="px-4 py-2 bg-transparent border-none cursor-pointer transition-colors text-xs font-bold pb-2.5"
             :class="activeModalTab === 'info'
-              ? 'text-[#0ea5e9] border-b-2 border-[#0ea5e9] font-extrabold'
+              ? 'text-[#0088ff] border-b-2 border-[#0088ff] font-extrabold'
               : 'text-slate-500 hover:text-slate-700'"
           >
             {{ isEditMode ? 'Chỉnh Sửa Nhân Viên' : 'Thêm Nhân Viên' }}
@@ -998,7 +998,7 @@ const changePage = (page) => {
             @click="activeModalTab = 'permission'"
             class="px-4 py-2 bg-transparent border-none cursor-pointer transition-colors text-xs font-bold pb-2.5"
             :class="activeModalTab === 'permission'
-              ? 'text-[#0ea5e9] border-b-2 border-[#0ea5e9] font-extrabold'
+              ? 'text-[#0088ff] border-b-2 border-[#0088ff] font-extrabold'
               : 'text-slate-500 hover:text-slate-700'"
           >
             Phân quyền đặc thù
@@ -1276,7 +1276,7 @@ const changePage = (page) => {
                                  :checked="isBranchPrimary(branch.id)"
                                  @change="togglePrimary(branch)"
                                  class="sr-only peer" />
-                          <div class="w-9 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#72c6e6]"></div>
+                          <div class="w-9 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#0088ff]"></div>
                         </label>
                       </td>
                     </tr>
@@ -1331,7 +1331,7 @@ const changePage = (page) => {
                     class="flex items-center justify-between gap-2 p-2.5 bg-white rounded-md border border-slate-200 shadow-2xs min-w-0"
                   >
                     <div class="flex items-center gap-2 min-w-0 flex-1">
-                      <div class="w-2 h-2 rounded-full bg-sky-500 shrink-0"></div>
+                      <div class="w-2 h-2 rounded-full bg-[#0088ff] shrink-0"></div>
                       <span class="text-xs font-bold text-slate-800 truncate" :title="getBranchName(sb.branch_id)">
                         {{ getBranchName(sb.branch_id) }}
                       </span>
@@ -1411,7 +1411,7 @@ const changePage = (page) => {
                 v-model="form.is_active_user"
                 class="sr-only peer"
               />
-              <div class="w-9 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#72c6e6]"></div>
+              <div class="w-9 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#0088ff]"></div>
               <span class="ml-2.5 text-xs font-bold text-slate-700">Người Sử Dụng</span>
             </label>
 
@@ -1419,7 +1419,7 @@ const changePage = (page) => {
               v-if="isEditMode"
               type="button"
               @click="handleResetPassword"
-              class="px-4 py-1.5 bg-[#72c6e6] hover:bg-[#5db3d4] text-white border-none rounded-md font-bold text-xs cursor-pointer shadow-2xs transition-colors"
+              class="btn-pms-primary"
             >
               Đặt Lại Mật Khẩu
             </button>
@@ -1437,7 +1437,7 @@ const changePage = (page) => {
             <button
               type="button"
               @click="saveItem"
-              class="px-6 py-1.5 bg-[#72c6e6] hover:bg-[#5db3d4] text-white rounded-md font-bold text-xs cursor-pointer border-none shadow-xs transition-colors"
+              class="btn-pms-primary"
             >
               Lưu
             </button>

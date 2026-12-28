@@ -24,6 +24,7 @@ class ReportDatasetEnricher
     private readonly SalespersonRevenueDataAdapter $salespersonRevenue;
     private readonly TotalRevenueDataAdapter $totalRevenue;
     private readonly CompanyOccupancyDataAdapter $companyOccupancy;
+    private readonly CompanyOccupancyDetailDataAdapter $companyOccupancyDetail;
 
     private readonly NationalityStatisticsDataAdapter $nationalityStatistics;
     private readonly ManagementRevenueStatisticsDataAdapter $managementRevenueStatistics;
@@ -41,6 +42,7 @@ class ReportDatasetEnricher
         ?SalespersonRevenueDataAdapter $salespersonRevenue = null,
         ?TotalRevenueDataAdapter $totalRevenue = null,
         ?CompanyOccupancyDataAdapter $companyOccupancy = null,
+        ?CompanyOccupancyDetailDataAdapter $companyOccupancyDetail = null,
         ?NationalityStatisticsDataAdapter $nationalityStatistics = null,
         ?ManagementRevenueStatisticsDataAdapter $managementRevenueStatistics = null,
         ?RoomForecastDataAdapter $roomForecast = null,
@@ -53,6 +55,7 @@ class ReportDatasetEnricher
         $this->salespersonRevenue = $salespersonRevenue ?? new SalespersonRevenueDataAdapter();
         $this->totalRevenue = $totalRevenue ?? new TotalRevenueDataAdapter();
         $this->companyOccupancy = $companyOccupancy ?? new CompanyOccupancyDataAdapter();
+        $this->companyOccupancyDetail = $companyOccupancyDetail ?? new CompanyOccupancyDetailDataAdapter();
         $this->nationalityStatistics = $nationalityStatistics ?? new NationalityStatisticsDataAdapter();
         $this->managementRevenueStatistics = $managementRevenueStatistics ?? new ManagementRevenueStatisticsDataAdapter();
         $this->roomForecast = $roomForecast ?? new RoomForecastDataAdapter();
@@ -108,6 +111,9 @@ class ReportDatasetEnricher
         }
         if (in_array($code, ['COMPANY_OCCUPANCY', 'RPT_COMPANY_OCCUPANCY'], true)) {
             return $this->companyOccupancy->adapt($data);
+        }
+        if (in_array($code, ['COMPANY_OCCUPANCY_DETAIL', 'RPT_COMPANY_OCCUPANCY_DETAIL'], true)) {
+            return $this->companyOccupancyDetail->adapt($data);
         }
         if ($code === 'NATIONALITY_STATISTICS') {
             return $this->nationalityStatistics->adapt($data);

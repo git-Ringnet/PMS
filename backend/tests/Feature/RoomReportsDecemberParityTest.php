@@ -120,7 +120,12 @@ class RoomReportsDecemberParityTest extends TestCase
             'booking_room_id' => $late, 'late_checkin_date' => $day, 'actual_arrival_date' => '2035-09-02',
             'late_checkin_time' => '00:30', 'reason' => 'QA', 'status' => 1, 'username' => 'QA', 'shift' => 1,
         ]);
+        // With IsRoomNightRoomDayUse = 0, unposted Day Use (room 4) adds 0 RoomNight / 0 room revenue estimate.
+        $this->checkCompany($day, 0, 900000);
+        // With IsRoomNightRoomDayUse = 1, unposted Day Use (room 4) contributes 1 RoomNight and its 500,000 rate.
+        DB::table('hotel_configs')->updateOrInsert(['name' => 'IsRoomNightRoomDayUse'], ['value' => '1']);
         $this->checkCompany($day, 1, 1400000);
+        DB::table('hotel_configs')->updateOrInsert(['name' => 'IsRoomNightRoomDayUse'], ['value' => '0']);
         $this->checkCompany('2035-09-02', 1, 500000);
         $past = '2035-08-29';
         $this->postRoomBill($this->room(6, $past, $past, ['is_day_use' => 1]), $past);
@@ -129,7 +134,7 @@ class RoomReportsDecemberParityTest extends TestCase
 
     private function checkCompany(string $day, int $nights, int $revenue): void
     {
-        foreach (['company_occupancy' => ['none', 1], 'company_occupancy_detail' => [null]] as $proc => $params) {
+        foreach (['company_occupancy' => ['none', 1], 'company_occupancy_detail' => [null, 1]] as $proc => $params) {
             $rows = $this->rows($proc, $day, [null, 'QA627', null, null, ...$params]);
             $this->assertSame($nights, (int) array_sum(array_column($rows, 'RoomNight')), $proc.' '.$day);
             $this->assertSame($revenue, (int) array_sum(array_column($rows, 'RoomRevenue')), $proc.' '.$day);

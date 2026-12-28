@@ -208,14 +208,13 @@ class ProductController extends Controller
             'Mở Bán (1/0)',
             'Theo Dõi Tồn (1/0)',
             'Giá Linh Động (1/0)',
-            'Giá Gốc Chưa Thuế',
             '% Phí Phục Vụ',
             '% Thuế Đặc Biệt',
             '% VAT',
         ];
         $sheet->fromArray($headers, null, 'A1');
         $sheet->freezePane('A2');
-        $sheet->setAutoFilter('A1:R1');
+        $sheet->setAutoFilter('A1:Q1');
 
         $unitLookup = [];
         foreach (UnitOfMeasure::query()->get(['code', 'name']) as $unit) {
@@ -253,14 +252,13 @@ class ProductController extends Controller
                 $product->open_key ? 1 : 0,
                 $product->track_stock ? 1 : 0,
                 $product->flexible_price ? 1 : 0,
-                (float) ($product->original_amount ?? $product->price ?? 0),
                 (float) ($product->service_charge_percent ?? 0),
                 (float) ($product->special_tax_percent ?? 0),
                 (float) ($product->tax_percent ?? 0),
             ], null, 'A' . $row, true);
             $row++;
         }
-        foreach (range('A', 'R') as $col) {
+        foreach (range('A', 'Q') as $col) {
             $sheet->getColumnDimension($col)->setAutoSize(true);
         }
 
@@ -388,11 +386,10 @@ class ProductController extends Controller
                         }
                     }
                 }
-                foreach (['original_amount', 'service_charge_percent', 'special_tax_percent', 'tax_percent'] as $numField) {
+                foreach (['service_charge_percent', 'special_tax_percent', 'tax_percent'] as $numField) {
                     if (isset($optionalCols[$numField]) && trim((string) ($row[$optionalCols[$numField]] ?? '')) !== '') {
                         $parsedNum = $this->parseExcelNumber($row[$optionalCols[$numField]]);
-                        $maxPercent = $numField === 'original_amount' ? null : 100.0;
-                        if ($parsedNum === null || $parsedNum < 0 || ($maxPercent !== null && $parsedNum > $maxPercent)) {
+                        if ($parsedNum === null || $parsedNum < 0 || $parsedNum > 100.0) {
                             $errors[] = ['row' => $rowNumber, 'message' => "Giá trị cột '{$headers[$optionalCols[$numField]]}' không hợp lệ."];
                         } else {
                             $optional[$numField] = $parsedNum;
@@ -510,7 +507,7 @@ class ProductController extends Controller
                     $svcPercent = $optional['service_charge_percent'] ?? (float) ($existing?->service_charge_percent ?? 0);
                     $spcPercent = $optional['special_tax_percent'] ?? (float) ($existing?->special_tax_percent ?? 0);
                     $vatPercent = $optional['tax_percent'] ?? (float) ($existing?->tax_percent ?? 0);
-                    $explicitBase = $optional['original_amount'] ?? ($existing ? (float) $existing->original_amount : null);
+                    $explicitBase = $existing ? (float) $existing->original_amount : null;
                     $breakdown = $this->calculatePriceBreakdown((float) $record['price'], $svcPercent, $spcPercent, $vatPercent, $explicitBase);
 
                     $data = [
@@ -603,7 +600,6 @@ class ProductController extends Controller
             'open_key' => ['mở bán (1/0)', 'mở bán', 'open key', 'openkey'],
             'track_stock' => ['theo dõi tồn (1/0)', 'theo dõi tồn', 'theo dõi tồn kho'],
             'flexible_price' => ['giá linh động (1/0)', 'giá linh động', 'giá bán linh động'],
-            'original_amount' => ['giá gốc chưa thuế', 'giá gốc'],
             'service_charge_percent' => ['% phí phục vụ', 'phí phục vụ (%)'],
             'special_tax_percent' => ['% thuế đặc biệt', 'thuế đặc biệt (%)'],
             'tax_percent' => ['% vat', 'thuế vat (%)'],
