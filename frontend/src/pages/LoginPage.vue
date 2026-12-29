@@ -7,8 +7,8 @@ import { useAuthStore } from '@/stores/auth-store'
 const router = useRouter()
 const authStore = useAuthStore()
 
-const username = ref('testuser')
-const password = ref('PmsPass@123')
+const username = ref('')
+const password = ref('')
 const showPassword = ref(false)
 const loading = ref(false)
 const errorMessage = ref('')

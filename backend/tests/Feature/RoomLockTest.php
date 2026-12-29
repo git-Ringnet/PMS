@@ -189,6 +189,34 @@ class RoomLockTest extends TestCase
         ]);
     }
 
+    public function test_khoa_phong_khong_so_voi_booking_gia()
+    {
+        \Laravel\Sanctum\Sanctum::actingAs($this->adminUser);
+        \Carbon\Carbon::setTestNow('2026-06-01 09:00:00');
+
+        $room401 = Room::create([
+            'room_number' => '401',
+            'room_class_id' => $this->supdClass->id,
+            'room_form_id' => $this->doubleForm->id,
+            'max_guests' => 2,
+            'floor' => '4',
+            'status' => 'available',
+        ]);
+        HotelConfig::where('name', 'AllowLockRoomCauseUnassignableRoomBK')->update(['value' => '0']);
+
+        // Không có booking nào trong database, nên phải khóa được
+        $response = $this->postJson('/api/room-locks', [
+            'room_number' => $room401->room_number,
+            'start_date' => '2026-06-10 10:00:00',
+            'end_date' => '2026-06-12 12:00:00',
+            'lock_type' => 'OOO',
+            'reason' => 'Bảo trì',
+        ]);
+
+        \Carbon\Carbon::setTestNow();
+        $response->assertSuccessful();
+    }
+
     public function test_booking_overlap_prevention_strict()
     {
         \Laravel\Sanctum\Sanctum::actingAs($this->adminUser);

@@ -4249,6 +4249,15 @@ class BookingRoomServiceController extends Controller
         $dateFrom = Carbon::parse($request->date_from)->startOfDay();
         $dateTo = Carbon::parse($request->date_to)->startOfDay();
 
+        // Dòng 652: charge cho ngày trước ngày hệ thống phải có quyền thao tác ngày cũ
+        // (dùng chung cho màn Đăng ký và tab Phòng noshow ở màn Sang ngày).
+        if ($dateFrom->lt(Carbon::parse($this->avService->getSystemDate())->startOfDay()) && !$this->canOperateOldDay()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Tài khoản không có quyền charge noshow cho ngày cũ (RuleUserCorrectOrPostBillPaymentOldDay).',
+            ], 403);
+        }
+
         if ($isLateCheckinRoom) {
             for ($night = $dateFrom->copy(); $night->lte($dateTo); $night->addDay()) {
                 $nightStr = $night->toDateString();

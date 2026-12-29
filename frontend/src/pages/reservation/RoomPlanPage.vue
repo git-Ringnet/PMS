@@ -1147,63 +1147,11 @@ function matchesRoomPlanBookingFilters(booking) {
   return true
 }
 
-// Mock Rooms (Fallback if store is empty)
-const mockRoomsList = [
-  { room: '401', type: 'DLXD Double', hasBroom: false },
-  { room: '402', type: 'DLXTB Twin', hasBroom: true },
-  { room: '403', type: 'DLXTB Twin', hasBroom: true },
-  { room: '404', type: 'SUPT Twin', hasBroom: true },
-  { room: '405', type: 'FAM Family', hasBroom: false },
-  { room: '406', type: 'SUPT Twin', hasBroom: false },
-  { room: '407', type: 'SUPTR Triple', hasBroom: true },
-  { room: '408', type: 'SUPD Double', hasBroom: false },
-  { room: '409', type: 'SUPTR Triple', hasBroom: true },
-  { room: '410', type: 'SUPT Twin', hasBroom: false },
-  { room: '411', type: 'DLXDB Double', hasBroom: false },
-  { room: '412', type: 'DLXDB Double', hasBroom: false },
-  { room: '501', type: 'DLXD Double', hasBroom: false },
-  { room: '502', type: 'DLXTB Twin', hasBroom: false },
-  { room: '503', type: 'DLXTB Twin', hasBroom: false },
-  { room: '504', type: 'SUPT Twin', hasBroom: false },
-  { room: '505', type: 'FAM Family', hasBroom: false },
-  { room: '506', type: 'SUPT Twin', hasBroom: false }
-]
-
-// Computed dbRooms - queries roomStore, falls back to mock list if empty
+// Computed dbRooms - queries roomStore
 const dbRooms = computed(() => {
   const currentLocks = roomLocks.value
   let list = []
-  if (!roomStore.rooms || roomStore.rooms.length === 0) {
-    // Only fall back to mock list if store has finished loading and is still empty
-    if (!roomStore.loading) {
-      list = mockRoomsList.map(r => {
-        const type = r.type ? r.type.split(' ')[0] : ''
-        let shape = 'Family'
-        if (r.type && (r.type.includes('Double') || r.type.includes('D'))) shape = 'Double'
-        else if (r.type && (r.type.includes('Twin') || r.type.includes('TB'))) shape = 'Twin'
-        else if (r.type && (r.type.includes('Triple') || r.type.includes('TR'))) shape = 'Triple'
-
-        const hasBroom = r.hasBroom
-        const hasSparkles = !r.hasBroom && (r.room === '411' || r.room === '412' || r.room === '401')
-
-        return {
-          room: r.room,
-          type,
-          floor: r.room.substring(0, r.room.length - 2) || '1',
-          shape,
-          hasBroom,
-          hasSparkles,
-          isVirtual: false,
-          excludeFromStatistics: false,
-          active_locks: [],
-          orders: 0,
-          classOrders: 0
-        }
-      })
-    } else {
-      list = []
-    }
-  } else {
+  if (roomStore.rooms && roomStore.rooms.length > 0) {
     list = roomStore.rooms.map(r => {
       const type = r.room_class?.code || r.room_type || ''
       let shape = r.room_form?.name || r.room_form?.code || ''
@@ -1423,13 +1371,6 @@ const roomTypes = computed(() => {
       const order = r.room_class?.orders !== undefined ? Number(r.room_class.orders) : 9999
       if (code) {
         typesMap.set(code, { name, order })
-      }
-    })
-  } else if (!roomStore.loading) {
-    mockRoomsList.forEach((r, idx) => {
-      if (r.type) {
-        const code = r.type.split(' ')[0]
-        typesMap.set(code, { name: r.type, order: idx })
       }
     })
   }
@@ -5372,6 +5313,15 @@ function getRoomStatusIconName(item) {
 
         <!-- Body Grid -->
         <tbody>
+          <tr v-if="roomStore.error && !roomStore.rooms?.length">
+            <td colspan="100" class="p-6 text-left text-xs">
+              <span class="font-medium text-red-600 mr-3">{{ roomStore.error }}</span>
+              <button type="button" @click="refreshRoomPlanRooms()"
+                class="px-3 py-1.5 bg-sky-500 hover:bg-sky-600 text-white rounded-lg font-semibold cursor-pointer border-none">
+                Thử lại
+              </button>
+            </td>
+          </tr>
           <!-- Timeline Rows -->
           <template v-for="(item, idx) in dbRooms" :key="item.room">
             <!-- Group Header Row for Room Type, Bed Type (Loại giường), or Floor -->

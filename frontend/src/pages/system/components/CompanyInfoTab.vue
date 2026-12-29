@@ -2,6 +2,7 @@
 import { ref, onMounted } from 'vue'
 import { fetchBusinessInfo, updateBusinessInfo, uploadBusinessLogo, deleteBusinessLogo, fetchSystemBranches, createSystemBranch } from '@/services/company-service'
 import { useUiStore } from '@/stores/ui-store'
+import LoadingOverlay from '@/components/LoadingOverlay.vue'
 
 const uiStore = useUiStore()
 const loading = ref(false)
@@ -24,6 +25,7 @@ const form = ref({
 
 // Quick create branch states
 const isQuickBranchOpen = ref(false)
+const creatingBranch = ref(false)
 const quickBranchForm = ref({ code: '', name: '', tax_code: '', email: '', phone: '', address: '' })
 
 onMounted(() => {
@@ -166,6 +168,7 @@ const openQuickBranch = () => {
 }
 
 const saveQuickBranch = async () => {
+  if (creatingBranch.value) return
   if (!quickBranchForm.value.name) {
     uiStore.showToast('Vui lòng nhập tên chi nhánh', 'warning')
     return
@@ -174,6 +177,7 @@ const saveQuickBranch = async () => {
     uiStore.showToast('Vui lòng nhập mã chi nhánh', 'warning')
     return
   }
+  creatingBranch.value = true
   try {
     const res = await createSystemBranch(quickBranchForm.value)
     uiStore.showToast('Thêm chi nhánh thành công!', 'success')
@@ -185,6 +189,8 @@ const saveQuickBranch = async () => {
   } catch (err) {
     console.error(err)
     uiStore.showToast(err.response?.data?.message || 'Có lỗi xảy ra', 'error')
+  } finally {
+    creatingBranch.value = false
   }
 }
 </script>
@@ -381,7 +387,8 @@ const saveQuickBranch = async () => {
 
     <!-- Quick Add Branch Dialog -->
     <div v-if="isQuickBranchOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs">
-      <div class="bg-white rounded-xl w-full max-w-sm shadow-2xl overflow-hidden border border-slate-100 animate-in">
+      <div class="relative bg-white rounded-xl w-full max-w-sm shadow-2xl overflow-hidden border border-slate-100 animate-in">
+        <LoadingOverlay :show="creatingBranch" />
         <div class="bg-[var(--pms-custom-theme,#006bdb)] px-5 py-3 flex items-center justify-between text-white">
           <h2 class="text-xs font-bold uppercase tracking-wider">Thêm nhanh chi nhánh</h2>
           <button @click="isQuickBranchOpen = false" class="text-white/80 hover:text-white bg-transparent border-none cursor-pointer text-lg font-light">✕</button>

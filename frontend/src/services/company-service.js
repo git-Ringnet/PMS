@@ -32,7 +32,8 @@ export const deleteCompany = (id) => http.delete(`/companies/${id}`)
 
 // ==================== SYSTEM BRANCHES (CHI NHÁNH HỆ THỐNG) ====================
 export const fetchSystemBranches = (params = {}) => http.get('/system-branches', { params })
-export const createSystemBranch = (data) => http.post('/system-branches', data)
+// Tạo chi nhánh kèm dựng database mới, mất hơn 1 phút nên phải chờ lâu hơn mặc định
+export const createSystemBranch = (data) => http.post('/system-branches', data, { timeout: 300000 })
 export const updateSystemBranch = (id, data) => http.put(`/system-branches/${id}`, data)
 export const deleteSystemBranch = (id, params = {}) => http.delete(`/system-branches/${id}`, { params })
 
