@@ -54,7 +54,7 @@ class AccommodationDk13Dk14ParityTest extends TestCase
             ['2026-08-28', '2026-08-31'],
             ['2026-08-29', '2026-08-29'],
         ] as [$from, $to]) {
-            $dk14Rows = $db->select('CALL rpt_accommodation_register_dk14(?, ?, ?, ?, ?)', [$from, $to, 'ALL', 'ALL', '']);
+            $dk14Rows = $db->select('CALL rpt_accommodation_register_dk14(?, ?, ?, ?, ?, ?)', [$from, $to, 'ALL', 'ALL', '', 'ALL']);
             $dk13Rows = $db->select('CALL rpt_accommodation_report_dk13(?, ?, ?, ?, ?, ?)', [$from, $to, $from, $to, 0, 0]);
 
             $dk14Count = count($dk14Rows);
@@ -72,12 +72,12 @@ class AccommodationDk13Dk14ParityTest extends TestCase
         }
 
         // Verify 3-hop move guest (UAT11_Guest_Move3Hop) arrived 2026-08-28 -> NOT counted as new arrival on 2026-08-29
-        $day29 = $db->select('CALL rpt_accommodation_register_dk14(?, ?, ?, ?, ?)', ['2026-08-29', '2026-08-29', 'ALL', 'ALL', '']);
+        $day29 = $db->select('CALL rpt_accommodation_register_dk14(?, ?, ?, ?, ?, ?)', ['2026-08-29', '2026-08-29', 'ALL', 'ALL', '', 'ALL']);
         $day29Names = array_map(static fn ($r) => (string) (((array) $r)['FullName'] ?? ((array) $r)['GuestName'] ?? ''), $day29);
         $this->assertNotContains('UAT11_Guest_Move3Hop', $day29Names, '3-hop room move guest must not appear as new arrival on move day');
 
         // Verify counted ONCE across full window 2026-08-28..2026-08-31
-        $window = $db->select('CALL rpt_accommodation_register_dk14(?, ?, ?, ?, ?)', ['2026-08-28', '2026-08-31', 'ALL', 'ALL', '']);
+        $window = $db->select('CALL rpt_accommodation_register_dk14(?, ?, ?, ?, ?, ?)', ['2026-08-28', '2026-08-31', 'ALL', 'ALL', '', 'ALL']);
         $move3Matches = array_filter($window, static fn ($r) => (((array) $r)['FullName'] ?? ((array) $r)['GuestName'] ?? '') === 'UAT11_Guest_Move3Hop');
         $this->assertCount(1, $move3Matches, '3-hop room move guest must be counted exactly once across stay range');
     }
