@@ -65,6 +65,8 @@ class SystemBranchController extends Controller
         $branch = SystemBranch::create($validated);
 
         // Tự động khởi tạo Database, Migrate bảng và Seed dữ liệu mẫu cho chi nhánh mới
+        // Việc này mất hơn 1 phút, vượt giới hạn chạy mặc định của PHP
+        set_time_limit(300);
         $provisionResult = \App\Services\TenantDatabaseService::provisionBranch($branch, withSeed: true);
 
         return response()->json([

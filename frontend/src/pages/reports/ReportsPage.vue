@@ -13,7 +13,7 @@ import { useAuthStore } from '@/stores/auth-store'
 import { useReportStore } from '@/stores/report-store'
 import http from '@/services/http'
 import { useUiStore } from '@/stores/ui-store'
-import { ChevronLeft, ChevronRight, Download, FileText, Image as ImageIcon, LoaderCircle, Play, Printer, Table2 } from '@lucide/vue'
+import { ChevronDown, ChevronLeft, ChevronRight, Download, FileText, Image as ImageIcon, LoaderCircle, Play, Table2 } from '@lucide/vue'
 import SingleDatePicker from '@/components/SingleDatePicker.vue'
 import ReportDateRangePicker from '@/components/ReportDateRangePicker.vue'
 import LoadingOverlay from '@/components/LoadingOverlay.vue'
@@ -35,7 +35,7 @@ const activeTabId = ref(null)
 const openTabs = ref([])
 const reportTabs = ref(null)
 const reportWorkspace = ref(null)
-const imageExportMenuOpen = ref(false)
+const exportMenuOpen = ref(false)
 const sidebarStorageKey = computed(() => `pms_report_sidebar_collapsed:${authStore.user?.id || authStore.user?.username || 'anon'}`)
 const readSidebarCollapsed = () => {
   if (typeof authStore.settings?.report_sidebar_collapsed === 'boolean') {
@@ -115,6 +115,7 @@ const saveWorkspace = (key = workspaceOwnerKey) => {
       executionReportCode: tab.executionReportCode,
       viewerState: cloneWorkspaceValue(tab.viewerState),
       viewStyle: tab.viewStyle || 'interactive',
+      savedSystemDate: tab.savedSystemDate || systemDate.value || '',
       ...(tab.code === 'SERVICE_REVENUE_DETAIL' ? {
         serviceDetailLookup: tab.report.parameter_ui_schema?.find(field => field.name === 'p_services')?.options_source,
       } : {}),
@@ -620,8 +621,29 @@ const restoredParameters = (report, snapshot) => {
   }))
 }
 
+const defaultTemplateForModule = (report) => {
+  const templates = report?.templates || []
+  if (report?.code === 'ROOM_FORECAST' && route.path.startsWith('/housekeeping')) {
+    const hkTemplate = templates.find(item => item.report === 'ROOM_FORECAST_HOUSEKEEPING_13')
+    if (hkTemplate) return hkTemplate
+  }
+  return templates.find(item => item.is_default) || templates[0] || null
+}
+
 const createReportTab = (report, snapshot = null) => {
   const usable = snapshotMatchesReport(report, snapshot)
+  const isStaleSystemDate = Boolean(
+    usable
+    && snapshot?.savedSystemDate
+    && systemDate.value
+    && String(snapshot.savedSystemDate).slice(0, 10) !== String(systemDate.value).slice(0, 10),
+  )
+  const freshUsable = usable && !isStaleSystemDate
+  const moduleDefault = defaultTemplateForModule(report)
+  const initialTemplateId = report.templates.some(item => Number(item.id) === Number(snapshot?.selectedTemplateId))
+    && !(report.code === 'ROOM_FORECAST' && route.path.startsWith('/housekeeping') && !snapshot?.selectedTemplateId)
+    ? snapshot.selectedTemplateId
+    : moduleDefault?.id || null
   return reactive({
   id: report.id,
   code: report.code,
@@ -632,18 +654,17 @@ const createReportTab = (report, snapshot = null) => {
     ...Object.fromEntries((report.parameter_ui_schema || []).map(parameter => [parameter.name, parameter.options || []])),
     ...(usable ? snapshot.parameterOptions : {}),
   },
-  selectedTemplateId: report.templates.some(item => Number(item.id) === Number(snapshot?.selectedTemplateId))
-    ? snapshot.selectedTemplateId
-    : report.templates.find(item => item.is_default)?.id || report.templates[0]?.id || null,
-  templateSelections: usable && snapshot?.templateSelections
+  selectedTemplateId: initialTemplateId,
+  templateSelections: freshUsable && snapshot?.templateSelections
     ? snapshot.templateSelections
     : {
-        [report.code]: report.templates.find(item => item.is_default)?.id || report.templates[0]?.id || null,
+        [report.code]: initialTemplateId,
       },
-  dataset: usable ? snapshot.dataset || null : null,
-  renderedHtml: usable ? snapshot.renderedHtml || '' : '',
-  executionReportCode: usable ? snapshot?.executionReportCode || null : null,
-  viewerState: usable && snapshot?.viewerState
+  dataset: freshUsable ? snapshot.dataset || null : null,
+  renderedHtml: freshUsable ? snapshot.renderedHtml || '' : '',
+  savedSystemDate: freshUsable ? snapshot?.savedSystemDate || systemDate.value || '' : (systemDate.value || ''),
+  executionReportCode: freshUsable ? snapshot?.executionReportCode || null : null,
+  viewerState: freshUsable && snapshot?.viewerState
     ? { ...snapshot.viewerState }
     : { scrollTop: 0, scrollLeft: 0, currentPage: 1, viewMode: 'continuous' },
   renderVersion: 0,
@@ -887,10 +908,10 @@ const multiSelectAllValues = (tab, parameter) => multiSelectOptions(tab, paramet
 const closeReportDropdowns = (event) => {
   if (event.type === 'keydown' && event.key !== 'Escape') return
 
-  if (imageExportMenuOpen.value) {
-    const menuEl = reportWorkspace.value?.querySelector?.('[data-image-export-menu]')
+  if (exportMenuOpen.value) {
+    const menuEl = reportWorkspace.value?.querySelector?.('[data-report-export-menu]')
     if (event.type === 'keydown' || !menuEl?.contains?.(event.target)) {
-      imageExportMenuOpen.value = false
+      exportMenuOpen.value = false
     }
   }
 
@@ -1004,9 +1025,11 @@ const handleViewerStateUpdate = (tab, payload) => {
   }
 }
 
+const isMultiPageReport = () => Number(reportViewer.value?.getPageCount?.() || 1) > 1
+
 const exportImageForTab = async (tab, mode = 'all') => {
   if (!tab || !tab.renderedHtml || tab.exporting) return
-  imageExportMenuOpen.value = false
+  exportMenuOpen.value = false
   tab.exporting = true
   try {
     const fileBase = `${String(tab.report?.code || 'report').toLowerCase()}_${new Date().toISOString().slice(0, 10)}`
@@ -1020,14 +1043,19 @@ const exportImageForTab = async (tab, mode = 'all') => {
   }
 }
 
-const handleImageExportButtonClick = (tab) => {
-  if (!tab || !tab.renderedHtml || tab.exporting) return
-  const pages = Number(reportViewer.value?.getPageCount?.() || 1)
-  if (pages > 1) {
-    imageExportMenuOpen.value = !imageExportMenuOpen.value
+const handleExportMenuAction = (tab, action) => {
+  exportMenuOpen.value = false
+  if (action === 'xlsx' || action === 'pdf' || action === 'docx') {
+    exportReportForTab(tab, action)
     return
   }
-  exportImageForTab(tab, 'all')
+  if (action === 'png-all') {
+    exportImageForTab(tab, 'all')
+    return
+  }
+  if (action === 'png-current') {
+    exportImageForTab(tab, 'current')
+  }
 }
 
 const navigateFromReport = (location, openInNewTab = false) => {
@@ -1345,8 +1373,27 @@ watch(pmsWorkspaceKey, async (nextKey, previousKey) => {
   await loadReports({ restore: true })
 }, { flush: 'sync' })
 
+const handleNightAuditCompleted = async () => {
+  if (!pageActive) return
+  await fetchSystemDate()
+  const activeDate = systemDate.value || ''
+  for (const tab of openTabs.value) {
+    if (!tab) continue
+    tab.savedSystemDate = ''
+    if (tab.dataset && !tab.executing) {
+      await executeTab(tab)
+      tab.savedSystemDate = activeDate
+    } else {
+      tab.dataset = null
+      tab.renderedHtml = ''
+    }
+  }
+  flushWorkspaceSave()
+}
+
 onMounted(async () => {
   window.addEventListener('pms:report-template-saved', handleTemplateSaved)
+  window.addEventListener('pms:night-audit-completed', handleNightAuditCompleted)
   window.addEventListener('pagehide', flushWorkspaceSave)
   window.addEventListener('pointerdown', closeReportDropdowns, true)
   window.addEventListener('keydown', closeReportDropdowns)
@@ -1377,7 +1424,7 @@ onActivated(() => {
 
 onDeactivated(() => {
   pageActive = false
-  imageExportMenuOpen.value = false
+  exportMenuOpen.value = false
   flushWorkspaceSave()
 })
 
@@ -1388,6 +1435,7 @@ onBeforeUnmount(() => {
   workspaceOwnerKey = null
   workspaceLoadGeneration += 1
   window.removeEventListener('pms:report-template-saved', handleTemplateSaved)
+  window.removeEventListener('pms:night-audit-completed', handleNightAuditCompleted)
   window.removeEventListener('pagehide', flushWorkspaceSave)
   window.removeEventListener('pointerdown', closeReportDropdowns, true)
   window.removeEventListener('keydown', closeReportDropdowns)
@@ -1422,71 +1470,6 @@ onBeforeUnmount(() => {
       <DashboardOverview v-if="showDashboard" class="min-h-0 flex-1" @open-booking="openBookingFromReport" />
       <!-- Tab Content Workspace -->
       <template v-else-if="activeTab">
-        <header class="border-b border-slate-200 bg-white px-4 py-1.5">
-          <div class="flex min-h-8 items-center justify-between gap-3">
-            <div class="flex min-w-0 items-center gap-2">
-              <h2
-                class="truncate text-xs font-semibold text-[#000000D9]"
-                :title="effectiveReportForTab(activeTab)?.report_data_source?.object_name || activeTab.name"
-              >
-                {{ activeTab.name }}
-              </h2>
-              <button
-                v-if="activeTab.code === 'SALESPERSON_REVENUE_SUMMARY' && activeTab.viewStyle === 'print'"
-                type="button"
-                class="btn-pms-secondary h-8 shrink-0"
-                @click="activeTab.viewStyle = 'interactive'"
-              >
-                <Table2 class="h-4 w-4" /> Bảng tương tác
-              </button>
-            </div>
-            <div v-if="!isSalespersonInteractiveTab(activeTab)" class="flex shrink-0 items-center gap-2">
-              <label class="flex items-center gap-1.5 text-xs font-semibold text-[#000000D9]">
-                <span class="whitespace-nowrap">Mẫu đầu ra</span>
-                <select v-model="activeTab.selectedTemplateId" class="h-8 min-w-48 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-normal text-[#000000D9]">
-                <option v-for="template in effectiveReportForTab(activeTab)?.templates || []" :key="template.id" :value="template.id">
-                    {{ template.name }}{{ template.is_default ? ' (Mặc định)' : '' }}
-                  </option>
-                </select>
-              </label>
-              <button v-feature="route.path.startsWith('/housekeeping') ? ['hk.report.create', 'Xuất báo cáo buồng phòng'] : null" :disabled="!activeTab.dataset || activeTab.exporting" @click="exportReportForTab(activeTab, 'xlsx')" class="btn-pms-secondary h-8"><Download class="h-4 w-4" /> Excel</button>
-              <button v-feature="route.path.startsWith('/housekeeping') ? ['hk.report.create', 'Xuất báo cáo buồng phòng'] : null" :disabled="!activeTab.dataset || activeTab.exporting" @click="exportReportForTab(activeTab, 'pdf')" class="btn-pms-secondary h-8"><FileText class="h-4 w-4" /> PDF</button>
-              <div class="relative" data-image-export-menu>
-                <button
-                  v-feature="route.path.startsWith('/housekeeping') ? ['hk.report.create', 'Xuất báo cáo buồng phòng'] : null"
-                  type="button"
-                  :disabled="!activeTab.renderedHtml || activeTab.exporting"
-                  @click="handleImageExportButtonClick(activeTab)"
-                  class="btn-pms-secondary h-8"
-                >
-                  <ImageIcon class="h-4 w-4" /> Hình ảnh
-                </button>
-                <div
-                  v-if="imageExportMenuOpen"
-                  class="absolute right-0 z-30 mt-1 w-44 rounded-lg border border-slate-200 bg-white p-1 shadow-lg"
-                >
-                  <button
-                    type="button"
-                    class="flex w-full items-center rounded px-2.5 py-1.5 text-left text-xs font-normal text-[#000000D9] hover:bg-slate-50"
-                    @click="exportImageForTab(activeTab, 'all')"
-                  >
-                    Tất cả trang (PNG)
-                  </button>
-                  <button
-                    type="button"
-                    class="flex w-full items-center rounded px-2.5 py-1.5 text-left text-xs font-normal text-[#000000D9] hover:bg-slate-50"
-                    @click="exportImageForTab(activeTab, 'current')"
-                  >
-                    Trang hiện tại (PNG)
-                  </button>
-                </div>
-              </div>
-              <button v-feature="route.path.startsWith('/housekeeping') ? ['hk.report.create', 'Xuất báo cáo buồng phòng'] : null" :disabled="!activeTab.dataset || activeTab.exporting" @click="exportReportForTab(activeTab, 'docx')" class="btn-pms-secondary h-8"><FileText class="h-4 w-4" /> Word</button>
-              <button :disabled="!activeTab.renderedHtml" @click="printReportForTab(activeTab)" class="flex h-8 items-center gap-1 rounded-lg border-none bg-slate-800 px-3 text-xs font-semibold text-white disabled:opacity-40"><Printer class="h-4 w-4" /> In</button>
-            </div>
-          </div>
-        </header>
-
         <SalespersonRevenuePanel
           v-if="isSalespersonInteractiveTab(activeTab)"
           :tab="activeTab"
@@ -1509,6 +1492,24 @@ onBeforeUnmount(() => {
               :class="sidebarCollapsed ? 'w-0 overflow-hidden border-r-0 p-0 opacity-0 pointer-events-none' : 'w-[300px] p-4'"
             >
             <h3 class="mb-4 text-xs font-semibold uppercase tracking-wider text-[#000000D9]">Điều kiện báo cáo</h3>
+            <label
+              v-if="(effectiveReportForTab(activeTab)?.templates || []).length > 1"
+              class="mb-4 flex flex-col gap-1.5 text-xs font-semibold text-[#000000D9]"
+            >
+              <span>Mẫu đầu ra</span>
+              <select
+                v-model="activeTab.selectedTemplateId"
+                class="h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-normal text-[#000000D9]"
+              >
+                <option
+                  v-for="template in effectiveReportForTab(activeTab)?.templates || []"
+                  :key="template.id"
+                  :value="template.id"
+                >
+                  {{ template.name }}{{ template.is_default ? ' (Mặc định)' : '' }}
+                </option>
+              </select>
+            </label>
             <HousekeepingInvoiceFilters
               v-if="isHousekeepingInvoiceReport(activeTab)"
               v-model="activeTab.parameters"
@@ -1763,7 +1764,89 @@ onBeforeUnmount(() => {
               @open-booking="openBookingFromReport"
               @open-report="openReportFromDrill"
               @update:view-state="handleViewerStateUpdate(activeTab, $event)"
-            />
+            >
+              <template #toolbar-left>
+                <button
+                  v-if="activeTab.code === 'SALESPERSON_REVENUE_SUMMARY' && activeTab.viewStyle === 'print'"
+                  type="button"
+                  class="btn-pms-secondary h-8 shrink-0"
+                  @click="activeTab.viewStyle = 'interactive'"
+                >
+                  <Table2 class="h-4 w-4" /> Bảng tương tác
+                </button>
+              </template>
+              <template #toolbar-actions>
+                <div class="relative" data-report-export-menu>
+                  <button
+                    v-feature="route.path.startsWith('/housekeeping') ? ['hk.report.create', 'Xuất báo cáo buồng phòng'] : null"
+                    type="button"
+                    :disabled="!activeTab.renderedHtml || activeTab.exporting"
+                    class="btn-pms-secondary h-8"
+                    @click="exportMenuOpen = !exportMenuOpen"
+                  >
+                    <Download class="h-4 w-4" />
+                    <span>Xuất file</span>
+                    <ChevronDown class="h-3.5 w-3.5" />
+                  </button>
+                  <div
+                    v-if="exportMenuOpen"
+                    class="absolute right-0 z-30 mt-1 w-48 rounded-lg border border-slate-200 bg-white p-1 shadow-lg"
+                  >
+                    <button
+                      type="button"
+                      :disabled="!activeTab.dataset || activeTab.exporting"
+                      class="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs font-normal text-[#000000D9] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                      @click="handleExportMenuAction(activeTab, 'xlsx')"
+                    >
+                      <Download class="h-3.5 w-3.5" /> Excel (.xlsx)
+                    </button>
+                    <button
+                      type="button"
+                      :disabled="!activeTab.dataset || activeTab.exporting"
+                      class="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs font-normal text-[#000000D9] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                      @click="handleExportMenuAction(activeTab, 'pdf')"
+                    >
+                      <FileText class="h-3.5 w-3.5" /> PDF (.pdf)
+                    </button>
+                    <template v-if="isMultiPageReport()">
+                      <button
+                        type="button"
+                        :disabled="!activeTab.renderedHtml || activeTab.exporting"
+                        class="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs font-normal text-[#000000D9] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                        @click="handleExportMenuAction(activeTab, 'png-all')"
+                      >
+                        <ImageIcon class="h-3.5 w-3.5" /> Tất cả trang (PNG)
+                      </button>
+                      <button
+                        type="button"
+                        :disabled="!activeTab.renderedHtml || activeTab.exporting"
+                        class="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs font-normal text-[#000000D9] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                        @click="handleExportMenuAction(activeTab, 'png-current')"
+                      >
+                        <ImageIcon class="h-3.5 w-3.5" /> Trang hiện tại (PNG)
+                      </button>
+                    </template>
+                    <button
+                      v-else
+                      type="button"
+                      :disabled="!activeTab.renderedHtml || activeTab.exporting"
+                      class="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs font-normal text-[#000000D9] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                      @click="handleExportMenuAction(activeTab, 'png-all')"
+                    >
+                      <ImageIcon class="h-3.5 w-3.5" /> Hình ảnh (PNG)
+                    </button>
+                    <button
+                      type="button"
+                      :disabled="!activeTab.dataset || activeTab.exporting"
+                      class="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs font-normal text-[#000000D9] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                      @click="handleExportMenuAction(activeTab, 'docx')"
+                    >
+                      <FileText class="h-3.5 w-3.5" /> Word (.docx)
+                    </button>
+                  </div>
+                </div>
+              </template>
+            </ReportViewer>
           </section>
         </div>
       </template>

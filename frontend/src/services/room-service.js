@@ -1,8 +1,5 @@
 import http from './http'
 
-/**
- * Mock data cho room map khi API chưa sẵn sàng
- */
 const ROOM_TYPES = {
   'DLXD': 'DLXD',
   'DLXTB': 'DLXTB',
@@ -60,137 +57,32 @@ const ROOM_STATUS_ICON_MAP = {
   'occupied_ooo':    'ooo',
 }
 
-// Bypasses network request timeouts if VITE_API_URL is not configured
-const USE_MOCK_ONLY = false
-
-function generateMockRooms() {
-  const rooms = []
-  const floors = [4, 5, 6, 7, 8, 9, 10, 11]
-  const roomsPerFloor = 12
-  const typeKeys = Object.keys(ROOM_TYPES)
-
-  for (const floor of floors) {
-    for (let i = 1; i <= roomsPerFloor; i++) {
-      const roomNumber = `${floor}${String(i).padStart(2, '0')}`
-      const status = ROOM_STATUSES.AVAILABLE
-
-      const type = typeKeys[Math.floor(Math.random() * typeKeys.length)]
-      const maxGuests = Math.floor(Math.random() * 4) + 1
-
-      const lockType = status === ROOM_STATUSES.MAINTENANCE ? (parseInt(roomNumber) % 2 === 0 ? 'OOO' : 'OOS') : null
-
-      rooms.push({
-        id: parseInt(roomNumber),
-        room_number: roomNumber,
-        floor: floor,
-        room_type: type,
-        room_type_name: ROOM_TYPES[type],
-        status: status,
-        max_guests: maxGuests,
-        guest_name: status === ROOM_STATUSES.OCCUPIED ? 'Khách lưu trú' : null,
-        check_in: status === ROOM_STATUSES.OCCUPIED ? '2026-06-09' : null,
-        check_out: status === ROOM_STATUSES.OCCUPIED ? '2026-06-12' : null,
-        notes: '',
-        is_clean: status !== ROOM_STATUSES.DIRTY,
-        has_issue: status === ROOM_STATUSES.MAINTENANCE,
-        lock_type: lockType,
-      })
-    }
-  }
-  return rooms
-}
-
-let cachedMockRooms = null
-
-function getMockRooms() {
-  if (!cachedMockRooms) {
-    cachedMockRooms = generateMockRooms()
-  }
-  return cachedMockRooms
-}
-
 export const roomService = {
   /**
    * Lấy danh sách tất cả phòng (room map)
    */
   async getRooms(params = {}) {
-    if (USE_MOCK_ONLY) {
-      const rooms = getMockRooms()
-      return {
-        success: true,
-        data: rooms,
-        meta: {
-          total: rooms.length,
-          floors: [...new Set(rooms.map(r => r.floor))].sort((a, b) => a - b),
-        }
-      }
-    }
-
-    try {
-      const response = await http.get('/rooms', { params })
-      return response.data
-    } catch (error) {
-      console.warn('Real API failed, falling back to mock data:', error.response?.data?.message || error.message)
-      const rooms = getMockRooms()
-      return {
-        success: true,
-        data: rooms,
-        meta: {
-          total: rooms.length,
-          floors: [...new Set(rooms.map(r => r.floor))].sort((a, b) => a - b),
-        }
-      }
-    }
+    const response = await http.get('/rooms', { params })
+    return response.data
   },
 
   /**
    * Lấy chi tiết phòng
    */
   async getRoomDetail(roomId) {
-    if (USE_MOCK_ONLY) {
-      const rooms = getMockRooms()
-      const room = rooms.find(r => r.id === parseInt(roomId))
-      return { success: true, data: room || null }
-    }
-
-    try {
-      const response = await http.get(`/rooms/${roomId}`)
-      return response.data
-    } catch (error) {
-      console.warn('Real API failed, falling back to mock data:', error.response?.data?.message || error.message)
-      const rooms = getMockRooms()
-      const room = rooms.find(r => r.id === parseInt(roomId))
-      return { success: true, data: room || null }
-    }
+    const response = await http.get(`/rooms/${roomId}`)
+    return response.data
   },
 
   /**
    * Cập nhật trạng thái phòng
    */
   async updateRoomStatus(roomId, roomStatusCode, currentModule = 'frontdesk') {
-    if (USE_MOCK_ONLY) {
-      const rooms = getMockRooms()
-      const room = rooms.find(r => r.id === parseInt(roomId))
-      if (room) room.room_status_code = roomStatusCode
-      return { success: true, data: room }
-    }
-
-    try {
-      const response = await http.put(`/rooms/${roomId}/status`, {
-        room_status_code: roomStatusCode,
-        current_module: currentModule,
-      })
-      return response.data
-    } catch (error) {
-      // Dòng 153: backend từ chối (403 không thuộc Rule mở khóa phòng, 422...) thì phải báo lỗi thật,
-      // không được trả success giả. Chỉ khi không có phản hồi từ server mới dùng dữ liệu mock.
-      if (error.response) throw error
-      console.warn('Real API failed, falling back to mock data:', error.message)
-      const rooms = getMockRooms()
-      const room = rooms.find(r => r.id === parseInt(roomId))
-      if (room) room.room_status_code = roomStatusCode
-      return { success: true, data: room }
-    }
+    const response = await http.put(`/rooms/${roomId}/status`, {
+      room_status_code: roomStatusCode,
+      current_module: currentModule,
+    })
+    return response.data
   },
 
   async bulkUpdateRoomStatus(roomIds, roomStatusCode, currentModule = 'frontdesk') {
@@ -206,12 +98,6 @@ export const roomService = {
    * Cập nhật các cờ buồng phòng độc lập, không thay đổi room_status_code.
    */
   async updateRoomHousekeepingFlags(roomId, housekeepingFlags, currentModule = 'frontdesk') {
-    if (USE_MOCK_ONLY) {
-      const room = getMockRooms().find(r => r.id === parseInt(roomId))
-      if (room) Object.assign(room, housekeepingFlags)
-      return { success: true, data: room }
-    }
-
     const response = await http.put(`/rooms/${roomId}/housekeeping-flags`, {
       housekeeping_flags: housekeepingFlags,
       current_module: currentModule,
@@ -237,20 +123,6 @@ export const roomService = {
    * Lấy thống kê phòng
    */
   async getRoomStats(date = null) {
-    if (USE_MOCK_ONLY) {
-      const rooms = getMockRooms()
-      const stats = {
-        total: rooms.length,
-        available: rooms.filter(r => r.status === ROOM_STATUSES.AVAILABLE).length,
-        occupied: rooms.filter(r => r.status === ROOM_STATUSES.OCCUPIED).length,
-        dirty: rooms.filter(r => r.status === ROOM_STATUSES.DIRTY).length,
-        maintenance: rooms.filter(r => r.status === ROOM_STATUSES.MAINTENANCE).length,
-        reserved: rooms.filter(r => r.status === ROOM_STATUSES.RESERVED).length,
-        checkout: rooms.filter(r => r.status === ROOM_STATUSES.CHECKOUT).length,
-      }
-      return { success: true, data: stats }
-    }
-
     const params = { _ts: Date.now() }
     if (date) params.date = date
     const response = await http.get('/rooms/stats', { params })

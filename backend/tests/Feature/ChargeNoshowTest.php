@@ -16,6 +16,7 @@ use App\Models\SystemDateRoll;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class ChargeNoshowTest extends TestCase
@@ -312,5 +313,122 @@ class ChargeNoshowTest extends TestCase
 
         $this->charge()->assertStatus(422)
             ->assertJsonPath('message', 'Phòng thuê không ở trạng thái Noshow, không thể thực hiện charge tiền.');
+    }
+
+    private function rollSystemDate(string $date): void
+    {
+        SystemDateRoll::create(['system_date' => $date, 'actual_date' => $date, 'shift' => '1', 'username' => 'test_user']);
+    }
+
+    private function allowOldDay(string $value): void
+    {
+        \App\Models\HotelConfig::updateOrCreate(['name' => 'RuleUserCorrectOrPostBillPaymentOldDay'], ['value' => $value]);
+    }
+
+    /**
+     * Dòng 652: charge noshow cho ngày trước ngày hệ thống phải có quyền theo RuleUserCorrectOrPostBillPaymentOldDay.
+     */
+    public function test_row_652_old_day_charge_is_blocked_without_permission(): void
+    {
+        $this->rollSystemDate('2026-08-05');
+        $this->allowOldDay('someone_else');
+
+        // Khoảng ngày bắt đầu từ ngày cũ 04/08 (ngày hệ thống 05/08)
+        $this->charge()
+            ->assertForbidden()
+            ->assertJsonPath('message', 'Tài khoản không có quyền charge noshow cho ngày cũ (RuleUserCorrectOrPostBillPaymentOldDay).');
+
+        $this->assertDatabaseCount('service_bills', 0);
+    }
+
+    public function test_row_652_old_day_charge_is_blocked_when_rule_is_empty(): void
+    {
+        $this->rollSystemDate('2026-08-05');
+        $this->allowOldDay('');
+
+        $this->charge(['date_to' => '2026-08-04'])->assertForbidden();
+        $this->assertDatabaseCount('service_bills', 0);
+    }
+
+    public function test_row_652_old_day_charge_is_allowed_for_configured_user_or_role(): void
+    {
+        $this->rollSystemDate('2026-08-05');
+        $this->allowOldDay('test_user');
+        $this->charge(['date_to' => '2026-08-04', 'rate' => 500000])->assertOk();
+
+        $this->allowOldDay('abc,noshow_test');
+        $this->charge(['date_to' => '2026-08-04', 'rate' => 500000])->assertOk();
+
+        $this->assertDatabaseCount('service_bills', 2);
+    }
+
+    public function test_row_652_current_day_charge_needs_no_old_day_permission(): void
+    {
+        $this->rollSystemDate('2026-08-05');
+        $this->allowOldDay('');
+
+        $this->charge(['date_from' => '2026-08-05', 'rate' => 500000])->assertOk();
+        $this->assertDatabaseCount('service_bills', 1);
+    }
+
+    public function test_row_652_late_checkin_room_old_day_charge_is_blocked_without_permission(): void
+    {
+        $this->makeLateCheckinRoom();
+        $this->rollSystemDate('2026-08-05');
+        $this->allowOldDay('');
+
+        $this->charge(['date_from' => '2026-08-04', 'date_to' => '2026-08-04', 'rate' => 500000])->assertForbidden();
+        $this->assertDatabaseCount('service_bills', 0);
+    }
+
+    public static function oldDayRuleValues(): array
+    {
+        return [
+            'để trống' => ['', 403],
+            'giá trị 0' => ['0', 403],
+            'vai trò khác' => ['FOM,ACC', 403],
+            'tên gần giống' => ['test_user2,noshow', 403],
+            'tên đăng nhập' => ['test_user', 200],
+            'tên đăng nhập viết hoa' => ['TEST_USER', 200],
+            'mã vai trò' => ['noshow_test', 200],
+            'nhiều giá trị dấu phẩy' => ['FOM,noshow_test,ACC', 200],
+            'ngăn bằng chấm phẩy' => ['FOM;noshow_test', 200],
+            'ngăn bằng gạch đứng' => ['FOM|noshow_test', 200],
+            'khoảng trắng sau dấu phẩy' => ['FOM, noshow_test', 200],
+            'khoảng trắng trước dấu phẩy' => ['noshow_test , ACC', 200],
+        ];
+    }
+
+    #[DataProvider('oldDayRuleValues')]
+    public function test_row_652_rule_value_decides_old_day_charge(string $value, int $status): void
+    {
+        $this->rollSystemDate('2026-08-05');
+        $this->allowOldDay($value);
+
+        $this->charge(['date_to' => '2026-08-04', 'rate' => 500000])->assertStatus($status);
+
+        $this->assertDatabaseCount('service_bills', $status === 200 ? 1 : 0);
+    }
+
+    public function test_row_652_range_mixing_old_and_current_day_creates_nothing_when_blocked(): void
+    {
+        $this->rollSystemDate('2026-08-05');
+        $this->allowOldDay('');
+
+        foreach ([false, true] as $autoRate) {
+            $this->charge(['date_from' => '2026-08-04', 'date_to' => '2026-08-05', 'auto_rate' => $autoRate])->assertForbidden();
+        }
+
+        $this->assertDatabaseCount('service_bills', 0);
+        $this->assertDatabaseCount('room_night_bills', 0);
+        $this->assertSame(Booking::STATUS_NO_SHOW, (int) $this->booking->fresh()->status);
+    }
+
+    public function test_row_652_future_day_charge_needs_no_old_day_permission(): void
+    {
+        // Ngày hệ thống 04/08, charge cho 05/08
+        $this->allowOldDay('');
+
+        $this->charge(['date_from' => '2026-08-05', 'rate' => 500000])->assertOk();
     }
 }

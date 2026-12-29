@@ -20,7 +20,7 @@ class HistoricalDateOperationPermissionService
             return false;
         }
 
-        $allowed = preg_split('/[,;|]+/', strtolower($configured), -1, PREG_SPLIT_NO_EMPTY);
+        $allowed = array_filter(array_map('trim', preg_split('/[,;|]+/', strtolower($configured))));
         $identifiers = [
             strtolower((string) $user->username),
             strtolower((string) ($user->job_title_code ?? '')),

@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\InfoBusinessResource;
 use App\Models\InfoBusiness;
+use App\Models\SystemBranch;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class InfoBusinessController extends Controller
 {
@@ -44,7 +46,7 @@ class InfoBusinessController extends Controller
             'email' => 'nullable|email|max:100',
             'director' => 'nullable|string|max:255',
             'address' => 'nullable|string|max:1000',
-            'system_branch_id' => 'nullable|exists:system_branches,id',
+            'system_branch_id' => ['nullable', Rule::exists(SystemBranch::class, 'id')],
             'chief_accountant' => 'nullable|string|max:255',
         ], [
             'company_name.required' => 'Tên công ty không được để trống.',
