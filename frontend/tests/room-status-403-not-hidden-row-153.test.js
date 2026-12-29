@@ -6,11 +6,13 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8').repl
 
 // Dòng 153 (17/11): đổi trạng thái phòng bị backend chặn (403 không thuộc Rule mở khóa) nhưng service nuốt lỗi,
 // trả {success:true} giả => Sơ đồ phòng báo "thành công" dù thông số RoleUserUnlockRoomOOO/OOS đã chặn.
-test('row 153: updateRoomStatus rethrows server rejections instead of faking success', () => {
+test('row 153: updateRoomStatus rethrows server rejections instead of faking success', async () => {
+  const rejection = Object.assign(new Error('403'), { response: { status: 403 } })
+  globalThis.__http153 = { put: async () => { throw rejection } }
   const source = read('../src/services/room-service.js')
-  const fn = source.match(/async updateRoomStatus\([\s\S]*?\n  \},\n/)[0]
-  const catchBlock = fn.match(/catch \(error\) \{([\s\S]*?)\n    \}\n  \},/)[1]
-  assert.match(catchBlock, /if \(error\.response\) throw error/)
+    .replace("import http from './http'", 'const http = globalThis.__http153')
+  const { roomService } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`)
+  await assert.rejects(roomService.updateRoomStatus(401, 'vacant_ready'), rejection)
 })
 
 test('row 153: a rejected status change does not replace the whole room map with the load-error panel', () => {

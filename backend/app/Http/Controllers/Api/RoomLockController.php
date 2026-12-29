@@ -1334,32 +1334,6 @@ class RoomLockController extends Controller
     }
 
     /**
-     * Get mock bookings matching the UI.
-     * TODO: LƯU Ý QUAN TRỌNG - Khi phân hệ Đặt phòng (Bookings / Reservations) được hoàn thiện:
-     * Thay thế hàm giả lập dữ liệu (Mock) này bằng câu truy vấn SQL thực tế để lấy dữ liệu đặt phòng
-     * từ bảng `bookings` trong cơ sở dữ liệu.
-     */
-    private function getMockBookings()
-    {
-        return [
-            ['room_number' => '401', 'room_type' => 'DLXD', 'start_date' => '2026-06-09', 'end_date' => '2026-06-13', 'booking_code' => 'GAL5333'],
-            ['room_number' => '401', 'room_type' => 'DLXD', 'start_date' => '2026-06-18', 'end_date' => '2026-06-23', 'booking_code' => 'GAL5181'],
-            ['room_number' => '402', 'room_type' => 'DLXTB', 'start_date' => '2026-06-09', 'end_date' => '2026-06-14', 'booking_code' => 'GAL5436'],
-            ['room_number' => '402', 'room_type' => 'DLXTB', 'start_date' => '2026-06-15', 'end_date' => '2026-06-23', 'booking_code' => 'GAL5436'],
-            ['room_number' => '402', 'room_type' => 'DLXTB', 'start_date' => '2026-06-26', 'end_date' => '2026-06-29', 'booking_code' => 'GAL4737'],
-            ['room_number' => '403', 'room_type' => 'DLXTB', 'start_date' => '2026-06-09', 'end_date' => '2026-06-11', 'booking_code' => 'GAL5407'],
-            ['room_number' => '403', 'room_type' => 'DLXTB', 'start_date' => '2026-06-13', 'end_date' => '2026-06-23', 'booking_code' => 'GAL5407'],
-            ['room_number' => '404', 'room_type' => 'SUPT', 'start_date' => '2026-06-16', 'end_date' => '2026-06-18', 'booking_code' => 'GAL5424'],
-            ['room_number' => '404', 'room_type' => 'SUPT', 'start_date' => '2026-06-18', 'end_date' => '2026-06-21', 'booking_code' => 'GAL4910'],
-            ['room_number' => '404', 'room_type' => 'SUPT', 'start_date' => '2026-06-22', 'end_date' => '2026-06-24', 'booking_code' => 'GAL4532'],
-            ['room_number' => '404', 'room_type' => 'SUPT', 'start_date' => '2026-06-25', 'end_date' => '2026-06-28', 'booking_code' => 'GAL4988'],
-            ['room_number' => '405', 'room_type' => 'FAM', 'start_date' => '2026-06-09', 'end_date' => '2026-06-10', 'booking_code' => 'GAL5408'],
-            ['room_number' => '405', 'room_type' => 'FAM', 'start_date' => '2026-06-13', 'end_date' => '2026-06-23', 'booking_code' => 'GAL5408'],
-            ['room_number' => '405', 'room_type' => 'FAM', 'start_date' => '2026-06-22', 'end_date' => '2026-06-24', 'booking_code' => 'GAL4532'],
-        ];
-    }
-
-    /**
      * Validate start and end date/time bounds.
      */
     private function validateLockPeriod($startDateStr, $endDateStr)
@@ -1406,7 +1380,7 @@ class RoomLockController extends Controller
     }
 
     /**
-     * Check overlap with real database bookings and mock bookings.
+     * Check overlap with database bookings.
      */
     private function checkBookingOverlap($roomNumber, $startDateStr, $endDateStr)
     {
@@ -1435,18 +1409,6 @@ class RoomLockController extends Controller
                     'end_date' => $depStr,
                     'guest_name' => $b->guest_name ?? 'Inhouse Guest',
                 ];
-            }
-        }
-
-        $mockBookings = $this->getMockBookings();
-        foreach ($mockBookings as $bk) {
-            if ($bk['room_number'] === (string)$roomNumber) {
-                $arrStr = \Carbon\Carbon::parse($bk['start_date'])->format('Y-m-d');
-                $depStr = \Carbon\Carbon::parse($bk['end_date'])->format('Y-m-d');
-
-                if ($startStr < $depStr && $endStr >= $arrStr) {
-                    return $bk;
-                }
             }
         }
 
