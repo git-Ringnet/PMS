@@ -21,6 +21,7 @@ class RoomForecastDataAdapter
         $foc = 0.0;
         $roomSales = 0.0;
         $rm = 0.0;
+        $rmDay = 0.0;
         $revenue = 0.0;
         $avail = 0.0;
 
@@ -30,12 +31,14 @@ class RoomForecastDataAdapter
             $foc += (float) ($row['FOCAll'] ?? 0);
             $roomSales += (float) ($row['RoomSales'] ?? 0);
             $rm += (float) ($row['RM'] ?? 0);
+            $rmDay += (float) ($row['RMDay'] ?? 0);
             $revenue += (float) ($row['Revenue'] ?? 0);
             $avail += (float) ($row['RoomAvible'] ?? 0);
         }
 
         $avgIncludesOther = $this->avgRateIncludesOtherRoomRevenue();
-        $avgRev = $avgIncludesOther ? $revenue : $rm;
+        $includeDayUseInRoomRev = $this->includeDayUseInRoomRevenue();
+        $avgRev = $avgIncludesOther ? $revenue : ($rm + ($includeDayUseInRoomRev ? $rmDay : 0.0));
         $paidSales = max($roomSales - $foc, 0.0);
         $paidOcc = max($occ - $hu - $foc, 0.0);
 
@@ -63,6 +66,26 @@ class RoomForecastDataAdapter
             return in_array(strtolower(trim((string) $value)), ['1', 'true', 'yes'], true);
         } catch (Throwable) {
             return false;
+        }
+    }
+
+    private function includeDayUseInRoomRevenue(): bool
+    {
+        try {
+            if (! Schema::hasTable('hotel_configs')) {
+                return true;
+            }
+            $value = DB::table('hotel_configs')
+                ->whereRaw('LOWER(name) = ?', ['includedayuseinroomrevenue'])
+                ->value('value');
+
+            if ($value === null || trim((string) $value) === '') {
+                return true;
+            }
+
+            return in_array(strtolower(trim((string) $value)), ['1', 'true', 'yes'], true);
+        } catch (Throwable) {
+            return true;
         }
     }
 }

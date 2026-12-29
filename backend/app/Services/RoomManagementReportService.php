@@ -195,6 +195,11 @@ class RoomManagementReportService
         // Giá bình quân: theo thông số AverageRoomRateIncludedOthersRoomRevenue như Dự đoán bán phòng.
         $includeOthers = in_array(strtolower(trim((string) DB::table('hotel_configs')
             ->whereRaw('LOWER(name) = ?', ['averageroomrateincludedothersroomrevenue'])->value('value'))), ['1', 'true', 'yes'], true);
+        $includeDayUseRaw = DB::table('hotel_configs')
+            ->whereRaw('LOWER(name) = ?', ['includedayuseinroomrevenue'])->value('value');
+        $includeDayUseInRoomRev = ($includeDayUseRaw === null || trim((string) $includeDayUseRaw) === '')
+            ? true
+            : in_array(strtolower(trim((string) $includeDayUseRaw)), ['1', 'true', 'yes'], true);
 
         $rows = DB::select('CALL rpt_room_forecast(?, ?, ?, ?, ?, ?, ?, ?)', [$from->toDateString(), $to->toDateString(), '', '', '', 0, 1, '']);
         foreach ($rows as $row) {
@@ -214,7 +219,7 @@ class RoomManagementReportService
                 'departure_adult' => (int) $row->DepAdult,
                 'departure_guest' => (float) $row->DepAdult,
                 'room_revenue' => (float) $row->Revenue,
-                'avg_revenue' => (float) ($includeOthers ? $row->Revenue : $row->RM),
+                'avg_revenue' => (float) ($includeOthers ? $row->Revenue : ((float) $row->RM + ($includeDayUseInRoomRev ? (float) $row->RMDay : 0.0))),
             ]);
         }
     }
