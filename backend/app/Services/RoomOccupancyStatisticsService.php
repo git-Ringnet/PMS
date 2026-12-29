@@ -7,6 +7,7 @@ use App\Models\Room;
 use App\Models\RoomLock;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 class RoomOccupancyStatisticsService
@@ -125,7 +126,7 @@ class RoomOccupancyStatisticsService
                 });
         // Tiền từ rpt_room_forecast (nếu có) ghi đè số tạm tính từ giá phòng.
         $forecastBreakdown = array_merge(
-            $this->forecastBreakdown($projectedQuery(), $occupancyBaseRooms, $forRoomMapPopup),
+            $this->forecastBreakdown($projectedQuery(), $occupancyBaseRooms, $forRoomMapPopup, $dateString),
             $this->forecastMoney($date, $saleableRooms)
         );
         if ($forRoomMapPopup) {
@@ -372,7 +373,7 @@ class RoomOccupancyStatisticsService
      * Dự báo cuối ngày tách theo mã giá, tính trên cùng tập phòng dự kiến cuối ngày với "Phòng ở"
      * Popup tính COMP khi mã FOC có giá 0đ. Phòng nội bộ dùng mã HU / House Use.
      */
-    private function forecastBreakdown($query, int $occupancyBaseRooms, bool $forRoomMapPopup): array
+    private function forecastBreakdown($query, int $occupancyBaseRooms, bool $forRoomMapPopup, ?string $dateString = null): array
     {
         $rows = $query
             ->when(!$forRoomMapPopup, fn ($query) => $query->with('booking:id,is_master_room_rate'))
@@ -381,9 +382,21 @@ class RoomOccupancyStatisticsService
             ->values();
         $code = fn ($room) => strtoupper(trim((string) $room->rate_code));
         $isHu = fn ($room) => (bool) preg_match('/(^|[^A-Z])HU([^A-Z]|$)|HOUSE\s*USE/', $code($room));
-        // Dòng 501 yêu cầu đồng thời mã FOC và giá 0 cho popup.
-        $isComp = fn ($room) => !$isHu($room) && (float) $room->rate == 0.0
-            && (!$forRoomMapPopup || ($room->rate !== null && $code($room) === 'FOC'));
+        // Task 655 (note 29/12): popup đếm phòng miễn phí khớp BC Phòng miễn phí / Dự đoán bán phòng (FOCAll):
+        // mã giá bắt đầu FOC hoặc giá phòng của ngày xem = 0 (ưu tiên dịch vụ RM của ngày đó), trừ mã HU.
+        $dailyRoomRates = $forRoomMapPopup && $dateString !== null && $rows->isNotEmpty()
+            ? DB::table('booking_room_services')
+                ->whereIn('booking_room_id', $rows->pluck('id'))
+                ->whereNull('deleted_at')
+                ->where('service_code', 'RM')
+                ->whereDate('service_date', $dateString)
+                ->groupBy('booking_room_id')
+                ->selectRaw('booking_room_id, SUM(COALESCE(total_amount, quantity * rate, 0)) AS room_rate')
+                ->pluck('room_rate', 'booking_room_id')
+            : collect();
+        $isComp = fn ($room) => !$isHu($room) && ($forRoomMapPopup
+            ? str_starts_with($code($room), 'FOC') || (float) ($dailyRoomRates[$room->id] ?? $room->rate) == 0.0
+            : (float) $room->rate == 0.0);
         $pax = fn ($list) => (int) $list->sum($this->guestCount(...));
         $rate = fn (int $rooms) => $occupancyBaseRooms > 0 ? round($rooms / $occupancyBaseRooms * 100, 2) : 0;
 

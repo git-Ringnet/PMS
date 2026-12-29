@@ -123,9 +123,10 @@ class RoomMapPopupStatistics501Test extends TestCase
             ->assertJsonPath('data.day_rooms_pax', 9)
             ->assertJsonPath('data.same_day_reservations', 4)
             ->assertJsonPath('data.same_day_reservations_pax', 9)
-            ->assertJsonPath('data.forecast_comp_rooms', 1)
+            // Task 655 (note 29/12): COMP gồm 101 (giá 0), 102 (FOC 0đ), 103 (mã FOC) như BC Phòng miễn phí.
+            ->assertJsonPath('data.forecast_comp_rooms', 3)
             ->assertJsonPath('data.forecast_hu_rooms', 1)
-            ->assertJsonPath('data.forecast_chargeable_rooms', 13)
+            ->assertJsonPath('data.forecast_chargeable_rooms', 11)
             ->assertJsonPath('data.forecast_without_hu_rooms', 14)
             ->assertJsonPath('data.forecast_group_rooms', 5)
             ->assertJsonPath('data.forecast_group_pax', 10)
