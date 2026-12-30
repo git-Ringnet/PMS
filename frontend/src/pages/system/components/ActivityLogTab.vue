@@ -303,11 +303,15 @@ const loadStats = async () => {
 }
 
 // Fetch logs from API
+// Chỉ nhận trả lời của lần tải mới nhất: gõ / đổi bộ lọc nhanh thì trả lời cũ có thể về sau
+let loadSequence = 0
 const loadLogs = async ({ silent = false } = {}) => {
   // Dòng 404: quay lại màn thì làm mới ngầm, không hiện vòng quay che bảng
   if (!silent) loading.value = true
+  const seq = ++loadSequence
   try {
-    const res = await fetchActivityLogs(queryParams.value)
+    const res = await fetchActivityLogs({ ...queryParams.value })
+    if (seq !== loadSequence) return
     if (res.data && res.data.success) {
       logs.value = res.data.data || []
       const meta = res.data.meta || {}
@@ -316,10 +320,11 @@ const loadLogs = async ({ silent = false } = {}) => {
       totalItems.value = meta.total || 0
     }
   } catch (err) {
+    if (seq !== loadSequence) return
     console.error(err)
     if (!silent) uiStore.showToast('Không thể tải lịch sử thao tác', 'error')
   } finally {
-    if (!silent) loading.value = false
+    if (seq === loadSequence) loading.value = false
   }
 }
 
@@ -491,6 +496,9 @@ const getActionClass = (action) => {
     'login': 'bg-green-50 text-green-700 border-green-300',
     'logout': 'bg-slate-50 text-slate-700 border-slate-300',
     'login_failed': 'bg-red-50 text-red-700 border-red-300',
+    'Login': 'bg-green-50 text-green-700 border-green-300',
+    'Logout': 'bg-slate-50 text-slate-700 border-slate-300',
+    'Login Failed': 'bg-red-50 text-red-700 border-red-300',
   }
   return base + (map[action] || 'bg-slate-50 text-slate-600 border-slate-300')
 }
