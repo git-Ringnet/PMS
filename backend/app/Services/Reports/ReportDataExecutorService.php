@@ -96,16 +96,20 @@ class ReportDataExecutorService
             ];
         } catch (Throwable $exception) {
             report($exception);
-            if ($exception instanceof \PDOException && (string) $exception->getCode() === '45000') {
-                $message = $exception->errorInfo[2] ?? '';
-                if (is_string($message) && trim($message) !== '') {
-                    throw new RuntimeException(trim($message), 0, $exception);
+            if ($exception instanceof \PDOException || $exception instanceof \Illuminate\Database\QueryException) {
+                $sqlState = (string) $exception->getCode();
+                $driverCode = (int) ($exception->errorInfo[1] ?? 0);
+                if ($sqlState === '45000') {
+                    $message = $exception->errorInfo[2] ?? '';
+                    if (is_string($message) && trim($message) !== '') {
+                        throw new RuntimeException(trim($message), 0, $exception);
+                    }
                 }
-            }
-            if ($exception instanceof \Illuminate\Database\QueryException && (string) $exception->getCode() === '45000') {
-                $message = $exception->errorInfo[2] ?? '';
-                if (is_string($message) && trim($message) !== '') {
-                    throw new RuntimeException(trim($message), 0, $exception);
+                if ($driverCode === 1406) {
+                    throw new InvalidArgumentException('Tham số báo cáo vượt quá độ dài cho phép.', 0, $exception);
+                }
+                if ($driverCode === 1264) {
+                    throw new InvalidArgumentException('Tham số báo cáo nằm ngoài giới hạn số cho phép.', 0, $exception);
                 }
             }
             throw new RuntimeException('Unable to execute the report stored procedure.', 0, $exception);
