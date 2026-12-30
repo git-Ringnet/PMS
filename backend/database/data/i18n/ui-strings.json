@@ -1,6 +1,6 @@
 {
  "generated_at": "2026-12-28T05:22:33.644Z",
- "count": 6585,
+ "count": 6587,
  "items": [
   {
    "source": "- Bảo mật nâng cao",
@@ -76528,6 +76528,26 @@
    "locations": [
     {
      "area": "Dùng chung › BookingDetailModal",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Chỉ mẫu báo cáo này",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Dùng chung › TranslationEditor",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Mẫu in & Báo cáo › {0}",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › translator",
      "route": "/frontdesk"
     }
    ]

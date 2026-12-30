@@ -10,6 +10,9 @@ class TemplateRendererService
 
     private bool $legacyCommaIntegerNumbers = false;
 
+    /** @var array<int, string> Chữ gốc của các nhãn đã đánh dấu trong lần render hiện tại (chỉ báo cáo) */
+    private array $labelSources = [];
+
     /**
      * Render the template by replacing placeholders in HTML and injecting CSS.
      */
@@ -56,6 +59,8 @@ class TemplateRendererService
         // Clean up any remaining unresolved placeholders
         $html = preg_replace('/\{\{[a-zA-Z0-9_\.]+(?:\|[a-zA-Z0-9_]+)?\}\}/', '', $html);
 
+        $html = $this->translateDataLabels($html, $data, $options);
+
         // 5. Inject CSS styles
         $compiledCss = $css ?? '';
 
@@ -74,16 +79,30 @@ class TemplateRendererService
             return $html;
         }
 
+        $this->labelSources = [];
+
         try {
-            $request = request();
-            $lang = $options['lang']
-                ?? $request?->header('X-Print-Language')
-                ?? $request?->header('X-Language');
+            $lang = $this->renderLanguage($options);
+            if (! empty($options['data_labels']) && $lang) {
+                // "Nam" trùng tên người nên chỉ nhận là nhãn khi nằm ở cột Giới tính
+                $html = preg_replace('/(?<=>)\s*(\{\{(?:row|item)\.Gender\}\})\s*(?=<)/', $this->markLabel('@gender', '$1'), $html) ?? $html;
+            }
+
+            // Chữ viết tắt không dấu trên mẫu báo cáo (HTTT, NL, TM...): chỉ dịch ở báo cáo và chỉ khi chưa có bản dịch nhập tay
+            $short = app(TranslationService::class)->enabled() ? (TranslationService::reportDataLabels()['short_labels'][$lang] ?? []) : [];
 
             return app(TranslationService::class)->translateTemplateHtml(
                 $html,
-                $lang ? (string) $lang : null,
-                isset($options['translation_scope']) ? (string) $options['translation_scope'] : null
+                $lang,
+                isset($options['translation_scope']) ? (string) $options['translation_scope'] : null,
+                empty($options['data_labels']) ? null : function (string $source, string $text) use ($short): string {
+                    $untranslated = TranslationService::normalize(html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8')) === $source;
+                    if ($untranslated && isset($short[$source])) {
+                        $text = str_replace(trim($text), htmlspecialchars($short[$source], ENT_NOQUOTES, 'UTF-8'), $text);
+                    }
+
+                    return $this->markLabel($source, $text);
+                }
             );
         } catch (\Throwable $e) {
             try {
@@ -94,6 +113,101 @@ class TemplateRendererService
 
             return $html;
         }
+    }
+
+    private function renderLanguage(array $options): ?string
+    {
+        $request = request();
+        $lang = $options['lang']
+            ?? $request?->header('X-Print-Language')
+            ?? $request?->header('X-Language');
+
+        return $lang ? (string) $lang : null;
+    }
+
+    /** Đánh dấu tạm một nhãn bằng ký tự điều khiển; translateDataLabels() luôn gỡ hoặc đổi thành <span> trước khi trả HTML. */
+    private function markLabel(string $source, string $text): string
+    {
+        $this->labelSources[] = $source;
+
+        return "\x02".(count($this->labelSources) - 1)."\x1F".$text."\x03";
+    }
+
+    /**
+     * Dịch nhãn hệ thống do Store / bộ chuyển đổi dữ liệu trả về (options['data_labels'], chỉ dùng cho báo cáo).
+     * Chạy sau khi đã gom nhóm, sắp xếp, tính tổng nên không ảnh hưởng số liệu; chỉ đụng chữ hiển thị, không đụng thuộc tính HTML.
+     * options['mark_labels']: bọc nhãn bằng <span data-i18n-src> để Chế độ dịch bấm sửa được ngay trên báo cáo.
+     */
+    private function translateDataLabels(string $html, array $data, array $options): string
+    {
+        if (empty($options['data_labels'])) {
+            return $html;
+        }
+
+        $editable = ! empty($options['mark_labels']);
+        try {
+            $lang = $this->renderLanguage($options);
+            $service = app(TranslationService::class);
+            if ($lang && $service->enabled()) {
+                $scope = isset($options['translation_scope']) ? (string) $options['translation_scope'] : null;
+                $lists = TranslationService::reportDataLabels();
+                $labels = array_fill_keys($lists['labels'], true);
+                $reportName = TranslationService::normalize((string) ($data['report']['name'] ?? ''));
+                if ($reportName !== '') {
+                    $labels[$reportName] = true;
+                }
+                // Địa chỉ khách sạn (Cấu hình khách sạn): sửa được như nhãn; chưa có bản dịch thì tự chuyển sang tiếng Anh
+                $address = TranslationService::normalize((string) ($data['hotel']['address'] ?? ''));
+                if ($address !== '') {
+                    $labels[$address] = true;
+                }
+                $genderLabels = array_fill_keys($lists['gender_labels'], true) + $labels;
+
+                $translate = function (string $text, array $allowed) use ($service, $lang, $scope, $editable, $address): string {
+                    // Giữ khoảng trắng và dấu nối quanh nhãn ("Loại: " + "Khác")
+                    if (! preg_match('/^([\s:|\/,;–-]*)(.*?)(\s*)$/su', html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8'), $m)
+                        || ! preg_match('/\p{L}/u', $m[2])) {
+                        return $text;
+                    }
+                    $label = $service->translateDataLabel(TranslationService::normalize($m[2]), $lang, $scope, $allowed);
+                    if ($label !== null && $lang === 'en' && $address !== '' && $label['source'] === $address && $label['text'] === $address) {
+                        $label['text'] = TranslationService::englishAddress($address);
+                    }
+                    if ($label === null || (! $editable && $label['text'].$label['rest'] === $m[2])) {
+                        return $text;
+                    }
+                    $escape = static fn (string $value): string => htmlspecialchars($value, ENT_NOQUOTES, 'UTF-8');
+
+                    return $escape($m[1]).$this->markLabel($label['source'], $escape($label['text'])).$escape($label['rest'].$m[3]);
+                };
+
+                $html = preg_replace_callback('/>([^<>]+)</', function (array $node) use ($translate, $labels, $genderLabels): string {
+                    $parts = preg_split('/(\x02\d+\x1F[^\x03]*\x03)/', $node[1], -1, PREG_SPLIT_DELIM_CAPTURE);
+                    foreach ($parts as $i => $part) {
+                        if ($i % 2 === 0) {
+                            $parts[$i] = $part === '' ? '' : $translate($part, $labels);
+                        } elseif (preg_match('/^\x02(\d+)\x1F(.*)\x03$/s', $part, $m) && ($this->labelSources[(int) $m[1]] ?? '') === '@gender') {
+                            $parts[$i] = $translate($m[2], $genderLabels);
+                        }
+                    }
+
+                    return '>'.implode('', $parts).'<';
+                }, $html) ?? $html;
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Translate report data labels failed: '.$e->getMessage());
+        }
+
+        $html = preg_replace_callback('/\x02(\d+)\x1F([^\x03]*)\x03/', function (array $m) use ($editable): string {
+            $source = $this->labelSources[(int) $m[1]] ?? '';
+
+            return $editable && $source !== '' && $source !== '@gender'
+                ? '<span data-i18n-src="'.htmlspecialchars($source, ENT_QUOTES, 'UTF-8').'">'.$m[2].'</span>'
+                : $m[2];
+        }, $html) ?? $html;
+        $this->labelSources = [];
+
+        return $html;
     }
 
     private function buildListAggregates(array $data): array

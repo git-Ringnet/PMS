@@ -35,6 +35,7 @@ class SyncUiTranslations extends Command
             json_decode(file_get_contents($stringsFile), true)['items'] ?? [],
             $this->reportCatalogItems(),
             $this->templateItems(),
+            $this->reportDataLabelItems(),
             $catalogItems
         );
 
@@ -203,6 +204,17 @@ class SyncUiTranslations extends Command
         $this->info('Mẫu in & ô lọc báo cáo: ' . count($items) . ' chữ');
 
         return $items;
+    }
+
+    /** Nhãn hệ thống nằm trong dữ liệu báo cáo (Store trả về), khai báo ở report-data-labels.json. */
+    private function reportDataLabelItems(): array
+    {
+        $lists = TranslationService::reportDataLabels();
+
+        return array_map(fn (string $label): array => [
+            'source' => $label,
+            'locations' => [['area' => 'Menu báo cáo › Chữ trong dữ liệu báo cáo', 'route' => '/reports']],
+        ], [...$lists['labels'], ...$lists['gender_labels']]);
     }
 
     private function isVietnameseLabel(string $text): bool

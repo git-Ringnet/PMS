@@ -3,6 +3,7 @@ import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMoun
 import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, File, Files, LoaderCircle, Printer, ZoomIn, ZoomOut } from '@lucide/vue'
 import { toPng } from 'html-to-image'
 import { useAuthStore } from '@/stores/auth-store'
+import { isEditMode, openReportLabelEditor } from '@/utils/translator'
 import {
   DEFAULT_ZOOM_SETTING,
   PAGE_GAP,
@@ -262,6 +263,27 @@ const handleDoubleClick = (event) => {
   emit('open-booking', { bookingCode, openInNewTab })
 }
 
+// Chế độ dịch: bấm vào nhãn trên báo cáo để sửa bản dịch. Viền chỉ hiện trên màn hình, không in ra giấy.
+const LABEL_EDIT_CSS = `@media screen {
+  [data-i18n-src] { outline: 1px dashed rgba(245, 158, 11, .9); outline-offset: 1px; cursor: pointer; }
+  [data-i18n-src]:hover { outline: 2px solid #f59e0b; background-color: rgba(251, 191, 36, .18); }
+}`
+
+const handleLabelClick = (event) => {
+  if (!isEditMode.value) return
+  const label = event.target?.closest?.('[data-i18n-src]')
+  if (!label || !frame.value) return
+  event.preventDefault()
+  event.stopPropagation()
+  const box = label.getBoundingClientRect()
+  const host = frame.value.getBoundingClientRect()
+  openReportLabelEditor(label.getAttribute('data-i18n-src'), props.template?.name, {
+    left: host.left + box.left * zoom.value,
+    top: host.top + box.top * zoom.value,
+    bottom: host.top + box.bottom * zoom.value,
+  })
+}
+
 const handleFrameLoad = async () => {
   const doc = frame.value?.contentDocument
   if (!doc?.body || !props.html) return
@@ -274,6 +296,8 @@ const handleFrameLoad = async () => {
     pageCount.value = paginateReportDocument(doc, paper.value, PAGE_GAP).pageCount
     lastLoadedHtml = props.html
     doc.addEventListener('dblclick', handleDoubleClick)
+    doc.addEventListener('click', handleLabelClick)
+    if (isEditMode.value) appendStyle(doc, LABEL_EDIT_CSS)
     if (pendingRestoreState) {
       const stateToRestore = pendingRestoreState
       pendingRestoreState = null
