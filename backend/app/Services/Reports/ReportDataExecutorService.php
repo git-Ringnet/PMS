@@ -96,6 +96,18 @@ class ReportDataExecutorService
             ];
         } catch (Throwable $exception) {
             report($exception);
+            if ($exception instanceof \PDOException && (string) $exception->getCode() === '45000') {
+                $message = $exception->errorInfo[2] ?? '';
+                if (is_string($message) && trim($message) !== '') {
+                    throw new RuntimeException(trim($message), 0, $exception);
+                }
+            }
+            if ($exception instanceof \Illuminate\Database\QueryException && (string) $exception->getCode() === '45000') {
+                $message = $exception->errorInfo[2] ?? '';
+                if (is_string($message) && trim($message) !== '') {
+                    throw new RuntimeException(trim($message), 0, $exception);
+                }
+            }
             throw new RuntimeException('Unable to execute the report stored procedure.', 0, $exception);
         } finally {
             if ($statement) {

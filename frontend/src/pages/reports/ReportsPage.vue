@@ -783,6 +783,7 @@ const closeTab = (tabId) => {
 
 const normalizeReportParameters = (tab) => {
   for (const definition of tab.report.parameter_ui_schema || []) {
+    if (definition.required) continue
     if (tab.parameters[definition.name] !== '' && tab.parameters[definition.name] !== null && tab.parameters[definition.name] !== undefined) continue
 
     const firstOption = (definition.options || [])[0]

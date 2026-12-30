@@ -173,7 +173,7 @@ const availableSortOptions = computed(() => props.sortOptions.length
     @submit.prevent="submit"
   >
     <fieldset :disabled="disabled || loading" class="m-0 min-w-0 border-0 p-0 disabled:cursor-not-allowed">
-      <legend class="sr-only">Điều kiện báo cáo</legend>
+      <legend class="sr-only">Bộ lọc hóa đơn buồng phòng</legend>
 
       <div class="mb-3 block text-xs font-bold text-slate-600">
         <span :id="dateLabelId">Chọn ngày</span>
