@@ -9,6 +9,21 @@
 - **Ngày ghi**: `YYYY-MM-DD`
 - **Module / Nghiệp vụ**: Tên module (Housekeeping, Booking, Thu ngân, Cài đặt,...)
 
+## [2026-12-30] - Đồng bộ `IncludeDayUseInRoomRevenue` & `AverageRoomRateIncludedOthersRoomRevenue` (hướng lâu dài, 6 subagent đối chiếu song song)
+
+- **Phạm vi**:
+  - Migration mới `backend/database/migrations/2026_12_30_103000_sync_day_use_and_avg_rate_across_occupancy_reports.php` (test `UP → DOWN → RE-UP` PASS trên `pms_hkt1_qa_20261230` từ `pms_HKT1_backup_2026_12_30_08_51_14.sql`, migrate lên `pms_hkt1` `138.80ms`):
+    - `rpt_starlet_room_forecast`, `rpt_company_occupancy`, `rpt_company_occupancy_detail`, `rpt_room_type_statistics` và tái tạo `rpt_company_occupancy_items` (cho `rpt_salesperson_revenue_summary` / `_detail`).
+    - Không sửa `rpt_room_forecast` (đã đúng từ `2026_12_29_171000`) và `rpt_daily_summary` (giữ đúng legacy `sp_279`).
+  - `backend/app/Services/Reports/ReportDatasetEnricher.php`: `LOWER(name)` khi đọc `averageroomrateincludedothersroomrevenue`.
+  - `backend/app/Services/NightAuditSnapshotService.php`: kiểm tra `includedayuseinroomrevenue` khi cộng `$rmBills`.
+  - `backend/tests/Feature/TcBcLt11AuditFixTest.php`: tách rõ 3 trạng thái (thiếu, `'0'`, `'1'`) trong `test_starlet_totals_use_room_rev_and_hotel_config_for_avg_rate`.
+- **Kiểm chứng**:
+  - **6/6 subagent đối chiếu song song PASS** trên `pms_hkt1_qa_20261230` (`07–09/09/2026`, 4 tổ hợp cờ `avg=0/1 × du=0/1`) + đối chiếu legacy `localhost\MSSQLSERVER01` & `.codex/docs/doc_baocao/sql/`.
+  - `pms_hkt1` live post-migration: `CO === COD === SP === SPD === RT` (`RN=57, Rev=49,920,000`).
+  - `RoomForecastRevenueConfigTest` MySQL `pms_hkt1_qa_20261230`: `4/4 passed` (`22` assertions); `TcBcLt11AuditFixTest::test_starlet_totals_use_room_rev_and_hotel_config_for_avg_rate`: `1/1 passed` (`5` assertions).
+  - `/browser http://localhost:5173/` (`HKT1`, `07–09/09/2026`): **PASS 5/5** (`0` console error, `0` API 500) — `COMPANY_OCCUPANCY` === `SALESPERSON (mode=2)` === `ROOM_TYPE_STATISTICS` (`RN=57, Rev=49,920,000, ADR=875,789, Occ=10.61%`); `ROOM_FORECAST` (`BF=0` `07/09=16,160,000 === STARLET RoomRevWithoutBreakfast`); `STARLET` (`08/09=15,780,000, AvgRate=876,667`). Chưa commit.
+
 ## [2026-12-28] - COMPANY_OCCUPANCY & DETAIL: Sửa cột 7 (Giá Phòng TB Không FOC/HU) khớp cột 8 (RM+EB+ER, khử double-count)
 
 - **Phạm vi**:
