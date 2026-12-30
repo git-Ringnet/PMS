@@ -395,11 +395,21 @@ class TcBcLt11AuditFixTest extends TestCase
             ],
         ];
 
+        if (Schema::hasTable('hotel_configs')) {
+            DB::table('hotel_configs')->whereRaw('LOWER(name) = ?', ['averageroomrateincludedothersroomrevenue'])->delete();
+        }
         $defaultConfig = $enricher->enrich($definition, $payload);
         $this->assertEquals(1000000.0, $defaultConfig['starlet_totals']['AvgRate']);
         $this->assertEquals(240000.0, $defaultConfig['starlet_totals']['RevPAR']);
 
         if (Schema::hasTable('hotel_configs')) {
+            DB::table('hotel_configs')->updateOrInsert(
+                ['name' => 'AverageRoomRateIncludedOthersRoomRevenue'],
+                ['value' => '0', 'updated_at' => now(), 'created_at' => now()]
+            );
+            $offConfig = $enricher->enrich($definition, $payload);
+            $this->assertEquals(1000000.0, $offConfig['starlet_totals']['AvgRate']);
+
             DB::table('hotel_configs')->updateOrInsert(
                 ['name' => 'AverageRoomRateIncludedOthersRoomRevenue'],
                 ['value' => '1', 'updated_at' => now(), 'created_at' => now()]
