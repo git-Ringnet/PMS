@@ -25,6 +25,7 @@ class ReportLookupController extends Controller
             'report-guest-types' => $this->reportGuestTypes(),
             'report-customer-sources' => $this->reportCustomerSources(),
             'bookings' => $this->bookings($search),
+            'cancelled-bookings' => $this->cancelledBookings($search),
             'rooms' => $this->rooms($search),
             'room-classes' => $this->roomClasses(),
             'registration-statuses' => $this->registrationStatuses(),
@@ -109,6 +110,25 @@ class ReportLookupController extends Controller
         return DB::table('bookings')
             ->whereNull('deleted_at')
             ->whereIn('status', [0, 1, 2])
+            ->when($search !== '', fn ($query) => $query->where(function ($nested) use ($search) {
+                $nested->where('id', 'like', "%{$search}%")
+                    ->orWhere('booking_name', 'like', "%{$search}%")
+                    ->orWhere('external_booking_code', 'like', "%{$search}%");
+            }))
+            ->orderByDesc('arrival_date')
+            ->limit(200)
+            ->get(['id', 'booking_name', 'arrival_date'])
+            ->map(fn ($booking) => [
+                'value' => $booking->id,
+                'label' => "{$booking->id} - {$booking->booking_name} ({$booking->arrival_date})",
+            ])->all();
+    }
+
+    private function cancelledBookings(string $search): array
+    {
+        return DB::table('bookings')
+            ->whereNull('deleted_at')
+            ->where('status', 3)
             ->when($search !== '', fn ($query) => $query->where(function ($nested) use ($search) {
                 $nested->where('id', 'like', "%{$search}%")
                     ->orWhere('booking_name', 'like', "%{$search}%")
@@ -212,7 +232,10 @@ class ReportLookupController extends Controller
             $collectColumn('payments', 'created_by');
             $collectColumn('payments', 'username');
             $collectColumn('bookings', 'created_by');
+            $collectColumn('booking_rooms', 'created_by');
             $collectColumn('booking_rooms', 'updated_by');
+            $collectColumn('room_locks', 'username');
+            $collectColumn('noshow_logs', 'username');
         } catch (\Throwable) {
             // Keep lookup resilient when called against minimal test schemas.
         }

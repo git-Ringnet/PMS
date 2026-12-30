@@ -239,6 +239,12 @@ export const useNightAuditStore = defineStore('nightAudit', () => {
       } catch (_) {}
     }
 
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+      try {
+        window.dispatchEvent(new CustomEvent('pms:night-audit-completed', { detail: payload }))
+      } catch (_) {}
+    }
+
     uiStore.showToast('Đã chuyển sang ngày tiếp theo thành công!', 'success')
     await completeAndLogout()
   }

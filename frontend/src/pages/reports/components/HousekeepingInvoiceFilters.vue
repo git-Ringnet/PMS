@@ -68,12 +68,12 @@ const detailsId = controlId('show-details')
 const viewTypeName = controlId('view-type')
 
 const primaryViewTypes = [
-  { value: 'all', label: 'All' },
-  { value: 'post', label: 'Post' },
-  { value: 'free', label: 'Free' },
+  { value: 'all', label: 'Tất cả' },
+  { value: 'post', label: 'Hóa đơn bán' },
+  { value: 'free', label: 'Miễn phí' },
 ]
 const secondaryViewTypes = [
-  { value: 'correct', label: 'Correct' },
+  { value: 'correct', label: 'Hủy - Điều chỉnh' },
 ]
 const viewTypes = [...primaryViewTypes, ...secondaryViewTypes]
 
@@ -157,8 +157,8 @@ const submit = () => {
 }
 
 const orderTypes = [
-  { value: 'ASC', label: 'ASC' },
-  { value: 'DESC', label: 'DESC' },
+  { value: 'ASC', label: 'Tăng dần' },
+  { value: 'DESC', label: 'Giảm dần' },
 ]
 
 const availableSortOptions = computed(() => props.sortOptions.length

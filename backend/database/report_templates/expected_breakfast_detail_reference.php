@@ -34,8 +34,8 @@ return new class
 <table class="breakfast-detail-table">
   <colgroup><col style="width:8%"><col style="width:7%"><col style="width:10%"><col style="width:5%"><col style="width:5%"><col style="width:14%"><col style="width:6%"><col style="width:12%"><col style="width:10%"><col style="width:12%"><col style="width:11%"></colgroup>
   <thead><tr><th style="width:8%">Mã ĐK</th><th style="width:7%">Phòng</th><th style="width:10%">Công Ty</th><th style="width:5%">NL</th><th style="width:5%">TE</th><th style="width:14%">Tên Khách</th><th style="width:6%">Trẻ Em</th><th style="width:12%">Ngày Sinh</th><th style="width:10%">Quốc Gia</th><th style="width:12%">Ngày Đến / Đi</th><th style="width:11%">Trạng Thái</th></tr></thead>
-  <tbody class="pms-grouped-rows" data-source="rows" data-group-configured="1" data-group-by="DateGroup" data-subgroup-by="RoomType">
-    <tr class="pms-group-header" data-group-level="0" data-group-field="DateGroup"><td colspan="11" class="date-header-cell">Ngày: {{row.DateGroup}}</td></tr>
+  <tbody class="pms-grouped-rows" data-source="rows" data-group-configured="1" data-group-by="DateGroup" data-group-sort="SOURCE" data-subgroup-by="RoomType">
+    <tr class="pms-group-header" data-group-level="0" data-group-field="DateGroup" data-group-sort="SOURCE"><td colspan="11" class="date-header-cell">Ngày: {{row.DateGroup}}</td></tr>
     <tr class="pms-group-header" data-group-level="1" data-group-field="RoomType"><td colspan="11" class="room-type-cell">{{row.RoomType}}</td></tr>
     <tr class="pms-detail-row">
       <td>{{row.RegistrationDisplay}}</td>

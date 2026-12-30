@@ -110,7 +110,18 @@ final class ReceptionCashierShiftDataAdapter
             })
             ->whereNull('p.deleted_at');
 
-        $department = trim((string) ($parameters['p_department'] ?? ''));
+        $toCsv = static function (mixed $value): string {
+            if (is_array($value)) {
+                return implode(',', array_filter(array_map(
+                    static fn (mixed $item): string => trim((string) $item),
+                    $value
+                ), static fn (string $item): bool => $item !== ''));
+            }
+
+            return trim((string) ($value ?? ''));
+        };
+
+        $department = $toCsv($parameters['p_department'] ?? '');
         if ($department !== '') {
             $query->whereRaw(
                 "FIND_IN_SET(COALESCE(NULLIF(p.department_id, ''), ''), ?) > 0",
@@ -118,7 +129,7 @@ final class ReceptionCashierShiftDataAdapter
             );
         }
 
-        $user = trim((string) ($parameters['p_user'] ?? ''));
+        $user = $toCsv($parameters['p_user'] ?? '');
         if ($user !== '') {
             $query->whereRaw(
                 "FIND_IN_SET(COALESCE(NULLIF(p.created_by, ''), p.username), ?) > 0",
@@ -126,17 +137,17 @@ final class ReceptionCashierShiftDataAdapter
             );
         }
 
-        $shift = trim((string) ($parameters['p_shift'] ?? ''));
+        $shift = $toCsv($parameters['p_shift'] ?? '');
         if ($shift !== '') {
             $query->where('p.shift', $shift);
         }
 
-        $companyId = trim((string) ($parameters['p_company_id'] ?? ''));
+        $companyId = $toCsv($parameters['p_company_id'] ?? '');
         if ($companyId !== '' && ! in_array($companyId, ['-1', '0'], true)) {
             $query->whereRaw('COALESCE(p.company_id, b.company_id) = ?', [$companyId]);
         }
 
-        $paymentMethod = trim((string) ($parameters['p_payment_method'] ?? ''));
+        $paymentMethod = $toCsv($parameters['p_payment_method'] ?? '');
         if ($paymentMethod !== '') {
             $query->whereRaw(
                 "FIND_IN_SET(COALESCE(pm.code, p.payment_method_id), ?) > 0",

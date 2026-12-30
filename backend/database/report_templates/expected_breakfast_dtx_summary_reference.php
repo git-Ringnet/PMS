@@ -43,7 +43,7 @@ return new class
     <th>Trẻ Em MP</th><th>Trẻ Em Không AS</th><th>Giá Ăn Sáng</th>
     <th>Phụ Thu AS T.E</th><th>Tổng Tiền</th><th>Công ty</th>
   </tr></thead>
-  <tbody class="pms-grouped-rows" data-source="rows" data-group-by="DateGroup" data-subgroup-by="RoomType">
+  <tbody class="pms-grouped-rows" data-source="rows" data-group-by="DateGroup" data-group-sort="SOURCE" data-subgroup-by="RoomType">
     <tr class="pms-group-header"><td colspan="10" class="date-group"><span class="date-label">Ngày :</span> {{row.DateGroup}}</td></tr>
     <tr class="pms-subgroup-header"><td colspan="10" class="room-type-group">{{row.RoomType}}</td></tr>
     <tr class="pms-detail-row">

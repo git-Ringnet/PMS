@@ -985,7 +985,7 @@ const loadCheckoutBookings = async ({ register = null, assign = true, silent = f
       : appliedCheckoutFilter.value
     const params = {}
     if (activeFilter.register === 'old') {
-      // Đăng ký cũ gồm Master checkout, Booking còn hiệu lực có phòng checkout, Noshow và Hủy (status in 0, 1, 2, 3, 4).
+      // Đăng ký cũ gồm Master checkout, Booking còn hiệu lực có phòng checkout, booking Noshow và Hủy (status in 0, 1, 2, 3, 4).
       params.status = '0,1,2,3,4'
     } else {
       params.status = '0,1,4'
@@ -1030,14 +1030,14 @@ const loadCheckoutBookings = async ({ register = null, assign = true, silent = f
           const roomNo = r.room_number || r.room || (r.room && r.room.room_number) || ''
           const isVirtualRoom = Boolean(b.is_service_only || r.is_virtual || r.is_internal || r.room?.is_virtual || r.room?.is_internal || String(r.room_number || roomNo).startsWith('0'))
           const roomIsCheckedOut = isCheckedOutRecord(r)
-          const isNoshowRoom = Number(r.status) === 4
           // Phòng còn khách ở nhưng đã có khách checkout lẻ: Đăng ký cũ hiển thị riêng các khách đã checkout.
           const isPartialCheckoutView = activeFilter.register === 'old' && Number(r.status) === 1 && !roomIsCheckedOut
             && (r.guests || []).some(g => Number(g.status) === 2)
-          // Đăng ký cũ chỉ gồm phòng đã checkout / Noshow / Hủy (hoặc khách checkout lẻ).
+          // Đăng ký cũ chỉ gồm phòng đã checkout / Hủy (hoặc khách checkout lẻ). Phòng Noshow (status 4) không hiển thị,
+          // tiền charge noshow nằm ở Master của booking.
           // Phòng còn ở trạng thái Đăng ký (status 0) chưa checkout nên không hiển thị, dù đã có giao dịch.
           const includeRoom = activeFilter.register === 'old'
-            ? roomIsCheckedOut || isNoshowRoom || Number(r.status) === 3 || isPartialCheckoutView
+            ? roomIsCheckedOut || Number(r.status) === 3 || isPartialCheckoutView
             : activeFilter.register === 'virtual'
               ? isVirtualRoom && [0, 1].includes(Number(r.status)) && !roomIsCheckedOut
               : Number(r.status) === 1 && !roomIsCheckedOut

@@ -148,6 +148,14 @@ class DashboardOverviewService
         $day = $date->toDateString();
         $rooms = BookingRoom::query()
             ->stayOnly()
+            ->whereExists(function ($q) {
+                $q->select(DB::raw(1))
+                    ->from('bookings as b_bf')
+                    ->leftJoin('registration_statuses as rs_bf', 'rs_bf.booking_status_id', '=', 'b_bf.registration_status_id')
+                    ->whereColumn('b_bf.id', 'booking_rooms.booking_id')
+                    ->whereNull('b_bf.deleted_at')
+                    ->whereRaw('COALESCE(rs_bf.is_availability, 1) = 1');
+            })
             ->whereIn('status', [
                 BookingRoom::STATUS_BOOKED,
                 BookingRoom::STATUS_CHECKED_IN,
@@ -449,7 +457,7 @@ JOIN booking_rooms AS br
     ON DATE(br.arrival_date) <= days.night_date
    AND days.night_date < DATE(CASE WHEN br.status IN (2, 100) AND br.CheckoutDate IS NOT NULL THEN br.CheckoutDate ELSE br.departure_date END)
 JOIN bookings AS b ON b.id = br.booking_id AND b.deleted_at IS NULL AND COALESCE(b.is_service_only, 0) = 0
-JOIN registration_statuses AS rs ON rs.id = b.registration_status_id AND rs.is_availability = 1
+JOIN registration_statuses AS rs ON rs.booking_status_id = b.registration_status_id AND rs.is_availability = 1
 LEFT JOIN rooms AS r ON r.room_number = br.room_number
 LEFT JOIN booking_room_guests AS brg ON brg.id = (
     SELECT x.id FROM booking_room_guests AS x

@@ -56,7 +56,7 @@ return new class
       <th>Ghi Chú</th>
     </tr>
   </thead>
-  <tbody class="pms-grouped-rows" data-source="rows" data-group-by="DateGroup" data-subgroup-by="RoomType">
+  <tbody class="pms-grouped-rows" data-source="rows" data-group-by="DateGroup" data-group-sort="SOURCE" data-subgroup-by="RoomType">
     <tr class="pms-group-header">
       <td colspan="9" class="date-group"><span class="date-label">Ngày :</span> {{row.DateGroup}}</td>
     </tr>

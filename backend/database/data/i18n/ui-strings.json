@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-22T01:56:21.505Z",
- "count": 6568,
+ "generated_at": "2026-12-28T05:22:33.644Z",
+ "count": 6585,
  "items": [
   {
    "source": "- Bảo mật nâng cao",
@@ -6727,6 +6727,16 @@
    ]
   },
   {
+   "source": "bỏ qua tín hiệu của lần sang ngày trước khi đăng nhập",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › night-audit-session.test",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Bỏ sản phẩm khỏi phiếu",
    "is_pattern": false,
    "locations": [
@@ -9763,6 +9773,16 @@
    ]
   },
   {
+   "source": "chỉ nhận tín hiệu của đúng chi nhánh",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › night-audit-session.test",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Chỉ tách lại chi tiết dịch vụ của bill chưa xuất VAT. Ngày được chọn không vượt quá ngày hệ thống.",
    "is_pattern": false,
    "locations": [
@@ -9804,6 +9824,10 @@
     },
     {
      "area": "Báo cáo quản lý › ReportsPage",
+     "route": "/reports"
+    },
+    {
+     "area": "Báo cáo quản lý › ReportsPageWorkspace.test",
      "route": "/reports"
     },
     {
@@ -21201,6 +21225,16 @@
    ]
   },
   {
+   "source": "Đang tải mẫu in đã chọn...",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Đặt phòng › BookingPrintPreviewModal",
+     "route": "/reservation"
+    }
+   ]
+  },
+  {
    "source": "Đang tải số liệu thống kê…",
    "is_pattern": false,
    "locations": [
@@ -21818,6 +21852,16 @@
    "locations": [
     {
      "area": "Dùng chung › AuthPasswordModal",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "đăng nhập lại hoặc đổi chi nhánh thì lấy mốc mới, không đăng xuất nhầm",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › night-audit-session.test",
      "route": "/frontdesk"
     }
    ]
@@ -27927,10 +27971,6 @@
     {
      "area": "F&B › SelectPromotionItemsModal",
      "route": "/fnb"
-    },
-    {
-     "area": "Báo cáo quản lý › ReportsPage",
-     "route": "/reports"
     }
    ]
   },
@@ -27945,6 +27985,16 @@
     {
      "area": "Cấu hình › SystemDefinition",
      "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Hình ảnh (PNG)",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › ReportsPage",
+     "route": "/reports"
     }
    ]
   },
@@ -29431,10 +29481,6 @@
     {
      "area": "Buồng phòng › SearchInvoiceTab",
      "route": "/housekeeping"
-    },
-    {
-     "area": "Báo cáo quản lý › ReportsPage",
-     "route": "/reports"
     },
     {
      "area": "Đặt phòng › DepositModal",
@@ -32441,6 +32487,16 @@
    ]
   },
   {
+   "source": "không có ngày hoặc ngày lùi lại thì không đăng xuất",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › night-audit-session.test",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Không có ngày nào phù hợp để áp dụng.",
    "is_pattern": false,
    "locations": [
@@ -33323,6 +33379,16 @@
     {
      "area": "Lễ tân › GeneralSearchPage",
      "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Không tải được nội dung mẫu in đã chọn.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Đặt phòng › BookingPrintPreviewModal",
+     "route": "/reservation"
     }
    ]
   },
@@ -34973,6 +35039,26 @@
     {
      "area": "Cấu hình hệ thống › OrgStructureTab",
      "route": "/system"
+    }
+   ]
+  },
+  {
+   "source": "Không thể tải mẫu in đã chọn.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Đặt phòng › BookingPrintPreviewModal",
+     "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Không thể tải mẫu in đã chọn. Vui lòng thử lại.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Đặt phòng › BookingPrintPreviewModal",
+     "route": "/reservation"
     }
    ]
   },
@@ -42205,6 +42291,16 @@
    ]
   },
   {
+   "source": "máy bấm sang ngày đăng xuất như cũ",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › night-audit-store.test",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Máy in",
    "is_pattern": false,
    "locations": [
@@ -42243,6 +42339,26 @@
     {
      "area": "F&B › PrinterTab",
      "route": "/fnb"
+    }
+   ]
+  },
+  {
+   "source": "máy lỡ tín hiệu tự đăng xuất, đăng nhập lại cùng tab vẫn tự kiểm tra được lần sau",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › night-audit-store.test",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "máy lỡ tín hiệu: ngày server mới hơn lúc đăng nhập thì phải đăng xuất, tải lại trang vẫn nhớ",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › night-audit-session.test",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -42486,6 +42602,16 @@
    "locations": [
     {
      "area": "Khung giao diện › MainLayout",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "mất mạng hoặc chưa đăng nhập thì không đăng xuất nhầm",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › night-audit-store.test",
      "route": "/frontdesk"
     }
    ]
@@ -45811,6 +45937,10 @@
     {
      "area": "F&B › CustomerInfoModal",
      "route": "/fnb"
+    },
+    {
+     "area": "Báo cáo quản lý › DashboardOverview",
+     "route": "/reports"
     },
     {
      "area": "Đặt phòng › CreateRegistrationPage",
@@ -52977,6 +53107,16 @@
    ]
   },
   {
+   "source": "sang ngày ở chi nhánh khác không ảnh hưởng, đúng chi nhánh thì đăng xuất",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › night-audit-store.test",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Sang ngày thành công! Vui lòng đăng nhập lại.",
    "is_pattern": false,
    "locations": [
@@ -60039,6 +60179,16 @@
    ]
   },
   {
+   "source": "thấy tiến trình nhưng lỡ tín hiệu kết thúc thì không bị kẹt",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › night-audit-store.test",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Thẻ",
    "is_pattern": false,
    "locations": [
@@ -60147,8 +60297,8 @@
    ]
   },
   {
-   "source": "Theo mẫu đã chọn: {0}",
-   "is_pattern": true,
+   "source": "Theo mẫu đã chọn",
+   "is_pattern": false,
    "locations": [
     {
      "area": "Đặt phòng › BookingPrintPreviewModal",
@@ -63687,6 +63837,10 @@
    "is_pattern": false,
    "locations": [
     {
+     "area": "Đặt phòng › BookingPrintPreviewModal",
+     "route": "/reservation"
+    },
+    {
      "area": "Đặt phòng › RoomMapPage",
      "route": "/reservation"
     }
@@ -65565,6 +65719,16 @@
    ]
   },
   {
+   "source": "tín hiệu của lần sang ngày trước khi đăng nhập",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › night-audit-store.test",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Tỉnh / Thành phố",
    "is_pattern": false,
    "locations": [
@@ -66564,6 +66728,10 @@
     },
     {
      "area": "Báo cáo quản lý › ReportsPage",
+     "route": "/reports"
+    },
+    {
+     "area": "Báo cáo quản lý › ReportsPageWorkspace.test",
      "route": "/reports"
     }
    ]
@@ -73359,6 +73527,16 @@
    ]
   },
   {
+   "source": "Xem trước mẫu in",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Đặt phòng › BookingPrintPreviewModal",
+     "route": "/reservation"
+    }
+   ]
+  },
+  {
    "source": "Xem trước menu bằng",
    "is_pattern": false,
    "locations": [
@@ -76104,6 +76282,10 @@
    "source": "Xuất file",
    "is_pattern": false,
    "locations": [
+    {
+     "area": "Báo cáo quản lý › ReportsPage",
+     "route": "/reports"
+    },
     {
      "area": "Trang khác › RoomManagementPage",
      "route": "/"
