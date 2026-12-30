@@ -57,7 +57,8 @@ final class CompanyOccupancyDataAdapter
         }
 
         $summaryOccupancy = round(($totalRoomNight * 100.0) / $totalRoomAvailable, 2);
-        $summaryActualAdr = $totalRoomNight > 0 ? round($totalByDate / $totalRoomNight, 0) : 0;
+        $nonHuNights = $totalRoomNight - $totalHu;
+        $summaryActualAdr = $nonHuNights > 0 ? round($totalByDate / $nonHuNights, 0) : 0;
         $paidNights = $totalRoomNight - $totalFoc - $totalHu;
         $summaryRackAdr = $paidNights > 0 ? round($originalTotal / $paidNights, 0) : 0;
         $summaryAverageRevenue = ($totalRoomNight - $totalHu) > 0
