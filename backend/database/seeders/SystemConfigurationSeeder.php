@@ -58,7 +58,7 @@ class SystemConfigurationSeeder extends Seeder
                 'qr_code_url' => 'assets/hotel-qr.png',
                 'allow_over_room_type' => false,
                 'booking_hidden_bk_info' => json_encode(['PaymentMethod']),
-                'booking_bf_child_set_service_id' => 'BF_CHILD',
+                'booking_bf_child_set_service_id' => 'BD',
                 'booking_auto_extra_charge_bf_child' => false,
                 'check_module_before_delete' => true,
             ]
