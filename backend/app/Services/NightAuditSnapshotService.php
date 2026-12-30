@@ -869,10 +869,14 @@ class NightAuditSnapshotService
             ['RM', 'EB']
         ));
         $avgIncludesOther = $this->reportBooleanConfig($config->get('averageroomrateincludedothersroomrevenue'), true);
+        $includeDayUseInRoomRev = $this->reportBooleanConfig($config->get('includedayuseinroomrevenue'), true);
 
-        $rmBills = (float) $this->filteredAuditBillsQuery($dateStr, false)
-            ->where('sb.ServiceId', 'RM')
-            ->sum('sb.Amount');
+        $rmBillsQuery = $this->filteredAuditBillsQuery($dateStr, false)
+            ->where('sb.ServiceId', 'RM');
+        if (! $includeDayUseInRoomRev) {
+            $rmBillsQuery->whereRaw('COALESCE(br.is_day_use, 0) = 0');
+        }
+        $rmBills = (float) $rmBillsQuery->sum('sb.Amount');
 
         $ebBills = (float) $this->filteredAuditBillsQuery($dateStr, false)
             ->where('sb.ServiceId', 'EB')

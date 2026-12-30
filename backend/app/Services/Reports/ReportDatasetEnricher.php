@@ -412,9 +412,9 @@ class ReportDatasetEnricher
         try {
             if (Schema::hasTable('hotel_configs')) {
                 $val = DB::table('hotel_configs')
-                    ->where('name', 'AverageRoomRateIncludedOthersRoomRevenue')
+                    ->whereRaw('LOWER(name) = ?', ['averageroomrateincludedothersroomrevenue'])
                     ->value('value');
-                $arrIncludesOther = str_starts_with(trim((string) $val), '1');
+                $arrIncludesOther = in_array(strtolower(trim((string) $val)), ['1', 'true', 'yes'], true);
             }
         } catch (Throwable) {
             $arrIncludesOther = false;
