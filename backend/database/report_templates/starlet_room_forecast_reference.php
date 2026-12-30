@@ -95,7 +95,7 @@ return new class
       <td class="num" data-pms-value-type="number">{{row.NoShowRooms|number}}</td>
       <td class="num" data-pms-value-type="number">{{row.CancelledRooms|number}}</td>
       <td class="num" data-pms-value-type="number">{{row.TotalPax|number}}</td>
-      <td class="num" data-pms-value-type="number">{{row.RMRev|number}}</td>
+      <td class="num" data-pms-value-type="number">{{row.RoomRev|number}}</td>
       <td class="num" data-pms-value-type="number">{{row.AvgRate|number}}</td>
       <td class="num" data-pms-value-type="number">{{row.RevPAR|number}}</td>
     </tr>
@@ -122,7 +122,7 @@ return new class
       <td class="num" data-pms-value-type="number">{{aggregate.rows.sum.NoShowRooms|number}}</td>
       <td class="num" data-pms-value-type="number">{{aggregate.rows.sum.CancelledRooms|number}}</td>
       <td class="num" data-pms-value-type="number">{{aggregate.rows.sum.TotalPax|number}}</td>
-      <td class="num" data-pms-value-type="number">{{aggregate.rows.sum.RMRev|number}}</td>
+      <td class="num" data-pms-value-type="number">{{aggregate.rows.sum.RoomRev|number}}</td>
       <td class="center" data-pms-value-type="string">—</td>
       <td class="center" data-pms-value-type="string">—</td>
     </tr>
@@ -164,7 +164,7 @@ HTML;
                     ['header' => 'No-Show', 'value' => 'row.NoShowRooms', 'width' => '3.5%', 'align' => 'right', 'format' => 'number'],
                     ['header' => 'Hủy', 'value' => 'row.CancelledRooms', 'width' => '3.5%', 'align' => 'right', 'format' => 'number'],
                     ['header' => 'Khách', 'value' => 'row.TotalPax', 'width' => '3.5%', 'align' => 'right', 'format' => 'number'],
-                    ['header' => 'Doanh Thu Phòng', 'value' => 'row.RMRev', 'width' => '8.5%', 'align' => 'right', 'format' => 'number'],
+                    ['header' => 'Doanh Thu Phòng', 'value' => 'row.RoomRev', 'width' => '8.5%', 'align' => 'right', 'format' => 'number'],
                     ['header' => 'Giá BQ (ARR)', 'value' => 'row.AvgRate', 'width' => '7.5%', 'align' => 'right', 'format' => 'number'],
                     ['header' => 'RevPAR', 'value' => 'row.RevPAR', 'width' => '7%', 'align' => 'right', 'format' => 'number'],
                 ],
@@ -191,7 +191,7 @@ HTML;
                         ['type' => 'binding', 'binding' => 'aggregate.rows.sum.NoShowRooms', 'format' => 'number'],
                         ['type' => 'binding', 'binding' => 'aggregate.rows.sum.CancelledRooms', 'format' => 'number'],
                         ['type' => 'binding', 'binding' => 'aggregate.rows.sum.TotalPax', 'format' => 'number'],
-                        ['type' => 'binding', 'binding' => 'aggregate.rows.sum.RMRev', 'format' => 'number'],
+                        ['type' => 'binding', 'binding' => 'aggregate.rows.sum.RoomRev', 'format' => 'number'],
                         ['type' => 'text', 'content' => '—', 'align' => 'center'],
                         ['type' => 'text', 'content' => '—', 'align' => 'center'],
                     ],
