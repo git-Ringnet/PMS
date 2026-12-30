@@ -624,7 +624,7 @@ class DatabaseBackupController extends Controller
         $password = $dbConfig['password'] ?? env('DB_PASSWORD', '');
 
         $cmd = sprintf(
-            '"%s" -h %s -P %s -u %s --default-character-set=utf8mb4 --max_allowed_packet=512M',
+            '"%s" -h %s -P %s -u %s --default-character-set=utf8mb4 --max_allowed_packet=512M --comments',
             $mysqlBin,
             escapeshellarg($host),
             escapeshellarg((string)$port),
@@ -695,7 +695,10 @@ class DatabaseBackupController extends Controller
 
         while (($line = fgets($in)) !== false) {
             $trimmed = trim($line);
-            if ($trimmed === '' || str_starts_with($trimmed, '--') || str_starts_with($trimmed, '#')) {
+            $isComment = str_starts_with($trimmed, '--') || str_starts_with($trimmed, '#');
+
+            // Ghi chú / dòng trống giữa các câu lệnh thì bỏ; nằm trong thân thủ tục thì phải giữ nguyên
+            if ($buffer === '' && ($trimmed === '' || $isComment)) {
                 continue;
             }
 
@@ -706,6 +709,11 @@ class DatabaseBackupController extends Controller
             }
 
             $buffer .= $line;
+
+            // Dòng ghi chú không bao giờ kết thúc câu lệnh, kể cả khi có chứa dấu phân cách
+            if ($isComment) {
+                continue;
+            }
 
             // Kiểm tra kết thúc câu lệnh bằng DELIMITER hiện hành
             $checkBuffer = rtrim($buffer);
