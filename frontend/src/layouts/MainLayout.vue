@@ -1048,9 +1048,19 @@ async function handleSubMenuClick(item) {
   }
 }
 
-function handleDropdownClick(sub) {
+const activeHoverDropdownIndex = ref(null)
+const suppressedDropdownIndex = ref(null)
+
+function handleDropdownClick(sub, menuIndex = null) {
   if (sub.route === '#') {
     return
+  }
+  if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+    document.activeElement.blur()
+  }
+  const targetIndex = menuIndex !== null ? menuIndex : activeHoverDropdownIndex.value
+  if (targetIndex !== null) {
+    suppressedDropdownIndex.value = targetIndex
   }
   if (sub.route) {
     router.push(sub.route)
@@ -1167,6 +1177,8 @@ function handleHeaderBookingSelected(booking) {
           v-for="(item, index) in menuItems"
           :key="item.key || item.route"
           class="relative group py-1 shrink-0"
+          @mouseenter="activeHoverDropdownIndex = index"
+          @mouseleave="suppressedDropdownIndex === index && (suppressedDropdownIndex = null)"
         >
           <button
             @click="navigateTo(item.route)"
@@ -1182,8 +1194,8 @@ function handleHeaderBookingSelected(booking) {
           <!-- Dropdown Menu -->
           <div
             v-if="item.dropdown"
-            class="absolute mt-1 min-w-[175px] w-max bg-white border border-slate-200/90 rounded-lg shadow-xl p-1 z-[100] opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-150 transform translate-y-1 group-hover:translate-y-0 text-slate-800 before:absolute before:-top-2.5 before:left-0 before:right-0 before:h-2.5 before:content-['']"
-            :class="[index === 0 ? 'left-0' : 'left-1/2 -translate-x-1/2', item.reportSlot ? '' : 'max-w-[240px]']"
+            class="absolute mt-1 min-w-[175px] w-max bg-white border border-slate-200/90 rounded-lg shadow-xl p-1 z-[100] opacity-0 invisible transition-all duration-150 transform translate-y-1 text-slate-800 before:absolute before:-top-2.5 before:left-0 before:right-0 before:h-2.5 before:content-['']"
+            :class="[index === 0 ? 'left-0' : 'left-1/2 -translate-x-1/2', item.reportSlot ? '' : 'max-w-[240px]', suppressedDropdownIndex === index ? '!hidden !opacity-0 !invisible pointer-events-none' : 'group-hover:opacity-100 group-hover:visible group-hover:translate-y-0']"
           >
             <!-- Tip decoration arrow -->
             <div 
@@ -1194,7 +1206,7 @@ function handleHeaderBookingSelected(booking) {
             <ReportHeaderMenuTree
               v-if="item.reportSlot"
               :items="item.dropdown"
-              @select="handleDropdownClick"
+              @select="(sub) => handleDropdownClick(sub, index)"
               @context="(event, report) => openMenuNewTab(event, 'dropdown', report)"
             />
             <template v-else>
