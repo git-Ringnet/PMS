@@ -60,7 +60,8 @@ test('không đổi khi vượt biên', () => {
 
 test('trình thiết kế có nút chuyển cột trái/phải ở tiêu đề cột và bảng thuộc tính', () => {
   assert.match(editorSource, /import \{ appendTableColumn, moveTableColumn \} from '@\/utils\/report-table-columns'/)
-  assert.equal((editorSource.match(/shiftTableColumn\(b, colIdx, -1\)/g) || []).length, 3)
+  assert.equal((editorSource.match(/directEdit\.startColumnMove\(\$event, b, colIdx\)/g) || []).length, 3)
+  assert.match(editorSource, /label: 'Chuyển cột sang trái'[^\n]*shiftTableColumn\(block, index, -1\)/)
   assert.match(editorSource, /shiftTableColumn\(selectedBlock, cIdx, 1\)/)
 })
 

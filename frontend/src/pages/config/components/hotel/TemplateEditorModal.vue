@@ -17,6 +17,32 @@ import {
   pushDesignerSnapshot,
 } from '@/utils/report-designer-history'
 import { appendTableColumn, moveTableColumn } from '@/utils/report-table-columns'
+import {
+  columnIndexAt,
+  dropIndexAt,
+  equalizeColumns,
+  fitColumns,
+  insertStaticColumn,
+  insertStaticRow,
+  insertTableColumn,
+  nextShownColumn,
+  removeStaticColumn,
+  removeStaticRow,
+} from '@/utils/report-designer-direct-edit'
+import { useReportDirectEdit } from '@/composables/useReportDirectEdit'
+import DesignerBlockHandles from './DesignerBlockHandles.vue'
+import DesignerContextMenu from './DesignerContextMenu.vue'
+import DesignerPageRulers from './DesignerPageRulers.vue'
+import DesignerFreeBlock from './DesignerFreeBlock.vue'
+import DesignerSourceBlock from './DesignerSourceBlock.vue'
+import DesignerSourcePanel from './DesignerSourcePanel.vue'
+import { useSourceEditor } from '@/composables/useSourceEditor'
+import { sourceDataNames, sourceKind, sourceSummary, splitSource } from '@/utils/report-designer-source'
+import { clampFrame, compileFreeBlock, findFreeSpot, freeHeight, freeItems, hitsOther } from '@/utils/report-designer-free-layout'
+import { findLostLines, looksDifferent, withoutEmptyValues } from '@/utils/report-designer-save-check'
+import ReportViewer from '@/pages/reports/components/ReportViewer.vue'
+import { useDesignerSampleData } from '@/composables/useDesignerSampleData'
+import { PRINT_VIEW_BASE_CSS, PX_PER_MM, clampMargin, printCellBase, tokensIn } from '@/utils/report-designer-page'
 import { 
   X, Save, Play, RefreshCw, FileText, Layers, History, Settings,
   Plus, Trash2, ArrowUp, ArrowDown, ChevronRight, Check, RotateCcw,
@@ -58,7 +84,7 @@ const quickFormatTarget = ref(null)
 const selectedStaticCellKeys = ref([])
 const staticStyleScope = ref('cell')
 const staticStyleClipboard = ref(null)
-const staticCellContextMenu = ref(null)
+const designerMenu = ref(null) // menu chuột phải của bảng: { x, y, items }
 
 const selectedDetailCellKeys = ref([])
 const selectedDetailCellTargets = ref([])
@@ -82,6 +108,39 @@ const onCellBlur = () => {
 const versions = ref([])
 const note = ref('')
 const showSaveModal = ref(false)
+// Bản đang dùng lúc mở mẫu. Không sửa gì thì lưu lại đúng bản này, không thay bằng bản trình thiết kế dựng lại.
+const opened = ref(null)
+const cloneJson = value => (value == null ? value : JSON.parse(JSON.stringify(value)))
+const designerSnapshot = () => JSON.stringify(withoutEmptyValues(blocks.value))
+const designChanged = () => !opened.value || template.value.content_html !== opened.value.compiledHtml
+const outputHtml = () => (designChanged() ? template.value.content_html : opened.value.html)
+const outputJson = () => {
+  if (opened.value && designerSnapshot() === opened.value.blocks) return opened.value.json
+  return sourceFrame.value ? { ...blocks.value, sourceFrame: sourceFrame.value } : blocks.value
+}
+const outputParameters = () => {
+  const parameters = template.value.parameter_defaults || {}
+  return opened.value && JSON.stringify(parameters) === opened.value.parameters ? opened.value.rawParameters : parameters
+}
+const openedLooksDifferent = ref(false)
+// Có giá trị khi mẫu đang mở ở chế độ khối gốc: phần HTML nằm ngoài các khối (khung ba vùng), giữ nguyên khi lưu.
+const sourceFrame = ref(null)
+watch(showSaveModal, async show => {
+  if (!show || !opened.value?.html || !designChanged()) return
+  const source = opened.value
+  source.different ??= looksDifferent(source.html, source.rebuiltHtml ?? source.compiledHtml, source.css, Math.round(freeContentWidthMm() * (96 / 25.4))).catch(() => true)
+  const different = await source.different
+  if (opened.value?.html === source.html) openedLooksDifferent.value = different
+})
+const saveDifferences = computed(() => {
+  if (!showSaveModal.value || !opened.value?.html || !template.value || !designChanged()) return null
+  const current = template.value.content_html || ''
+  const { lost, added, html } = opened.value
+  const stillLost = lost.length ? new Set(findLostLines(html, current)) : new Set()
+  const stillAdded = added.length ? new Set(findLostLines(current, html)) : new Set()
+  const result = { lost: lost.filter(line => stillLost.has(line)), added: added.filter(line => stillAdded.has(line)), look: openedLooksDifferent.value }
+  return result.lost.length || result.added.length || result.look ? result : null
+})
 
 // Preview state
 const previewHtml = ref('')
@@ -145,6 +204,54 @@ const pageDimensions = computed(() => {
 
 const pageMargin = (value) => value ?? 10
 
+// Tùy chọn khung nhìn, nhớ theo máy; không lưu vào mẫu.
+const VIEW_OPTIONS_KEY = 'pms_report_designer_view'
+const readViewOptions = () => {
+  try {
+    return JSON.parse(window.localStorage?.getItem(VIEW_OPTIONS_KEY) || '{}') || {}
+  } catch {
+    return {}
+  }
+}
+const viewOptions = ref({ rulers: true, print: false, sample: false, sourceSample: true, ...readViewOptions() })
+const toggleViewOption = (name) => {
+  viewOptions.value[name] = !viewOptions.value[name]
+  try {
+    window.localStorage?.setItem(VIEW_OPTIONS_KEY, JSON.stringify(viewOptions.value))
+  } catch {
+    // Trình duyệt chặn bộ nhớ cục bộ thì chỉ không nhớ lựa chọn.
+  }
+}
+// Khối gốc luôn xem ở dạng giống bản in vì đó là hình thật của báo cáo.
+const printView = computed(() => viewOptions.value.print || Boolean(sourceFrame.value))
+// Báo cáo đang dùng mở ra là thấy dữ liệu, giống bản đang xem; tắt đi thì nhớ riêng, không lẫn với mẫu tự thiết kế.
+const sampleOption = computed(() => (sourceFrame.value ? 'sourceSample' : 'sample'))
+const sampleView = computed(() => viewOptions.value[sampleOption.value])
+const pageCanvas = ref(null)
+const marginDraft = ref(null) // { side, value } trong lúc kéo lề trên thước
+const pageMargins = computed(() => Object.fromEntries(['top', 'bottom', 'left', 'right'].map(side => [
+  side,
+  marginDraft.value?.side === side ? marginDraft.value.value : Number(pageMargin(template.value?.[`margin_${side}`])) || 0
+])))
+
+const startMarginDrag = (event, side) => {
+  const horizontal = side === 'left' || side === 'right'
+  const opposite = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' }[side]
+  const paperMm = horizontal ? pageDimensions.value.widthMm : pageDimensions.value.heightMm
+  directEdit.startMarginDrag(event, {
+    axis: horizontal ? 'x' : 'y',
+    direction: side === 'left' || side === 'top' ? 1 : -1,
+    startMm: pageMargins.value[side],
+    pxPerMm: PX_PER_MM * canvasZoom.value,
+    clamp: value => clampMargin(value, paperMm, pageMargins.value[opposite]),
+    onChange: value => { marginDraft.value = value === null ? null : { side, value } },
+    onDrop: value => {
+      template.value[`margin_${side}`] = value
+      commitDesignerHistory()
+    }
+  })
+}
+
 const canvasFrameStyle = computed(() => ({
   width: `${pageDimensions.value.widthMm * canvasZoom.value}mm`,
   minHeight: `${pageDimensions.value.heightMm * canvasZoom.value}mm`
@@ -155,10 +262,10 @@ const canvasStyle = computed(() => ({
   minHeight: pageDimensions.value.height,
   transform: `scale(${canvasZoom.value})`,
   transformOrigin: 'top left',
-  paddingTop: `${pageMargin(template.value?.margin_top)}mm`,
-  paddingBottom: `${pageMargin(template.value?.margin_bottom)}mm`,
-  paddingLeft: `${pageMargin(template.value?.margin_left)}mm`,
-  paddingRight: `${pageMargin(template.value?.margin_right)}mm`
+  paddingTop: `${marginDraft.value?.side === 'top' ? marginDraft.value.value : pageMargin(template.value?.margin_top)}mm`,
+  paddingBottom: `${marginDraft.value?.side === 'bottom' ? marginDraft.value.value : pageMargin(template.value?.margin_bottom)}mm`,
+  paddingLeft: `${marginDraft.value?.side === 'left' ? marginDraft.value.value : pageMargin(template.value?.margin_left)}mm`,
+  paddingRight: `${marginDraft.value?.side === 'right' ? marginDraft.value.value : pageMargin(template.value?.margin_right)}mm`
 }))
 
 const fitCanvasToViewport = () => {
@@ -206,6 +313,7 @@ const blocks = ref({
 const designerState = () => ({
   schemaVersion: 2,
   blocks: blocks.value,
+  sourceFrame: sourceFrame.value,
   page: {
     size: template.value?.page_size || 'A4',
     orientation: template.value?.page_orientation || 'portrait',
@@ -260,6 +368,8 @@ const restoreDesignerSnapshot = snapshot => {
   hasPendingHistory.value = false
   restoringHistory.value = true
   const state = parseDesignerSnapshot(snapshot)
+  sourceFrame.value = state.sourceFrame || null
+  sourceEditor.clear()
   blocks.value = {
     header: (state.blocks?.header || []).map(normalizeBlock),
     detail: (state.blocks?.detail || []).map(normalizeBlock),
@@ -318,7 +428,7 @@ const getBlockScopeClass = (block) => {
 }
 
 const collectBlocks = (items) => items.flatMap((block) => {
-  const nestedBlocks = block.type === 'columns'
+  const nestedBlocks = ['columns', 'free'].includes(block.type)
     ? (block.columns || []).flatMap(column => collectBlocks(column.blocks || []))
     : []
 
@@ -331,11 +441,21 @@ const blockTypeLabel = type => ({
   table: 'Bảng chi tiết',
   'static-table': 'Bảng tĩnh',
   columns: 'Bố cục cột',
+  free: 'Khung tự do',
+  source: 'Khối gốc',
   divider: 'Đường kẻ',
   spacer: 'Khoảng trống',
   shape: 'Hình khối',
   'page-break': 'Ngắt trang',
 })[type] || type
+
+// Khối gốc gọi tên theo nội dung bên trong để dễ tìm trong danh sách.
+const blockName = block => {
+  if (block.type !== 'source') return blockTypeLabel(block.type)
+  const kind = sourceKind(block.html)
+  return { data: 'Bảng dữ liệu', table: 'Bảng', text: 'Đoạn chữ', image: 'Hình ảnh', line: 'Đường kẻ' }[kind]
+}
+const blockHint = block => (block.type === 'source' ? sourceSummary(block.html) : block.id)
 
 const explorerBlocks = band => {
   const flatten = (items, depth = 0) => items.flatMap(block => [
@@ -439,17 +559,23 @@ const standardHeaderBandCss = `
 }
 `
 
+// Khi in, phần đầu trang dùng cỡ 10.5px và đứng trước CSS của mẫu.
+const printHeaderBandCss = standardHeaderBandCss.replaceAll('9.5px', '10.5px')
+
 const scopedTemplateCss = computed(() => {
-  const css = template.value?.css || ''
+  // Ghi chú đứng trước `body {` làm bộ đổi tên selector bỏ sót cỡ chữ của mẫu; khung giống bản in phải nhận đủ.
+  const css = printView.value ? (template.value?.css || '').replace(/\/\*[\s\S]*?\*\//g, '') : (template.value?.css || '')
   const canvasReset = '.template-preview-canvas { max-width: none !important; }'
-  if (!css.trim()) return `${standardHeaderBandCss}\n${canvasReset}`
+  if (!css.trim()) return `${printView.value ? printHeaderBandCss : standardHeaderBandCss}\n${canvasReset}`
 
   const scopedCss = css.replace(/([^{}]+)\{/g, (match, selectorText) => {
     const selectors = selectorText.trim()
     if (!selectors || selectors.startsWith('@')) return match
 
     const scoped = selectors.split(',').map(selector => {
-      const value = selector.trim()
+      const value = printView.value
+        ? selector.trim().replace(/^(?:html|:root)(?:\s*>\s*|\s+)body\b/i, 'body').replace(/^(?:html|:root)$/i, 'body')
+        : selector.trim()
       if (!value) return value
       if (value === 'body') return '.template-preview-canvas'
       if (value.startsWith('body ')) return `.template-preview-canvas ${value.slice(5)}`
@@ -462,7 +588,9 @@ const scopedTemplateCss = computed(() => {
   // Legacy templates may set body max-width: 210mm for A4 portrait. The
   // canvas itself represents the saved paper metadata, so it must not be
   // constrained when the user changes to landscape or another paper size.
-  return `${scopedCss}\n${standardHeaderBandCss}\n${canvasReset}`
+  return printView.value
+    ? `${printHeaderBandCss}\n${scopedCss}\n${canvasReset}`
+    : `${scopedCss}\n${standardHeaderBandCss}\n${canvasReset}`
 })
 
 const defaultBlockStyle = {
@@ -545,9 +673,10 @@ const staticStyleTargets = () => {
 const staticStyleValue = (property) => {
   const target = quickFormatTarget.value
   if (!target?.cell) return ''
-  target.cell.style = normalizeStaticTextStyle(target.cell.style)
+  // Hàm này chạy lúc vẽ màn hình nên chỉ đọc, không ghi vào mẫu.
+  const cellStyle = normalizeStaticTextStyle(target.cell.style)
   const rowStyle = normalizeStaticTextStyle(target.row?.style)
-  return target.cell.style[property] || rowStyle[property] || target.block?.style?.[property] || ''
+  return cellStyle[property] || rowStyle[property] || target.block?.style?.[property] || ''
 }
 
 const applyStaticStyle = (property, value) => {
@@ -788,11 +917,14 @@ const splitStaticCell = () => {
 
 const openStaticCellContextMenu = (event, block, row, cell) => {
   event.preventDefault()
-  selectStaticCell(event, block, row, cell)
-  staticCellContextMenu.value = { x: event.clientX, y: event.clientY }
+  if (!isStaticCellSelected(block, row, cell)) selectStaticCell(event, block, row, cell)
+  openStaticTableMenu(event, block, row, cell)
 }
 
-const closeStaticCellContextMenu = () => { staticCellContextMenu.value = null }
+// Ô thật sự hiển thị của một hàng (bỏ ô đang bị ô gộp che).
+const visibleStaticCells = (block, rowIndex) => (block.rows[rowIndex]?.cells || [])
+  .map((cell, cIdx) => ({ cell, cIdx }))
+  .filter(({ cIdx }) => !isStaticCellCovered(block, rowIndex, cIdx))
 
 const captureTextSelection = () => {
   const selection = window.getSelection()
@@ -905,7 +1037,7 @@ const normalizeBlock = (block) => {
     }
   }
 
-  if (normalized.type === 'columns' && Array.isArray(normalized.columns)) {
+  if (['columns', 'free'].includes(normalized.type) && Array.isArray(normalized.columns)) {
     normalized.columns = normalized.columns.map(column => ({
       ...column,
       blocks: Array.isArray(column.blocks)
@@ -1604,6 +1736,52 @@ const stripHtml = (html) => {
 }
 
 // Fetch template data
+// Bản thiết kế không dựng ra đúng báo cáo đang dùng thì mở bằng khối gốc: hiện và sửa trên chính HTML đó.
+const openAsSource = html => {
+  const parts = splitSource(html)
+  if (!parts) return
+  const previous = { blocks: blocks.value, frame: sourceFrame.value }
+  const toBlocks = band => parts.blocks[band].map((source, i) => normalizeBlock({ id: `source_${band}_${i + 1}`, type: 'source', html: source, style: {} }))
+  blocks.value = { header: toBlocks('header'), detail: toBlocks('detail'), footer: toBlocks('footer') }
+  sourceFrame.value = parts.frame
+  compileHtml()
+  if (template.value.content_html === html) {
+    const band = ['header', 'detail', 'footer'].find(name => blocks.value[name].length)
+    selectedBand.value = band
+    selectedBlockId.value = blocks.value[band][0].id
+    return
+  }
+  blocks.value = previous.blocks
+  sourceFrame.value = previous.frame
+  compileHtml()
+}
+
+// Quay về bản thiết kế cũ của mẫu (có cấu hình nhóm, điều kiện từng cột). Lưu lúc này là dựng lại cả báo cáo nên hộp lưu sẽ cảnh báo.
+const useStoredDesign = () => {
+  if (!sourceFrame.value || !opened.value) return
+  const json = opened.value.json || {}
+  sourceEditor.clear()
+  sourceFrame.value = null
+  blocks.value = {
+    header: (json.header || []).map(normalizeBlock),
+    detail: (json.detail || []).map(normalizeBlock),
+    footer: (json.footer || []).map(normalizeBlock)
+  }
+  selectedBlockId.value = null
+  compileHtml()
+  const rebuiltHtml = template.value.content_html
+  opened.value = {
+    ...opened.value,
+    rebuiltHtml,
+    different: undefined,
+    lost: findLostLines(opened.value.html, rebuiltHtml),
+    added: findLostLines(rebuiltHtml, opened.value.html)
+  }
+  commitDesignerHistory()
+}
+const hasStoredDesign = computed(() => Boolean(sourceFrame.value) && !opened.value?.json?.sourceFrame
+  && ['header', 'detail', 'footer'].some(band => opened.value?.json?.[band]?.length))
+
 const loadTemplate = async () => {
   loading.value = true
   historyReady.value = false
@@ -1611,6 +1789,8 @@ const loadTemplate = async () => {
     const res = await http.get(`/templates/${props.templateId}`)
     if (res.data && res.data.data) {
       template.value = res.data.data
+      const rawJson = cloneJson(template.value.content_json)
+      const rawParameters = cloneJson(template.value.parameter_defaults)
       reportConditionConfigurationDirty.value = false
       // API may return NULL for templates without saved parameter defaults.
       // Keep the editor bindings writable while the data source is loading.
@@ -1618,6 +1798,8 @@ const loadTemplate = async () => {
       selectedPreviewReportCode.value = template.value.report_definitions?.[0]?.code || ''
       ensureReportConditionDefaults()
       
+      sourceFrame.value = rawJson?.sourceFrame || null
+      sourceEditor.clear()
       // Load blocks structure from JSON
       if (template.value.content_json) {
         const json = template.value.content_json
@@ -1647,7 +1829,23 @@ const loadTemplate = async () => {
 
       // Keep the runtime HTML synchronized with the loaded designer structure.
       // The designer is driven by content_json, while report preview/render uses content_html.
+      const html = template.value.content_html || ''
       compileHtml()
+      const rebuiltHtml = template.value.content_html
+      if (html && html !== rebuiltHtml) openAsSource(html)
+      const compiledHtml = template.value.content_html
+      openedLooksDifferent.value = false
+      opened.value = {
+        html,
+        compiledHtml,
+        json: rawJson,
+        blocks: designerSnapshot(),
+        rawParameters: rawParameters || {},
+        parameters: JSON.stringify(template.value.parameter_defaults),
+        css: template.value.css || '',
+        lost: html ? findLostLines(html, compiledHtml) : [],
+        added: html ? findLostLines(compiledHtml, html) : []
+      }
       resetDesignerHistory()
       await nextTick()
       fitCanvasToViewport()
@@ -1674,29 +1872,84 @@ const loadVersions = async () => {
   }
 }
 
+// Ngày viết tắt trong tham số, cùng cách hiểu với trang Báo cáo.
+const previewDate = value => {
+  const now = new Date()
+  const days = {
+    $today: [0, now.getDate()], current_date: [0, now.getDate()], $yesterday: [0, now.getDate() - 1], $month_start: [0, 1], $month_end: [1, 0]
+  }[value]
+  return days ? new Date(Date.UTC(now.getFullYear(), now.getMonth() + days[0], days[1])).toISOString().slice(0, 10) : value
+}
+// Store cần đủ mọi tham số. Mẫu chưa có giá trị nào thì lấy giá trị mẫu của nguồn dữ liệu, không có nữa thì để trống.
+// Chỉ dùng khi xem trước, không ghi vào mẫu.
+const previewParameters = () => {
+  const source = selectedDataSource.value
+  const missing = normalizeSchemaFields(source?.parameter_schema)
+    .map(parameter => [parameter.name, source.sample_parameters?.[parameter.name] ?? null])
+  return Object.fromEntries(Object.entries({ ...Object.fromEntries(missing), ...(template.value.parameter_defaults || {}) })
+    .map(([name, value]) => [name, previewDate(value)]))
+}
+
+const requestPreviewHtml = async (contentHtml) => {
+  const res = await http.post(`/templates/${props.templateId}/preview`, {
+    content_html: contentHtml,
+    css: template.value.css || '',
+    page_size: template.value.page_size || 'A4',
+    page_orientation: template.value.page_orientation || 'portrait',
+    margin_top: template.value.margin_top ?? 10,
+    margin_bottom: template.value.margin_bottom ?? 10,
+    margin_left: template.value.margin_left ?? 10,
+    margin_right: template.value.margin_right ?? 10,
+    parameters: previewParameters(),
+    report_definition_code: selectedReportDefinition.value?.code || ''
+  })
+  return res.data?.html || ''
+}
+
+const { sample, sampleLoading, sampled, extraSampleRows } = useDesignerSampleData({
+  enabled: () => sampleView.value && props.isOpen && activeTab.value === 'design' && !loading.value && Boolean(template.value),
+  blocks: () => [...blocks.value.header, ...blocks.value.detail, ...blocks.value.footer].flatMap(block => (block.type === 'source'
+    ? sourceDataNames(block.html).map(dataSource => ({ type: 'table', dataSource }))
+    : [block])),
+  contentHtml: () => template.value?.content_html || '',
+  watchKey: () => JSON.stringify([
+    props.templateId,
+    tokensIn(template.value?.content_html).sort(),
+    template.value?.parameter_defaults,
+    template.value?.report_data_source_id,
+    selectedPreviewReportCode.value
+  ]),
+  request: requestPreviewHtml,
+  onError: err => {
+    console.error('Lỗi lấy dữ liệu mẫu:', err)
+    uiStore.showToast('Không lấy được dữ liệu mẫu với tham số đang chọn', 'error')
+  }
+})
+const sampleHasNoRows = computed(() => Boolean(sample.value)
+  && Object.keys(sample.value.rows).length > 0
+  && Object.values(sample.value.rows).every(rows => !rows.length))
+
+// Logo lấy từ dữ liệu: dựng giống lúc in, kể cả cỡ ảnh đã kéo.
+const sampleImageHtml = block => {
+  if (!sample.value || !block.content) return ''
+  const html = sampled(`{{${block.content}}}`)
+  if (!html || html.startsWith('{{')) return ''
+  return block.imageHeight
+    ? `<style>.${getBlockScopeClass(block)} img { height: ${block.imageHeight}px !important; width: auto !important; max-width: 100% !important; max-height: none !important; object-fit: contain; }</style>${html}`
+    : html
+}
+
 // Render Preview — read current unsaved canvas blocks and styling live
 const loadPreview = async () => {
   if (!template.value) return
   loadingPreview.value = true
   compileHtml() // Ensure latest blocks layout is compiled to content_html
   try {
-    const res = await http.post(`/templates/${props.templateId}/preview`, {
-      content_html: template.value.content_html,
-      css: template.value.css || '',
-      page_size: template.value.page_size || 'A4',
-      page_orientation: template.value.page_orientation || 'portrait',
-      margin_top: template.value.margin_top ?? 10,
-      margin_bottom: template.value.margin_bottom ?? 10,
-      margin_left: template.value.margin_left ?? 10,
-      margin_right: template.value.margin_right ?? 10,
-      parameters: template.value.parameter_defaults || {},
-      report_definition_code: selectedReportDefinition.value?.code || ''
-    })
-    if (res.data && res.data.html) {
-      previewHtml.value = res.data.html
-    }
+    previewHtml.value = await requestPreviewHtml(outputHtml())
   } catch (err) {
     console.error('Lỗi tải preview mẫu:', err)
+    previewHtml.value = ''
+    uiStore.showToast('Không dựng được bản xem trước với tham số đang chọn', 'error')
   } finally {
     loadingPreview.value = false
   }
@@ -1746,11 +1999,177 @@ const pasteDesignerBlock = () => {
   if (!blockClipboard.value) return
   const copy = cloneDesignerBlock(blockClipboard.value, createDesignerId)
   const location = selectedBlockLocation.value
+  if (pasteIntoFreeBlock(copy, location)) return
   const target = location?.band === selectedBand.value ? location.container : blocks.value[selectedBand.value]
   const index = location?.band === selectedBand.value ? location.index + 1 : target.length
   target.splice(index, 0, copy)
   selectedBlockId.value = copy.id
   compileHtml()
+}
+
+// ---------- Khung tự do ----------
+const FREE_ITEM_TYPES = ['text', 'image', 'divider', 'shape']
+const selectedFreeParent = computed(() => (selectedBlockLocation.value?.parent?.type === 'free' ? selectedBlockLocation.value.parent : null))
+
+const freeRender = {
+  scopeClass: block => getBlockScopeClass(block),
+  style: block => getBlockStyle(block, true),
+  sampled: text => sampled(text),
+  imageHtml: (block, imageHeight) => sampleImageHtml({ ...block, imageHeight }),
+}
+
+const insertFreeItem = (block, item) => {
+  const others = freeItems(block).map(other => clampFrame(other.frame))
+  item.frame = findFreeSpot(item.frame, others)
+  block.columns[0].blocks.push(item)
+  block.height = freeHeight(block)
+  selectedBlockId.value = item.id
+  quickFormatTarget.value = null
+  commitDirectEdit()
+}
+
+const addFreeItem = (block, type, extra = {}) => {
+  const style = {
+    textAlign: 'left', fontSize: '12px', paddingTop: '0px', paddingBottom: '0px', paddingLeft: '0px', paddingRight: '0px',
+    color: '#1e293b', fontWeight: 'normal', whiteSpace: 'normal'
+  }
+  const item = {
+    text: { content: 'Nhấp đúp để sửa chữ', frame: { x: 0, y: 0, w: 35, h: 20 } },
+    image: { content: '', imageUrl: '', frame: { x: 0, y: 0, w: 20, h: 55 } },
+    divider: { content: '<hr style="border: 0; border-top: 1px solid #cbd5e1; margin: 0;">', frame: { x: 0, y: 0, w: 100, h: 6 } },
+    shape: { frame: { x: 0, y: 0, w: 30, h: 40 } },
+  }[type]
+  if (type === 'shape') Object.assign(style, { borderStyle: 'solid', borderWidth: '1px', borderColor: '#94a3b8' })
+  insertFreeItem(block, { id: createDesignerId(`free-${type}`), type, style: { ...defaultBlockStyle, ...style }, ...item, ...extra })
+}
+
+const pasteIntoFreeBlock = (copy, location) => {
+  const target = location?.block.type === 'free' && FREE_ITEM_TYPES.includes(copy.type) ? location.block : location?.parent?.type === 'free' ? location.parent : null
+  if (!target || !FREE_ITEM_TYPES.includes(copy.type)) {
+    if (location?.parent?.type !== 'free') return false
+    // Bảng, bố cục cột... không nằm trong khung tự do được: đặt ngay sau khung.
+    const list = blocks.value[location.band]
+    list.splice(list.indexOf(location.parent) + 1, 0, copy)
+    selectedBlockId.value = copy.id
+    compileHtml()
+    return true
+  }
+  copy.frame = clampFrame(copy.frame || { x: 0, y: 0, w: 35, h: copy.height || 20 })
+  insertFreeItem(target, copy)
+  return true
+}
+
+const dropFieldIntoFree = (event, block, field) => {
+  if (block.locked) return
+  const root = event.currentTarget.querySelector('[data-designer-free]').getBoundingClientRect()
+  const scale = canvasZoom.value || 1
+  const frame = clampFrame({ x: ((event.clientX - root.left) / root.width) * 100, y: (event.clientY - root.top) / scale, w: 30, h: 20 })
+  addFreeItem(block, 'text', { content: `{{${field}}}`, frame })
+}
+
+const selectFreeItem = (band, item) => {
+  selectedBand.value = band
+  selectedBlockId.value = item.id
+  quickFormatTarget.value = null
+}
+
+const pickFreeImage = item => {
+  selectedBlockId.value = item.id
+  const input = document.createElement('input')
+  input.type = 'file'
+  input.accept = 'image/*'
+  input.onchange = event => handleCanvasImageUpload(event, item)
+  input.click()
+}
+
+// Ô nhập vị trí (mm) ở bảng thuộc tính
+const freeContentWidthMm = () => pageDimensions.value.widthMm - pageMargins.value.left - pageMargins.value.right
+const freeFrameMm = computed(() => {
+  if (!selectedFreeParent.value) return null
+  const frame = clampFrame(selectedBlock.value.frame)
+  const width = freeContentWidthMm()
+  const mm = value => Math.round(value * 10) / 10
+  return { x: mm((frame.x / 100) * width), y: mm(frame.y / PX_PER_MM), w: mm((frame.w / 100) * width), h: mm(frame.h / PX_PER_MM) }
+})
+const updateFreeFrame = (frame) => {
+  const parent = selectedFreeParent.value
+  if (!parent || selectedBlock.value.locked || parent.locked) return false
+  const next = clampFrame(frame)
+  const others = freeItems(parent).filter(item => item.id !== selectedBlockId.value).map(item => clampFrame(item.frame))
+  if (hitsOther(next, others)) {
+    uiStore.showToast('Vị trí này đang đè lên phần khác', 'warning')
+    return false
+  }
+  selectedBlock.value.frame = next
+  parent.height = freeHeight(parent)
+  compileHtml()
+  return true
+}
+const setFreeFrameMm = (event, key) => {
+  const value = Number(event.target.value)
+  const frame = clampFrame(selectedBlock.value.frame)
+  if (Number.isFinite(value) && event.target.value !== '') {
+    frame[key] = key === 'x' || key === 'w' ? (value / freeContentWidthMm()) * 100 : value * PX_PER_MM
+    updateFreeFrame(frame)
+  }
+  event.target.value = freeFrameMm.value[key]
+}
+const nudgeFreeItem = (key, large) => {
+  const frame = clampFrame(selectedBlock.value.frame)
+  const step = large ? 10 : 1
+  if (key === 'arrowleft') frame.x -= step * 0.2
+  if (key === 'arrowright') frame.x += step * 0.2
+  if (key === 'arrowup') frame.y -= step
+  if (key === 'arrowdown') frame.y += step
+  updateFreeFrame(frame)
+}
+
+/** Đổi khối bố cục cột sang khung tự do, giữ nguyên chỗ từng phần đang đứng trên bản in. */
+const canConvertToFree = block => block?.type === 'columns' && !block.locked
+  && blocks.value[selectedBand.value]?.includes(block) && selectedBand.value !== 'detail'
+  && block.columns.every(column => (column.blocks || []).every(item => [...FREE_ITEM_TYPES, 'spacer'].includes(item.type)))
+
+const convertToFree = async (block) => {
+  if (!canConvertToFree(block)) return
+  // Đo ở khung giống bản in để vị trí trùng với bản in.
+  const wasPrint = viewOptions.value.print
+  viewOptions.value.print = true
+  await nextTick()
+  const card = [...(pageCanvas.value?.querySelectorAll('[data-designer-columns]') || [])].find(element => element.dataset.designerColumnsId === String(block.id))
+  const root = card?.getBoundingClientRect()
+  const scale = canvasZoom.value || 1
+  const padding = card ? getComputedStyle(card) : null
+  const measured = []
+  if (root) {
+    const left = root.left + parseFloat(padding.paddingLeft) * scale
+    const top = root.top + parseFloat(padding.paddingTop) * scale
+    const width = root.width - (parseFloat(padding.paddingLeft) + parseFloat(padding.paddingRight)) * scale
+    card.querySelectorAll('[data-designer-block]').forEach(element => {
+      const rect = element.getBoundingClientRect()
+      measured.push({
+        id: element.dataset.designerSub,
+        frame: { x: ((rect.left - left) / width) * 100, y: (rect.top - top) / scale, w: (rect.width / width) * 100, h: rect.height / scale }
+      })
+    })
+  }
+  const height = root ? (root.height / scale) - parseFloat(padding.paddingTop) - parseFloat(padding.paddingBottom) : 0
+  viewOptions.value.print = wasPrint
+  const items = block.columns.flatMap(column => column.blocks || []).filter(item => item.type !== 'spacer')
+  if (!root || items.some(item => !measured.some(entry => entry.id === String(item.id)))) return
+  const placed = []
+  items.forEach(item => {
+    const frame = findFreeSpot(measured.find(entry => entry.id === String(item.id)).frame, placed)
+    placed.push(frame)
+    item.frame = frame
+  })
+  block.type = 'free'
+  // Kiểu flex của bố cục cột làm khung co lại, vị trí theo % sẽ sai.
+  const { display, justifyContent, alignItems, flexDirection, flexWrap, gap, ...style } = block.style || {}
+  block.style = style
+  block.height = Math.max(20, Math.round(height))
+  block.columns = [{ width: '100%', blocks: items }]
+  block.height = freeHeight(block)
+  commitDirectEdit()
 }
 
 const duplicateSelectedBlock = () => {
@@ -2006,6 +2425,11 @@ const addBlock = (type) => {
     newBlock.customRows = []
     newBlock.style.marginTop = '10px'
     newBlock.style.marginBottom = '10px'
+  } else if (type === 'free') {
+    newBlock.height = 80
+    newBlock.style.paddingTop = '0px'
+    newBlock.style.paddingBottom = '0px'
+    newBlock.columns = [{ width: '100%', blocks: [] }]
   } else if (type === 'columns') {
     newBlock.columns = [
       {
@@ -2123,14 +2547,28 @@ const onCanvasBlockDrop = (event, band, index, block) => {
   }
 
   event.preventDefault()
+  if (block.type === 'free') {
+    dropFieldIntoFree(event, block, field)
+    return
+  }
+  if (block.type === 'source') {
+    selectedBand.value = band
+    selectedBlockId.value = block.id
+    sourceEditor.dropField(block, event, field)
+    return
+  }
   if (block.type === 'text') {
     block.content = `${block.content || ''} {{${field}}}`.trim()
     selectedBlockId.value = block.id
   } else if (block.type === 'table' && field.startsWith('row.')) {
+    if (block.locked) return
+    const root = event.currentTarget.querySelector('[data-designer-columns]')
+    const rects = root ? directEdit.columnHeads(root).map(element => element.getBoundingClientRect()) : []
     block.isNew = false
     block.dataSource = 'rows'
     block.columns = block.columns || []
-    block.columns.push({ header: field.substring(4), value: field, width: 'auto', align: 'left' })
+    insertTableColumnAt(block, rects.length ? dropIndexAt(rects, event.clientX) : block.columns.length, { header: field.substring(4), value: field })
+    return
   } else {
     addFieldBlock(band, field, index + 1)
     return
@@ -2155,6 +2593,13 @@ const addFieldBlock = (band, field, index = blocks.value[band].length) => {
 }
 
 // Remove block
+// Thùng rác trên khối gốc xóa đúng phần đang chọn (cột, hàng, chữ); chưa chọn phần nào mới xóa cả khối.
+const deleteTitle = block => ({ column: 'Xóa cột', row: 'Xóa hàng', text: 'Xóa chữ trong ô', part: 'Xóa phần này' }[block.type === 'source' ? sourceEditor.deleteKind(block) : ''] || 'Xóa cả khối')
+const deleteFromBar = (band, block) => {
+  if (block.type === 'source' && sourceEditor.deleteKind(block) !== 'block') sourceEditor.deletePart(block)
+  else deleteBlock(band, block.id)
+}
+
 const deleteBlock = (band, id) => {
   const target = blocks.value[band].find(b => b.id === id)
   if (target?.locked) return
@@ -2231,7 +2676,15 @@ const assignVariableToSelectedTableCell = (value) => {
   return true
 }
 
+// Trường của Store cho khối gốc; tiền và số lẻ mặc định hiện dạng số.
+const sourceRowFieldOptions = computed(() => normalizeSchemaFields(selectedDataSource.value?.field_schema)
+  .map(field => ({ name: field.name, format: ['number', 'decimal'].includes(field.type) ? 'number' : '' })))
+
 const insertVariable = (value) => {
+  if (selectedBlock.value?.type === 'source') {
+    sourceEditor.insertField(value, sourceRowFieldOptions.value.find(field => `row.${field.name}` === value)?.format)
+    return
+  }
   if (assignVariableToSelectedTableCell(value)) return
   const block = selectedBlock.value
   if (!block) {
@@ -2598,6 +3051,125 @@ const shiftTableColumn = (block, colIdx, direction) => {
   }
 }
 
+// Chèn cột vào vị trí bất kỳ (menu chuột phải, thả trường dữ liệu vào bảng).
+const insertTableColumnAt = (block, index, { header = 'Cột mới', value } = {}) => {
+  insertTableColumn(block, {
+    id: createDesignerId('column'),
+    header,
+    value: value ?? (getListFields(block.dataSource)[0]?.value || ''),
+    width: 'auto',
+    align: 'left',
+    visibleWhen: '',
+    visibleWhenMode: 'truthy',
+    headerStyle: normalizeElementTextStyle(),
+    cellStyle: normalizeElementTextStyle()
+  }, index)
+  syncLegacyGroupFields(block)
+  if (block.groupFooter) block.groupFooter = alignGroupFooterHtml(block.groupFooter, block.columns)
+  selectedDetailCellKeys.value = []
+  selectedDetailCellTargets.value = []
+  quickFormatTarget.value = null
+  commitDirectEdit()
+}
+
+const commitDirectEdit = () => {
+  compileHtml()
+  commitDesignerHistory()
+}
+
+const directEdit = useReportDirectEdit({
+  commit: commitDirectEdit,
+  moveColumn: (block, index, offset) => shiftTableColumn(block, index, offset),
+  contentWidthPx: () => (pageDimensions.value.widthMm - pageMargin(template.value?.margin_left) - pageMargin(template.value?.margin_right)) * (96 / 25.4)
+})
+const { dragBadge, dropMarker } = directEdit
+const sourceEditor = useSourceEditor({
+  canvas: () => pageCanvas.value,
+  zoom: () => canvasZoom.value || 1,
+  commit: commitDirectEdit,
+  toast: message => uiStore.showToast(message, 'warning')
+})
+const openSourceMenu = (event, block) => {
+  designerMenu.value = { x: event.clientX, y: event.clientY, items: sourceEditor.menuItems(block) }
+}
+
+const columnWidthMenuItems = (block, root) => [
+  { label: 'Chia đều độ rộng cột', action: () => { equalizeColumns(block.columns); commitDirectEdit() } },
+  { label: 'Vừa khổ giấy (tổng 100%)', action: () => { fitColumns(block.columns, root ? directEdit.measureColumns(root) : []); commitDirectEdit() } }
+]
+
+const openTableMenu = (event, block) => {
+  const root = event.currentTarget
+  const rects = directEdit.columnHeads(root).map(element => element.getBoundingClientRect())
+  if (!rects.length || block.locked) return
+  const index = columnIndexAt(rects, event.clientX)
+  const rowElement = event.target.closest?.('[data-designer-row]')
+  const rowIndex = rowElement ? Number(rowElement.dataset.designerRow) : -1
+  const rows = tableCustomRows(block)
+  designerMenu.value = {
+    x: event.clientX,
+    y: event.clientY,
+    items: [
+      { label: 'Chèn cột bên trái', action: () => insertTableColumnAt(block, index) },
+      { label: 'Chèn cột bên phải', action: () => insertTableColumnAt(block, index + 1) },
+      { label: 'Chuyển cột sang trái', disabled: index === 0, action: () => shiftTableColumn(block, index, -1) },
+      { label: 'Chuyển cột sang phải', disabled: index === block.columns.length - 1, action: () => shiftTableColumn(block, index, 1) },
+      { label: 'Chuyển cột sang trái', disabled: index === 0, action: () => shiftTableColumn(block, index, -1) },
+      { label: 'Chuyển cột sang phải', disabled: index === block.columns.length - 1, action: () => shiftTableColumn(block, index, 1) },
+      { label: 'Xóa cột', danger: true, disabled: block.columns.length <= 1, action: () => deleteTableColumn(block, index) },
+      { separator: true },
+      ...columnWidthMenuItems(block, root),
+      { separator: true },
+      { label: 'Thêm hàng', action: () => { addTableCustomRow(block); commitDesignerHistory() } },
+      ...(rowIndex >= 0 ? [
+        { label: 'Chuyển hàng lên', disabled: rowIndex === 0, action: () => { moveTableCustomRow(block, rowIndex, -1); commitDesignerHistory() } },
+        { label: 'Chuyển hàng xuống', disabled: rowIndex === rows.length - 1, action: () => { moveTableCustomRow(block, rowIndex, 1); commitDesignerHistory() } },
+        { label: 'Xóa hàng', danger: true, action: () => { removeTableCustomRow(block, rowIndex); commitDesignerHistory() } }
+      ] : [])
+    ]
+  }
+}
+
+const createStaticCell = () => ({ content: '', colspan: 1, rowspan: 1, style: normalizeStaticTextStyle() })
+
+const changeStaticTable = change => {
+  selectedStaticCellKeys.value = []
+  quickFormatTarget.value = null
+  change()
+  commitDirectEdit()
+}
+
+const openStaticTableMenu = (event, block, row, cell) => {
+  if (block.locked) return
+  const root = event.currentTarget.closest('[data-designer-columns]')
+  const rowIndex = block.rows.indexOf(row)
+  const index = row.cells.indexOf(cell)
+  const rightIndex = index + Math.max(1, Number(cell.colspan) || 1)
+  const belowIndex = rowIndex + Math.max(1, Number(cell.rowspan) || 1)
+  const createRow = () => ({ style: normalizeStaticTextStyle(), cells: block.columns.map(createStaticCell) })
+  designerMenu.value = {
+    x: event.clientX,
+    y: event.clientY,
+    items: [
+      { label: 'Chèn cột bên trái', action: () => changeStaticTable(() => insertStaticColumn(block, index, createStaticCell)) },
+      { label: 'Chèn cột bên phải', action: () => changeStaticTable(() => insertStaticColumn(block, rightIndex, createStaticCell)) },
+      { label: 'Xóa cột', danger: true, disabled: block.columns.length <= 1, action: () => changeStaticTable(() => removeStaticColumn(block, index)) },
+      { separator: true },
+      { label: 'Chèn hàng phía trên', action: () => changeStaticTable(() => insertStaticRow(block, rowIndex, createRow)) },
+      { label: 'Chèn hàng phía dưới', action: () => changeStaticTable(() => insertStaticRow(block, belowIndex, createRow)) },
+      { label: 'Xóa hàng', danger: true, disabled: block.rows.length <= 1, action: () => changeStaticTable(() => removeStaticRow(block, rowIndex)) },
+      { separator: true },
+      ...columnWidthMenuItems(block, root),
+      { separator: true },
+      { label: 'Gộp ô đã chọn', disabled: selectedStaticCellKeys.value.length < 2, action: mergeStaticCells },
+      { label: 'Tách ô', disabled: rightIndex === index + 1 && belowIndex === rowIndex + 1, action: splitStaticCell },
+      { label: 'Chép định dạng', action: copyStaticStyle },
+      { label: 'Dán định dạng', disabled: !staticStyleClipboard.value, action: pasteStaticStyle },
+      { label: 'Đặt lại định dạng', danger: true, action: resetStaticStyle }
+    ]
+  }
+}
+
 const deleteTableColumn = (block, colIdx) => {
   if (!Array.isArray(block?.columns) || block.columns.length <= 1) {
     uiStore.showToast('Không thể xóa cột cuối cùng của bảng', 'warning')
@@ -2648,6 +3220,12 @@ const deleteTableColumn = (block, colIdx) => {
 // Compile blocks JSON structures to plain HTML
 const compileHtml = () => {
   let html = ''
+  if (sourceFrame.value) {
+    const band = name => sourceFrame.value[name][0] + blocks.value[name].map(compileBlockToHtml).join('') + sourceFrame.value[name][1]
+    if (template.value) template.value.content_html = band('header') + band('detail') + band('footer') + sourceFrame.value.tail
+    scheduleDesignerHistory()
+    return
+  }
   
   // 1. Process Header Band
   html += '<div class="report-header-band">\n'
@@ -3112,6 +3690,7 @@ const compileBlockToHtml = (b) => {
   const conditionOpen = b.visibleWhen
     ? `<section class="pms-conditional-block" data-condition-id="${conditionId}" data-visible-by="${b.visibleWhen}" data-visible-when="${b.visibleWhenMode === 'falsy' ? 'falsy' : 'truthy'}">\n`
     : ''
+  if (b.type === 'source') return conditionOpen ? `${conditionOpen}${b.html}</section><!--pms-condition-end:${conditionId}-->\n` : b.html
   let blockHtml = `${conditionOpen}${fontSizeOverride}${configuredTextOverrideTag}<div id="${b.id}" class="${blockScopeClass}" style="${styles}">\n`
   
   if (b.type === 'text' || b.type === 'divider') {
@@ -3124,8 +3703,11 @@ const compileBlockToHtml = (b) => {
     blockHtml += '  <div class="pms-page-break" style="break-after: page; page-break-after: always; height: 0;"></div>\n'
   } else if (b.type === 'image') {
     if (b.imageUrl) {
-      blockHtml += `  <img src="${b.imageUrl}" style="max-height: 80px; max-width: 100%;" alt="Image">\n`
+      const imageSize = b.imageHeight ? `height: ${b.imageHeight}px; width: auto; object-fit: contain;` : 'max-height: 80px;'
+      blockHtml += `  <img src="${b.imageUrl}" style="${imageSize} max-width: 100%;" alt="Image">\n`
     } else if (b.content) {
+      // Ảnh lấy từ dữ liệu (logo khách sạn) đã có sẵn cỡ trong thẻ img nên phải ghi đè.
+      if (b.imageHeight) blockHtml += `  <style>.${blockScopeClass} img { height: ${b.imageHeight}px !important; width: auto !important; max-width: 100% !important; max-height: none !important; object-fit: contain; }</style>\n`
       blockHtml += `  {{${b.content}}}\n`
     } else {
       blockHtml += '  <!-- empty image block -->\n'
@@ -3310,6 +3892,8 @@ const compileBlockToHtml = (b) => {
     }
     blockHtml += '    </tbody>\n'
     blockHtml += '  </table>\n'
+  } else if (b.type === 'free') {
+    blockHtml += compileFreeBlock(b, compileBlockToHtml)
   } else if (b.type === 'columns') {
     blockHtml += '  <table style="width: 100%; border: none; border-collapse: collapse; margin: 0; padding: 0;">\n'
     blockHtml += '    <tr style="border: none;">\n'
@@ -3330,6 +3914,10 @@ const compileBlockToHtml = (b) => {
   if (conditionOpen) blockHtml += `</section><!--pms-condition-end:${conditionId}-->\n`
   return blockHtml
 }
+
+const canvasImageStyle = block => (block.imageHeight
+  ? { height: `${block.imageHeight}px`, width: 'auto', maxHeight: 'none', objectFit: 'contain' }
+  : {})
 
 const getBlockStyle = (b, isInner = false) => {
   if (!b || !b.style) return {}
@@ -3448,6 +4036,7 @@ const selectedBlockToolbarLabel = block => ({
   table: 'bảng chi tiết',
   'static-table': 'bảng tĩnh',
   columns: 'bố cục cột',
+  free: 'khung tự do',
 }[block?.type] || 'phần tử')
 
 const getStaticTableCellStyle = (block, row, cell, column = {}) => styleObjectToCss({
@@ -3533,6 +4122,38 @@ const getTableHeaderStyle = (block, col) => {
   }
 }
 
+// Khung thiết kế thường không vẽ đệm/viền của các khối này; khi in thì có.
+// Mẫu không có thẻ bao vùng thì khung thiết kế cũng không gắn, để CSS chung của vùng không áp nhầm.
+const bandClass = band => (printView.value && (!sourceFrame.value || sourceFrame.value[band][0].includes(`report-${band}-band`)) ? `report-${band}-band` : '')
+const printBlockStyle = block => (printView.value ? getBlockStyle(block, true) : undefined)
+
+const usesTwoTierHeader = block => block.hasTwoTierHeader === true && Boolean(block.topHeader?.length)
+
+// Khung nhìn giống bản in dùng đúng kiểu ô khi in; khung thiết kế thường giữ như cũ.
+const canvasHeaderStyle = (block, col) => {
+  if (!printView.value) return getTableHeaderStyle(block, col)
+  const style = mergeConfiguredStyles({ textAlign: col.align || 'left', fontWeight: 'bold' }, col.headerStyle)
+  return `${printCellBase(block, true)} width: ${normalizeCssDimension(col.width) || 'auto'}; ${styleObjectToCss(style, true)}`
+}
+const canvasTopHeaderStyle = (block, cell) => `${printCellBase(block, true)} ${styleObjectToCss(mergeConfiguredStyles({ textAlign: cell.align || 'center', fontWeight: 'bold' }, cell.style), true)}`
+const canvasDetailStyle = (block, col) => {
+  if (!printView.value) return getTableDetailStyle(block, col)
+  return `${printCellBase(block, false)} ${styleObjectToCss(mergeConfiguredStyles({ textAlign: col.align || 'left' }, col.cellStyle), true)}`
+}
+const canvasCustomCellStyle = (block, cell, column) => {
+  if (!printView.value) return getCustomTableCellStyle(block, cell, column)
+  return `${printCellBase(block, false)} ${styleObjectToCss(mergeConfiguredStyles({ textAlign: cell.align || 'left', fontWeight: 'bold' }, customTableCellTextStyle(cell)), true)}`
+}
+// Tên trường còn hiện nguyên thì được ngắt giữa chừng, để không đẩy cột rộng hơn lúc in.
+const hasOpenToken = (text, source) => sampled(text, source).includes('{{')
+
+const sampledColumn = (block, col, rowIndex = 0) => {
+  const modifier = col.format === 'number' ? '|number' : (col.format === 'percent' ? '|percent' : '')
+  const token = `{{${col.value}${modifier}}}`
+  const value = sampled(token, block.dataSource, rowIndex)
+  return value === token ? col.value : value
+}
+
 const onBorderSideChange = (block) => {
   if (!block.style.borderStyle) {
     block.style.borderStyle = 'solid'
@@ -3598,19 +4219,12 @@ const deleteStaticRow = (block, rowIndex) => {
     uiStore.showToast('Không thể xóa hàng duy nhất của bảng', 'warning')
     return
   }
-  block.rows.splice(rowIndex, 1)
+  removeStaticRow(block, rowIndex)
   compileHtml()
 }
 
 const addStaticColumn = (block) => {
-  block.columns.push({ width: 'auto' })
-  const newColsCount = block.columns.length
-  block.columns.forEach(col => {
-    col.width = `${Math.round(100 / newColsCount)}%`
-  })
-  block.rows.forEach(row => {
-    row.cells.push({ content: 'Nội dung ô...', style: normalizeStaticTextStyle() })
-  })
+  insertStaticColumn(block, block.columns.length, () => ({ content: 'Nội dung ô...', style: normalizeStaticTextStyle() }))
   compileHtml()
 }
 
@@ -3619,14 +4233,7 @@ const deleteStaticColumn = (block, colIndex) => {
     uiStore.showToast('Không thể xóa cột duy nhất của bảng', 'warning')
     return
   }
-  block.columns.splice(colIndex, 1)
-  const newColsCount = block.columns.length
-  block.columns.forEach(col => {
-    col.width = `${Math.round(100 / newColsCount)}%`
-  })
-  block.rows.forEach(row => {
-    row.cells.splice(colIndex, 1)
-  })
+  removeStaticColumn(block, colIndex)
   compileHtml()
 }
 
@@ -3641,15 +4248,15 @@ const saveTemplateDraft = async () => {
       name: template.value.name,
       report: template.value.report,
       report_data_source_id: template.value.report_data_source_id || null,
-      parameter_defaults: template.value.parameter_defaults || {},
+      parameter_defaults: outputParameters(),
       page_size: template.value.page_size || 'A4',
       page_orientation: template.value.page_orientation || 'portrait',
       margin_top: template.value.margin_top ?? 10,
       margin_bottom: template.value.margin_bottom ?? 10,
       margin_left: template.value.margin_left ?? 10,
       margin_right: template.value.margin_right ?? 10,
-      content_json: blocks.value,
-      content_html: template.value.content_html,
+      content_json: outputJson(),
+      content_html: outputHtml(),
       css: template.value.css || '',
       note: 'Bản nháp tự động',
       save_mode: 'draft'
@@ -3671,15 +4278,15 @@ const saveTemplateWithVersion = async () => {
       name: template.value.name,
       report: template.value.report,
       report_data_source_id: template.value.report_data_source_id || null,
-      parameter_defaults: template.value.parameter_defaults || {},
+      parameter_defaults: outputParameters(),
       page_size: template.value.page_size || 'A4',
       page_orientation: template.value.page_orientation || 'portrait',
       margin_top: template.value.margin_top ?? 10,
       margin_bottom: template.value.margin_bottom ?? 10,
       margin_left: template.value.margin_left ?? 10,
       margin_right: template.value.margin_right ?? 10,
-      content_json: blocks.value,
-      content_html: template.value.content_html,
+      content_json: outputJson(),
+      content_html: outputHtml(),
       css: template.value.css || '',
       note: note.value || 'Cập nhật mẫu biểu thiết kế trực quan',
       save_mode: 'version'
@@ -3829,6 +4436,15 @@ const onDesignerKeydown = event => {
   } else if (modifier && key === 'd' && selectedBlock.value) {
     event.preventDefault()
     duplicateSelectedBlock()
+  } else if (key.startsWith('arrow') && selectedFreeParent.value) {
+    event.preventDefault()
+    nudgeFreeItem(key, event.shiftKey)
+  } else if (['delete', 'backspace'].includes(key) && selectedBlock.value?.type === 'source') {
+    // Phím xóa chỉ xóa phần đang chọn bên trong, không xóa cả khối: chọn tiêu đề cột thì xóa cột, chọn ô thì xóa chữ.
+    event.preventDefault()
+    const { cellInfo, scope } = sourceEditor
+    if (cellInfo.value && (cellInfo.value.isHead || ['column', 'row'].includes(scope.value))) sourceEditor.deletePart(selectedBlock.value)
+    else sourceEditor.clearContent()
   } else if (['delete', 'backspace'].includes(key) && selectedBlock.value) {
     event.preventDefault()
     deleteSelectedBlock()
@@ -3995,8 +4611,8 @@ const selectBand = (band) => {
                   :class="selectedBlockId === item.block.id ? 'bg-sky-100 font-bold text-sky-800' : 'text-slate-600'"
                   :style="{ paddingLeft: `${10 + item.depth * 14}px` }">
                   <span class="w-3 text-center">{{ item.block.visible === false ? '○' : item.block.locked ? '▣' : '▪' }}</span>
-                  <span class="min-w-0 flex-1 truncate">{{ blockTypeLabel(item.block.type) }}</span>
-                  <span class="max-w-20 truncate font-mono text-[8px] text-slate-400">{{ item.block.id }}</span>
+                  <span class="min-w-0 flex-1 truncate">{{ blockName(item.block) }}</span>
+                  <span class="truncate text-slate-400" :class="item.block.type === 'source' ? 'max-w-36 text-xs font-normal' : 'max-w-20 font-mono text-[8px]'" data-no-translate>{{ blockHint(item.block) }}</span>
                 </button>
               </div>
             </div>
@@ -4078,6 +4694,9 @@ const selectBand = (band) => {
                 </button>
                 <button @click="addBlock('page-break')" class="flex flex-col items-center justify-center p-2 border border-slate-200 rounded-lg hover:border-sky-300 hover:bg-sky-50 text-slate-600 hover:text-sky-700 font-bold text-[10px] cursor-pointer transition-all">
                   <span class="text-base mb-0.5">↵</span> Ngắt Trang
+                </button>
+                <button type="button" data-add-free :disabled="selectedBand === 'detail'" @click="addBlock('free')" class="col-span-2 flex cursor-pointer flex-col items-center justify-center rounded-lg border border-slate-200 p-2 text-xs font-semibold text-slate-600 transition-all hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700 disabled:cursor-not-allowed disabled:opacity-40" title="Đặt chữ, ảnh, đường kẻ ở vị trí bất kỳ. Dùng cho đầu trang và chân trang">
+                  Khung tự do
                 </button>
                 <button @click="addBlock('columns')" class="flex flex-col items-center justify-center p-2 border border-slate-200 rounded-lg hover:border-sky-300 hover:bg-sky-50 text-slate-600 hover:text-sky-700 font-bold text-[10px] cursor-pointer transition-all col-span-2">
                   <span class="text-base mb-0.5">◫</span> Bố Cục Cột (Columns Layout)
@@ -4170,9 +4789,17 @@ const selectBand = (band) => {
                 <button @click="adjustCanvasZoom(0.1)" class="h-7 w-7 rounded-md text-sm font-bold text-slate-600 hover:bg-slate-100 cursor-pointer border-none bg-transparent" title="Phóng to">+</button>
                 <span class="min-w-9 text-center text-[10px] font-bold text-slate-500">{{ Math.round(canvasZoom * 100) }}%</span>
               </div>
+              <div class="flex items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-xs">
+                <button type="button" data-view-option="rulers" :aria-pressed="viewOptions.rulers" @click="toggleViewOption('rulers')" class="designer-view-toggle" :class="{ 'is-on': viewOptions.rulers }" title="Hiện thước (mm). Kéo vạch xanh trên thước để đổi lề trang">Thước</button>
+                <button type="button" data-view-option="print" :aria-pressed="printView" :disabled="Boolean(sourceFrame)" @click="toggleViewOption('print')" class="designer-view-toggle" :class="{ 'is-on': printView }" title="Ẩn khung và nhãn thiết kế để trang giống bản in, vẫn chỉnh sửa được">Giống bản in</button>
+                <button type="button" data-view-option="sample" :aria-pressed="sampleView" @click="toggleViewOption(sampleOption)" class="designer-view-toggle" :class="{ 'is-on': sampleView }" title="Hiện dữ liệu theo tham số preview thay cho tên trường">
+                  <RefreshCw v-if="sampleLoading" class="h-3 w-3 animate-spin" /> Dữ liệu mẫu
+                </button>
+              </div>
+              <span v-if="sampleHasNoRows" class="text-xs text-amber-700">Tham số preview đang chọn không có dòng dữ liệu nào</span>
             </div>
 
-            <div v-if="quickFormatTarget || selectedBlock" class="sticky top-2 z-30 flex max-w-full flex-wrap items-center justify-start gap-1 rounded-xl border border-sky-200 bg-white/95 p-2 shadow-lg backdrop-blur-sm" @mousedown.stop>
+            <div v-if="quickFormatTarget || (selectedBlock && selectedBlock.type !== 'source')" class="sticky top-2 z-30 flex max-w-full flex-wrap items-center justify-start gap-1 rounded-xl border border-sky-200 bg-white/95 p-2 shadow-lg backdrop-blur-sm" @mousedown.stop>
               <template v-if="quickFormatTarget?.kind === 'static-cell'">
                 <span class="mr-1 text-[10px] font-bold text-sky-700">Ô {{ staticCellPosition(quickFormatTarget).row }}.{{ staticCellPosition(quickFormatTarget).column }}</span>
                 <select :value="staticStyleValue('fontWeight')" @change="applyStaticStyle('fontWeight', $event.target.value)" class="h-7 rounded border border-slate-200 px-1 text-[10px]" title="Độ đậm"><option value="">Kế thừa</option><option value="normal">Chữ thường</option><option value="bold">In đậm</option></select>
@@ -4218,7 +4845,7 @@ const selectBand = (band) => {
                 <label class="flex h-7 items-center gap-1 rounded border border-slate-200 px-1 text-[10px]" title="Màu chữ">A<input type="color" @input="applyQuickStyle('color', $event.target.value)" class="h-5 w-5 border-0 p-0" /></label>
                 <label class="flex h-7 items-center gap-1 rounded border border-slate-200 px-1 text-[10px]" title="Màu nền">N<input type="color" @input="applyQuickStyle('backgroundColor', $event.target.value)" class="h-5 w-5 border-0 p-0" /></label>
               </template>
-              <template v-else-if="selectedBlock">
+              <template v-else-if="selectedBlock && selectedBlock.type !== 'source'">
                 <span class="mr-1 text-[10px] font-bold text-sky-700">Đang chọn {{ selectedBlockToolbarLabel(selectedBlock) }}</span>
                 <button type="button" @click="applyBlockTextStyle('fontWeight', selectedBlock.style.fontWeight === 'bold' ? 'normal' : 'bold')" class="h-7 w-7 rounded border border-slate-200 bg-white text-xs font-black hover:bg-sky-50" :class="selectedBlock.style.fontWeight === 'bold' ? 'bg-sky-50 text-sky-700' : ''" title="In đậm">B</button>
                 <button type="button" @click="applyBlockTextStyle('fontStyle', selectedBlock.style.fontStyle === 'italic' ? 'normal' : 'italic')" class="h-7 w-7 rounded border border-slate-200 bg-white text-xs italic hover:bg-sky-50" title="In nghiêng">I</button>
@@ -4245,24 +4872,26 @@ const selectBand = (band) => {
               <button type="button" @click="closeQuickToolbar" class="h-7 rounded border-none bg-transparent px-1 text-xs text-slate-400 hover:text-red-500" title="Đóng thanh thuộc tính">×</button>
             </div>
 
-            <div v-if="staticCellContextMenu" class="fixed z-50 w-40 rounded-lg border border-slate-200 bg-white p-1 text-xs shadow-xl" :style="{ left: `${staticCellContextMenu.x}px`, top: `${staticCellContextMenu.y}px` }" @mouseleave="closeStaticCellContextMenu">
-              <button type="button" @click="copyStaticStyle(); closeStaticCellContextMenu()" class="w-full rounded px-2 py-1.5 text-left hover:bg-sky-50">Chép định dạng</button>
-              <button type="button" :disabled="!staticStyleClipboard" @click="pasteStaticStyle(); closeStaticCellContextMenu()" class="w-full rounded px-2 py-1.5 text-left hover:bg-sky-50 disabled:opacity-40">Dán định dạng</button>
-              <button type="button" @click="mergeStaticCells(); closeStaticCellContextMenu()" class="w-full rounded px-2 py-1.5 text-left hover:bg-sky-50">Gộp ô đã chọn</button>
-              <button type="button" @click="splitStaticCell(); closeStaticCellContextMenu()" class="w-full rounded px-2 py-1.5 text-left hover:bg-sky-50">Tách ô</button>
-              <button type="button" @click="resetStaticStyle(); closeStaticCellContextMenu()" class="w-full rounded px-2 py-1.5 text-left text-red-600 hover:bg-red-50">Đặt lại định dạng</button>
-            </div>
+            <DesignerContextMenu v-if="designerMenu" :key="`${designerMenu.x}-${designerMenu.y}`" :x="designerMenu.x" :y="designerMenu.y" :items="designerMenu.items" @close="designerMenu = null" />
+            <Teleport to="body">
+              <div v-if="dropMarker" class="pointer-events-none fixed w-0.5 bg-sky-600" style="z-index: 9998" :style="{ left: `${dropMarker.x - 1}px`, top: `${dropMarker.y}px`, height: `${dropMarker.height}px` }"></div>
+              <div v-if="dragBadge" class="pointer-events-none fixed rounded bg-slate-800 px-2 py-1 text-xs font-semibold text-white shadow-lg" style="z-index: 9999" :style="{ left: `${dragBadge.x + 14}px`, top: `${dragBadge.y + 14}px` }"><span data-no-translate>{{ dragBadge.text }}</span><span v-if="dragBadge.overlap" class="ml-1 text-rose-300">Đang đè lên phần khác</span><span v-if="dragBadge.atLimit" class="ml-2 text-amber-300">Cột đã hẹp nhất</span></div>
+            </Teleport>
 
             <!-- Page Canvas Layout Representation -->
-            <div class="canvas-scale-frame shrink-0" :style="canvasFrameStyle">
-            <div class="template-preview-canvas bg-white shadow-lg border border-slate-300 relative flex flex-col"
+            <div class="canvas-scale-frame relative shrink-0" :style="canvasFrameStyle">
+            <DesignerPageRulers :page="pageDimensions" :margins="pageMargins" :zoom="canvasZoom" :canvas="pageCanvas" :show-rulers="viewOptions.rulers" :show-page-ends="printView" @drag-margin="startMarginDrag" />
+            <div ref="pageCanvas" class="template-preview-canvas bg-white shadow-lg border border-slate-300 relative flex flex-col"
+              :class="{ 'designer-print-view': printView }"
               :style="canvasStyle">
+              <component :is="'style'" v-if="printView">{{ PRINT_VIEW_BASE_CSS }}</component>
               <component :is="'style'" v-if="scopedTemplateCss">{{ scopedTemplateCss }}</component>
               <component :is="'style'" v-if="scopedBlockFontCss">{{ scopedBlockFontCss }}</component>
               
               <!-- SECTION 1: HEADER BAND -->
-              <div class="border-2 border-dashed rounded-lg p-3 mb-4 transition-all relative group/band"
+              <div class="border-2 border-dashed rounded-lg p-3 mb-4 transition-all relative group/band designer-band"
                 :class="[
+                  bandClass('header'),
                   selectedBand === 'header' ? 'border-amber-400 bg-amber-50/20' : 'border-slate-200',
                   blocks.header.length === 0 ? 'min-h-[100px] flex items-center justify-center' : ''
                 ]"
@@ -4270,38 +4899,39 @@ const selectBand = (band) => {
                 @drop="onBlockDrop($event, 'header', blocks.header.length)">
                 
                 <!-- Band Title -->
-                <span class="absolute top-0 right-2 -translate-y-1/2 bg-amber-100 text-amber-800 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full select-none">
+                <span class="designer-only absolute top-0 right-2 -translate-y-1/2 bg-amber-100 text-amber-800 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full select-none">
                   Report Header Band
                 </span>
 
-                <div v-if="blocks.header.length === 0" class="text-center text-slate-400 text-xs italic">
+                <div v-if="blocks.header.length === 0" class="designer-only text-center text-slate-400 text-xs italic">
                   Chưa có khối nào ở vùng Header. Chọn vùng này rồi bấm hộp công cụ để thêm.
                 </div>
                 
                 <!-- Blocks inside Header -->
-                <div v-else class="flex flex-col gap-2">
-                  <div v-for="(b, idx) in blocks.header" :key="b.id" :draggable="!b.locked"
+                <div v-else class="designer-blocks flex flex-col gap-2">
+                  <div v-for="(b, idx) in blocks.header" :key="b.id" data-designer-block :draggable="!b.locked"
                     @dragstart="onBlockDragStart($event, 'header', idx)" @dragend="onBlockDragEnd"
                     @dragover.prevent @drop.stop="onCanvasBlockDrop($event, 'header', idx, b)"
                     @click.stop="selectedBlockId = b.id; selectedBand = 'header'"
                     class="border rounded-lg p-2.5 cursor-pointer relative hover:shadow-2xs group/block"
-                    :class="[selectedBlockId === b.id ? 'border-sky-500 bg-sky-50/40 ring-1 ring-sky-300' : 'border-slate-200 bg-white', b.visible === false ? 'opacity-45 border-dotted' : '', b.locked ? 'cursor-default' : '']"
+                    :class="[selectedBlockId === b.id ? 'border-sky-500 bg-sky-50/40 ring-1 ring-sky-300' : 'border-slate-200 bg-white', b.visible === false ? 'opacity-45 border-dotted' : '', b.locked ? 'cursor-default' : '', printView && b.visible === false ? 'designer-hidden-block' : '', b.id === selectedBlockId ? 'is-selected' : '']"
                     :style="getCanvasBlockCardStyle(b)">
+                    <DesignerBlockHandles :block="b" @resize="(event, axis) => directEdit.startBlockResize(event, b, axis)" @reset="axis => directEdit.resetBlockSize(b, axis)" />
                     
                     <!-- Block Type Tag -->
-                    <span class="absolute -top-1.5 left-2 bg-slate-100 text-slate-500 text-[8px] font-black uppercase px-1.5 rounded-md border border-slate-200">
+                    <span class="designer-only absolute -top-1.5 left-2 bg-slate-100 text-slate-500 text-[8px] font-black uppercase px-1.5 rounded-md border border-slate-200">
                       {{ b.type }}{{ b.locked ? ' · khóa' : '' }}{{ b.visible === false ? ' · ẩn khi in' : '' }}
                     </span>
 
                     <!-- Block drag/edit overlay handles -->
-                    <div class="absolute right-2 top-2 hidden group-hover/block:flex gap-1 bg-white/80 p-0.5 border border-slate-200 rounded-md shadow-xs z-10">
+                    <div class="designer-block-actions absolute right-5 bottom-full hidden group-hover/block:flex gap-1 bg-white p-0.5 border border-slate-200 rounded-t-md shadow-xs z-20">
                       <button @click.stop="moveBlock(idx, 'up')" :disabled="idx === 0" class="w-6 h-6 hover:bg-slate-100 rounded flex items-center justify-center text-slate-500 border-none bg-transparent cursor-pointer disabled:opacity-30">
                         <ArrowUp class="w-3.5 h-3.5" />
                       </button>
                       <button @click.stop="moveBlock(idx, 'down')" :disabled="idx === blocks.header.length - 1" class="w-6 h-6 hover:bg-slate-100 rounded flex items-center justify-center text-slate-500 border-none bg-transparent cursor-pointer disabled:opacity-30">
                         <ArrowDown class="w-3.5 h-3.5" />
                       </button>
-                      <button @click.stop="deleteBlock('header', b.id)" class="w-6 h-6 hover:bg-red-50 hover:text-red-600 rounded flex items-center justify-center text-slate-400 border-none bg-transparent cursor-pointer">
+                      <button @click.stop="deleteFromBar('header', b)" :title="deleteTitle(b)" data-block-delete class="w-6 h-6 hover:bg-red-50 hover:text-red-600 rounded flex items-center justify-center text-slate-400 border-none bg-transparent cursor-pointer">
                         <Trash2 class="w-3.5 h-3.5" />
                       </button>
                     </div>
@@ -4315,9 +4945,9 @@ const selectBand = (band) => {
                         @mouseup="captureTextSelection"
                         class="w-full focus:outline-none focus:ring-1 focus:ring-sky-500 min-h-[20px] outline-none"
                         v-html="editingContent"></div>
-                      <div v-else class="min-h-[20px]" v-html="b.content"></div>
+                      <div v-else class="designer-text min-h-[20px]" v-html="sampled(b.content)"></div>
                     </div>
-                    <div v-else-if="b.type === 'divider'" v-html="b.content"></div>
+                    <div v-else-if="b.type === 'divider'" :style="printBlockStyle(b)" v-html="sampled(b.content)"></div>
                     <!-- Table Setup and Rendering -->
                     <div v-else-if="b.type === 'table'" class="w-full overflow-x-auto text-left">
                       <!-- New Table Configuration Card -->
@@ -4383,59 +5013,69 @@ const selectBand = (band) => {
                       </div>
                       
                       <!-- Configured Dynamic Table -->
-                      <div v-else>
-                        <p class="text-[10px] text-sky-600 font-bold mb-1 uppercase tracking-wide">
+                      <div v-else :id="printView ? b.id : undefined" :class="printView ? getBlockScopeClass(b) : ''">
+                        <p class="designer-only text-[10px] text-sky-600 font-bold mb-1 uppercase tracking-wide">
                           🔗 Bảng lặp nguồn: {{ b.dataSource }}
                         </p>
-                        <p v-if="tableGroups(b).length" class="mb-1 rounded bg-amber-50 px-2 py-1 text-[10px] font-bold text-amber-700">
+                        <p v-if="tableGroups(b).length" class="designer-only mb-1 rounded bg-amber-50 px-2 py-1 text-[10px] font-bold text-amber-700">
                           <span v-for="(group, index) in tableGroups(b)" :key="group.id">
                             Cấp {{ index + 1 }}: {{ group.field }}<span v-if="group.enabledBy"> · Khi: {{ group.enabledBy }}</span><span v-if="index < tableGroups(b).length - 1"> → </span>
                           </span>
                         </p>
-                        <table :class="['w-full table-fixed border-collapse border-none', getBlockScopeClass(b)]" :style="getBlockStyle(b, true)">
+                        <table data-designer-columns @contextmenu.prevent.stop="openTableMenu($event, b)" :class="['w-full border-collapse border-none', printView && sample?.rows[b.dataSource]?.length ? '' : 'table-fixed', getBlockScopeClass(b), printView ? b.tableClassName : '']" :style="getBlockStyle(b, true)">
+                          <colgroup v-if="printView"><col v-for="(col, colIdx) in b.columns" :key="colIdx" :style="{ width: normalizeCssDimension(col.width) || 'auto' }" /></colgroup>
                           <thead>
+                            <tr v-if="printView && usesTwoTierHeader(b)" class="pms-top-header-row">
+                              <th v-for="(cell, cIdx) in b.topHeader" :key="`tier-${cIdx}`" :colspan="Math.max(1, Number(cell.colspan) || 1)" :style="canvasTopHeaderStyle(b, cell)" v-html="cell.content ?? cell.label ?? ''"></th>
+                            </tr>
                             <tr class="font-bold">
-                              <th v-for="(col, colIdx) in b.columns" :key="colIdx" @click.stop="selectDetailCell($event, b, 'header', { col, colIdx })" class="relative group/th" :class="{ 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'header', colIdx)) }" :style="getTableHeaderStyle(b, col)">
-                                <input type="text" v-model="col.header" @input="compileHtml" :style="styleObjectToCss(mergeConfiguredStyles({ textAlign: col.align || 'left', fontWeight: 'bold' }, col.headerStyle), true)" class="w-full bg-transparent border-none text-slate-800 focus:ring-1 focus:ring-sky-500 rounded px-1 py-0.5" />
+                              <th v-for="(col, colIdx) in b.columns" :key="colIdx" :data-designer-col="colIdx" @click.stop="selectDetailCell($event, b, 'header', { col, colIdx })" class="relative group/th" :class="{ 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'header', colIdx)) }" :style="canvasHeaderStyle(b, col)">
+                                <span v-if="printView" class="designer-header-text" v-html="contentForTextStyle(col.header, col.headerStyle) || '&nbsp;'"></span>
+                                <input type="text" v-model="col.header" @input="compileHtml" :style="styleObjectToCss(mergeConfiguredStyles({ textAlign: col.align || 'left', fontWeight: 'bold' }, col.headerStyle), true)" class="designer-header-input w-full bg-transparent border-none text-slate-800 focus:ring-1 focus:ring-sky-500 rounded px-1 py-0.5" />
                                 <button @click.stop="deleteTableColumn(b, colIdx)" class="absolute top-1.5 right-1 hidden group-hover/th:flex w-4 h-4 bg-red-100 hover:bg-red-200 text-red-600 rounded text-[9px] border-none cursor-pointer items-center justify-center font-bold">×</button>
-                                <div class="absolute bottom-0.5 left-1/2 -translate-x-1/2 hidden group-hover/th:flex gap-0.5">
-                                  <button type="button" @click.stop="shiftTableColumn(b, colIdx, -1)" :disabled="colIdx === 0" class="w-4 h-4 bg-sky-100 hover:bg-sky-200 text-sky-700 rounded text-[9px] border-none cursor-pointer flex items-center justify-center font-bold disabled:opacity-30 disabled:cursor-not-allowed" title="Chuyển cột sang trái">◀</button>
-                                  <button type="button" @click.stop="shiftTableColumn(b, colIdx, 1)" :disabled="colIdx === b.columns.length - 1" class="w-4 h-4 bg-sky-100 hover:bg-sky-200 text-sky-700 rounded text-[9px] border-none cursor-pointer flex items-center justify-center font-bold disabled:opacity-30 disabled:cursor-not-allowed" title="Chuyển cột sang phải">▶</button>
-                                </div>
+                                <button v-if="!b.locked" type="button" data-add-column @click.stop="insertTableColumnAt(b, colIdx + 1)" class="designer-column-add hidden group-hover/th:flex" :class="{ 'designer-column-add-last': nextShownColumn(b.columns, colIdx) < 0 }" title="Chèn cột bên phải">+</button>
+                                <span v-if="!b.locked" class="designer-column-grip hidden group-hover/th:block" title="Kéo để đổi vị trí cột" @mousedown.prevent.stop @pointerdown="directEdit.startColumnMove($event, b, colIdx)" @click.stop></span>
+                                <span v-if="!b.locked && nextShownColumn(b.columns, colIdx) >= 0" class="designer-column-resizer" title="Kéo để đổi độ rộng cột" @mousedown.prevent.stop @pointerdown="directEdit.startColumnResize($event, b, colIdx)" @click.stop></span>
                               </th>
-                              <th class="p-1 text-center w-8 bg-slate-100 select-none" style="border-bottom: 2px solid #cbd5e1;">
+                              <th class="designer-only p-1 text-center w-8 bg-slate-100 select-none" style="border-bottom: 2px solid #cbd5e1;">
                                 <button @click.stop="addTableColumn(b)" class="w-5 h-5 bg-sky-100 hover:bg-sky-200 text-sky-700 rounded border-none cursor-pointer text-xs font-bold flex items-center justify-center">+</button>
                               </th>
                             </tr>
-                            <tr v-if="b.topHeader && b.topHeader.length" class="index-row font-bold bg-slate-100">
-                              <th v-for="(cell, cIdx) in b.topHeader" :key="`top-${cIdx}`" class="px-2 py-1 text-center font-bold text-slate-600 border-b border-slate-300">
+                            <tr v-if="b.topHeader && b.topHeader.length && !(printView && usesTwoTierHeader(b))" class="index-row font-bold bg-slate-100">
+                              <th v-for="(cell, cIdx) in b.topHeader" :key="`top-${cIdx}`" :style="printView ? canvasTopHeaderStyle(b, { align: cell.align }) : undefined" class="px-2 py-1 text-center font-bold text-slate-600 border-b border-slate-300">
                                 {{ cell.content || (cIdx + 1) }}
                               </th>
-                              <th class="border-b border-slate-300"></th>
+                              <th class="designer-only border-b border-slate-300"></th>
                             </tr>
                           </thead>
                           <tbody>
-                            <tr v-for="(group, groupIndex) in tableGroups(b)" :key="`preview-group-${group.id}`" class="bg-amber-50 text-amber-700" :style="{ paddingLeft: `${groupIndex * 12}px` }">
+                            <tr v-for="(group, groupIndex) in tableGroups(b)" :key="`preview-group-${group.id}`" :class="printView ? ['pms-group-header', group.className] : 'bg-amber-50 text-amber-700'" :style="{ paddingLeft: `${groupIndex * 12}px` }">
                               <template v-if="group.headerCells?.length">
-                                <td v-for="cell in group.headerCells" :key="cell.id" @click.stop="selectDetailCell($event, b, 'group-cell', { cell })" :colspan="(cell.autoColspan || group.headerCells.length === 1) ? b.columns.length : cell.colspan" class="border-b border-amber-200 px-2 py-1 font-bold" :class="[cell.className, { 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'group-cell', cell.id)) }]" :style="getCustomTableCellStyle(b, cell, {})"><span :style="tablePreviewContentStyle">{{ customCellContent(cell, b.dataSource) }}</span></td>
+                                <td v-for="cell in group.headerCells" :key="cell.id" @click.stop="selectDetailCell($event, b, 'group-cell', { cell })" :colspan="(cell.autoColspan || group.headerCells.length === 1) ? b.columns.length : cell.colspan" :class="[printView ? '' : 'border-b border-amber-200 px-2 py-1 font-bold', cell.className, { 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'group-cell', cell.id)) }]" :style="canvasCustomCellStyle(b, cell, {})"><span v-if="printView || sample" :class="{ 'designer-token': hasOpenToken(customCellContent(cell, b.dataSource), b.dataSource) }" v-html="sampled(customCellContent(cell, b.dataSource), b.dataSource)"></span><span v-else :style="tablePreviewContentStyle">{{ customCellContent(cell, b.dataSource) }}</span></td>
                               </template>
-                              <td v-else :colspan="b.columns.length + 1" @click.stop="selectTableGroup(b, group)" class="cursor-pointer border-b border-amber-200 px-2 py-1 text-left font-bold" :class="selectedTableGroupId === group.id ? 'selected-detail-cell' : ''" title="Chọn cấp nhóm để cấu hình">
-                                {{ groupHeaderPreview(group) }}
+                              <td v-else :colspan="b.columns.length + (printView ? 0 : 1)" @click.stop="selectTableGroup(b, group)" class="cursor-pointer" :class="[printView ? group.className : 'border-b border-amber-200 px-2 py-1 text-left font-bold', selectedTableGroupId === group.id ? 'selected-detail-cell' : '']" title="Chọn cấp nhóm để cấu hình">
+                                <span v-if="printView || sample" :class="{ 'designer-token': hasOpenToken(groupHeaderPreview(group), b.dataSource) }" v-html="sampled(groupHeaderPreview(group), b.dataSource)"></span>
+                                <template v-else>{{ groupHeaderPreview(group) }}</template>
                               </td>
                             </tr>
                             <tr class="bg-white">
-                              <td v-for="(col, colIdx) in b.columns" :key="col.value" @click.stop="selectDetailCell($event, b, 'detail', { col, colIdx })" :class="{ 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'detail', colIdx)) }" :style="getTableDetailStyle(b, col)" class="font-mono text-slate-400">
-                                <span :style="tablePreviewContentStyle">{{ col.value }}</span>
+                              <td v-for="(col, colIdx) in b.columns" :key="col.value" @click.stop="selectDetailCell($event, b, 'detail', { col, colIdx })" :class="{ 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'detail', colIdx)) }" :style="canvasDetailStyle(b, col)" class="designer-detail-cell">
+                                <span v-if="sample" v-html="sampledColumn(b, col)"></span>
+                                <span v-else :style="tablePreviewContentStyle" :class="printView ? '' : 'font-mono text-slate-400'">{{ col.value }}</span>
                               </td>
-                              <td class="bg-slate-50/50" :style="{ borderBottom: b.tableStyle === 'none' ? 'none' : '1px solid #cbd5e1' }"></td>
+                              <td class="designer-only bg-slate-50/50" :style="{ borderBottom: b.tableStyle === 'none' ? 'none' : '1px solid #cbd5e1' }"></td>
+                            </tr>
+                            <tr v-for="rowIndex in (sample ? extraSampleRows(b.dataSource) : 0)" :key="`sample-${rowIndex}`" class="designer-sample-row bg-white">
+                              <td v-for="(col, colIdx) in b.columns" :key="colIdx" :style="canvasDetailStyle(b, col)" v-html="sampledColumn(b, col, rowIndex)"></td>
+                              <td class="designer-only bg-slate-50/50"></td>
                             </tr>
                           </tbody>
                           <tfoot>
-                            <tr v-for="(customRow, customRowIndex) in tableCustomRows(b)" :key="customRow.id" class="bg-slate-100 font-bold">
-                              <td v-for="(cell, cellIndex) in customRow.cells" :key="cell.id" @click.stop="selectDetailCell($event, b, 'custom-cell', { cell, cellIndex, row: customRow })" :colspan="cell.colspan" class="px-2 py-1" :class="{ 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'custom-cell', cell.id)) }" :style="getCustomTableCellStyle(b, cell, b.columns[cellIndex] || {})"><span :style="tablePreviewContentStyle">{{ customCellContent(cell, b.dataSource) }}</span></td>
-                              <td class="w-8 px-1 text-center" :style="getTableCellStyle(b, {})"><button type="button" @click.stop="removeTableCustomRow(b, customRowIndex)" class="border-none bg-transparent text-red-500">×</button></td>
+                            <tr v-for="(customRow, customRowIndex) in tableCustomRows(b)" :key="customRow.id" :data-designer-row="customRowIndex" :class="printView ? ['pms-custom-row', customRow.className] : 'bg-slate-100 font-bold'">
+                              <td v-for="(cell, cellIndex) in customRow.cells" :key="cell.id" @click.stop="selectDetailCell($event, b, 'custom-cell', { cell, cellIndex, row: customRow })" :colspan="cell.colspan" :class="[printView ? cell.className : 'px-2 py-1', { 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'custom-cell', cell.id)) }]" :style="canvasCustomCellStyle(b, cell, b.columns[cellIndex] || {})"><span v-if="printView || sample" :class="{ 'designer-token': hasOpenToken(customCellContent(cell, b.dataSource), b.dataSource) }" v-html="sampled(customCellContent(cell, b.dataSource), b.dataSource)"></span><span v-else :style="tablePreviewContentStyle">{{ customCellContent(cell, b.dataSource) }}</span></td>
+                              <td class="designer-only w-8 px-1 text-center" :style="getTableCellStyle(b, {})"><button type="button" @click.stop="removeTableCustomRow(b, customRowIndex)" class="border-none bg-transparent text-red-500">×</button></td>
                             </tr>
-                            <tr class="bg-sky-50"><td :colspan="b.columns.length + 1" class="px-2 py-1 text-center"><button type="button" @click.stop="addTableCustomRow(b)" class="rounded border border-sky-200 bg-white px-2 py-0.5 text-[10px] font-black text-sky-700">+ Thêm hàng</button></td></tr>
+                            <tr class="designer-only bg-sky-50"><td :colspan="b.columns.length + 1" class="px-2 py-1 text-center"><button type="button" @click.stop="addTableCustomRow(b)" class="rounded border border-sky-200 bg-white px-2 py-0.5 text-[10px] font-black text-sky-700">+ Thêm hàng</button></td></tr>
                           </tfoot>
                         </table>
                       </div>
@@ -4443,12 +5083,12 @@ const selectBand = (band) => {
 
                     <!-- Configured Static Table rendering -->
                     <div v-else-if="b.type === 'static-table'" class="w-full overflow-x-auto text-left">
-                      <table :class="['w-full border-collapse border-none', getBlockScopeClass(b)]" :style="getBlockStyle(b, true)">
+                      <table data-designer-columns :class="['w-full border-collapse border-none', getBlockScopeClass(b)]" :style="getBlockStyle(b, true)">
                         <tbody>
                           <tr v-for="(row, rIdx) in b.rows" :key="rIdx">
-                            <td v-for="(cell, cIdx) in row.cells" :key="cIdx" v-if="!isStaticCellCovered(b, rIdx, cIdx)"
+                            <td v-for="{ cell, cIdx } in visibleStaticCells(b, rIdx)" :key="cIdx" :data-designer-col="cIdx"
                               :colspan="cell.colspan || 1" :rowspan="cell.rowspan || 1"
-                              :style="getStaticTableCellStyle(b, row, cell, b.columns[cIdx] || {})"
+                              :style="[getStaticTableCellStyle(b, row, cell, b.columns[cIdx] || {}), { width: b.columns[cIdx]?.width }]"
                               :class="['relative group/td p-0', isStaticCellSelected(b, row, cell) ? 'ring-2 ring-inset ring-sky-500' : '']">
                               <!-- ContentEditable Cell directly on Canvas -->
                               <div contenteditable="true"
@@ -4457,21 +5097,22 @@ const selectBand = (band) => {
                                 @contextmenu.stop="openStaticCellContextMenu($event, b, row, cell)"
                                 @blur="onCellBlur"
                                 @input="cell.content = $event.target.innerHTML; compileHtml()"
-                                class="w-full min-h-[24px] focus:outline-none focus:ring-1 focus:ring-sky-500 rounded px-1.5 py-1 outline-none text-inherit"
-                                v-html="activeCell === cell ? editingCellContent : staticCellContent(cell, row)"></div>
+                                class="designer-static-text w-full min-h-[24px] focus:outline-none focus:ring-1 focus:ring-sky-500 rounded px-1.5 py-1 outline-none text-inherit"
+                                v-html="activeCell === cell ? editingCellContent : sampled(staticCellContent(cell, row))"></div>
+                              <span v-if="!b.locked && (cell.colspan || 1) === 1 && cIdx < b.columns.length - 1" class="designer-column-resizer" title="Kéo để đổi độ rộng cột" @mousedown.prevent.stop @pointerdown="directEdit.startColumnResize($event, b, cIdx)" @click.stop></span>
                             </td>
                           </tr>
                         </tbody>
                       </table>
                     </div>
-                    <div v-else-if="b.type === 'shape'" :style="{ ...getBlockStyle(b, true), height: `${b.height || 40}px` }" class="min-h-px"></div>
+                    <div v-else-if="b.type === 'shape'" data-designer-height :style="{ ...getBlockStyle(b, true), height: `${b.height || 40}px` }" class="min-h-px"></div>
                     <div v-else-if="b.type === 'page-break'" class="flex h-5 items-center gap-2 text-[9px] font-bold uppercase text-rose-500"><span class="h-px flex-1 border-t border-dashed border-rose-300"></span>Ngắt trang<span class="h-px flex-1 border-t border-dashed border-rose-300"></span></div>
-                    <div v-else-if="b.type === 'spacer'" class="border border-dashed border-slate-200 bg-slate-50/50 rounded flex items-center justify-center text-[10px] text-slate-400 italic" :style="{ height: `${b.height || 20}px` }">
-                      Khoảng trống {{ b.height || 20 }}px
+                    <div v-else-if="b.type === 'spacer'" data-designer-height class="designer-spacer border border-dashed border-slate-200 bg-slate-50/50 rounded flex items-center justify-center text-[10px] text-slate-400 italic" :style="{ height: `${b.height || 20}px` }">
+                      <span class="designer-only">Khoảng trống {{ b.height || 20 }}px</span>
                     </div>
-                    <div v-else-if="b.type === 'image'" class="relative group/img-wrapper select-none">
-                      <div v-if="b.imageUrl" class="text-center py-2 bg-slate-50/50 rounded flex justify-center items-center min-h-[40px] relative">
-                        <img :src="b.imageUrl" class="max-h-20 max-w-full" alt="Image" />
+                    <div v-else-if="b.type === 'image'" :style="printBlockStyle(b)" class="relative group/img-wrapper select-none">
+                      <div v-if="b.imageUrl" class="designer-image-box text-center py-2 bg-slate-50/50 rounded flex justify-center items-center min-h-[40px] relative">
+                        <img :src="b.imageUrl" data-designer-height :style="canvasImageStyle(b)" class="max-h-20 max-w-full" alt="Image" />
                         <div class="absolute inset-0 bg-slate-900/40 opacity-0 group-hover/img-wrapper:opacity-100 transition-opacity flex items-center justify-center gap-2 rounded">
                           <label class="px-2 py-1 bg-white hover:bg-slate-100 text-slate-800 text-[10px] font-bold rounded cursor-pointer shadow-sm">
                             Thay đổi
@@ -4482,6 +5123,7 @@ const selectBand = (band) => {
                           </button>
                         </div>
                       </div>
+                      <div v-else-if="sampleImageHtml(b)" data-designer-height :class="getBlockScopeClass(b)" v-html="sampleImageHtml(b)"></div>
                       <div v-else class="text-center py-3 bg-sky-50/50 border border-dashed border-sky-300 rounded flex flex-col justify-center items-center min-h-[60px] cursor-pointer" @click.stop="triggerCanvasImageUpload(b)">
                         <span class="text-base">🖼️</span>
                         <span v-if="b.content" class="font-bold text-sky-800 font-mono text-[10px] mt-1">[Biến liên kết: {{ b.content }}]</span>
@@ -4492,22 +5134,28 @@ const selectBand = (band) => {
                     </div>
                     
                     <!-- Columns layout block -->
-                    <div v-else-if="b.type === 'columns'" class="w-full flex gap-3 select-none">
-                      <div v-for="(col, colIdx) in b.columns" :key="colIdx"
+                    <DesignerSourceBlock v-else-if="b.type === 'source'" :block="b" :editor="sourceEditor" :zoom="canvasZoom || 1" :sampled="sample ? sampled : null" :extra-rows="extraSampleRows" :start-drag="directEdit.startFreeDrag"
+                      @select="selectedBand = 'header'; selectedBlockId = b.id" @menu="event => openSourceMenu(event, b)" />
+                    <DesignerFreeBlock v-else-if="b.type === 'free'" :block="b" :selected-id="selectedBlockId" :print-view="printView" :start-drag="directEdit.startFreeDrag" :render="freeRender" :style="printBlockStyle(b)"
+                      @select="item => selectFreeItem('header', item)" @commit="commitDirectEdit" @input="compileHtml" @add="type => addFreeItem(b, type)" @pick-image="pickFreeImage" @edit-focus="onTextareaFocus" />
+                    <div v-else-if="b.type === 'columns'" data-designer-columns :data-designer-columns-id="b.id" :style="printBlockStyle(b)" class="designer-columns w-full flex gap-3 select-none">
+                      <div v-for="(col, colIdx) in b.columns" :key="colIdx" :data-designer-col="colIdx"
                         :style="{ width: col.width || '50%' }"
-                        class="border border-dashed border-slate-200 bg-slate-50/20 rounded-lg p-2 min-h-[60px] flex flex-col gap-2 relative">
+                        class="designer-column-pane border border-dashed border-slate-200 bg-slate-50/20 rounded-lg p-2 min-h-[60px] flex flex-col gap-2 relative">
                         
                         <!-- Column label -->
-                        <span class="text-[8px] font-bold text-slate-400 self-end">Cột {{ colIdx + 1 }} ({{ col.width }})</span>
+                        <span class="designer-only text-[8px] font-bold text-slate-400 self-end">Cột {{ colIdx + 1 }} ({{ col.width }})</span>
+                        <span v-if="!b.locked && colIdx < b.columns.length - 1" class="designer-column-resizer designer-column-resizer-gap" title="Kéo để đổi độ rộng cột" @mousedown.prevent.stop @pointerdown="directEdit.startColumnResize($event, b, colIdx)" @click.stop></span>
                         
                         <!-- Subblocks list -->
-                        <div v-for="(subBlock, subIdx) in col.blocks" :key="subBlock.id"
+                        <div v-for="(subBlock, subIdx) in col.blocks" :key="subBlock.id" data-designer-block :data-designer-sub="subBlock.id"
                           @click.stop="selectedBlockId = subBlock.id; selectedBand = 'header'"
-                          class="border rounded p-1.5 cursor-pointer relative group/subblock text-left"
+                          class="border rounded p-1.5 cursor-pointer relative group/subblock text-left" :data-selected="selectedBlockId === subBlock.id || undefined"
                           :class="selectedBlockId === subBlock.id ? 'border-sky-500 bg-sky-50/60 ring-1 ring-sky-300' : 'border-slate-100 bg-white'"
                           :style="getCanvasBlockCardStyle(subBlock)">
+                          <DesignerBlockHandles :block="subBlock" @resize="(event, axis) => directEdit.startBlockResize(event, subBlock, axis)" @reset="axis => directEdit.resetBlockSize(subBlock, axis)" />
                           
-                          <span class="text-[7px] font-black uppercase text-slate-400 absolute -top-1.5 left-1 bg-slate-50 px-1 border border-slate-200 rounded">
+                          <span class="designer-only text-[7px] font-black uppercase text-slate-400 absolute -top-1.5 left-1 bg-slate-50 px-1 border border-slate-200 rounded">
                             {{ subBlock.type }}
                           </span>
                           
@@ -4533,11 +5181,11 @@ const selectBand = (band) => {
                          @mouseup="captureTextSelection"
                               class="w-full text-[11px] border border-sky-300 rounded p-1 text-slate-700 min-h-[30px] bg-white outline-none font-sans font-medium"
                               v-html="editingContent"></div>
-                            <div v-else class="text-slate-700 leading-relaxed font-semibold text-[11px] min-h-[15px] font-sans" v-html="subBlock.content"></div>
+                            <div v-else class="designer-text text-slate-700 leading-relaxed font-semibold text-[11px] min-h-[15px] font-sans" v-html="sampled(subBlock.content)"></div>
                           </div>
-                          <div v-else-if="subBlock.type === 'image'" class="relative group/subimg-wrapper select-none">
-                            <div v-if="subBlock.imageUrl" class="text-center py-1 bg-slate-50/50 rounded flex justify-center items-center min-h-[30px] relative">
-                              <img :src="subBlock.imageUrl" class="max-h-12 max-w-full" alt="Image" />
+                          <div v-else-if="subBlock.type === 'image'" :style="printBlockStyle(subBlock)" class="relative group/subimg-wrapper select-none">
+                            <div v-if="subBlock.imageUrl" class="designer-image-box text-center py-1 bg-slate-50/50 rounded flex justify-center items-center min-h-[30px] relative">
+                              <img :src="subBlock.imageUrl" data-designer-height :style="canvasImageStyle(subBlock)" class="max-h-12 max-w-full" alt="Image" />
                               <div class="absolute inset-0 bg-slate-900/40 opacity-0 group-hover/subimg-wrapper:opacity-100 transition-opacity flex items-center justify-center gap-1 rounded">
                                 <label class="px-1.5 py-0.5 bg-white hover:bg-slate-100 text-slate-800 text-[9px] font-bold rounded cursor-pointer shadow-sm">
                                   Thay
@@ -4548,6 +5196,7 @@ const selectBand = (band) => {
                                 </button>
                               </div>
                             </div>
+                            <div v-else-if="sampleImageHtml(subBlock)" data-designer-height :class="getBlockScopeClass(subBlock)" v-html="sampleImageHtml(subBlock)"></div>
                             <div v-else class="text-center py-2 bg-sky-50/50 border border-dashed border-sky-300 rounded flex flex-col justify-center items-center min-h-[50px] cursor-pointer" @click.stop="triggerCanvasImageUpload(subBlock)">
                               <span class="text-sm">🖼️</span>
                               <span v-if="subBlock.content" class="font-bold text-sky-800 font-mono text-[9px] mt-0.5">[{{ subBlock.content }}]</span>
@@ -4556,13 +5205,13 @@ const selectBand = (band) => {
                               <input type="file" :id="'file_input_' + subBlock.id" @change="handleCanvasImageUpload($event, subBlock)" accept="image/*" class="hidden" />
                             </div>
                           </div>
-                          <div v-else-if="subBlock.type === 'spacer'" class="border border-dashed border-slate-100 bg-slate-50/50 rounded flex items-center justify-center text-[9px] text-slate-400 italic" :style="{ height: `${subBlock.height || 15}px` }">
-                            Khoảng trống {{ subBlock.height || 15 }}px
+                          <div v-else-if="subBlock.type === 'spacer'" data-designer-height class="designer-spacer border border-dashed border-slate-100 bg-slate-50/50 rounded flex items-center justify-center text-[9px] text-slate-400 italic" :style="{ height: `${subBlock.height || 15}px` }">
+                            <span class="designer-only">Khoảng trống {{ subBlock.height || 15 }}px</span>
                           </div>
                         </div>
                         
                         <!-- Quick Add buttons inside Column -->
-                        <div class="mt-auto pt-1.5 border-t border-slate-100 flex justify-center gap-1 shrink-0">
+                        <div class="designer-only mt-auto pt-1.5 border-t border-slate-100 flex justify-center gap-1 shrink-0">
                           <button @click.stop="addSubBlock(b, colIdx, 'text')" class="px-1.5 py-0.5 bg-slate-100 hover:bg-sky-50 text-[9px] font-bold text-slate-600 hover:text-sky-700 rounded border-none cursor-pointer">
                             + T
                           </button>
@@ -4581,8 +5230,9 @@ const selectBand = (band) => {
               </div>
 
               <!-- SECTION 2: DETAIL BAND -->
-              <div class="border-2 border-dashed rounded-lg p-3 mb-4 transition-all relative group/band"
+              <div class="border-2 border-dashed rounded-lg p-3 mb-4 transition-all relative group/band designer-band"
                 :class="[
+                  bandClass('detail'),
                   selectedBand === 'detail' ? 'border-sky-400 bg-sky-50/20' : 'border-slate-200',
                   blocks.detail.length === 0 ? 'min-h-[100px] flex items-center justify-center' : ''
                 ]"
@@ -4590,38 +5240,39 @@ const selectBand = (band) => {
                 @drop="onBlockDrop($event, 'detail', blocks.detail.length)">
                 
                 <!-- Band Title -->
-                <span class="absolute top-0 right-2 -translate-y-1/2 bg-sky-100 text-sky-800 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full select-none">
+                <span class="designer-only absolute top-0 right-2 -translate-y-1/2 bg-sky-100 text-sky-800 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full select-none">
                   Detail Band (Bảng lặp động)
                 </span>
 
-                <div v-if="blocks.detail.length === 0" class="text-center text-slate-400 text-xs italic">
+                <div v-if="blocks.detail.length === 0" class="designer-only text-center text-slate-400 text-xs italic">
                   Chưa có khối nào ở vùng Detail. Chọn vùng này rồi bấm hộp công cụ để thêm.
                 </div>
                 
                 <!-- Blocks inside Detail -->
-                <div v-else class="flex flex-col gap-2">
-                  <div v-for="(b, idx) in blocks.detail" :key="b.id" :draggable="!b.locked"
+                <div v-else class="designer-blocks flex flex-col gap-2">
+                  <div v-for="(b, idx) in blocks.detail" :key="b.id" data-designer-block :draggable="!b.locked"
                     @dragstart="onBlockDragStart($event, 'detail', idx)" @dragend="onBlockDragEnd"
                     @dragover.prevent @drop.stop="onCanvasBlockDrop($event, 'detail', idx, b)"
                     @click.stop="selectedBlockId = b.id; selectedBand = 'detail'"
                     class="border rounded-lg p-2.5 cursor-pointer relative hover:shadow-2xs group/block"
-                    :class="[selectedBlockId === b.id ? 'border-sky-500 bg-sky-50/40 ring-1 ring-sky-300' : 'border-slate-200 bg-white', b.visible === false ? 'opacity-45 border-dotted' : '', b.locked ? 'cursor-default' : '']"
+                    :class="[selectedBlockId === b.id ? 'border-sky-500 bg-sky-50/40 ring-1 ring-sky-300' : 'border-slate-200 bg-white', b.visible === false ? 'opacity-45 border-dotted' : '', b.locked ? 'cursor-default' : '', printView && b.visible === false ? 'designer-hidden-block' : '', b.id === selectedBlockId ? 'is-selected' : '']"
                     :style="getCanvasBlockCardStyle(b)">
+                    <DesignerBlockHandles :block="b" @resize="(event, axis) => directEdit.startBlockResize(event, b, axis)" @reset="axis => directEdit.resetBlockSize(b, axis)" />
                     
                     <!-- Block Type Tag -->
-                    <span class="absolute -top-1.5 left-2 bg-slate-100 text-slate-500 text-[8px] font-black uppercase px-1.5 rounded-md border border-slate-200">
+                    <span class="designer-only absolute -top-1.5 left-2 bg-slate-100 text-slate-500 text-[8px] font-black uppercase px-1.5 rounded-md border border-slate-200">
                       {{ b.type === 'table' ? 'Detail Table' : b.type }}{{ b.locked ? ' · khóa' : '' }}{{ b.visible === false ? ' · ẩn khi in' : '' }}
                     </span>
 
                     <!-- Overlay handles -->
-                    <div class="absolute right-2 top-2 hidden group-hover/block:flex gap-1 bg-white/80 p-0.5 border border-slate-200 rounded-md shadow-xs z-10">
+                    <div class="designer-block-actions absolute right-5 bottom-full hidden group-hover/block:flex gap-1 bg-white p-0.5 border border-slate-200 rounded-t-md shadow-xs z-20">
                       <button @click.stop="moveBlock(idx, 'up')" :disabled="idx === 0" class="w-6 h-6 hover:bg-slate-100 rounded flex items-center justify-center text-slate-500 border-none bg-transparent cursor-pointer disabled:opacity-30">
                         <ArrowUp class="w-3.5 h-3.5" />
                       </button>
                       <button @click.stop="moveBlock(idx, 'down')" :disabled="idx === blocks.detail.length - 1" class="w-6 h-6 hover:bg-slate-100 rounded flex items-center justify-center text-slate-500 border-none bg-transparent cursor-pointer disabled:opacity-30">
                         <ArrowDown class="w-3.5 h-3.5" />
                       </button>
-                      <button @click.stop="deleteBlock('detail', b.id)" class="w-6 h-6 hover:bg-red-50 hover:text-red-600 rounded flex items-center justify-center text-slate-400 border-none bg-transparent cursor-pointer">
+                      <button @click.stop="deleteFromBar('detail', b)" :title="deleteTitle(b)" data-block-delete class="w-6 h-6 hover:bg-red-50 hover:text-red-600 rounded flex items-center justify-center text-slate-400 border-none bg-transparent cursor-pointer">
                         <Trash2 class="w-3.5 h-3.5" />
                       </button>
                     </div>
@@ -4691,59 +5342,69 @@ const selectBand = (band) => {
                       </div>
                       
                       <!-- Configured Dynamic Table -->
-                      <div v-else>
-                        <p class="text-[10px] text-sky-600 font-bold mb-1 uppercase tracking-wide">
+                      <div v-else :id="printView ? b.id : undefined" :class="printView ? getBlockScopeClass(b) : ''">
+                        <p class="designer-only text-[10px] text-sky-600 font-bold mb-1 uppercase tracking-wide">
                           🔗 Bảng lặp nguồn: {{ b.dataSource }}
                         </p>
-                        <p v-if="tableGroups(b).length" class="mb-1 rounded bg-amber-50 px-2 py-1 text-[10px] font-bold text-amber-700">
+                        <p v-if="tableGroups(b).length" class="designer-only mb-1 rounded bg-amber-50 px-2 py-1 text-[10px] font-bold text-amber-700">
                           <span v-for="(group, index) in tableGroups(b)" :key="group.id">
                             Cấp {{ index + 1 }}: {{ group.field }}<span v-if="group.enabledBy"> · Khi: {{ group.enabledBy }}</span><span v-if="index < tableGroups(b).length - 1"> → </span>
                           </span>
                         </p>
-                        <table :class="['w-full table-fixed border-collapse border-none', getBlockScopeClass(b)]" :style="getBlockStyle(b, true)">
+                        <table data-designer-columns @contextmenu.prevent.stop="openTableMenu($event, b)" :class="['w-full border-collapse border-none', printView && sample?.rows[b.dataSource]?.length ? '' : 'table-fixed', getBlockScopeClass(b), printView ? b.tableClassName : '']" :style="getBlockStyle(b, true)">
+                          <colgroup v-if="printView"><col v-for="(col, colIdx) in b.columns" :key="colIdx" :style="{ width: normalizeCssDimension(col.width) || 'auto' }" /></colgroup>
                           <thead>
+                            <tr v-if="printView && usesTwoTierHeader(b)" class="pms-top-header-row">
+                              <th v-for="(cell, cIdx) in b.topHeader" :key="`tier-${cIdx}`" :colspan="Math.max(1, Number(cell.colspan) || 1)" :style="canvasTopHeaderStyle(b, cell)" v-html="cell.content ?? cell.label ?? ''"></th>
+                            </tr>
                             <tr class="font-bold">
-                              <th v-for="(col, colIdx) in b.columns" :key="colIdx" @click.stop="selectDetailCell($event, b, 'header', { col, colIdx })" class="relative group/th" :class="{ 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'header', colIdx)) }" :style="getTableHeaderStyle(b, col)">
-                                <input type="text" v-model="col.header" @input="compileHtml" :style="styleObjectToCss(mergeConfiguredStyles({ textAlign: col.align || 'left', fontWeight: 'bold' }, col.headerStyle), true)" class="w-full bg-transparent border-none text-slate-800 focus:ring-1 focus:ring-sky-500 rounded px-1 py-0.5" />
+                              <th v-for="(col, colIdx) in b.columns" :key="colIdx" :data-designer-col="colIdx" @click.stop="selectDetailCell($event, b, 'header', { col, colIdx })" class="relative group/th" :class="{ 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'header', colIdx)) }" :style="canvasHeaderStyle(b, col)">
+                                <span v-if="printView" class="designer-header-text" v-html="contentForTextStyle(col.header, col.headerStyle) || '&nbsp;'"></span>
+                                <input type="text" v-model="col.header" @input="compileHtml" :style="styleObjectToCss(mergeConfiguredStyles({ textAlign: col.align || 'left', fontWeight: 'bold' }, col.headerStyle), true)" class="designer-header-input w-full bg-transparent border-none text-slate-800 focus:ring-1 focus:ring-sky-500 rounded px-1 py-0.5" />
                                 <button @click.stop="deleteTableColumn(b, colIdx)" class="absolute top-1.5 right-1 hidden group-hover/th:flex w-4 h-4 bg-red-100 hover:bg-red-200 text-red-600 rounded text-[9px] border-none cursor-pointer items-center justify-center font-bold">×</button>
-                                <div class="absolute bottom-0.5 left-1/2 -translate-x-1/2 hidden group-hover/th:flex gap-0.5">
-                                  <button type="button" @click.stop="shiftTableColumn(b, colIdx, -1)" :disabled="colIdx === 0" class="w-4 h-4 bg-sky-100 hover:bg-sky-200 text-sky-700 rounded text-[9px] border-none cursor-pointer flex items-center justify-center font-bold disabled:opacity-30 disabled:cursor-not-allowed" title="Chuyển cột sang trái">◀</button>
-                                  <button type="button" @click.stop="shiftTableColumn(b, colIdx, 1)" :disabled="colIdx === b.columns.length - 1" class="w-4 h-4 bg-sky-100 hover:bg-sky-200 text-sky-700 rounded text-[9px] border-none cursor-pointer flex items-center justify-center font-bold disabled:opacity-30 disabled:cursor-not-allowed" title="Chuyển cột sang phải">▶</button>
-                                </div>
+                                <button v-if="!b.locked" type="button" data-add-column @click.stop="insertTableColumnAt(b, colIdx + 1)" class="designer-column-add hidden group-hover/th:flex" :class="{ 'designer-column-add-last': nextShownColumn(b.columns, colIdx) < 0 }" title="Chèn cột bên phải">+</button>
+                                <span v-if="!b.locked" class="designer-column-grip hidden group-hover/th:block" title="Kéo để đổi vị trí cột" @mousedown.prevent.stop @pointerdown="directEdit.startColumnMove($event, b, colIdx)" @click.stop></span>
+                                <span v-if="!b.locked && nextShownColumn(b.columns, colIdx) >= 0" class="designer-column-resizer" title="Kéo để đổi độ rộng cột" @mousedown.prevent.stop @pointerdown="directEdit.startColumnResize($event, b, colIdx)" @click.stop></span>
                               </th>
-                              <th class="p-1 text-center w-8 bg-slate-100 select-none" style="border-bottom: 2px solid #cbd5e1;">
+                              <th class="designer-only p-1 text-center w-8 bg-slate-100 select-none" style="border-bottom: 2px solid #cbd5e1;">
                                 <button @click.stop="addTableColumn(b)" class="w-5 h-5 bg-sky-100 hover:bg-sky-200 text-sky-700 rounded border-none cursor-pointer text-xs font-bold flex items-center justify-center">+</button>
                               </th>
                             </tr>
-                            <tr v-if="b.topHeader && b.topHeader.length" class="index-row font-bold bg-slate-100">
-                              <th v-for="(cell, cIdx) in b.topHeader" :key="`top-${cIdx}`" class="px-2 py-1 text-center font-bold text-slate-600 border-b border-slate-300">
+                            <tr v-if="b.topHeader && b.topHeader.length && !(printView && usesTwoTierHeader(b))" class="index-row font-bold bg-slate-100">
+                              <th v-for="(cell, cIdx) in b.topHeader" :key="`top-${cIdx}`" :style="printView ? canvasTopHeaderStyle(b, { align: cell.align }) : undefined" class="px-2 py-1 text-center font-bold text-slate-600 border-b border-slate-300">
                                 {{ cell.content || (cIdx + 1) }}
                               </th>
-                              <th class="border-b border-slate-300"></th>
+                              <th class="designer-only border-b border-slate-300"></th>
                             </tr>
                           </thead>
                           <tbody>
-                            <tr v-for="(group, groupIndex) in tableGroups(b)" :key="`preview-group-${group.id}`" class="bg-amber-50 text-amber-700" :style="{ paddingLeft: `${groupIndex * 12}px` }">
+                            <tr v-for="(group, groupIndex) in tableGroups(b)" :key="`preview-group-${group.id}`" :class="printView ? ['pms-group-header', group.className] : 'bg-amber-50 text-amber-700'" :style="{ paddingLeft: `${groupIndex * 12}px` }">
                               <template v-if="group.headerCells?.length">
-                                <td v-for="cell in group.headerCells" :key="cell.id" @click.stop="selectDetailCell($event, b, 'group-cell', { cell })" :colspan="(cell.autoColspan || group.headerCells.length === 1) ? b.columns.length : cell.colspan" class="border-b border-amber-200 px-2 py-1 font-bold" :class="[cell.className, { 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'group-cell', cell.id)) }]" :style="getCustomTableCellStyle(b, cell, {})"><span :style="tablePreviewContentStyle">{{ customCellContent(cell, b.dataSource) }}</span></td>
+                                <td v-for="cell in group.headerCells" :key="cell.id" @click.stop="selectDetailCell($event, b, 'group-cell', { cell })" :colspan="(cell.autoColspan || group.headerCells.length === 1) ? b.columns.length : cell.colspan" :class="[printView ? '' : 'border-b border-amber-200 px-2 py-1 font-bold', cell.className, { 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'group-cell', cell.id)) }]" :style="canvasCustomCellStyle(b, cell, {})"><span v-if="printView || sample" :class="{ 'designer-token': hasOpenToken(customCellContent(cell, b.dataSource), b.dataSource) }" v-html="sampled(customCellContent(cell, b.dataSource), b.dataSource)"></span><span v-else :style="tablePreviewContentStyle">{{ customCellContent(cell, b.dataSource) }}</span></td>
                               </template>
-                              <td v-else :colspan="b.columns.length + 1" @click.stop="selectTableGroup(b, group)" class="cursor-pointer border-b border-amber-200 px-2 py-1 text-left font-bold" :class="selectedTableGroupId === group.id ? 'selected-detail-cell' : ''" title="Chọn cấp nhóm để cấu hình">
-                                {{ groupHeaderPreview(group) }}
+                              <td v-else :colspan="b.columns.length + (printView ? 0 : 1)" @click.stop="selectTableGroup(b, group)" class="cursor-pointer" :class="[printView ? group.className : 'border-b border-amber-200 px-2 py-1 text-left font-bold', selectedTableGroupId === group.id ? 'selected-detail-cell' : '']" title="Chọn cấp nhóm để cấu hình">
+                                <span v-if="printView || sample" :class="{ 'designer-token': hasOpenToken(groupHeaderPreview(group), b.dataSource) }" v-html="sampled(groupHeaderPreview(group), b.dataSource)"></span>
+                                <template v-else>{{ groupHeaderPreview(group) }}</template>
                               </td>
                             </tr>
                             <tr class="bg-white">
-                              <td v-for="(col, colIdx) in b.columns" :key="col.value" @click.stop="selectDetailCell($event, b, 'detail', { col, colIdx })" :class="{ 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'detail', colIdx)) }" :style="getTableDetailStyle(b, col)" class="font-mono text-slate-400">
-                                <span :style="tablePreviewContentStyle">{{ col.value }}</span>
+                              <td v-for="(col, colIdx) in b.columns" :key="col.value" @click.stop="selectDetailCell($event, b, 'detail', { col, colIdx })" :class="{ 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'detail', colIdx)) }" :style="canvasDetailStyle(b, col)" class="designer-detail-cell">
+                                <span v-if="sample" v-html="sampledColumn(b, col)"></span>
+                                <span v-else :style="tablePreviewContentStyle" :class="printView ? '' : 'font-mono text-slate-400'">{{ col.value }}</span>
                               </td>
-                              <td class="bg-slate-50/50" :style="{ borderBottom: b.tableStyle === 'none' ? 'none' : '1px solid #cbd5e1' }"></td>
+                              <td class="designer-only bg-slate-50/50" :style="{ borderBottom: b.tableStyle === 'none' ? 'none' : '1px solid #cbd5e1' }"></td>
+                            </tr>
+                            <tr v-for="rowIndex in (sample ? extraSampleRows(b.dataSource) : 0)" :key="`sample-${rowIndex}`" class="designer-sample-row bg-white">
+                              <td v-for="(col, colIdx) in b.columns" :key="colIdx" :style="canvasDetailStyle(b, col)" v-html="sampledColumn(b, col, rowIndex)"></td>
+                              <td class="designer-only bg-slate-50/50"></td>
                             </tr>
                           </tbody>
                           <tfoot>
-                            <tr v-for="(customRow, customRowIndex) in tableCustomRows(b)" :key="customRow.id" class="bg-slate-100 font-bold">
-                              <td v-for="(cell, cellIndex) in customRow.cells" :key="cell.id" @click.stop="selectDetailCell($event, b, 'custom-cell', { cell, cellIndex, row: customRow })" :colspan="cell.colspan" class="px-2 py-1" :class="{ 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'custom-cell', cell.id)) }" :style="getCustomTableCellStyle(b, cell, b.columns[cellIndex] || {})"><span :style="tablePreviewContentStyle">{{ customCellContent(cell, b.dataSource) }}</span></td>
-                              <td class="w-8 px-1 text-center" :style="getTableCellStyle(b, {})"><button type="button" @click.stop="removeTableCustomRow(b, customRowIndex)" class="border-none bg-transparent text-red-500">×</button></td>
+                            <tr v-for="(customRow, customRowIndex) in tableCustomRows(b)" :key="customRow.id" :data-designer-row="customRowIndex" :class="printView ? ['pms-custom-row', customRow.className] : 'bg-slate-100 font-bold'">
+                              <td v-for="(cell, cellIndex) in customRow.cells" :key="cell.id" @click.stop="selectDetailCell($event, b, 'custom-cell', { cell, cellIndex, row: customRow })" :colspan="cell.colspan" :class="[printView ? cell.className : 'px-2 py-1', { 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'custom-cell', cell.id)) }]" :style="canvasCustomCellStyle(b, cell, b.columns[cellIndex] || {})"><span v-if="printView || sample" :class="{ 'designer-token': hasOpenToken(customCellContent(cell, b.dataSource), b.dataSource) }" v-html="sampled(customCellContent(cell, b.dataSource), b.dataSource)"></span><span v-else :style="tablePreviewContentStyle">{{ customCellContent(cell, b.dataSource) }}</span></td>
+                              <td class="designer-only w-8 px-1 text-center" :style="getTableCellStyle(b, {})"><button type="button" @click.stop="removeTableCustomRow(b, customRowIndex)" class="border-none bg-transparent text-red-500">×</button></td>
                             </tr>
-                            <tr class="bg-sky-50"><td :colspan="b.columns.length + 1" class="px-2 py-1 text-center"><button type="button" @click.stop="addTableCustomRow(b)" class="rounded border border-sky-200 bg-white px-2 py-0.5 text-[10px] font-black text-sky-700">+ Thêm hàng</button></td></tr>
+                            <tr class="designer-only bg-sky-50"><td :colspan="b.columns.length + 1" class="px-2 py-1 text-center"><button type="button" @click.stop="addTableCustomRow(b)" class="rounded border border-sky-200 bg-white px-2 py-0.5 text-[10px] font-black text-sky-700">+ Thêm hàng</button></td></tr>
                           </tfoot>
                         </table>
                       </div>
@@ -4758,17 +5419,17 @@ const selectBand = (band) => {
                         @mouseup="captureTextSelection"
                         class="w-full focus:outline-none focus:ring-1 focus:ring-sky-500 min-h-[20px] outline-none"
                         v-html="editingContent"></div>
-                      <div v-else class="min-h-[20px]" v-html="b.content"></div>
+                      <div v-else class="designer-text min-h-[20px]" v-html="sampled(b.content)"></div>
                     </div>
-                    <div v-else-if="b.type === 'divider'" v-html="b.content"></div>
+                    <div v-else-if="b.type === 'divider'" :style="printBlockStyle(b)" v-html="sampled(b.content)"></div>
                     <!-- Configured Static Table rendering -->
                     <div v-else-if="b.type === 'static-table'" class="w-full overflow-x-auto text-left">
-                      <table :class="['w-full border-collapse border-none', getBlockScopeClass(b)]" :style="getBlockStyle(b, true)">
+                      <table data-designer-columns :class="['w-full border-collapse border-none', getBlockScopeClass(b)]" :style="getBlockStyle(b, true)">
                         <tbody>
                           <tr v-for="(row, rIdx) in b.rows" :key="rIdx">
-                            <td v-for="(cell, cIdx) in row.cells" :key="cIdx" v-if="!isStaticCellCovered(b, rIdx, cIdx)"
+                            <td v-for="{ cell, cIdx } in visibleStaticCells(b, rIdx)" :key="cIdx" :data-designer-col="cIdx"
                               :colspan="cell.colspan || 1" :rowspan="cell.rowspan || 1"
-                              :style="getStaticTableCellStyle(b, row, cell, b.columns[cIdx] || {})"
+                              :style="[getStaticTableCellStyle(b, row, cell, b.columns[cIdx] || {}), { width: b.columns[cIdx]?.width }]"
                               :class="['relative group/td p-0', isStaticCellSelected(b, row, cell) ? 'ring-2 ring-inset ring-sky-500' : '']">
                               <!-- ContentEditable Cell directly on Canvas -->
                               <div contenteditable="true"
@@ -4777,21 +5438,22 @@ const selectBand = (band) => {
                                 @contextmenu.stop="openStaticCellContextMenu($event, b, row, cell)"
                                 @blur="onCellBlur"
                                 @input="cell.content = $event.target.innerHTML; compileHtml()"
-                                class="w-full min-h-[24px] focus:outline-none focus:ring-1 focus:ring-sky-500 rounded px-1.5 py-1 outline-none text-inherit"
-                                v-html="activeCell === cell ? editingCellContent : staticCellContent(cell, row)"></div>
+                                class="designer-static-text w-full min-h-[24px] focus:outline-none focus:ring-1 focus:ring-sky-500 rounded px-1.5 py-1 outline-none text-inherit"
+                                v-html="activeCell === cell ? editingCellContent : sampled(staticCellContent(cell, row))"></div>
+                              <span v-if="!b.locked && (cell.colspan || 1) === 1 && cIdx < b.columns.length - 1" class="designer-column-resizer" title="Kéo để đổi độ rộng cột" @mousedown.prevent.stop @pointerdown="directEdit.startColumnResize($event, b, cIdx)" @click.stop></span>
                             </td>
                           </tr>
                         </tbody>
                       </table>
                     </div>
-                    <div v-else-if="b.type === 'shape'" :style="{ ...getBlockStyle(b, true), height: `${b.height || 40}px` }" class="min-h-px"></div>
+                    <div v-else-if="b.type === 'shape'" data-designer-height :style="{ ...getBlockStyle(b, true), height: `${b.height || 40}px` }" class="min-h-px"></div>
                     <div v-else-if="b.type === 'page-break'" class="flex h-5 items-center gap-2 text-[9px] font-bold uppercase text-rose-500"><span class="h-px flex-1 border-t border-dashed border-rose-300"></span>Ngắt trang<span class="h-px flex-1 border-t border-dashed border-rose-300"></span></div>
-                    <div v-else-if="b.type === 'spacer'" class="border border-dashed border-slate-200 bg-slate-50/50 rounded flex items-center justify-center text-[10px] text-slate-400 italic" :style="{ height: `${b.height || 20}px` }">
-                      Khoảng trống {{ b.height || 20 }}px
+                    <div v-else-if="b.type === 'spacer'" data-designer-height class="designer-spacer border border-dashed border-slate-200 bg-slate-50/50 rounded flex items-center justify-center text-[10px] text-slate-400 italic" :style="{ height: `${b.height || 20}px` }">
+                      <span class="designer-only">Khoảng trống {{ b.height || 20 }}px</span>
                     </div>
-                    <div v-else-if="b.type === 'image'" class="relative group/img-wrapper select-none">
-                      <div v-if="b.imageUrl" class="text-center py-2 bg-slate-50/50 rounded flex justify-center items-center min-h-[40px] relative">
-                        <img :src="b.imageUrl" class="max-h-20 max-w-full" alt="Image" />
+                    <div v-else-if="b.type === 'image'" :style="printBlockStyle(b)" class="relative group/img-wrapper select-none">
+                      <div v-if="b.imageUrl" class="designer-image-box text-center py-2 bg-slate-50/50 rounded flex justify-center items-center min-h-[40px] relative">
+                        <img :src="b.imageUrl" data-designer-height :style="canvasImageStyle(b)" class="max-h-20 max-w-full" alt="Image" />
                         <div class="absolute inset-0 bg-slate-900/40 opacity-0 group-hover/img-wrapper:opacity-100 transition-opacity flex items-center justify-center gap-2 rounded">
                           <label class="px-2 py-1 bg-white hover:bg-slate-100 text-slate-800 text-[10px] font-bold rounded cursor-pointer shadow-sm">
                             Thay đổi
@@ -4802,6 +5464,7 @@ const selectBand = (band) => {
                           </button>
                         </div>
                       </div>
+                      <div v-else-if="sampleImageHtml(b)" data-designer-height :class="getBlockScopeClass(b)" v-html="sampleImageHtml(b)"></div>
                       <div v-else class="text-center py-3 bg-sky-50/50 border border-dashed border-sky-300 rounded flex flex-col justify-center items-center min-h-[60px] cursor-pointer" @click.stop="triggerCanvasImageUpload(b)">
                         <span class="text-base">🖼️</span>
                         <span v-if="b.content" class="font-bold text-sky-800 font-mono text-[10px] mt-1">[Biến liên kết: {{ b.content }}]</span>
@@ -4812,22 +5475,28 @@ const selectBand = (band) => {
                     </div>
 
                     <!-- Columns layout block -->
-                    <div v-else-if="b.type === 'columns'" class="w-full flex gap-3 select-none">
-                      <div v-for="(col, colIdx) in b.columns" :key="colIdx"
+                    <DesignerSourceBlock v-else-if="b.type === 'source'" :block="b" :editor="sourceEditor" :zoom="canvasZoom || 1" :sampled="sample ? sampled : null" :extra-rows="extraSampleRows" :start-drag="directEdit.startFreeDrag"
+                      @select="selectedBand = 'detail'; selectedBlockId = b.id" @menu="event => openSourceMenu(event, b)" />
+                    <DesignerFreeBlock v-else-if="b.type === 'free'" :block="b" :selected-id="selectedBlockId" :print-view="printView" :start-drag="directEdit.startFreeDrag" :render="freeRender" :style="printBlockStyle(b)"
+                      @select="item => selectFreeItem('detail', item)" @commit="commitDirectEdit" @input="compileHtml" @add="type => addFreeItem(b, type)" @pick-image="pickFreeImage" @edit-focus="onTextareaFocus" />
+                    <div v-else-if="b.type === 'columns'" data-designer-columns :data-designer-columns-id="b.id" :style="printBlockStyle(b)" class="designer-columns w-full flex gap-3 select-none">
+                      <div v-for="(col, colIdx) in b.columns" :key="colIdx" :data-designer-col="colIdx"
                         :style="{ width: col.width || '50%' }"
-                        class="border border-dashed border-slate-200 bg-slate-50/20 rounded-lg p-2 min-h-[60px] flex flex-col gap-2 relative">
+                        class="designer-column-pane border border-dashed border-slate-200 bg-slate-50/20 rounded-lg p-2 min-h-[60px] flex flex-col gap-2 relative">
                         
                         <!-- Column label -->
-                        <span class="text-[8px] font-bold text-slate-400 self-end">Cột {{ colIdx + 1 }} ({{ col.width }})</span>
+                        <span class="designer-only text-[8px] font-bold text-slate-400 self-end">Cột {{ colIdx + 1 }} ({{ col.width }})</span>
+                        <span v-if="!b.locked && colIdx < b.columns.length - 1" class="designer-column-resizer designer-column-resizer-gap" title="Kéo để đổi độ rộng cột" @mousedown.prevent.stop @pointerdown="directEdit.startColumnResize($event, b, colIdx)" @click.stop></span>
                         
                         <!-- Subblocks list -->
-                        <div v-for="(subBlock, subIdx) in col.blocks" :key="subBlock.id"
+                        <div v-for="(subBlock, subIdx) in col.blocks" :key="subBlock.id" data-designer-block :data-designer-sub="subBlock.id"
                           @click.stop="selectedBlockId = subBlock.id; selectedBand = 'detail'"
-                          class="border rounded p-1.5 cursor-pointer relative group/subblock text-left"
+                          class="border rounded p-1.5 cursor-pointer relative group/subblock text-left" :data-selected="selectedBlockId === subBlock.id || undefined"
                           :class="selectedBlockId === subBlock.id ? 'border-sky-500 bg-sky-50/60 ring-1 ring-sky-300' : 'border-slate-100 bg-white'"
                           :style="getCanvasBlockCardStyle(subBlock)">
+                          <DesignerBlockHandles :block="subBlock" @resize="(event, axis) => directEdit.startBlockResize(event, subBlock, axis)" @reset="axis => directEdit.resetBlockSize(subBlock, axis)" />
                           
-                          <span class="text-[7px] font-black uppercase text-slate-400 absolute -top-1.5 left-1 bg-slate-50 px-1 border border-slate-200 rounded">
+                          <span class="designer-only text-[7px] font-black uppercase text-slate-400 absolute -top-1.5 left-1 bg-slate-50 px-1 border border-slate-200 rounded">
                             {{ subBlock.type }}
                           </span>
                           
@@ -4853,11 +5522,11 @@ const selectBand = (band) => {
                          @mouseup="captureTextSelection"
                               class="w-full text-[11px] border border-sky-300 rounded p-1 text-slate-700 min-h-[30px] bg-white outline-none font-sans font-medium"
                               v-html="editingContent"></div>
-                            <div v-else class="text-slate-700 leading-relaxed font-semibold text-[11px] min-h-[15px] font-sans" v-html="subBlock.content"></div>
+                            <div v-else class="designer-text text-slate-700 leading-relaxed font-semibold text-[11px] min-h-[15px] font-sans" v-html="sampled(subBlock.content)"></div>
                           </div>
-                          <div v-else-if="subBlock.type === 'image'" class="relative group/subimg-wrapper select-none">
-                            <div v-if="subBlock.imageUrl" class="text-center py-1 bg-slate-50/50 rounded flex justify-center items-center min-h-[30px] relative">
-                              <img :src="subBlock.imageUrl" class="max-h-12 max-w-full" alt="Image" />
+                          <div v-else-if="subBlock.type === 'image'" :style="printBlockStyle(subBlock)" class="relative group/subimg-wrapper select-none">
+                            <div v-if="subBlock.imageUrl" class="designer-image-box text-center py-1 bg-slate-50/50 rounded flex justify-center items-center min-h-[30px] relative">
+                              <img :src="subBlock.imageUrl" data-designer-height :style="canvasImageStyle(subBlock)" class="max-h-12 max-w-full" alt="Image" />
                               <div class="absolute inset-0 bg-slate-900/40 opacity-0 group-hover/subimg-wrapper:opacity-100 transition-opacity flex items-center justify-center gap-1 rounded">
                                 <label class="px-1.5 py-0.5 bg-white hover:bg-slate-100 text-slate-800 text-[9px] font-bold rounded cursor-pointer shadow-sm">
                                   Thay
@@ -4868,6 +5537,7 @@ const selectBand = (band) => {
                                 </button>
                               </div>
                             </div>
+                            <div v-else-if="sampleImageHtml(subBlock)" data-designer-height :class="getBlockScopeClass(subBlock)" v-html="sampleImageHtml(subBlock)"></div>
                             <div v-else class="text-center py-2 bg-sky-50/50 border border-dashed border-sky-300 rounded flex flex-col justify-center items-center min-h-[50px] cursor-pointer" @click.stop="triggerCanvasImageUpload(subBlock)">
                               <span class="text-sm">🖼️</span>
                               <span v-if="subBlock.content" class="font-bold text-sky-800 font-mono text-[9px] mt-0.5">[{{ subBlock.content }}]</span>
@@ -4876,13 +5546,13 @@ const selectBand = (band) => {
                               <input type="file" :id="'file_input_' + subBlock.id" @change="handleCanvasImageUpload($event, subBlock)" accept="image/*" class="hidden" />
                             </div>
                           </div>
-                          <div v-else-if="subBlock.type === 'spacer'" class="border border-dashed border-slate-100 bg-slate-50/50 rounded flex items-center justify-center text-[9px] text-slate-400 italic" :style="{ height: `${subBlock.height || 15}px` }">
-                            Khoảng trống {{ subBlock.height || 15 }}px
+                          <div v-else-if="subBlock.type === 'spacer'" data-designer-height class="designer-spacer border border-dashed border-slate-100 bg-slate-50/50 rounded flex items-center justify-center text-[9px] text-slate-400 italic" :style="{ height: `${subBlock.height || 15}px` }">
+                            <span class="designer-only">Khoảng trống {{ subBlock.height || 15 }}px</span>
                           </div>
                         </div>
                         
                         <!-- Quick Add buttons inside Column -->
-                        <div class="mt-auto pt-1.5 border-t border-slate-100 flex justify-center gap-1 shrink-0">
+                        <div class="designer-only mt-auto pt-1.5 border-t border-slate-100 flex justify-center gap-1 shrink-0">
                           <button @click.stop="addSubBlock(b, colIdx, 'text')" class="px-1.5 py-0.5 bg-slate-100 hover:bg-sky-50 text-[9px] font-bold text-slate-600 hover:text-sky-700 rounded border-none cursor-pointer">
                             + T
                           </button>
@@ -4901,8 +5571,9 @@ const selectBand = (band) => {
               </div>
 
               <!-- SECTION 3: FOOTER BAND -->
-              <div class="border-2 border-dashed rounded-lg p-3 mt-auto transition-all relative group/band"
+              <div class="border-2 border-dashed rounded-lg p-3 mt-auto transition-all relative group/band designer-band"
                 :class="[
+                  bandClass('footer'),
                   selectedBand === 'footer' ? 'border-emerald-400 bg-emerald-50/20' : 'border-slate-200',
                   blocks.footer.length === 0 ? 'min-h-[100px] flex items-center justify-center' : ''
                 ]"
@@ -4910,44 +5581,45 @@ const selectBand = (band) => {
                 @drop="onBlockDrop($event, 'footer', blocks.footer.length)">
                 
                 <!-- Band Title -->
-                <span class="absolute top-0 right-2 -translate-y-1/2 bg-emerald-100 text-emerald-800 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full select-none">
+                <span class="designer-only absolute top-0 right-2 -translate-y-1/2 bg-emerald-100 text-emerald-800 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full select-none">
                   Report Footer Band
                 </span>
 
-                <div v-if="blocks.footer.length === 0" class="text-center text-slate-400 text-xs italic">
+                <div v-if="blocks.footer.length === 0" class="designer-only text-center text-slate-400 text-xs italic">
                   Chưa có khối nào ở vùng Footer. Chọn vùng này rồi bấm hộp công cụ để thêm.
                 </div>
                 
                 <!-- Blocks inside Footer -->
-                <div v-else class="flex flex-col gap-2">
-                  <div v-for="(b, idx) in blocks.footer" :key="b.id" :draggable="!b.locked"
+                <div v-else class="designer-blocks flex flex-col gap-2">
+                  <div v-for="(b, idx) in blocks.footer" :key="b.id" data-designer-block :draggable="!b.locked"
                     @dragstart="onBlockDragStart($event, 'footer', idx)" @dragend="onBlockDragEnd"
                     @dragover.prevent @drop.stop="onCanvasBlockDrop($event, 'footer', idx, b)"
                     @click.stop="selectedBlockId = b.id; selectedBand = 'footer'"
                     class="border rounded-lg p-2.5 cursor-pointer relative hover:shadow-2xs group/block"
-                    :class="[selectedBlockId === b.id ? 'border-sky-500 bg-sky-50/40 ring-1 ring-sky-300' : 'border-slate-200 bg-white', b.visible === false ? 'opacity-45 border-dotted' : '', b.locked ? 'cursor-default' : '']"
+                    :class="[selectedBlockId === b.id ? 'border-sky-500 bg-sky-50/40 ring-1 ring-sky-300' : 'border-slate-200 bg-white', b.visible === false ? 'opacity-45 border-dotted' : '', b.locked ? 'cursor-default' : '', printView && b.visible === false ? 'designer-hidden-block' : '', b.id === selectedBlockId ? 'is-selected' : '']"
                     :style="getCanvasBlockCardStyle(b)">
+                    <DesignerBlockHandles :block="b" @resize="(event, axis) => directEdit.startBlockResize(event, b, axis)" @reset="axis => directEdit.resetBlockSize(b, axis)" />
                     
                     <!-- Block Type Tag -->
-                    <span class="absolute -top-1.5 left-2 bg-slate-100 text-slate-500 text-[8px] font-black uppercase px-1.5 rounded-md border border-slate-200">
+                    <span class="designer-only absolute -top-1.5 left-2 bg-slate-100 text-slate-500 text-[8px] font-black uppercase px-1.5 rounded-md border border-slate-200">
                       {{ b.type }}{{ b.locked ? ' · khóa' : '' }}{{ b.visible === false ? ' · ẩn khi in' : '' }}
                     </span>
 
                     <!-- Overlay handles -->
-                    <div class="absolute right-2 top-2 hidden group-hover/block:flex gap-1 bg-white/80 p-0.5 border border-slate-200 rounded-md shadow-xs z-10">
+                    <div class="designer-block-actions absolute right-5 bottom-full hidden group-hover/block:flex gap-1 bg-white p-0.5 border border-slate-200 rounded-t-md shadow-xs z-20">
                       <button @click.stop="moveBlock(idx, 'up')" :disabled="idx === 0" class="w-6 h-6 hover:bg-slate-100 rounded flex items-center justify-center text-slate-500 border-none bg-transparent cursor-pointer disabled:opacity-30">
                         <ArrowUp class="w-3.5 h-3.5" />
                       </button>
                       <button @click.stop="moveBlock(idx, 'down')" :disabled="idx === blocks.footer.length - 1" class="w-6 h-6 hover:bg-slate-100 rounded flex items-center justify-center text-slate-500 border-none bg-transparent cursor-pointer disabled:opacity-30">
                         <ArrowDown class="w-3.5 h-3.5" />
                       </button>
-                      <button @click.stop="deleteBlock('footer', b.id)" class="w-6 h-6 hover:bg-red-50 hover:text-red-600 rounded flex items-center justify-center text-slate-400 border-none bg-transparent cursor-pointer">
+                      <button @click.stop="deleteFromBar('footer', b)" :title="deleteTitle(b)" data-block-delete class="w-6 h-6 hover:bg-red-50 hover:text-red-600 rounded flex items-center justify-center text-slate-400 border-none bg-transparent cursor-pointer">
                         <Trash2 class="w-3.5 h-3.5" />
                       </button>
                     </div>
 
                     <!-- Block Visual Content -->
-                    <div v-if="b.type === 'text'" :class="getBlockScopeClass(b)" :style="getBlockStyle(b)">
+                    <div v-if="b.type === 'text'" :class="getBlockScopeClass(b)" :style="getBlockStyle(b, true)">
                       <div v-if="selectedBlockId === b.id" 
                         contenteditable="true"
                         @input="b.content = $event.target.innerHTML; compileHtml()"
@@ -4955,9 +5627,9 @@ const selectBand = (band) => {
                          @mouseup="captureTextSelection"
                         class="w-full focus:outline-none focus:ring-1 focus:ring-sky-500 min-h-[20px] outline-none"
                         v-html="editingContent"></div>
-                      <div v-else class="min-h-[20px]" v-html="b.content"></div>
+                      <div v-else class="designer-text min-h-[20px]" v-html="sampled(b.content)"></div>
                     </div>
-                    <div v-else-if="b.type === 'divider'" v-html="b.content"></div>
+                    <div v-else-if="b.type === 'divider'" :style="printBlockStyle(b)" v-html="sampled(b.content)"></div>
                     <!-- Table Setup and Rendering -->
                     <div v-else-if="b.type === 'table'" class="w-full overflow-x-auto text-left">
                       <!-- New Table Configuration Card -->
@@ -5023,59 +5695,69 @@ const selectBand = (band) => {
                       </div>
                       
                       <!-- Configured Dynamic Table -->
-                      <div v-else>
-                        <p class="text-[10px] text-sky-600 font-bold mb-1 uppercase tracking-wide">
+                      <div v-else :id="printView ? b.id : undefined" :class="printView ? getBlockScopeClass(b) : ''">
+                        <p class="designer-only text-[10px] text-sky-600 font-bold mb-1 uppercase tracking-wide">
                           🔗 Bảng lặp nguồn: {{ b.dataSource }}
                         </p>
-                        <p v-if="tableGroups(b).length" class="mb-1 rounded bg-amber-50 px-2 py-1 text-[10px] font-bold text-amber-700">
+                        <p v-if="tableGroups(b).length" class="designer-only mb-1 rounded bg-amber-50 px-2 py-1 text-[10px] font-bold text-amber-700">
                           <span v-for="(group, index) in tableGroups(b)" :key="group.id">
                             Cấp {{ index + 1 }}: {{ group.field }}<span v-if="group.enabledBy"> · Khi: {{ group.enabledBy }}</span><span v-if="index < tableGroups(b).length - 1"> → </span>
                           </span>
                         </p>
-                        <table :class="['w-full table-fixed border-collapse border-none', getBlockScopeClass(b)]" :style="getBlockStyle(b, true)">
+                        <table data-designer-columns @contextmenu.prevent.stop="openTableMenu($event, b)" :class="['w-full border-collapse border-none', printView && sample?.rows[b.dataSource]?.length ? '' : 'table-fixed', getBlockScopeClass(b), printView ? b.tableClassName : '']" :style="getBlockStyle(b, true)">
+                          <colgroup v-if="printView"><col v-for="(col, colIdx) in b.columns" :key="colIdx" :style="{ width: normalizeCssDimension(col.width) || 'auto' }" /></colgroup>
                           <thead>
+                            <tr v-if="printView && usesTwoTierHeader(b)" class="pms-top-header-row">
+                              <th v-for="(cell, cIdx) in b.topHeader" :key="`tier-${cIdx}`" :colspan="Math.max(1, Number(cell.colspan) || 1)" :style="canvasTopHeaderStyle(b, cell)" v-html="cell.content ?? cell.label ?? ''"></th>
+                            </tr>
                             <tr class="font-bold">
-                              <th v-for="(col, colIdx) in b.columns" :key="colIdx" @click.stop="selectDetailCell($event, b, 'header', { col, colIdx })" class="relative group/th" :class="{ 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'header', colIdx)) }" :style="getTableHeaderStyle(b, col)">
-                                <input type="text" v-model="col.header" @input="compileHtml" :style="styleObjectToCss(mergeConfiguredStyles({ textAlign: col.align || 'left', fontWeight: 'bold' }, col.headerStyle), true)" class="w-full bg-transparent border-none text-slate-800 focus:ring-1 focus:ring-sky-500 rounded px-1 py-0.5" />
+                              <th v-for="(col, colIdx) in b.columns" :key="colIdx" :data-designer-col="colIdx" @click.stop="selectDetailCell($event, b, 'header', { col, colIdx })" class="relative group/th" :class="{ 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'header', colIdx)) }" :style="canvasHeaderStyle(b, col)">
+                                <span v-if="printView" class="designer-header-text" v-html="contentForTextStyle(col.header, col.headerStyle) || '&nbsp;'"></span>
+                                <input type="text" v-model="col.header" @input="compileHtml" :style="styleObjectToCss(mergeConfiguredStyles({ textAlign: col.align || 'left', fontWeight: 'bold' }, col.headerStyle), true)" class="designer-header-input w-full bg-transparent border-none text-slate-800 focus:ring-1 focus:ring-sky-500 rounded px-1 py-0.5" />
                                 <button @click.stop="deleteTableColumn(b, colIdx)" class="absolute top-1.5 right-1 hidden group-hover/th:flex w-4 h-4 bg-red-100 hover:bg-red-200 text-red-600 rounded text-[9px] border-none cursor-pointer items-center justify-center font-bold">×</button>
-                                <div class="absolute bottom-0.5 left-1/2 -translate-x-1/2 hidden group-hover/th:flex gap-0.5">
-                                  <button type="button" @click.stop="shiftTableColumn(b, colIdx, -1)" :disabled="colIdx === 0" class="w-4 h-4 bg-sky-100 hover:bg-sky-200 text-sky-700 rounded text-[9px] border-none cursor-pointer flex items-center justify-center font-bold disabled:opacity-30 disabled:cursor-not-allowed" title="Chuyển cột sang trái">◀</button>
-                                  <button type="button" @click.stop="shiftTableColumn(b, colIdx, 1)" :disabled="colIdx === b.columns.length - 1" class="w-4 h-4 bg-sky-100 hover:bg-sky-200 text-sky-700 rounded text-[9px] border-none cursor-pointer flex items-center justify-center font-bold disabled:opacity-30 disabled:cursor-not-allowed" title="Chuyển cột sang phải">▶</button>
-                                </div>
+                                <button v-if="!b.locked" type="button" data-add-column @click.stop="insertTableColumnAt(b, colIdx + 1)" class="designer-column-add hidden group-hover/th:flex" :class="{ 'designer-column-add-last': nextShownColumn(b.columns, colIdx) < 0 }" title="Chèn cột bên phải">+</button>
+                                <span v-if="!b.locked" class="designer-column-grip hidden group-hover/th:block" title="Kéo để đổi vị trí cột" @mousedown.prevent.stop @pointerdown="directEdit.startColumnMove($event, b, colIdx)" @click.stop></span>
+                                <span v-if="!b.locked && nextShownColumn(b.columns, colIdx) >= 0" class="designer-column-resizer" title="Kéo để đổi độ rộng cột" @mousedown.prevent.stop @pointerdown="directEdit.startColumnResize($event, b, colIdx)" @click.stop></span>
                               </th>
-                              <th class="p-1 text-center w-8 bg-slate-100 select-none" style="border-bottom: 2px solid #cbd5e1;">
+                              <th class="designer-only p-1 text-center w-8 bg-slate-100 select-none" style="border-bottom: 2px solid #cbd5e1;">
                                 <button @click.stop="addTableColumn(b)" class="w-5 h-5 bg-sky-100 hover:bg-sky-200 text-sky-700 rounded border-none cursor-pointer text-xs font-bold flex items-center justify-center">+</button>
                               </th>
                             </tr>
-                            <tr v-if="b.topHeader && b.topHeader.length" class="index-row font-bold bg-slate-100">
-                              <th v-for="(cell, cIdx) in b.topHeader" :key="`top-${cIdx}`" class="px-2 py-1 text-center font-bold text-slate-600 border-b border-slate-300">
+                            <tr v-if="b.topHeader && b.topHeader.length && !(printView && usesTwoTierHeader(b))" class="index-row font-bold bg-slate-100">
+                              <th v-for="(cell, cIdx) in b.topHeader" :key="`top-${cIdx}`" :style="printView ? canvasTopHeaderStyle(b, { align: cell.align }) : undefined" class="px-2 py-1 text-center font-bold text-slate-600 border-b border-slate-300">
                                 {{ cell.content || (cIdx + 1) }}
                               </th>
-                              <th class="border-b border-slate-300"></th>
+                              <th class="designer-only border-b border-slate-300"></th>
                             </tr>
                           </thead>
                           <tbody>
-                            <tr v-for="(group, groupIndex) in tableGroups(b)" :key="`preview-group-${group.id}`" class="bg-amber-50 text-amber-700" :style="{ paddingLeft: `${groupIndex * 12}px` }">
+                            <tr v-for="(group, groupIndex) in tableGroups(b)" :key="`preview-group-${group.id}`" :class="printView ? ['pms-group-header', group.className] : 'bg-amber-50 text-amber-700'" :style="{ paddingLeft: `${groupIndex * 12}px` }">
                               <template v-if="group.headerCells?.length">
-                                <td v-for="cell in group.headerCells" :key="cell.id" @click.stop="selectDetailCell($event, b, 'group-cell', { cell })" :colspan="(cell.autoColspan || group.headerCells.length === 1) ? b.columns.length : cell.colspan" class="border-b border-amber-200 px-2 py-1 font-bold" :class="[cell.className, { 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'group-cell', cell.id)) }]" :style="getCustomTableCellStyle(b, cell, {})"><span :style="tablePreviewContentStyle">{{ customCellContent(cell, b.dataSource) }}</span></td>
+                                <td v-for="cell in group.headerCells" :key="cell.id" @click.stop="selectDetailCell($event, b, 'group-cell', { cell })" :colspan="(cell.autoColspan || group.headerCells.length === 1) ? b.columns.length : cell.colspan" :class="[printView ? '' : 'border-b border-amber-200 px-2 py-1 font-bold', cell.className, { 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'group-cell', cell.id)) }]" :style="canvasCustomCellStyle(b, cell, {})"><span v-if="printView || sample" :class="{ 'designer-token': hasOpenToken(customCellContent(cell, b.dataSource), b.dataSource) }" v-html="sampled(customCellContent(cell, b.dataSource), b.dataSource)"></span><span v-else :style="tablePreviewContentStyle">{{ customCellContent(cell, b.dataSource) }}</span></td>
                               </template>
-                              <td v-else :colspan="b.columns.length + 1" @click.stop="selectTableGroup(b, group)" class="cursor-pointer border-b border-amber-200 px-2 py-1 text-left font-bold" :class="selectedTableGroupId === group.id ? 'selected-detail-cell' : ''" title="Chọn cấp nhóm để cấu hình">
-                                {{ groupHeaderPreview(group) }}
+                              <td v-else :colspan="b.columns.length + (printView ? 0 : 1)" @click.stop="selectTableGroup(b, group)" class="cursor-pointer" :class="[printView ? group.className : 'border-b border-amber-200 px-2 py-1 text-left font-bold', selectedTableGroupId === group.id ? 'selected-detail-cell' : '']" title="Chọn cấp nhóm để cấu hình">
+                                <span v-if="printView || sample" :class="{ 'designer-token': hasOpenToken(groupHeaderPreview(group), b.dataSource) }" v-html="sampled(groupHeaderPreview(group), b.dataSource)"></span>
+                                <template v-else>{{ groupHeaderPreview(group) }}</template>
                               </td>
                             </tr>
                             <tr class="bg-white">
-                              <td v-for="(col, colIdx) in b.columns" :key="col.value" @click.stop="selectDetailCell($event, b, 'detail', { col, colIdx })" :class="{ 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'detail', colIdx)) }" :style="getTableDetailStyle(b, col)" class="font-mono text-slate-400">
-                                <span :style="tablePreviewContentStyle">{{ col.value }}</span>
+                              <td v-for="(col, colIdx) in b.columns" :key="col.value" @click.stop="selectDetailCell($event, b, 'detail', { col, colIdx })" :class="{ 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'detail', colIdx)) }" :style="canvasDetailStyle(b, col)" class="designer-detail-cell">
+                                <span v-if="sample" v-html="sampledColumn(b, col)"></span>
+                                <span v-else :style="tablePreviewContentStyle" :class="printView ? '' : 'font-mono text-slate-400'">{{ col.value }}</span>
                               </td>
-                              <td class="bg-slate-50/50" :style="{ borderBottom: b.tableStyle === 'none' ? 'none' : '1px solid #cbd5e1' }"></td>
+                              <td class="designer-only bg-slate-50/50" :style="{ borderBottom: b.tableStyle === 'none' ? 'none' : '1px solid #cbd5e1' }"></td>
+                            </tr>
+                            <tr v-for="rowIndex in (sample ? extraSampleRows(b.dataSource) : 0)" :key="`sample-${rowIndex}`" class="designer-sample-row bg-white">
+                              <td v-for="(col, colIdx) in b.columns" :key="colIdx" :style="canvasDetailStyle(b, col)" v-html="sampledColumn(b, col, rowIndex)"></td>
+                              <td class="designer-only bg-slate-50/50"></td>
                             </tr>
                           </tbody>
                           <tfoot>
-                            <tr v-for="(customRow, customRowIndex) in tableCustomRows(b)" :key="customRow.id" class="bg-slate-100 font-bold">
-                              <td v-for="(cell, cellIndex) in customRow.cells" :key="cell.id" @click.stop="selectDetailCell($event, b, 'custom-cell', { cell, cellIndex, row: customRow })" :colspan="cell.colspan" class="px-2 py-1" :class="{ 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'custom-cell', cell.id)) }" :style="getCustomTableCellStyle(b, cell, b.columns[cellIndex] || {})"><span :style="tablePreviewContentStyle">{{ customCellContent(cell, b.dataSource) }}</span></td>
-                              <td class="w-8 px-1 text-center" :style="getTableCellStyle(b, {})"><button type="button" @click.stop="removeTableCustomRow(b, customRowIndex)" class="border-none bg-transparent text-red-500">×</button></td>
+                            <tr v-for="(customRow, customRowIndex) in tableCustomRows(b)" :key="customRow.id" :data-designer-row="customRowIndex" :class="printView ? ['pms-custom-row', customRow.className] : 'bg-slate-100 font-bold'">
+                              <td v-for="(cell, cellIndex) in customRow.cells" :key="cell.id" @click.stop="selectDetailCell($event, b, 'custom-cell', { cell, cellIndex, row: customRow })" :colspan="cell.colspan" :class="[printView ? cell.className : 'px-2 py-1', { 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'custom-cell', cell.id)) }]" :style="canvasCustomCellStyle(b, cell, b.columns[cellIndex] || {})"><span v-if="printView || sample" :class="{ 'designer-token': hasOpenToken(customCellContent(cell, b.dataSource), b.dataSource) }" v-html="sampled(customCellContent(cell, b.dataSource), b.dataSource)"></span><span v-else :style="tablePreviewContentStyle">{{ customCellContent(cell, b.dataSource) }}</span></td>
+                              <td class="designer-only w-8 px-1 text-center" :style="getTableCellStyle(b, {})"><button type="button" @click.stop="removeTableCustomRow(b, customRowIndex)" class="border-none bg-transparent text-red-500">×</button></td>
                             </tr>
-                            <tr class="bg-sky-50"><td :colspan="b.columns.length + 1" class="px-2 py-1 text-center"><button type="button" @click.stop="addTableCustomRow(b)" class="rounded border border-sky-200 bg-white px-2 py-0.5 text-[10px] font-black text-sky-700">+ Thêm hàng</button></td></tr>
+                            <tr class="designer-only bg-sky-50"><td :colspan="b.columns.length + 1" class="px-2 py-1 text-center"><button type="button" @click.stop="addTableCustomRow(b)" class="rounded border border-sky-200 bg-white px-2 py-0.5 text-[10px] font-black text-sky-700">+ Thêm hàng</button></td></tr>
                           </tfoot>
                         </table>
                       </div>
@@ -5083,12 +5765,12 @@ const selectBand = (band) => {
 
                     <!-- Configured Static Table rendering -->
                     <div v-else-if="b.type === 'static-table'" class="w-full overflow-x-auto text-left">
-                      <table :class="['w-full border-collapse border-none', getBlockScopeClass(b)]" :style="getBlockStyle(b, true)">
+                      <table data-designer-columns :class="['w-full border-collapse border-none', getBlockScopeClass(b)]" :style="getBlockStyle(b, true)">
                         <tbody>
                           <tr v-for="(row, rIdx) in b.rows" :key="rIdx">
-                            <td v-for="(cell, cIdx) in row.cells" :key="cIdx" v-if="!isStaticCellCovered(b, rIdx, cIdx)"
+                            <td v-for="{ cell, cIdx } in visibleStaticCells(b, rIdx)" :key="cIdx" :data-designer-col="cIdx"
                               :colspan="cell.colspan || 1" :rowspan="cell.rowspan || 1"
-                              :style="getStaticTableCellStyle(b, row, cell, b.columns[cIdx] || {})"
+                              :style="[getStaticTableCellStyle(b, row, cell, b.columns[cIdx] || {}), { width: b.columns[cIdx]?.width }]"
                               :class="['relative group/td p-0', isStaticCellSelected(b, row, cell) ? 'ring-2 ring-inset ring-sky-500' : '']">
                               <!-- ContentEditable Cell directly on Canvas -->
                               <div contenteditable="true"
@@ -5097,21 +5779,22 @@ const selectBand = (band) => {
                                 @contextmenu.stop="openStaticCellContextMenu($event, b, row, cell)"
                                 @blur="onCellBlur"
                                 @input="cell.content = $event.target.innerHTML; compileHtml()"
-                                class="w-full min-h-[24px] focus:outline-none focus:ring-1 focus:ring-sky-500 rounded px-1.5 py-1 outline-none text-inherit"
-                                v-html="activeCell === cell ? editingCellContent : staticCellContent(cell, row)"></div>
+                                class="designer-static-text w-full min-h-[24px] focus:outline-none focus:ring-1 focus:ring-sky-500 rounded px-1.5 py-1 outline-none text-inherit"
+                                v-html="activeCell === cell ? editingCellContent : sampled(staticCellContent(cell, row))"></div>
+                              <span v-if="!b.locked && (cell.colspan || 1) === 1 && cIdx < b.columns.length - 1" class="designer-column-resizer" title="Kéo để đổi độ rộng cột" @mousedown.prevent.stop @pointerdown="directEdit.startColumnResize($event, b, cIdx)" @click.stop></span>
                             </td>
                           </tr>
                         </tbody>
                       </table>
                     </div>
-                    <div v-else-if="b.type === 'shape'" :style="{ ...getBlockStyle(b, true), height: `${b.height || 40}px` }" class="min-h-px"></div>
+                    <div v-else-if="b.type === 'shape'" data-designer-height :style="{ ...getBlockStyle(b, true), height: `${b.height || 40}px` }" class="min-h-px"></div>
                     <div v-else-if="b.type === 'page-break'" class="flex h-5 items-center gap-2 text-[9px] font-bold uppercase text-rose-500"><span class="h-px flex-1 border-t border-dashed border-rose-300"></span>Ngắt trang<span class="h-px flex-1 border-t border-dashed border-rose-300"></span></div>
-                    <div v-else-if="b.type === 'spacer'" class="border border-dashed border-slate-200 bg-slate-50/50 rounded flex items-center justify-center text-[10px] text-slate-400 italic" :style="{ height: `${b.height || 20}px` }">
-                      Khoảng trống {{ b.height || 20 }}px
+                    <div v-else-if="b.type === 'spacer'" data-designer-height class="designer-spacer border border-dashed border-slate-200 bg-slate-50/50 rounded flex items-center justify-center text-[10px] text-slate-400 italic" :style="{ height: `${b.height || 20}px` }">
+                      <span class="designer-only">Khoảng trống {{ b.height || 20 }}px</span>
                     </div>
-                    <div v-else-if="b.type === 'image'" class="relative group/img-wrapper select-none">
-                      <div v-if="b.imageUrl" class="text-center py-2 bg-slate-50/50 rounded flex justify-center items-center min-h-[40px] relative">
-                        <img :src="b.imageUrl" class="max-h-20 max-w-full" alt="Image" />
+                    <div v-else-if="b.type === 'image'" :style="printBlockStyle(b)" class="relative group/img-wrapper select-none">
+                      <div v-if="b.imageUrl" class="designer-image-box text-center py-2 bg-slate-50/50 rounded flex justify-center items-center min-h-[40px] relative">
+                        <img :src="b.imageUrl" data-designer-height :style="canvasImageStyle(b)" class="max-h-20 max-w-full" alt="Image" />
                         <div class="absolute inset-0 bg-slate-900/40 opacity-0 group-hover/img-wrapper:opacity-100 transition-opacity flex items-center justify-center gap-2 rounded">
                           <label class="px-2 py-1 bg-white hover:bg-slate-100 text-slate-800 text-[10px] font-bold rounded cursor-pointer shadow-sm">
                             Thay đổi
@@ -5122,6 +5805,7 @@ const selectBand = (band) => {
                           </button>
                         </div>
                       </div>
+                      <div v-else-if="sampleImageHtml(b)" data-designer-height :class="getBlockScopeClass(b)" v-html="sampleImageHtml(b)"></div>
                       <div v-else class="text-center py-3 bg-sky-50/50 border border-dashed border-sky-300 rounded flex flex-col justify-center items-center min-h-[60px] cursor-pointer" @click.stop="triggerCanvasImageUpload(b)">
                         <span class="text-base">🖼️</span>
                         <span v-if="b.content" class="font-bold text-sky-800 font-mono text-[10px] mt-1">[Biến liên kết: {{ b.content }}]</span>
@@ -5132,22 +5816,28 @@ const selectBand = (band) => {
                     </div>
 
                     <!-- Columns layout block -->
-                    <div v-else-if="b.type === 'columns'" class="w-full flex gap-3 select-none">
-                      <div v-for="(col, colIdx) in b.columns" :key="colIdx"
+                    <DesignerSourceBlock v-else-if="b.type === 'source'" :block="b" :editor="sourceEditor" :zoom="canvasZoom || 1" :sampled="sample ? sampled : null" :extra-rows="extraSampleRows" :start-drag="directEdit.startFreeDrag"
+                      @select="selectedBand = 'footer'; selectedBlockId = b.id" @menu="event => openSourceMenu(event, b)" />
+                    <DesignerFreeBlock v-else-if="b.type === 'free'" :block="b" :selected-id="selectedBlockId" :print-view="printView" :start-drag="directEdit.startFreeDrag" :render="freeRender" :style="printBlockStyle(b)"
+                      @select="item => selectFreeItem('footer', item)" @commit="commitDirectEdit" @input="compileHtml" @add="type => addFreeItem(b, type)" @pick-image="pickFreeImage" @edit-focus="onTextareaFocus" />
+                    <div v-else-if="b.type === 'columns'" data-designer-columns :data-designer-columns-id="b.id" :style="printBlockStyle(b)" class="designer-columns w-full flex gap-3 select-none">
+                      <div v-for="(col, colIdx) in b.columns" :key="colIdx" :data-designer-col="colIdx"
                         :style="{ width: col.width || '50%' }"
-                        class="border border-dashed border-slate-200 bg-slate-50/20 rounded-lg p-2 min-h-[60px] flex flex-col gap-2 relative">
+                        class="designer-column-pane border border-dashed border-slate-200 bg-slate-50/20 rounded-lg p-2 min-h-[60px] flex flex-col gap-2 relative">
                         
                         <!-- Column label -->
-                        <span class="text-[8px] font-bold text-slate-400 self-end">Cột {{ colIdx + 1 }} ({{ col.width }})</span>
+                        <span class="designer-only text-[8px] font-bold text-slate-400 self-end">Cột {{ colIdx + 1 }} ({{ col.width }})</span>
+                        <span v-if="!b.locked && colIdx < b.columns.length - 1" class="designer-column-resizer designer-column-resizer-gap" title="Kéo để đổi độ rộng cột" @mousedown.prevent.stop @pointerdown="directEdit.startColumnResize($event, b, colIdx)" @click.stop></span>
                         
                         <!-- Subblocks list -->
-                        <div v-for="(subBlock, subIdx) in col.blocks" :key="subBlock.id"
+                        <div v-for="(subBlock, subIdx) in col.blocks" :key="subBlock.id" data-designer-block :data-designer-sub="subBlock.id"
                           @click.stop="selectedBlockId = subBlock.id; selectedBand = 'footer'"
-                          class="border rounded p-1.5 cursor-pointer relative group/subblock text-left"
+                          class="border rounded p-1.5 cursor-pointer relative group/subblock text-left" :data-selected="selectedBlockId === subBlock.id || undefined"
                           :class="selectedBlockId === subBlock.id ? 'border-sky-500 bg-sky-50/60 ring-1 ring-sky-300' : 'border-slate-100 bg-white'"
                           :style="getCanvasBlockCardStyle(subBlock)">
+                          <DesignerBlockHandles :block="subBlock" @resize="(event, axis) => directEdit.startBlockResize(event, subBlock, axis)" @reset="axis => directEdit.resetBlockSize(subBlock, axis)" />
                           
-                          <span class="text-[7px] font-black uppercase text-slate-400 absolute -top-1.5 left-1 bg-slate-50 px-1 border border-slate-200 rounded">
+                          <span class="designer-only text-[7px] font-black uppercase text-slate-400 absolute -top-1.5 left-1 bg-slate-50 px-1 border border-slate-200 rounded">
                             {{ subBlock.type }}
                           </span>
                           
@@ -5173,11 +5863,11 @@ const selectBand = (band) => {
                          @mouseup="captureTextSelection"
                               class="w-full text-[11px] border border-sky-300 rounded p-1 text-slate-700 min-h-[30px] bg-white outline-none font-sans font-medium"
                               v-html="editingContent"></div>
-                            <div v-else class="text-slate-700 leading-relaxed font-semibold text-[11px] min-h-[15px] font-sans" v-html="subBlock.content"></div>
+                            <div v-else class="designer-text text-slate-700 leading-relaxed font-semibold text-[11px] min-h-[15px] font-sans" v-html="sampled(subBlock.content)"></div>
                           </div>
-                          <div v-else-if="subBlock.type === 'image'" class="relative group/subimg-wrapper select-none">
-                            <div v-if="subBlock.imageUrl" class="text-center py-1 bg-slate-50/50 rounded flex justify-center items-center min-h-[30px] relative">
-                              <img :src="subBlock.imageUrl" class="max-h-12 max-w-full" alt="Image" />
+                          <div v-else-if="subBlock.type === 'image'" :style="printBlockStyle(subBlock)" class="relative group/subimg-wrapper select-none">
+                            <div v-if="subBlock.imageUrl" class="designer-image-box text-center py-1 bg-slate-50/50 rounded flex justify-center items-center min-h-[30px] relative">
+                              <img :src="subBlock.imageUrl" data-designer-height :style="canvasImageStyle(subBlock)" class="max-h-12 max-w-full" alt="Image" />
                               <div class="absolute inset-0 bg-slate-900/40 opacity-0 group-hover/subimg-wrapper:opacity-100 transition-opacity flex items-center justify-center gap-1 rounded">
                                 <label class="px-1.5 py-0.5 bg-white hover:bg-slate-100 text-slate-800 text-[9px] font-bold rounded cursor-pointer shadow-sm">
                                   Thay
@@ -5188,6 +5878,7 @@ const selectBand = (band) => {
                                 </button>
                               </div>
                             </div>
+                            <div v-else-if="sampleImageHtml(subBlock)" data-designer-height :class="getBlockScopeClass(subBlock)" v-html="sampleImageHtml(subBlock)"></div>
                             <div v-else class="text-center py-2 bg-sky-50/50 border border-dashed border-sky-300 rounded flex flex-col justify-center items-center min-h-[50px] cursor-pointer" @click.stop="triggerCanvasImageUpload(subBlock)">
                               <span class="text-sm">🖼️</span>
                               <span v-if="subBlock.content" class="font-bold text-sky-800 font-mono text-[9px] mt-0.5">[{{ subBlock.content }}]</span>
@@ -5196,13 +5887,13 @@ const selectBand = (band) => {
                               <input type="file" :id="'file_input_' + subBlock.id" @change="handleCanvasImageUpload($event, subBlock)" accept="image/*" class="hidden" />
                             </div>
                           </div>
-                          <div v-else-if="subBlock.type === 'spacer'" class="border border-dashed border-slate-100 bg-slate-50/50 rounded flex items-center justify-center text-[9px] text-slate-400 italic" :style="{ height: `${subBlock.height || 15}px` }">
-                            Khoảng trống {{ subBlock.height || 15 }}px
+                          <div v-else-if="subBlock.type === 'spacer'" data-designer-height class="designer-spacer border border-dashed border-slate-100 bg-slate-50/50 rounded flex items-center justify-center text-[9px] text-slate-400 italic" :style="{ height: `${subBlock.height || 15}px` }">
+                            <span class="designer-only">Khoảng trống {{ subBlock.height || 15 }}px</span>
                           </div>
                         </div>
                         
                         <!-- Quick Add buttons inside Column -->
-                        <div class="mt-auto pt-1.5 border-t border-slate-100 flex justify-center gap-1 shrink-0">
+                        <div class="designer-only mt-auto pt-1.5 border-t border-slate-100 flex justify-center gap-1 shrink-0">
                           <button @click.stop="addSubBlock(b, colIdx, 'text')" class="px-1.5 py-0.5 bg-slate-100 hover:bg-sky-50 text-[9px] font-bold text-slate-600 hover:text-sky-700 rounded border-none cursor-pointer">
                             + T
                           </button>
@@ -5237,7 +5928,8 @@ const selectBand = (band) => {
               <!-- Type Info -->
               <div>
                 <span class="text-[10px] font-bold text-slate-400 uppercase">Khối Đang Chọn:</span>
-                <p class="text-xs font-black text-slate-700 mt-0.5 capitalize">{{ selectedBlock.type }} ({{ selectedBlock.id }})</p>
+                <p v-if="selectedBlock.type === 'source'" class="m-0 mt-0.5 text-xs font-semibold text-slate-700">{{ blockName(selectedBlock) }}</p>
+                <p v-else class="text-xs font-black text-slate-700 mt-0.5 capitalize">{{ selectedBlock.type }} ({{ selectedBlock.id }})</p>
               </div>
 
               <div class="grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-3xs">
@@ -5248,7 +5940,7 @@ const selectBand = (band) => {
                   {{ selectedBlock.locked ? 'Mở khóa' : 'Khóa vị trí' }}
                 </button>
                 <button type="button" @click="duplicateSelectedBlock" class="rounded-lg border border-slate-200 px-2 py-1.5 text-[10px] font-bold hover:bg-sky-50">Nhân bản</button>
-                <button type="button" @click="deleteSelectedBlock" :disabled="selectedBlock.locked" class="rounded-lg border border-red-200 px-2 py-1.5 text-[10px] font-bold text-red-600 hover:bg-red-50 disabled:opacity-35">Xóa</button>
+                <button type="button" @click="deleteSelectedBlock" :disabled="selectedBlock.locked" class="rounded-lg border border-red-200 px-2 py-1.5 text-[10px] font-bold text-red-600 hover:bg-red-50 disabled:opacity-35">{{ selectedBlock.type !== 'source' ? 'Xóa' : ['data', 'table'].includes(sourceKind(selectedBlock.html)) ? 'Xóa cả bảng' : 'Xóa cả khối' }}</button>
                 <label class="col-span-2 flex flex-col gap-1 border-t border-slate-100 pt-2 text-[10px] font-bold text-slate-500">
                   Điều kiện hiển thị khi in
                   <select v-model="selectedBlock.visibleWhen" @change="compileHtml" class="rounded-lg border border-slate-200 p-1.5 text-[10px] font-semibold">
@@ -5370,7 +6062,21 @@ const selectBand = (band) => {
               </div>
 
               <!-- Alignment & Font properties -->
-              <div class="flex flex-col gap-2.5 bg-white p-3 border border-slate-200 rounded-xl shadow-3xs">
+              <DesignerSourcePanel v-if="selectedBlock.type === 'source'" :block="selectedBlock" :editor="sourceEditor" :row-fields="sourceRowFieldOptions" />
+              <div v-if="selectedBlock.type === 'source' && hasStoredDesign" class="flex flex-col items-start gap-2 rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-600">
+                <span>Mẫu này còn một bản thiết kế cũ, khác với báo cáo đang hiện. Chỉ dùng khi cần đổi cách gộp nhóm hoặc điều kiện của từng cột.</span>
+                <button type="button" data-use-stored-design class="btn-pms-secondary h-8" @click="useStoredDesign">Mở bản thiết kế cũ</button>
+              </div>
+              <div v-if="freeFrameMm" class="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3">
+                <span class="text-xs font-semibold text-[#000000D9]">Vị trí và kích thước (mm)</span>
+                <div class="grid grid-cols-2 gap-2">
+                  <label v-for="field in [{ key: 'x', label: 'Cách trái' }, { key: 'y', label: 'Cách trên' }, { key: 'w', label: 'Rộng' }, { key: 'h', label: 'Cao' }]" :key="field.key" class="flex flex-col gap-1 text-xs text-slate-600">
+                    {{ field.label }}
+                    <input type="number" step="0.5" min="0" :data-free-field="field.key" :value="freeFrameMm[field.key]" @change="setFreeFrameMm($event, field.key)" class="w-full rounded-lg border border-slate-200 p-1.5 text-xs" />
+                  </label>
+                </div>
+              </div>
+              <div v-if="selectedBlock.type !== 'source'" class="flex flex-col gap-2.5 bg-white p-3 border border-slate-200 rounded-xl shadow-3xs">
                 <span class="text-[10px] font-bold text-slate-400 uppercase">Định dạng kiểu chữ (Styles)</span>
                 
                 <!-- Align text -->
@@ -5928,8 +6634,13 @@ const selectBand = (band) => {
                 </div>
               </div>
 
+              <div v-else-if="selectedBlock.type === 'free'" class="rounded-lg border border-sky-200 bg-sky-50 p-2 text-xs text-sky-800">
+                Kéo từng phần để đặt vị trí, kéo mép để đổi cỡ, nhấp đúp để sửa chữ. Phím mũi tên dịch từng chút, giữ Shift để dịch nhanh.
+              </div>
+
               <!-- 5. Columns Layout Block configuration -->
               <div v-else-if="selectedBlock.type === 'columns'" class="flex flex-col gap-3">
+                <button v-if="canConvertToFree(selectedBlock)" type="button" data-convert-free @click="convertToFree(selectedBlock)" class="btn-pms-secondary h-8" title="Giữ nguyên chỗ đang đứng, sau đó kéo được từng phần">Chuyển sang khung tự do</button>
                 <span class="text-[10px] font-bold text-slate-400 uppercase">Bố cục chia cột (Layout):</span>
                 <div class="grid grid-cols-2 gap-2">
                   <button @click="setColumnWidths(selectedBlock, '50-50')" 
@@ -5961,26 +6672,21 @@ const selectBand = (band) => {
 
         <!-- ================== TAB 2: LIVE PREVIEW ================== -->
         <template v-else-if="activeTab === 'preview'">
-          <div class="flex-1 bg-slate-200 p-6 overflow-y-auto flex flex-col items-center">
-            <!-- Iframe container with print simulation borders -->
-            <div class="flex justify-between items-center max-w-full mb-3 shrink-0" :style="{ width: pageDimensions.width }">
-              <span class="text-xs text-slate-500 font-bold">Xem trước thực tế (A4/A5 preview)</span>
-              <button @click="loadPreview" class="px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors shadow-3xs">
+          <div v-if="loadingPreview && !previewHtml" class="flex-1 bg-slate-200 flex flex-col items-center justify-center gap-3">
+            <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-sky-600"></div>
+            <p class="text-xs text-slate-500">Đang dựng bản xem trước...</p>
+          </div>
+          <!-- Cùng khung xem với màn báo cáo: chia trang, số trang, in thử -->
+          <ReportViewer v-else-if="previewHtml" :html="previewHtml" :template="template" :tab-key="`designer-${templateId}`">
+            <template #toolbar-left>
+              <button type="button" :disabled="loadingPreview" @click="loadPreview" class="btn-pms-secondary mr-2 h-8">
                 <RefreshCw class="w-3.5 h-3.5" :class="loadingPreview ? 'animate-spin' : ''" /> Làm mới
               </button>
-            </div>
-            
-            <div v-if="loadingPreview" class="shrink-0 bg-white shadow-lg border border-slate-300 flex flex-col items-center justify-center gap-3" :style="{ width: pageDimensions.width, height: pageDimensions.height }">
-              <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-sky-600"></div>
-              <p class="text-xs text-slate-400 italic">Đang biên dịch và render dữ liệu giả lập từ hệ thống...</p>
-            </div>
-            
-            <iframe v-else-if="previewHtml" :srcdoc="previewHtml" 
-              class="shrink-0 bg-white shadow-lg border border-slate-300 rounded-sm transition-all"
-              :style="{
-                width: pageDimensions.width,
-                minHeight: pageDimensions.height
-              }"></iframe>
+            </template>
+          </ReportViewer>
+          <div v-else class="flex-1 bg-slate-200 flex flex-col items-center justify-center gap-3">
+            <p class="text-xs text-slate-600">Chưa có bản xem trước. Kiểm tra tham số preview rồi bấm Tải lại.</p>
+            <button type="button" @click="loadPreview" class="btn-pms-secondary h-8"><RefreshCw class="w-3.5 h-3.5" /> Tải lại</button>
           </div>
         </template>
 
@@ -6067,13 +6773,33 @@ const selectBand = (band) => {
         </p>
       </div>
 
+      <div v-if="saveDifferences" data-save-warning role="alert" class="flex flex-col gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+        <span class="font-bold">Lưu sẽ làm thay đổi báo cáo đang dùng</span>
+        <span>Trình thiết kế không dựng lại đúng hoàn toàn báo cáo này. Bấm Hủy bỏ để giữ nguyên báo cáo.</span>
+        <span v-if="saveDifferences.look" data-save-look>Vị trí, cỡ chữ hoặc màu của một số phần bạn không sửa cũng sẽ khác báo cáo đang dùng. Hãy mở tab Xem trước in để kiểm tra.</span>
+        <div class="flex max-h-56 flex-col gap-2 overflow-y-auto">
+          <div v-if="saveDifferences.lost.length" data-save-lost>
+            <span class="font-semibold">Phần sẽ mất:</span>
+            <ul class="m-0 list-disc pl-5" data-no-translate>
+              <li v-for="line in saveDifferences.lost" :key="line" class="break-words">{{ line }}</li>
+            </ul>
+          </div>
+          <div v-if="saveDifferences.added.length" data-save-added>
+            <span class="font-semibold">Phần sẽ hiện thêm:</span>
+            <ul class="m-0 list-disc pl-5" data-no-translate>
+              <li v-for="line in saveDifferences.added" :key="line" class="break-words">{{ line }}</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
       <div class="flex gap-2 justify-end pt-2 border-t border-slate-100">
         <button @click="showSaveModal = false" class="px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-black rounded-xl cursor-pointer">
           HỦY BỎ
         </button>
         <button @click="saveTemplateWithVersion" :disabled="saving" 
           class="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white text-xs font-black rounded-xl cursor-pointer flex items-center gap-1.5 disabled:opacity-50">
-          <Check class="w-4 h-4" /> {{ saving ? 'ĐANG LƯU...' : 'XÁC NHẬN LƯU' }}
+          <Check class="w-4 h-4" /> {{ saving ? 'ĐANG LƯU...' : saveDifferences ? 'VẪN LƯU' : 'XÁC NHẬN LƯU' }}
         </button>
       </div>
     </div>
@@ -6095,4 +6821,93 @@ input[type="range"] {
   box-shadow: inset 0 0 0 2px #0284c7 !important;
   background-color: #e0f2fe !important;
 }
+.designer-column-resizer {
+  position: absolute;
+  top: 0;
+  right: -4px;
+  bottom: 0;
+  z-index: 12;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.designer-column-resizer-gap { right: -11px; }
+.designer-column-resizer:hover { background: linear-gradient(90deg, transparent 3px, var(--pms-custom-theme, #006bdb) 3px 5px, transparent 5px); }
+.designer-column-grip {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 11;
+  width: 28px;
+  height: 7px;
+  transform: translateX(-50%);
+  border-radius: 0 0 4px 4px;
+  background: var(--pms-custom-theme, #006bdb);
+  opacity: 0.6;
+  cursor: grab;
+  touch-action: none;
+}
+.designer-column-grip:hover { opacity: 1; }
+/* Nút chèn cột nằm trên vạch ngăn, phía dưới; phần trên của vạch vẫn kéo được để đổi độ rộng. */
+.designer-column-add {
+  position: absolute;
+  right: -8px;
+  bottom: 1px;
+  z-index: 13;
+  width: 16px;
+  height: 16px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--pms-custom-theme, #006bdb);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+.designer-column-add-last { right: 1px; }
+.canvas-scale-frame { align-self: safe center; margin-top: 24px; }
+.designer-view-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #000000d9;
+  font-size: 12px;
+  cursor: pointer;
+}
+.designer-view-toggle:hover { background: #f1f5f9; }
+.designer-view-toggle.is-on { background: #e0f2fe; color: #0369a1; font-weight: 600; }
+.designer-sample-row { pointer-events: none; }
+
+/* Khung nhìn giống bản in: bỏ khung, đệm và nhãn của trình thiết kế; khối chỉ viền khi rê chuột hoặc đang chọn. */
+.designer-print-view .designer-only,
+.designer-print-view .designer-hidden-block { display: none; }
+.designer-print-view.template-preview-canvas { display: block; border: 0; }
+.designer-print-view .designer-band { min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.designer-print-view .designer-blocks { display: block; }
+.designer-print-view [data-designer-block] { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.designer-print-view [data-designer-block]:hover { outline: 1px dashed #7dd3fc; }
+.designer-print-view [data-designer-block].is-selected,
+.designer-print-view [data-designer-block][data-selected] { outline: 1px solid #0284c7; }
+.designer-print-view .overflow-x-auto { overflow: visible; }
+.designer-print-view .designer-columns { gap: 0; }
+.designer-print-view .designer-column-resizer-gap { right: -4px; }
+.designer-print-view .designer-column-pane { display: block; min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.designer-print-view .designer-text { min-height: 0; color: inherit; font: inherit; }
+.designer-print-view .designer-static-text { min-height: 0; padding: 0; }
+.designer-print-view .designer-spacer { border: 0; background: transparent; }
+.designer-print-view .designer-image-box { display: block; min-height: 0; padding: 0; background: transparent; text-align: inherit; }
+.designer-print-view .designer-image-box img { max-height: 80px; }
+.designer-print-view .designer-header-input { position: absolute; inset: 0; opacity: 0; }
+.designer-print-view .designer-header-input:focus { opacity: 1; background: #fff; }
+.designer-print-view .designer-token { overflow-wrap: anywhere; }
+.designer-print-view .designer-header-text { overflow-wrap: break-word; }
 </style>
