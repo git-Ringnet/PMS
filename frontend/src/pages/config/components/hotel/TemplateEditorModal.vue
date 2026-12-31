@@ -50,6 +50,12 @@ const activeTab = ref('design') // 'design' | 'preview' | 'css' | 'versions'
 const activeTextarea = ref(null)
 const editingContent = ref('')
 const editorMode = ref('visual') // 'visual' | 'code'
+const loadedBlocksSnapshot = ref('')
+
+const hasDesignerBlockChanges = () => {
+  if (!loadedBlocksSnapshot.value) return false
+  return JSON.stringify(blocks.value) !== loadedBlocksSnapshot.value
+}
 
 // Active cell editing states for static tables to prevent cursor jumps
 const activeCell = ref(null)
@@ -891,17 +897,23 @@ const normalizeBlockVisibility = (block) => {
 
 // Khối dựng sẵn bằng migration (vd Báo cáo tổng doanh thu) không có style: định dạng nằm trong CSS của mẫu.
 // Không gắn cỡ chữ / màu / căn lề / độ đậm mặc định, nếu không khi lưu sẽ sinh `font-size: 13px !important` đè lên CSS gốc.
-const unstyledBlockTextStyle = { textAlign: '', fontSize: '', color: '', fontWeight: '', whiteSpace: '' }
+const unstyledBlockTextStyle = {
+  textAlign: '', fontSize: '', color: '', fontWeight: '', whiteSpace: '',
+  paddingTop: '', paddingBottom: '', paddingLeft: '', paddingRight: '',
+  marginTop: '', marginBottom: '', marginLeft: '', marginRight: ''
+}
 
 
 const normalizeBlock = (block) => {
-  const hasStyle = block?.style && typeof block.style === 'object'
+  const hasStyle = block?.style && typeof block.style === 'object' && Object.keys(block.style).length > 0
+  const useUnstyledBase = !hasStyle || Boolean(String(block?.className || '').trim())
   const normalized = {
     ...block,
     ...normalizeBlockVisibility(block),
     style: {
       ...defaultBlockStyle,
-      ...(hasStyle ? block.style : unstyledBlockTextStyle)
+      ...(useUnstyledBase ? unstyledBlockTextStyle : {}),
+      ...(hasStyle ? block.style : {})
     }
   }
 
@@ -941,6 +953,7 @@ const normalizeBlock = (block) => {
     normalized.customRows = (Array.isArray(normalized.customRows) ? normalized.customRows : legacyFooter).map((row, rowIndex) => ({
       id: row.id || `custom_row_${rowIndex + 1}`,
       enabledBy: row.enabledBy || '',
+      ...(row.visibleWhenMode === 'falsy' ? { visibleWhenMode: 'falsy' } : {}),
       scope: ['table', 'group', 'detail', 'detail-list'].includes(row.scope) ? row.scope : 'table',
       level: Math.max(0, Number(row.level) || 0),
       listField: row.listField || '',
@@ -953,8 +966,10 @@ const normalizeBlock = (block) => {
         binding: cell.binding || '',
         aggregateField: cell.aggregateField || '',
         colspan: Math.max(1, Number(cell.colspan) || 1),
-        align: cell.align || 'left',
+        align: cell.align || (cell.className ? '' : 'left'),
         format: cell.format || '',
+        ...(cell.valueType ? { valueType: cell.valueType } : {}),
+        ...(cell.dataAttrs && typeof cell.dataAttrs === 'object' ? { dataAttrs: { ...cell.dataAttrs } } : {}),
         className: cell.className || '',
         backgroundColor: cell.backgroundColor || '',
         color: cell.color || '',
@@ -986,6 +1001,7 @@ const normalizeBlock = (block) => {
       content: cell.content ?? cell.label ?? '',
       label: cell.label ?? cell.content ?? '',
       colspan: Math.max(1, Number(cell.colspan) || 1),
+      ...(Number(cell.rowspan) > 1 ? { rowspan: Math.max(1, Number(cell.rowspan)) } : {}),
       align: cell.align || 'center',
       style: normalizeElementTextStyle(cell.style),
       columnId: cell.columnId || normalized.columns[cellIndex]?.id || ''
@@ -1029,7 +1045,7 @@ const normalizeBlock = (block) => {
           binding: cell.binding || '',
           aggregateField: cell.aggregateField || '',
           colspan: Math.max(1, Number(cell.colspan) || 1),
-          align: cell.align || 'left',
+          align: cell.align || (cell.className ? '' : 'left'),
           format: cell.format || '',
           className: cell.className || '',
           backgroundColor: cell.backgroundColor || '',
@@ -1040,6 +1056,7 @@ const normalizeBlock = (block) => {
           autoColspan: Boolean(cell.autoColspan)
         })),
         enabledBy: group.enabledBy || '',
+        ...(group.skipEmpty ? { skipEmpty: true } : {}),
         sort: sort === 'DESC' || (sort === 'SOURCE' && normalized.allowSourceGroupOrder === true) ? sort : 'ASC'
       }
     })
@@ -1645,9 +1662,9 @@ const loadTemplate = async () => {
         selectedBlockId.value = null
       }
 
-      // Keep the runtime HTML synchronized with the loaded designer structure.
-      // The designer is driven by content_json, while report preview/render uses content_html.
-      compileHtml()
+      // Preserve the loaded runtime HTML until the user actually edits blocks in the Designer.
+      // Automatically recompiling on load overwrites hand-tuned/migrated HTML before any edit happens.
+      loadedBlocksSnapshot.value = JSON.stringify(blocks.value)
       resetDesignerHistory()
       await nextTick()
       fitCanvasToViewport()
@@ -1678,7 +1695,9 @@ const loadVersions = async () => {
 const loadPreview = async () => {
   if (!template.value) return
   loadingPreview.value = true
-  compileHtml() // Ensure latest blocks layout is compiled to content_html
+  if (editorMode.value !== 'code' && hasDesignerBlockChanges()) {
+    compileHtml() // Recompile only when designer blocks were actually modified
+  }
   try {
     const res = await http.post(`/templates/${props.templateId}/preview`, {
       content_html: template.value.content_html,
@@ -2685,6 +2704,48 @@ const normalizeCssDimension = (val) => {
   return str
 }
 
+const isTruthyKeepTogetherFlag = (flag) => {
+  if (typeof flag === 'boolean') return flag
+  if (typeof flag === 'number') return flag !== 0
+  if (typeof flag === 'string') return ['1', 'true', 'yes', 'on'].includes(flag.trim().toLowerCase())
+  return false
+}
+
+const shouldKeepTogether = (block, compiledStyles) => {
+  if (isTruthyKeepTogetherFlag(block?.keepTogether)) return true
+  const pageBreakInside = String(compiledStyles?.pageBreakInside || '').trim().toLowerCase()
+  const breakInside = String(compiledStyles?.breakInside || '').trim().toLowerCase()
+  return pageBreakInside === 'avoid' || ['avoid', 'avoid-page'].includes(breakInside)
+}
+
+const renderDataAttrs = (attrs) => {
+  if (!attrs || typeof attrs !== 'object') return ''
+  const parts = []
+  for (const [rawKey, value] of Object.entries(attrs)) {
+    const key = String(rawKey || '').trim()
+    if (!/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(key) || value === false || value === null || value === undefined) continue
+    if (value === true) {
+      parts.push(key)
+    } else {
+      const escaped = String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+      parts.push(`${key}="${escaped}"`)
+    }
+  }
+  return parts.length ? ` ${parts.join(' ')}` : ''
+}
+
+const cellValueTypeAttribute = (config, format = '') => {
+  const explicit = String(config?.valueType || '')
+  if (explicit === 'text' || explicit === 'string' || explicit === 'number') {
+    return ` data-pms-value-type="${explicit}"`
+  }
+  return format === 'number' ? ' data-pms-value-type="number"' : ''
+}
+
 const resolveBlockStyles = (b) => {
   if (!b || !b.style) return {}
   const originalStyles = b.style
@@ -2745,6 +2806,10 @@ const resolveBlockStyles = (b) => {
   }
 
   compiledStyles.boxSizing = 'border-box'
+  if (isTruthyKeepTogetherFlag(b.keepTogether)) {
+    if (!compiledStyles.pageBreakInside) compiledStyles.pageBreakInside = 'avoid'
+    if (!compiledStyles.breakInside) compiledStyles.breakInside = 'avoid'
+  }
 
   return compiledStyles
 }
@@ -2896,7 +2961,7 @@ const alignCustomRowCells = (cells, visibleColumns, options = {}) => {
   })
   const currentSpan = cursor
 
-  const hasOrphanedNonTextFieldCell = meta.some(item => item.isFieldCell && item.matchedColIdx === -1 && (item.cell?.type || 'text') !== 'text')
+  const hasOrphanedNonTextFieldCell = meta.some(item => item.matchedColIdx === -1 && (item.cell?.type || 'text') !== 'text')
   const hasRemovedFieldMatch = options.removedColumn && meta.some(item => {
     const removedField = extractTableColumnField(options.removedColumn).toLowerCase()
     return item.isFieldCell && removedField && item.targetField.toLowerCase() === removedField
@@ -2909,7 +2974,7 @@ const alignCustomRowCells = (cells, visibleColumns, options = {}) => {
   const matchedFieldEntries = meta.filter(item => item.matchedColIdx >= 0)
   const hadAnyFieldCell = meta.some(item => item.isFieldCell)
 
-  if (matchedFieldEntries.length > 0) {
+  if (matchedFieldEntries.length > 0 && !hasOrphanedNonTextFieldCell) {
     const slotMap = new Map()
     matchedFieldEntries.forEach(item => {
       if (!slotMap.has(item.matchedColIdx)) {
@@ -2979,7 +3044,7 @@ const alignCustomRowCells = (cells, visibleColumns, options = {}) => {
     return aligned
   }
 
-  if (hadAnyFieldCell && matchedFieldEntries.length === 0) {
+  if (hadAnyFieldCell && matchedFieldEntries.length === 0 && hasRemovedFieldMatch) {
     const labelEntry = meta.find(item => !item.isFieldCell && !isBlankSummaryCell(item.cell))
     if (labelEntry) {
       return [{ ...labelEntry.cell, colspan: colCount, columnId: visibleColumns[0]?.id || '' }]
@@ -3112,7 +3177,10 @@ const compileBlockToHtml = (b) => {
   const conditionOpen = b.visibleWhen
     ? `<section class="pms-conditional-block" data-condition-id="${conditionId}" data-visible-by="${b.visibleWhen}" data-visible-when="${b.visibleWhenMode === 'falsy' ? 'falsy' : 'truthy'}">\n`
     : ''
-  let blockHtml = `${conditionOpen}${fontSizeOverride}${configuredTextOverrideTag}<div id="${b.id}" class="${blockScopeClass}" style="${styles}">\n`
+  const keepTogetherAttr = shouldKeepTogether(b, compiledStyles) ? ' data-pms-keep-together="1"' : ''
+  const extraBlockClass = String(b.className || '').trim()
+  const wrapperClass = extraBlockClass ? `${blockScopeClass} ${extraBlockClass}` : blockScopeClass
+  let blockHtml = `${conditionOpen}${fontSizeOverride}${configuredTextOverrideTag}<div id="${b.id}" class="${wrapperClass}"${keepTogetherAttr} style="${styles}">\n`
   
   if (b.type === 'text' || b.type === 'divider') {
     blockHtml += `  ${b.content || ''}\n`
@@ -3163,21 +3231,46 @@ const compileBlockToHtml = (b) => {
     }
     blockHtml += '    <thead>\n'
     const hasTwoTierHeader = b.hasTwoTierHeader === true && Array.isArray(b.topHeader) && b.topHeader.length
+    const hasConditionalCols = visibleColumns.some(col => Boolean(col?.visibleWhen))
+    const coveredByTopHeader = new Set()
     if (hasTwoTierHeader) {
       blockHtml += '      <tr class="pms-top-header-row">\n'
+      let colCursor = 0
       b.topHeader.forEach(cell => {
         const topHeaderStyle = mergeConfiguredStyles({ textAlign: cell.align || 'center', fontWeight: 'bold' }, cell.style)
-        blockHtml += `        <th colspan="${Math.max(1, Number(cell.colspan) || 1)}" style="${thStyle} ${styleObjectToCss(topHeaderStyle, true)}">${contentForTextStyle(cell.content ?? cell.label ?? '', topHeaderStyle)}</th>\n`
+        const colspan = Math.max(1, Number(cell.colspan) || 1)
+        const rowspan = Math.max(1, Number(cell.rowspan) || 1)
+        const rowspanAttr = rowspan > 1 ? ` rowspan="${rowspan}"` : ''
+        if (rowspan > 1) {
+          for (let k = 0; k < colspan; k++) coveredByTopHeader.add(colCursor + k)
+        }
+        let spanAttr = ''
+        if (hasConditionalCols) {
+          const coveredIds = Array.isArray(cell.columnIds) && cell.columnIds.length
+            ? cell.columnIds.map(id => String(id || '').trim()).filter(Boolean)
+            : visibleColumns.slice(colCursor, colCursor + colspan).map(c => String(c?.id || '').trim()).filter(Boolean)
+          if (coveredIds.length) spanAttr = ` data-pms-span-columns="${coveredIds.join(',')}"`
+        }
+        const topClass = String(cell.className || '').trim()
+        const topClassAttr = topClass ? ` class="${topClass}"` : ''
+        colCursor += colspan
+        blockHtml += `        <th colspan="${Math.max(1, Number(cell.colspan) || 1)}"${rowspanAttr}${topClassAttr}${spanAttr} style="${thStyle} ${styleObjectToCss(topHeaderStyle, true)}">${contentForTextStyle(cell.content ?? cell.label ?? '', topHeaderStyle)}</th>\n`
       })
       blockHtml += '      </tr>\n'
     }
-    blockHtml += '      <tr>\n'
-    visibleColumns.forEach(col => {
-      const colWidth = normalizeCssDimension(col.width) || 'auto'
-      const headerStyle = mergeConfiguredStyles({ textAlign: col.align || 'left', fontWeight: 'bold' }, col.headerStyle)
-      blockHtml += `        <th${tableColumnRuntimeAttributes(b, col.id)} style="${thStyle} width: ${colWidth}; ${styleObjectToCss(headerStyle, true)}">${contentForTextStyle(col.header, headerStyle)}</th>\n`
-    })
-    blockHtml += '      </tr>\n'
+    if (!hasTwoTierHeader || coveredByTopHeader.size < visibleColumns.length) {
+      blockHtml += '      <tr>\n'
+      visibleColumns.forEach((col, colIdx) => {
+        if (hasTwoTierHeader && coveredByTopHeader.has(colIdx)) return
+        const colWidth = normalizeCssDimension(col.width) || 'auto'
+        const baseHeaderStyle = col.align ? { textAlign: col.align, fontWeight: 'bold' } : (col.headerClassName || b.tableClassName ? { fontWeight: 'bold' } : { textAlign: 'left', fontWeight: 'bold' })
+        const headerStyle = mergeConfiguredStyles(baseHeaderStyle, col.headerStyle)
+        const headerClass = String(col.headerClassName || '').trim()
+        const headerClassAttr = headerClass ? ` class="${headerClass}"` : ''
+        blockHtml += `        <th${tableColumnRuntimeAttributes(b, col.id)}${headerClassAttr} style="${thStyle} width: ${colWidth}; ${styleObjectToCss(headerStyle, true)}">${contentForTextStyle(col.header, headerStyle)}</th>\n`
+      })
+      blockHtml += '      </tr>\n'
+    }
     if (!hasTwoTierHeader && b.topHeader && Array.isArray(b.topHeader) && b.topHeader.length) {
       blockHtml += '      <tr class="index-row">\n'
       const visibleColIds = new Set(visibleColumns.map(col => col.id).filter(Boolean))
@@ -3199,21 +3292,30 @@ const compileBlockToHtml = (b) => {
     const compileCustomRow = (row, className, attributes = '') => {
       const rowClass = row.className ? ` ${row.className}` : ''
       const visibleBy = row.enabledBy ? ` data-visible-by="${row.enabledBy}"` : ''
-      const alignedCells = alignCustomRowCells(row.cells || [], visibleColumns)
-      let rowHtml = `      <tr class="${className}${rowClass}"${attributes}${visibleBy}>\n`
+      const visibleMode = row.enabledBy && row.visibleWhenMode === 'falsy' ? ' data-visible-when="falsy"' : ''
+      const rawCells = row.cells || []
+      const rawSpanSum = rawCells.reduce((sum, cell) => sum + Math.max(1, Number(cell?.colspan) || 1), 0)
+      const alignedCells = rawSpanSum === visibleColumns.length ? rawCells : alignCustomRowCells(rawCells, visibleColumns)
+      let rowHtml = `      <tr class="${className}${rowClass}"${attributes}${visibleBy}${visibleMode}>\n`
       alignedCells.forEach(cell => {
         const span = Math.max(1, Number(cell.colspan) || 1)
         const cellClass = cell.className ? ` class="${cell.className}"` : ''
-        const resolvedStyle = mergeConfiguredStyles({ textAlign: cell.align || 'left', fontWeight: 'bold' }, customTableCellTextStyle(cell))
+        const baseCellStyle = cell.align ? { textAlign: cell.align, fontWeight: 'bold' } : (cell.className ? { fontWeight: 'bold' } : { textAlign: 'left', fontWeight: 'bold' })
+        const resolvedStyle = mergeConfiguredStyles(baseCellStyle, customTableCellTextStyle(cell))
         const colAttrs = span === 1 ? tableColumnRuntimeAttributes(b, cell.columnId) : ''
-        rowHtml += `        <td${colAttrs} colspan="${span}"${cellClass} style="${tdStyle} ${styleObjectToCss(resolvedStyle, true)}">${contentForTextStyle(customCellContent(cell, b.dataSource || 'rows'), resolvedStyle)}</td>\n`
+        const valueTypeAttr = cellValueTypeAttribute(cell, cell.format || '')
+        const cellExtraAttrs = renderDataAttrs(cell.dataAttrs)
+        rowHtml += `        <td${colAttrs} colspan="${span}"${cellClass}${valueTypeAttr}${cellExtraAttrs} style="${tdStyle} ${styleObjectToCss(resolvedStyle, true)}">${contentForTextStyle(customCellContent(cell, b.dataSource || 'rows'), resolvedStyle)}</td>\n`
       })
       return rowHtml + '      </tr>\n'
     }
     if (groups.length) {
-      blockHtml += `    <tbody class="pms-grouped-rows" data-source="${b.dataSource}" data-group-configured="1" data-group-by="${groups[0].field}">\n`
+      const tbodyEnabledBy = b.groupEnabledBy ? ` data-group-enabled-by="${b.groupEnabledBy}"` : ''
+      const tbodyExtraAttrs = renderDataAttrs(b.tbodyDataAttrs)
+      blockHtml += `    <tbody class="pms-grouped-rows" data-source="${b.dataSource}" data-group-configured="1" data-group-by="${groups[0].field}"${tbodyEnabledBy}${tbodyExtraAttrs}>\n`
       groups.forEach((group, index) => {
         const enabledBy = group.enabledBy ? ` data-group-enabled-by="${group.enabledBy}"` : ''
+        const skipEmptyAttr = group.skipEmpty ? ' data-group-skip-empty="1"' : ''
         const className = group.className ? ` class="${group.className}"` : ''
         const label = group.label || `Nhóm: {{row.${group.field}}}`
         const alignedHeaderCells = Array.isArray(group.headerCells) && group.headerCells.length
@@ -3224,23 +3326,33 @@ const compileBlockToHtml = (b) => {
               const cellClass = cell.className ? ` class="${cell.className}"` : ''
               const resolvedStyle = mergeConfiguredStyles({ textAlign: cell.align || 'left', fontWeight: 'bold' }, customTableCellTextStyle(cell))
               const autoColspan = cell.autoColspan ? ' data-pms-auto-colspan="1"' : ''
-              return `<td${autoColspan} colspan="${Math.max(1, Number(cell.colspan) || 1)}"${cellClass} style="${tdStyle} ${styleObjectToCss(resolvedStyle, true)}">${contentForTextStyle(customCellContent(cell, b.dataSource || 'rows'), resolvedStyle)}</td>`
+              const cellExtraAttrs = renderDataAttrs(cell.dataAttrs)
+              return `<td${autoColspan} colspan="${Math.max(1, Number(cell.colspan) || 1)}"${cellClass}${cellExtraAttrs} style="${tdStyle} ${styleObjectToCss(resolvedStyle, true)}">${contentForTextStyle(customCellContent(cell, b.dataSource || 'rows'), resolvedStyle)}</td>`
             }).join('')
           : `<td data-pms-auto-colspan="1" colspan="${visibleColumnCount}"${className}>${label}</td>`
-        blockHtml += `      <tr class="pms-group-header${group.className ? ` ${group.className}` : ''}" data-group-level="${index}" data-group-field="${group.field}" data-group-sort="${group.sort || 'ASC'}"${enabledBy}>${cells}</tr>\n`
+        blockHtml += `      <tr class="pms-group-header${group.className ? ` ${group.className}` : ''}" data-group-level="${index}" data-group-field="${group.field}" data-group-sort="${group.sort || 'ASC'}"${enabledBy}${skipEmptyAttr}>${cells}</tr>\n`
       })
     } else {
       blockHtml += '    <tbody>\n'
     }
 
-    blockHtml += `      <tr class="pms-detail-row"${groups.length ? '' : ` data-source="${b.dataSource}"`}>\n`
-    visibleColumns.forEach(col => {
-      const modifier = col.format === 'number' ? '|number' : (col.format === 'percent' ? '|percent' : '')
-      const detailStyle = mergeConfiguredStyles({ textAlign: col.align || 'left' }, col.cellStyle)
-      const colClass = col.className ? ` class="${col.className}"` : (col.field === 'CompanyCode' ? ' class="company-code"' : '')
-      blockHtml += `        <td${tableColumnRuntimeAttributes(b, col.id)}${colClass} style="${tdStyle} ${styleObjectToCss(detailStyle, true)}">{{${col.value}${modifier}}}</td>\n`
-    })
-    blockHtml += '      </tr>\n'
+    if (b.hideDetailRow !== true) {
+      const detailRowClass = String(b.detailRowClass || '').trim()
+      const detailRowClassAttr = detailRowClass ? `pms-detail-row ${detailRowClass}` : 'pms-detail-row'
+      const detailRowExtra = renderDataAttrs(b.detailRowDataAttrs)
+      blockHtml += `      <tr class="${detailRowClassAttr}"${groups.length ? '' : ` data-source="${b.dataSource}"`}${detailRowExtra}>\n`
+      visibleColumns.forEach(col => {
+        const modifier = col.format === 'number' ? '|number' : (col.format === 'percent' ? '|percent' : '')
+        const baseDetailStyle = col.align ? { textAlign: col.align } : (col.className ? {} : { textAlign: 'left' })
+        const detailStyle = mergeConfiguredStyles(baseDetailStyle, col.cellStyle)
+        const colClass = col.className ? ` class="${col.className}"` : (col.field === 'CompanyCode' ? ' class="company-code"' : '')
+        const valueTypeAttr = cellValueTypeAttribute(col, col.format || '')
+        const cellExtraAttrs = renderDataAttrs(col.dataAttrs)
+        const cellExpr = col.value ? `{{${col.value}${modifier}}}` : ''
+        blockHtml += `        <td${tableColumnRuntimeAttributes(b, col.id)}${colClass}${valueTypeAttr}${cellExtraAttrs} style="${tdStyle} ${styleObjectToCss(detailStyle, true)}">${cellExpr}</td>\n`
+      })
+      blockHtml += '      </tr>\n'
+    }
     detailCustomRows.forEach(row => { blockHtml += compileCustomRow(row, 'pms-detail-custom-row') })
     detailListRows.forEach(row => {
       const listField = String(row.listField || '').trim()
@@ -3288,21 +3400,28 @@ const compileBlockToHtml = (b) => {
       tdStyle += ' border: none;'
     }
 
-    blockHtml += '  <table style="width: 100%; border-collapse: collapse; border: none;">\n'
+    const staticTableClass = String(b.tableClassName || '').trim()
+    const staticTableClassAttr = staticTableClass ? ` class="${staticTableClass}"` : ''
+    blockHtml += `  <table${staticTableClassAttr} style="width: 100%; border-collapse: collapse; border: none;">\n`
     blockHtml += '    <tbody>\n'
     if (b.rows) {
       b.rows.forEach((row, rowIndex) => {
-        blockHtml += `      <tr style="${styleObjectToCss(row.style, true)}">\n`
+        const rowClass = String(row.className || '').trim()
+        const rowClassAttr = rowClass ? ` class="${rowClass}"` : ''
+        blockHtml += `      <tr${rowClassAttr} style="${styleObjectToCss(row.style, true)}">\n`
         if (row.cells) {
           row.cells.forEach((cell, colIdx) => {
             if (isStaticCellCovered(b, rowIndex, colIdx)) return
             const col = b.columns && b.columns[colIdx] ? b.columns[colIdx] : {}
             const resolvedStyle = mergeConfiguredStyles(row.style, cell.style)
             const cellStyle = styleObjectToCss(resolvedStyle, true)
+            const cellClass = String(cell.className || '').trim()
+            const cellClassAttr = cellClass ? ` class="${cellClass}"` : ''
+            const cellExtraAttrs = renderDataAttrs(cell.dataAttrs)
             const content = contentForTextStyle(cell.content, resolvedStyle)
             const colspan = Math.max(1, Number(cell.colspan) || 1)
             const rowspan = Math.max(1, Number(cell.rowspan) || 1)
-            blockHtml += `        <td colspan="${colspan}" rowspan="${rowspan}" style="${tdStyle} width: ${col.width || 'auto'}; ${cellStyle}">${content}</td>\n`
+            blockHtml += `        <td colspan="${colspan}" rowspan="${rowspan}"${cellClassAttr}${cellExtraAttrs} style="${tdStyle} width: ${col.width || 'auto'}; ${cellStyle}">${content}</td>\n`
           })
         }
         blockHtml += '      </tr>\n'
@@ -3461,7 +3580,7 @@ const staticCellContent = (cell, row) => {
 }
 
 const customTableCellTextStyle = cell => mergeConfiguredStyles(cell?.style, {
-  textAlign: cell.align || 'left',
+  textAlign: cell.align || (cell.className ? undefined : 'left'),
   backgroundColor: cell.backgroundColor || undefined,
   color: cell.color || undefined,
   borderColor: cell.borderColor || undefined,
@@ -3495,6 +3614,17 @@ const getTableDetailStyle = (block, col) => styleObjectToCss({
   overflowWrap: 'anywhere',
   wordBreak: 'break-word'
 }, true)
+
+const getHeaderInputStyle = (col) => {
+  const merged = mergeConfiguredStyles({ textAlign: col.align || 'left', fontWeight: 'bold' }, col.headerStyle)
+  const textOnly = {}
+  for (const key of ['textAlign', 'fontWeight', 'fontSize', 'color', 'fontStyle', 'textDecoration', 'fontFamily', 'letterSpacing', 'lineHeight']) {
+    if (merged[key] !== undefined && merged[key] !== null && merged[key] !== '') {
+      textOnly[key] = merged[key]
+    }
+  }
+  return styleObjectToCss(textOnly, true)
+}
 
 const getTableHeaderStyle = (block, col) => {
   const align = col.align || 'left'
@@ -3633,7 +3763,9 @@ const deleteStaticColumn = (block, colIndex) => {
 // Quick Save Draft (no version comment required, keeps user in sync)
 const saveTemplateDraft = async () => {
   if (!template.value) return
-  compileHtml()
+  if (editorMode.value !== 'code' && hasDesignerBlockChanges()) {
+    compileHtml()
+  }
   try {
     await saveReportConditionConfiguration()
     await http.put(`/templates/${props.templateId}`, {
@@ -3654,6 +3786,7 @@ const saveTemplateDraft = async () => {
       note: 'Bản nháp tự động',
       save_mode: 'draft'
     })
+    loadedBlocksSnapshot.value = JSON.stringify(blocks.value)
   } catch (err) {
     console.error('Lỗi lưu nháp:', err)
   }
@@ -3663,7 +3796,9 @@ const saveTemplateDraft = async () => {
 const saveTemplateWithVersion = async () => {
   if (!template.value) return
   saving.value = true
-  compileHtml()
+  if (editorMode.value !== 'code' && hasDesignerBlockChanges()) {
+    compileHtml()
+  }
   try {
     await saveReportConditionConfiguration()
     const res = await http.put(`/templates/${props.templateId}`, {
@@ -4396,7 +4531,7 @@ const selectBand = (band) => {
                           <thead>
                             <tr class="font-bold">
                               <th v-for="(col, colIdx) in b.columns" :key="colIdx" @click.stop="selectDetailCell($event, b, 'header', { col, colIdx })" class="relative group/th" :class="{ 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'header', colIdx)) }" :style="getTableHeaderStyle(b, col)">
-                                <input type="text" v-model="col.header" @input="compileHtml" :style="styleObjectToCss(mergeConfiguredStyles({ textAlign: col.align || 'left', fontWeight: 'bold' }, col.headerStyle), true)" class="w-full bg-transparent border-none text-slate-800 focus:ring-1 focus:ring-sky-500 rounded px-1 py-0.5" />
+                                <input type="text" v-model="col.header" @input="compileHtml" :style="getHeaderInputStyle(col)" class="w-full bg-transparent border-none text-slate-800 focus:ring-1 focus:ring-sky-500 rounded px-1 py-0.5" />
                                 <button @click.stop="deleteTableColumn(b, colIdx)" class="absolute top-1.5 right-1 hidden group-hover/th:flex w-4 h-4 bg-red-100 hover:bg-red-200 text-red-600 rounded text-[9px] border-none cursor-pointer items-center justify-center font-bold">×</button>
                                 <div class="absolute bottom-0.5 left-1/2 -translate-x-1/2 hidden group-hover/th:flex gap-0.5">
                                   <button type="button" @click.stop="shiftTableColumn(b, colIdx, -1)" :disabled="colIdx === 0" class="w-4 h-4 bg-sky-100 hover:bg-sky-200 text-sky-700 rounded text-[9px] border-none cursor-pointer flex items-center justify-center font-bold disabled:opacity-30 disabled:cursor-not-allowed" title="Chuyển cột sang trái">◀</button>
@@ -4704,7 +4839,7 @@ const selectBand = (band) => {
                           <thead>
                             <tr class="font-bold">
                               <th v-for="(col, colIdx) in b.columns" :key="colIdx" @click.stop="selectDetailCell($event, b, 'header', { col, colIdx })" class="relative group/th" :class="{ 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'header', colIdx)) }" :style="getTableHeaderStyle(b, col)">
-                                <input type="text" v-model="col.header" @input="compileHtml" :style="styleObjectToCss(mergeConfiguredStyles({ textAlign: col.align || 'left', fontWeight: 'bold' }, col.headerStyle), true)" class="w-full bg-transparent border-none text-slate-800 focus:ring-1 focus:ring-sky-500 rounded px-1 py-0.5" />
+                                <input type="text" v-model="col.header" @input="compileHtml" :style="getHeaderInputStyle(col)" class="w-full bg-transparent border-none text-slate-800 focus:ring-1 focus:ring-sky-500 rounded px-1 py-0.5" />
                                 <button @click.stop="deleteTableColumn(b, colIdx)" class="absolute top-1.5 right-1 hidden group-hover/th:flex w-4 h-4 bg-red-100 hover:bg-red-200 text-red-600 rounded text-[9px] border-none cursor-pointer items-center justify-center font-bold">×</button>
                                 <div class="absolute bottom-0.5 left-1/2 -translate-x-1/2 hidden group-hover/th:flex gap-0.5">
                                   <button type="button" @click.stop="shiftTableColumn(b, colIdx, -1)" :disabled="colIdx === 0" class="w-4 h-4 bg-sky-100 hover:bg-sky-200 text-sky-700 rounded text-[9px] border-none cursor-pointer flex items-center justify-center font-bold disabled:opacity-30 disabled:cursor-not-allowed" title="Chuyển cột sang trái">◀</button>
@@ -5036,7 +5171,7 @@ const selectBand = (band) => {
                           <thead>
                             <tr class="font-bold">
                               <th v-for="(col, colIdx) in b.columns" :key="colIdx" @click.stop="selectDetailCell($event, b, 'header', { col, colIdx })" class="relative group/th" :class="{ 'selected-detail-cell': isDetailCellSelected(detailCellKey(b, 'header', colIdx)) }" :style="getTableHeaderStyle(b, col)">
-                                <input type="text" v-model="col.header" @input="compileHtml" :style="styleObjectToCss(mergeConfiguredStyles({ textAlign: col.align || 'left', fontWeight: 'bold' }, col.headerStyle), true)" class="w-full bg-transparent border-none text-slate-800 focus:ring-1 focus:ring-sky-500 rounded px-1 py-0.5" />
+                                <input type="text" v-model="col.header" @input="compileHtml" :style="getHeaderInputStyle(col)" class="w-full bg-transparent border-none text-slate-800 focus:ring-1 focus:ring-sky-500 rounded px-1 py-0.5" />
                                 <button @click.stop="deleteTableColumn(b, colIdx)" class="absolute top-1.5 right-1 hidden group-hover/th:flex w-4 h-4 bg-red-100 hover:bg-red-200 text-red-600 rounded text-[9px] border-none cursor-pointer items-center justify-center font-bold">×</button>
                                 <div class="absolute bottom-0.5 left-1/2 -translate-x-1/2 hidden group-hover/th:flex gap-0.5">
                                   <button type="button" @click.stop="shiftTableColumn(b, colIdx, -1)" :disabled="colIdx === 0" class="w-4 h-4 bg-sky-100 hover:bg-sky-200 text-sky-700 rounded text-[9px] border-none cursor-pointer flex items-center justify-center font-bold disabled:opacity-30 disabled:cursor-not-allowed" title="Chuyển cột sang trái">◀</button>
