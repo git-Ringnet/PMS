@@ -124,8 +124,52 @@ class InhouseGuestsReportTest extends TestCase
         $this->assertStringContainsString('Mr. Guest 1', $rendered);
         $this->assertStringContainsString('<b>2</b>', $rendered);
         $this->assertSame(1, substr_count($rendered, '<td>Vietnam</td><td>2</td><td>1</td><td>100.00%</td>'));
+        $this->assertStringContainsString('<td><b>100.00%</b></td>', $rendered);
         $this->assertStringNotContainsString('{{row.', $rendered);
         $this->assertStringNotContainsString('{{aggregate.', $rendered);
+    }
+
+    public function test_nationality_percent_total_sums_displayed_group_cells_and_handles_empty_rows(): void
+    {
+        $template = require database_path('report_templates/inhouse_guests_reference.php');
+        $html = (new \ReflectionMethod($template, 'html'))->invoke($template);
+        $css = (new \ReflectionMethod($template, 'css'))->invoke($template);
+        $renderer = app(\App\Services\TemplateRendererService::class);
+        $baseData = [
+            'hotel' => ['address' => 'Nha Trang', 'logo' => ''],
+            'report' => ['generated_by' => 'tester', 'generated_at' => '08/09/2026'],
+            'parameters' => [
+                'p_from_date' => '08/09/2026',
+                'p_to_date' => '08/09/2026',
+                'p_view_agency' => 0,
+                'p_show_booking' => 0,
+            ],
+        ];
+
+        // 0 rows -> 0.00% (not hardcoded 100.00%)
+        $emptyRendered = $renderer->render($html, $css, $baseData + ['rows' => []]);
+        $this->assertStringContainsString('<td><b>0.00%</b></td>', $emptyRendered);
+        $this->assertStringNotContainsString('100.00%', $emptyRendered);
+
+        // 2 VN guests (66.67% each) + 1 US guest (33.33%) -> sums once per NationalityName = 100.00%
+        $twoNatRendered = $renderer->render($html, $css, $baseData + [
+            'rows' => [
+                $this->row(['CustomerId' => 'G1', 'NationalityName' => 'Vietnam', 'NationalityPercent' => '66.67']),
+                $this->row(['CustomerId' => 'G2', 'NationalityName' => 'Vietnam', 'NationalityPercent' => '66.67']),
+                $this->row(['CustomerId' => 'G3', 'NationalityName' => 'USA', 'NationalityPercent' => '33.33']),
+            ],
+        ]);
+        $this->assertStringContainsString('<td><b>100.00%</b></td>', $twoNatRendered);
+
+        // 3 equal nationalities (33.33% each) -> literal column sum = 99.99%
+        $threeNatRendered = $renderer->render($html, $css, $baseData + [
+            'rows' => [
+                $this->row(['CustomerId' => 'G1', 'NationalityName' => 'Vietnam', 'NationalityPercent' => '33.33']),
+                $this->row(['CustomerId' => 'G2', 'NationalityName' => 'USA', 'NationalityPercent' => '33.33']),
+                $this->row(['CustomerId' => 'G3', 'NationalityName' => 'Japan', 'NationalityPercent' => '33.33']),
+            ],
+        ]);
+        $this->assertStringContainsString('<td><b>99.99%</b></td>', $threeNatRendered);
     }
 
     public function test_designer_definition_contains_legacy_report_bands(): void
@@ -140,7 +184,35 @@ class InhouseGuestsReportTest extends TestCase
         $this->assertSame('StayDateGroup', $blocks['detail'][0]['groups'][0]['field']);
         $this->assertSame('parameters.p_view_agency', $blocks['detail'][0]['groups'][1]['enabledBy']);
         $this->assertSame('parameters.p_show_booking', $blocks['detail'][0]['groups'][2]['enabledBy']);
-        $this->assertCount(7, $blocks['footer'][1]['columns']);
+        $this->assertSame('inhouse-guests-table', $blocks['detail'][0]['tableClassName']);
+        $this->assertTrue($blocks['detail'][0]['allowSourceGroupOrder']);
+        $this->assertCount(7, $blocks['footer'][0]['columns']);
+        $this->assertSame('nationality-summary', $blocks['footer'][0]['tableClassName']);
+        $this->assertTrue($blocks['footer'][0]['hideDetailRow']);
+        $this->assertTrue($blocks['footer'][0]['keepTogether']);
+
+        $compiledHtml = \App\Services\Reports\DesignerTemplateCompiler::compile($blocks);
+        $this->assertStringContainsString('class="inhouse-guests-table"', $compiledHtml);
+        $this->assertStringContainsString('class="nationality-summary"', $compiledHtml);
+        $this->assertStringContainsString('data-pms-keep-together="1"', $compiledHtml);
+        $this->assertStringContainsString('Tổng ngày ({{row.StayDateGroup}})', $compiledHtml);
+        $this->assertStringContainsString('Tổng cộng', $compiledHtml);
+        $this->assertSame(1, substr_count($compiledHtml, 'pms-detail-row'));
+
+        $visibilityCompiled = \App\Services\Reports\DesignerTemplateCompiler::compile([
+            'header' => [],
+            'detail' => [[
+                'id' => 'cond_arr_test',
+                'type' => 'text',
+                'content' => 'CONDITIONAL',
+                'visibleWhen' => ['parameter' => 'p_show_room_info', 'equals' => false],
+                'keepTogether' => true,
+            ]],
+            'footer' => [],
+        ]);
+        $this->assertStringContainsString('data-visible-by="parameters.p_show_room_info"', $visibilityCompiled);
+        $this->assertStringContainsString('data-visible-when="falsy"', $visibilityCompiled);
+        $this->assertStringContainsString('data-pms-keep-together="1"', $visibilityCompiled);
     }
 
     private function row(array $overrides = []): array
