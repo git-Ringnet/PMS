@@ -50,18 +50,31 @@ class ReportDefinitionController extends Controller
 
     public function index(Request $request)
     {
+        $user = $request->user();
+        $branchId = $request->attributes->get('_branch_id');
+        $canManageCatalogue = $user && (
+            $user->isAdmin()
+            || $user->hasPermission('system.setting', $branchId)
+            || $user->hasPermission('config.template.add', $branchId)
+            || $user->hasPermission('config.template.create', $branchId)
+            || $user->hasPermission('config.template.edit', $branchId)
+            || $user->hasPermission('config.template.delete', $branchId)
+            || $user->hasPermission('config.hotel.edit', $branchId)
+        );
+        $shouldFilterVisible = $request->boolean('active_only') || ! $canManageCatalogue;
+
         $query = ReportDefinition::with(['reportDataSource', 'templates']);
 
-        if ($request->boolean('active_only')) {
+        if ($shouldFilterVisible) {
             $query->where('is_active', true);
         }
 
         $reports = $query->orderBy('group')->orderBy('sort_order')->orderBy('name')->get();
 
-        // Danh sách để xem báo cáo (menu, trang Báo cáo): chỉ trả báo cáo người dùng được phân quyền xem
-        if ($request->boolean('active_only')) {
+        // Danh sách để xem báo cáo (menu, trang Báo cáo) hoặc tài khoản không có quyền quản lý danh mục: chỉ trả báo cáo được phân quyền xem
+        if ($shouldFilterVisible) {
             $this->permissions()->ensurePermissions($reports);
-            $reports = $this->permissions()->visibleReports($request->user(), $reports, $request->attributes->get('_branch_id'));
+            $reports = $this->permissions()->visibleReports($user, $reports, $branchId);
         }
 
         return response()->json([

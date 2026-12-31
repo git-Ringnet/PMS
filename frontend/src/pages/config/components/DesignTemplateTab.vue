@@ -205,12 +205,12 @@ onMounted(() => {
         
         <!-- Data source and template actions -->
         <div class="flex items-center gap-2">
-          <button @click="isDataSourceManagerOpen = true"
+          <button v-feature="['config.template.edit', 'Quản lý nguồn dữ liệu store']" @click="isDataSourceManagerOpen = true"
             class="btn-pms-secondary h-8 px-3 text-xs flex items-center gap-1.5 font-medium cursor-pointer shadow-xs">
             <Database class="w-3.5 h-3.5" />
             <span>Nguồn Dữ Liệu Store</span>
           </button>
-          <button @click="showCreateForm = !showCreateForm"
+          <button v-feature="['config.template.create', 'Tạo mẫu mới']" @click="showCreateForm = !showCreateForm"
             class="btn-pms-primary h-8 px-3 text-xs flex items-center gap-1.5 font-medium cursor-pointer shadow-xs">
             <Plus class="w-3.5 h-3.5" />
             <span>{{ showCreateForm ? 'Đóng Form' : 'Tạo Mẫu Mới' }}</span>
@@ -277,13 +277,13 @@ onMounted(() => {
               <!-- Action buttons: Edit, Duplicate, Delete -->
               <td class="p-2.5 text-center whitespace-nowrap">
                 <div class="flex gap-1.5 justify-center items-center">
-                  <button @click="openVisualEditor(t.id)" 
+                  <button v-feature="['config.template.edit', 'Sửa thiết kế']" @click="openVisualEditor(t.id)" 
                     class="btn-pms-primary h-7 px-2 text-[11px] flex items-center gap-1 font-medium cursor-pointer shadow-3xs"
                     title="Sửa thiết kế">
                     <Edit3 class="w-3 h-3" />
                     <span>Sửa</span>
                   </button>
-                  <button @click="duplicateTemplate(t.id)" 
+                  <button v-feature="['config.template.create', 'Sao chép mẫu in']" @click="duplicateTemplate(t.id)" 
                     class="p-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded text-slate-600 hover:text-slate-900 cursor-pointer transition-colors"
                     title="Sao chép nhân bản">
                     <Copy class="w-3.5 h-3.5" />
@@ -325,8 +325,8 @@ onMounted(() => {
       <h2 class="mt-4 text-lg font-black text-slate-800">DANH MỤC BÁO CÁO CÓ THAM SỐ</h2>
       <p class="mt-2 text-sm leading-relaxed text-slate-500">Tại đây cấu hình báo cáo xuất hiện trên menu, Store cần chạy, các ô lọc bên trái và thiết kế dùng để hiển thị kết quả. Đây là báo cáo dữ liệu, không phải phiếu in nghiệp vụ.</p>
       <div class="mt-5 flex flex-wrap justify-center gap-2">
-        <button @click="isReportManagerOpen = true" class="inline-flex items-center gap-2 rounded-lg border-none bg-violet-600 px-5 py-2.5 text-xs font-black text-white"><ListFilter class="h-4 w-4" /> Mở danh mục báo cáo</button>
-        <button @click="isReportMenuConfigOpen = true" class="inline-flex items-center gap-2 rounded-lg border border-violet-200 bg-white px-5 py-2.5 text-xs font-black text-violet-700"><ListTree class="h-4 w-4" /> Cấu hình menu báo cáo</button>
+        <button v-feature="['config.template.edit', 'Mở danh mục báo cáo']" @click="isReportManagerOpen = true" class="inline-flex items-center gap-2 rounded-lg border-none bg-violet-600 px-5 py-2.5 text-xs font-black text-white"><ListFilter class="h-4 w-4" /> Mở danh mục báo cáo</button>
+        <button v-feature="['config.hotel.edit', 'Cấu hình menu báo cáo']" @click="isReportMenuConfigOpen = true" class="inline-flex items-center gap-2 rounded-lg border border-violet-200 bg-white px-5 py-2.5 text-xs font-black text-violet-700"><ListTree class="h-4 w-4" /> Cấu hình menu báo cáo</button>
       </div>
       <p class="mt-3 text-[11px] text-slate-400">Cấu hình menu báo cáo: sắp xếp nhóm / báo cáo theo từng module bằng kéo thả và chọn vai trò được xem từng báo cáo.</p>
     </div>

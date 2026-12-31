@@ -227,21 +227,32 @@ class ReportMenuPermissionTest extends TestCase
 
     public function test_report_can_be_in_many_categories_but_not_twice_in_one_category(): void
     {
+        // R481: không được xếp trùng một báo cáo ở hai danh mục trong cùng một phân hệ
         $this->actingAs($this->admin)->putJson('/api/report-menu/reservation', ['tree' => [
             ['type' => 'group', 'name' => 'Lễ tân tổng hợp', 'children' => [['type' => 'report', 'report_id' => $this->revenue->id]]],
             ['type' => 'group', 'name' => 'Báo cáo hủy', 'children' => [['type' => 'report', 'report_id' => $this->revenue->id]]],
-        ]])->assertOk();
-
-        $tree = $this->actingAs($this->admin)->getJson('/api/report-menu')->assertOk()->json('data.trees.reservation');
-        $this->assertSame([$this->revenue->id], array_column($tree[0]['children'], 'report_id'));
-        $this->assertSame([$this->revenue->id], array_column($tree[1]['children'], 'report_id'));
+        ]])->assertStatus(422)
+            ->assertJsonValidationErrors(['tree']);
 
         $this->actingAs($this->admin)->putJson('/api/report-menu/reservation', ['tree' => [
             ['type' => 'group', 'name' => 'Khách', 'children' => [
                 ['type' => 'report', 'report_id' => $this->revenue->id],
                 ['type' => 'report', 'report_id' => $this->revenue->id],
             ]],
-        ]])->assertStatus(422);
+        ]])->assertStatus(422)
+            ->assertJsonValidationErrors(['tree']);
+
+        // Vẫn được phép xếp cùng một báo cáo ở các phân hệ khác nhau
+        $this->actingAs($this->admin)->putJson('/api/report-menu/reservation', ['tree' => [
+            ['type' => 'group', 'name' => 'Lễ tân tổng hợp', 'children' => [['type' => 'report', 'report_id' => $this->revenue->id]]],
+        ]])->assertOk();
+        $this->actingAs($this->admin)->putJson('/api/report-menu/management', ['tree' => [
+            ['type' => 'group', 'name' => 'Doanh thu quản lý', 'children' => [['type' => 'report', 'report_id' => $this->revenue->id]]],
+        ]])->assertOk();
+
+        $trees = $this->actingAs($this->admin)->getJson('/api/report-menu')->assertOk()->json('data.trees');
+        $this->assertSame([$this->revenue->id], array_column($trees['reservation'][0]['children'], 'report_id'));
+        $this->assertSame([$this->revenue->id], array_column($trees['management'][0]['children'], 'report_id'));
     }
 
     public function test_saving_duplicate_group_is_rejected(): void
