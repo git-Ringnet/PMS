@@ -409,6 +409,8 @@ class DatabaseBackupController extends Controller
                     fwrite($out, "\n-- --------------------------------------------------------\n");
                     fwrite($out, "-- Stored Procedures cho `{$dbName}`\n");
                     fwrite($out, "-- --------------------------------------------------------\n\n");
+                    fwrite($out, "SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;\n");
+                    fwrite($out, "SET collation_connection = 'utf8mb4_unicode_ci';\n\n");
                     fwrite($out, "DELIMITER ;;\n");
                     foreach ($procedures as $proc) {
                         $procName = $proc->Name;
@@ -435,6 +437,8 @@ class DatabaseBackupController extends Controller
                     fwrite($out, "\n-- --------------------------------------------------------\n");
                     fwrite($out, "-- Stored Functions cho `{$dbName}`\n");
                     fwrite($out, "-- --------------------------------------------------------\n\n");
+                    fwrite($out, "SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;\n");
+                    fwrite($out, "SET collation_connection = 'utf8mb4_unicode_ci';\n\n");
                     fwrite($out, "DELIMITER ;;\n");
                     foreach ($functions as $func) {
                         $funcName = $func->Name;
@@ -575,6 +579,8 @@ class DatabaseBackupController extends Controller
         fwrite($out, "/*!40014 SET @OLD_FOREIGN_KEY_CHECKS=@@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS=0 */;\n");
         fwrite($out, "SET FOREIGN_KEY_CHECKS = 0;\n");
         fwrite($out, "SET SQL_MODE = 'NO_AUTO_VALUE_ON_ZERO';\n");
+        fwrite($out, "SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;\n");
+        fwrite($out, "SET collation_connection = 'utf8mb4_unicode_ci';\n");
 
         while (($line = fgets($in)) !== false) {
             if ($stripUseAndCreateDb) {

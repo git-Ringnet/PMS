@@ -23,15 +23,20 @@ final class ReportProcedurePatch
             $updated = str_replace("\r\n", "\n", $original);
             foreach ($replacements as [$before, $after]) {
                 [$from, $to] = $rollback ? [$after, $before] : [$before, $after];
-                if ($this->matchSnippet($updated, $to) === 1 && $this->matchSnippet($updated, $from) === 0) {
+                $literalFrom = substr_count($updated, $from);
+                $literalTo = substr_count($updated, $to);
+                if ($literalTo === 1 && $literalFrom === 0) {
                     continue;
                 }
-                if (substr_count($updated, $from) === 1 && $this->matchSnippet($updated, $to) === 0) {
+                if ($literalFrom === 1 && $literalTo === 0) {
                     $updated = str_replace($from, $to, $updated);
                     continue;
                 }
+                if ($this->matchSnippet($updated, $to) === 1 && $this->matchSnippet($updated, $from) === 0) {
+                    continue;
+                }
                 $pattern = $this->commentTolerantPattern($from);
-                if ($pattern !== null && $this->matchSnippet($updated, $to) === 0) {
+                if ($pattern !== null && $literalTo === 0) {
                     $count = preg_match_all($pattern, $updated);
                     if ($count === 1) {
                         $replaced = preg_replace_callback($pattern, static fn (): string => $to, $updated, 1, $appliedCount);

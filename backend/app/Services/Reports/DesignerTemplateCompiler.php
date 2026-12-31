@@ -60,14 +60,17 @@ final class DesignerTemplateCompiler
             }
         }
 
-        $visibleWhen = (string) ($block['visibleWhen'] ?? '');
-        $visibleMode = ($block['visibleWhenMode'] ?? 'truthy') === 'falsy' ? 'falsy' : 'truthy';
+        $visibility = self::normalizeBlockVisibility($block);
+        $visibleWhen = $visibility['visibleWhen'];
+        $visibleMode = $visibility['visibleWhenMode'];
         $conditionOpen = $visibleWhen !== ''
             ? "<section class=\"pms-conditional-block\" data-condition-id=\"{$safeId}\" data-visible-by=\"{$visibleWhen}\" data-visible-when=\"{$visibleMode}\">\n"
             : '';
 
         $keepTogetherAttr = self::shouldKeepTogether($block, $compiledStyles) ? ' data-pms-keep-together="1"' : '';
-        $out = $conditionOpen . $styleTags . "<div id=\"{$id}\" class=\"{$scopeClass}\"{$keepTogetherAttr} style=\"{$styleCss}\">\n";
+        $extraBlockClass = trim((string) ($block['className'] ?? ''));
+        $wrapperClass = $extraBlockClass !== '' ? "{$scopeClass} {$extraBlockClass}" : $scopeClass;
+        $out = $conditionOpen . $styleTags . "<div id=\"{$id}\" class=\"{$wrapperClass}\"{$keepTogetherAttr} style=\"{$styleCss}\">\n";
         $type = (string) ($block['type'] ?? 'text');
 
         if ($type === 'text' || $type === 'divider') {
@@ -151,6 +154,7 @@ final class DesignerTemplateCompiler
         $out .= "    <thead>\n";
         $topHeader = is_array($block['topHeader'] ?? null) ? $block['topHeader'] : [];
         $hasTwoTier = ($block['hasTwoTierHeader'] ?? false) === true && $topHeader !== [];
+        $coveredByTopHeader = [];
         if ($hasTwoTier) {
             $out .= "      <tr class=\"pms-top-header-row\">\n";
             $colCursor = 0;
@@ -160,6 +164,13 @@ final class DesignerTemplateCompiler
                     is_array($cell['style'] ?? null) ? $cell['style'] : []
                 );
                 $colspan = max(1, (int) ($cell['colspan'] ?? 1));
+                $rowspan = max(1, (int) ($cell['rowspan'] ?? 1));
+                $rowspanAttr = $rowspan > 1 ? " rowspan=\"{$rowspan}\"" : '';
+                if ($rowspan > 1) {
+                    for ($k = 0; $k < $colspan; $k++) {
+                        $coveredByTopHeader[$colCursor + $k] = true;
+                    }
+                }
                 $spanAttr = '';
                 if ($hasConditionalCols) {
                     $coveredIds = [];
@@ -177,25 +188,37 @@ final class DesignerTemplateCompiler
                         $spanAttr = ' data-pms-span-columns="' . implode(',', $coveredIds) . '"';
                     }
                 }
+                $topClass = trim((string) ($cell['className'] ?? ''));
+                $topClassAttr = $topClass !== '' ? " class=\"{$topClass}\"" : '';
                 $colCursor += $colspan;
                 $content = self::contentForTextStyle((string) ($cell['content'] ?? $cell['label'] ?? ''), $topStyle);
-                $out .= "        <th{$spanAttr} colspan=\"{$colspan}\" style=\"{$thStyle} " . self::styleObjectToCss($topStyle, true) . "\">{$content}</th>\n";
+                $out .= "        <th{$topClassAttr}{$spanAttr} colspan=\"{$colspan}\"{$rowspanAttr} style=\"{$thStyle} " . self::styleObjectToCss($topStyle, true) . "\">{$content}</th>\n";
             }
             $out .= "      </tr>\n";
         }
 
-        $out .= "      <tr>\n";
-        foreach ($columns as $col) {
-            $headerStyle = self::mergeConfiguredStyles(
-                ['textAlign' => $col['align'] ?? 'left', 'fontWeight' => 'bold'],
-                is_array($col['headerStyle'] ?? null) ? $col['headerStyle'] : []
-            );
-            $colAttrs = self::columnRuntimeAttributes($columns, (string) ($col['id'] ?? ''));
-            $width = (string) ($col['width'] ?? 'auto');
-            $content = self::contentForTextStyle((string) ($col['header'] ?? ''), $headerStyle);
-            $out .= "        <th{$colAttrs} style=\"{$thStyle} width: {$width}; " . self::styleObjectToCss($headerStyle, true) . "\">{$content}</th>\n";
+        if (! $hasTwoTier || count($coveredByTopHeader) < count($columns)) {
+            $out .= "      <tr>\n";
+            foreach ($columns as $colIdx => $col) {
+                if ($hasTwoTier && isset($coveredByTopHeader[$colIdx])) {
+                    continue;
+                }
+                $baseHeaderStyle = ! empty($col['align'])
+                    ? ['textAlign' => $col['align'], 'fontWeight' => 'bold']
+                    : ((! empty($col['headerClassName']) || $tableClassName !== '') ? ['fontWeight' => 'bold'] : ['textAlign' => 'left', 'fontWeight' => 'bold']);
+                $headerStyle = self::mergeConfiguredStyles(
+                    $baseHeaderStyle,
+                    is_array($col['headerStyle'] ?? null) ? $col['headerStyle'] : []
+                );
+                $colAttrs = self::columnRuntimeAttributes($columns, (string) ($col['id'] ?? ''));
+                $headerClass = trim((string) ($col['headerClassName'] ?? ''));
+                $headerClassAttr = $headerClass !== '' ? " class=\"{$headerClass}\"" : '';
+                $width = (string) ($col['width'] ?? 'auto');
+                $content = self::contentForTextStyle((string) ($col['header'] ?? ''), $headerStyle);
+                $out .= "        <th{$colAttrs}{$headerClassAttr} style=\"{$thStyle} width: {$width}; " . self::styleObjectToCss($headerStyle, true) . "\">{$content}</th>\n";
+            }
+            $out .= "      </tr>\n";
         }
-        $out .= "      </tr>\n";
 
         if (! $hasTwoTier && $topHeader !== []) {
             $out .= "      <tr class=\"index-row\">\n";
@@ -208,10 +231,7 @@ final class DesignerTemplateCompiler
         }
         $out .= "    </thead>\n";
 
-        $groups = array_values(array_filter(
-            is_array($block['groups'] ?? null) ? $block['groups'] : [],
-            static fn ($g): bool => is_array($g) && ! empty($g['field'])
-        ));
+        $groups = self::normalizeTableGroups($block);
         $customRows = array_values(array_filter(is_array($block['customRows'] ?? null) ? $block['customRows'] : [], 'is_array'));
         $groupCustomRows = array_values(array_filter($customRows, static fn (array $r): bool => ($r['scope'] ?? '') === 'group'));
         $detailCustomRows = array_values(array_filter($customRows, static fn (array $r): bool => ($r['scope'] ?? '') === 'detail'));
@@ -220,12 +240,15 @@ final class DesignerTemplateCompiler
 
         if ($groups !== []) {
             $firstField = (string) $groups[0]['field'];
-            $out .= "    <tbody class=\"pms-grouped-rows\" data-source=\"{$dataSource}\" data-group-configured=\"1\" data-group-by=\"{$firstField}\">\n";
+            $tbodyEnabledBy = ! empty($block['groupEnabledBy']) ? ' data-group-enabled-by="' . $block['groupEnabledBy'] . '"' : '';
+            $tbodyExtraAttrs = self::renderDataAttrs($block['tbodyDataAttrs'] ?? null);
+            $out .= "    <tbody class=\"pms-grouped-rows\" data-source=\"{$dataSource}\" data-group-configured=\"1\" data-group-by=\"{$firstField}\"{$tbodyEnabledBy}{$tbodyExtraAttrs}>\n";
             foreach ($groups as $index => $group) {
                 $enabledBy = ! empty($group['enabledBy']) ? ' data-group-enabled-by="' . $group['enabledBy'] . '"' : '';
                 $groupClass = ! empty($group['className']) ? ' ' . $group['className'] : '';
                 $sort = (string) ($group['sort'] ?? 'ASC');
                 $field = (string) $group['field'];
+                $skipEmptyAttr = ! empty($group['skipEmpty']) ? ' data-group-skip-empty="1"' : '';
 
                 if (! empty($group['headerCells']) && is_array($group['headerCells'])) {
                     $cellsHtml = '';
@@ -237,8 +260,9 @@ final class DesignerTemplateCompiler
                         );
                         $autoColspan = ! empty($cell['autoColspan']) ? ' data-pms-auto-colspan="1"' : '';
                         $colspan = max(1, (int) ($cell['colspan'] ?? 1));
+                        $extraAttrs = self::renderDataAttrs($cell['dataAttrs'] ?? null);
                         $content = self::contentForTextStyle(self::customCellContent($cell, $dataSource), $resolved);
-                        $cellsHtml .= "<td{$autoColspan} colspan=\"{$colspan}\"{$cellClass} style=\"{$tdStyle} " . self::styleObjectToCss($resolved, true) . "\">{$content}</td>";
+                        $cellsHtml .= "<td{$autoColspan} colspan=\"{$colspan}\"{$cellClass}{$extraAttrs} style=\"{$tdStyle} " . self::styleObjectToCss($resolved, true) . "\">{$content}</td>";
                     }
                 } else {
                     $colspan = max(1, count($columns));
@@ -247,28 +271,38 @@ final class DesignerTemplateCompiler
                     $cellsHtml = "<td data-pms-auto-colspan=\"1\" colspan=\"{$colspan}\"{$tdClass}>{$label}</td>";
                 }
 
-                $out .= "      <tr class=\"pms-group-header{$groupClass}\" data-group-level=\"{$index}\" data-group-field=\"{$field}\" data-group-sort=\"{$sort}\"{$enabledBy}>{$cellsHtml}</tr>\n";
+                $out .= "      <tr class=\"pms-group-header{$groupClass}\" data-group-level=\"{$index}\" data-group-field=\"{$field}\" data-group-sort=\"{$sort}\"{$enabledBy}{$skipEmptyAttr}>{$cellsHtml}</tr>\n";
             }
         } else {
             $out .= "    <tbody>\n";
         }
 
-        $detailSourceAttr = $groups !== [] ? '' : " data-source=\"{$dataSource}\"";
-        $out .= "      <tr class=\"pms-detail-row\"{$detailSourceAttr}>\n";
-        foreach ($columns as $col) {
-            $format = (string) ($col['format'] ?? '');
-            $modifier = $format === 'number' ? '|number' : ($format === 'percent' ? '|percent' : '');
-            $detailStyle = self::mergeConfiguredStyles(
-                ['textAlign' => $col['align'] ?? 'left'],
-                is_array($col['cellStyle'] ?? null) ? $col['cellStyle'] : []
-            );
-            $colClass = ! empty($col['className']) ? ' class="' . $col['className'] . '"' : (($col['field'] ?? '') === 'CompanyCode' ? ' class="company-code"' : '');
-            $colAttrs = self::columnRuntimeAttributes($columns, (string) ($col['id'] ?? ''));
-            $valueTypeAttr = self::cellValueTypeAttribute($col, $format);
-            $val = (string) ($col['value'] ?? '');
-            $out .= "        <td{$colAttrs}{$colClass}{$valueTypeAttr} style=\"{$tdStyle} " . self::styleObjectToCss($detailStyle, true) . "\">{{{$val}{$modifier}}}</td>\n";
+        if (($block['hideDetailRow'] ?? false) !== true) {
+            $detailSourceAttr = $groups !== [] ? '' : " data-source=\"{$dataSource}\"";
+            $detailRowClass = trim((string) ($block['detailRowClass'] ?? ''));
+            $detailRowClassAttr = $detailRowClass !== '' ? "pms-detail-row {$detailRowClass}" : 'pms-detail-row';
+            $detailRowExtra = self::renderDataAttrs($block['detailRowDataAttrs'] ?? null);
+            $out .= "      <tr class=\"{$detailRowClassAttr}\"{$detailSourceAttr}{$detailRowExtra}>\n";
+            foreach ($columns as $col) {
+                $format = (string) ($col['format'] ?? '');
+                $modifier = $format === 'number' ? '|number' : ($format === 'percent' ? '|percent' : '');
+                $baseDetailStyle = ! empty($col['align'])
+                    ? ['textAlign' => $col['align']]
+                    : (! empty($col['className']) ? [] : ['textAlign' => 'left']);
+                $detailStyle = self::mergeConfiguredStyles(
+                    $baseDetailStyle,
+                    is_array($col['cellStyle'] ?? null) ? $col['cellStyle'] : []
+                );
+                $colClass = ! empty($col['className']) ? ' class="' . $col['className'] . '"' : (($col['field'] ?? '') === 'CompanyCode' ? ' class="company-code"' : '');
+                $colAttrs = self::columnRuntimeAttributes($columns, (string) ($col['id'] ?? ''));
+                $valueTypeAttr = self::cellValueTypeAttribute($col, $format);
+                $cellExtraAttrs = self::renderDataAttrs($col['dataAttrs'] ?? null);
+                $val = (string) ($col['value'] ?? '');
+                $cellExpr = $val !== '' ? "{{{$val}{$modifier}}}" : '';
+                $out .= "        <td{$colAttrs}{$colClass}{$valueTypeAttr}{$cellExtraAttrs} style=\"{$tdStyle} " . self::styleObjectToCss($detailStyle, true) . "\">{$cellExpr}</td>\n";
+            }
+            $out .= "      </tr>\n";
         }
-        $out .= "      </tr>\n";
 
         foreach ($detailCustomRows as $row) {
             $out .= self::compileCustomRow($row, 'pms-detail-custom-row', '', $columns, $dataSource, $tdStyle);
@@ -297,9 +331,27 @@ final class DesignerTemplateCompiler
         }
         $out .= "    </tbody>\n";
 
-        if ($tableCustomRows !== []) {
+        $extraFooterRows = [];
+        if ($tableCustomRows === []) {
+            if (! empty($block['summaryRow']['cells']) && is_array($block['summaryRow']['cells'])) {
+                $extraFooterRows[] = $block['summaryRow'];
+            } elseif (isset($block['summaryRow']) && is_array($block['summaryRow']) && array_is_list($block['summaryRow']) && $block['summaryRow'] !== []) {
+                $extraFooterRows[] = ['cells' => $block['summaryRow']];
+            }
+            if (! empty($block['footer']['cells']) && is_array($block['footer']['cells'])) {
+                $extraFooterRows[] = $block['footer'];
+            } elseif (isset($block['footer']) && is_array($block['footer']) && array_is_list($block['footer'])) {
+                foreach ($block['footer'] as $item) {
+                    if (is_array($item) && ! empty($item['cells']) && is_array($item['cells'])) {
+                        $extraFooterRows[] = $item;
+                    }
+                }
+            }
+        }
+        $footerRows = $tableCustomRows !== [] ? $tableCustomRows : $extraFooterRows;
+        if ($footerRows !== []) {
             $out .= "    <tfoot>\n";
-            foreach ($tableCustomRows as $row) {
+            foreach ($footerRows as $row) {
                 $out .= self::compileCustomRow($row, 'pms-custom-row', '', $columns, $dataSource, $tdStyle);
             }
             $out .= "    </tfoot>\n";
@@ -322,16 +374,20 @@ final class DesignerTemplateCompiler
                 continue;
             }
             $cellClass = ! empty($cell['className']) ? ' class="' . $cell['className'] . '"' : '';
+            $baseCellStyle = ! empty($cell['align'])
+                ? ['textAlign' => $cell['align'], 'fontWeight' => 'bold']
+                : (! empty($cell['className']) ? ['fontWeight' => 'bold'] : ['textAlign' => 'left', 'fontWeight' => 'bold']);
             $resolved = self::mergeConfiguredStyles(
-                ['textAlign' => $cell['align'] ?? 'left', 'fontWeight' => 'bold'],
+                $baseCellStyle,
                 self::customTableCellTextStyle($cell)
             );
             $colAttrs = self::columnRuntimeAttributes($columns, (string) ($cell['columnId'] ?? ''));
             $colspan = max(1, (int) ($cell['colspan'] ?? 1));
             $format = (string) ($cell['format'] ?? '');
             $valueTypeAttr = self::cellValueTypeAttribute($cell, $format);
+            $cellExtraAttrs = self::renderDataAttrs($cell['dataAttrs'] ?? null);
             $content = self::contentForTextStyle(self::customCellContent($cell, $dataSource), $resolved);
-            $out .= "        <td{$colAttrs} colspan=\"{$colspan}\"{$cellClass}{$valueTypeAttr} style=\"{$tdStyle} " . self::styleObjectToCss($resolved, true) . "\">{$content}</td>\n";
+            $out .= "        <td{$colAttrs} colspan=\"{$colspan}\"{$cellClass}{$valueTypeAttr}{$cellExtraAttrs} style=\"{$tdStyle} " . self::styleObjectToCss($resolved, true) . "\">{$content}</td>\n";
         }
 
         return $out . "      </tr>\n";
@@ -358,7 +414,9 @@ final class DesignerTemplateCompiler
             }
         }
         $tableLayoutCss = $hasColWidths ? ' table-layout: fixed;' : '';
-        $out = "  <table style=\"width: 100%; border-collapse: collapse; border: none;{$tableLayoutCss}\">\n";
+        $tableClassName = trim((string) ($block['tableClassName'] ?? ''));
+        $tableClassAttr = $tableClassName !== '' ? " class=\"{$tableClassName}\"" : '';
+        $out = "  <table{$tableClassAttr} style=\"width: 100%; border-collapse: collapse; border: none;{$tableLayoutCss}\">\n";
         if ($hasColWidths) {
             $out .= '    <colgroup>';
             foreach ($columns as $col) {
@@ -368,23 +426,29 @@ final class DesignerTemplateCompiler
             $out .= "</colgroup>\n";
         }
         $out .= "    <tbody>\n";
-        foreach ($block['rows'] ?? [] as $row) {
+        $rows = is_array($block['rows'] ?? null) ? array_values($block['rows']) : [];
+        foreach ($rows as $rowIndex => $row) {
             if (! is_array($row)) {
                 continue;
             }
             $rowStyleArr = is_array($row['style'] ?? null) ? $row['style'] : [];
-            $out .= '      <tr style="' . self::styleObjectToCss($rowStyleArr, true) . "\">\n";
+            $rowClass = trim((string) ($row['className'] ?? ''));
+            $rowClassAttr = $rowClass !== '' ? " class=\"{$rowClass}\"" : '';
+            $out .= "      <tr{$rowClassAttr} style=\"" . self::styleObjectToCss($rowStyleArr, true) . "\">\n";
             foreach ($row['cells'] ?? [] as $colIdx => $cell) {
-                if (! is_array($cell)) {
+                if (! is_array($cell) || self::isStaticCellCovered($rows, $rowIndex, (int) $colIdx)) {
                     continue;
                 }
                 $colWidth = (string) ($columns[$colIdx]['width'] ?? 'auto');
                 $resolved = self::mergeConfiguredStyles($rowStyleArr, is_array($cell['style'] ?? null) ? $cell['style'] : []);
                 $cellCss = self::styleObjectToCss($resolved, true);
+                $cellClass = trim((string) ($cell['className'] ?? ''));
+                $cellClassAttr = $cellClass !== '' ? " class=\"{$cellClass}\"" : '';
+                $cellExtraAttrs = self::renderDataAttrs($cell['dataAttrs'] ?? null);
                 $content = self::contentForTextStyle((string) ($cell['content'] ?? ''), $resolved);
                 $colspan = max(1, (int) ($cell['colspan'] ?? 1));
                 $rowspan = max(1, (int) ($cell['rowspan'] ?? 1));
-                $out .= "        <td colspan=\"{$colspan}\" rowspan=\"{$rowspan}\" style=\"{$tdStyle} width: {$colWidth}; {$cellCss}\">{$content}</td>\n";
+                $out .= "        <td colspan=\"{$colspan}\" rowspan=\"{$rowspan}\"{$cellClassAttr}{$cellExtraAttrs} style=\"{$tdStyle} width: {$colWidth}; {$cellCss}\">{$content}</td>\n";
             }
             $out .= "      </tr>\n";
         }
@@ -552,6 +616,32 @@ final class DesignerTemplateCompiler
         return $pageBreakInside === 'avoid' || in_array($breakInside, ['avoid', 'avoid-page'], true);
     }
 
+    private static function normalizeBlockVisibility(array $block): array
+    {
+        $condition = $block['visibleWhen'] ?? null;
+        if (! $condition) {
+            return ['visibleWhen' => '', 'visibleWhenMode' => 'truthy'];
+        }
+        if (is_string($condition)) {
+            return [
+                'visibleWhen' => $condition,
+                'visibleWhenMode' => ($block['visibleWhenMode'] ?? 'truthy') === 'falsy' ? 'falsy' : 'truthy',
+            ];
+        }
+        if (is_array($condition)) {
+            $parameter = trim((string) ($condition['parameter'] ?? ''));
+            $equals = $condition['equals'] ?? null;
+            if ($parameter !== '' && in_array($equals, [true, false, 0, 1], true)) {
+                return [
+                    'visibleWhen' => str_starts_with($parameter, 'parameters.') ? $parameter : "parameters.{$parameter}",
+                    'visibleWhenMode' => ($equals === false || $equals === 0) ? 'falsy' : 'truthy',
+                ];
+            }
+        }
+
+        return ['visibleWhen' => '', 'visibleWhenMode' => 'truthy'];
+    }
+
     private static function isTruthyKeepTogetherFlag(mixed $flag): bool
     {
         if (is_bool($flag)) {
@@ -626,5 +716,111 @@ final class DesignerTemplateCompiler
         $css = self::styleObjectToCss($configured, true);
 
         return $css !== '' ? "{$selector}, {$selector} * { {$css} }" : '';
+    }
+
+    /**
+     * Mirrors `TemplateEditorModal.vue::normalizeBlock` grouping fallback order:
+     * `groups` -> `grouping` -> legacy `groupBy` / `subgroupBy` / `subsubgroupBy`.
+     */
+    private static function normalizeTableGroups(array $block): array
+    {
+        $legacyGroups = [];
+        foreach ([
+            ['field' => $block['groupBy'] ?? '', 'header' => $block['groupHeader'] ?? '', 'enabledBy' => $block['groupEnabledBy'] ?? ''],
+            ['field' => $block['subgroupBy'] ?? '', 'header' => $block['subgroupHeader'] ?? ''],
+            ['field' => $block['subsubgroupBy'] ?? '', 'header' => $block['subsubgroupHeader'] ?? ''],
+        ] as $lg) {
+            if (! empty($lg['field'])) {
+                $legacyGroups[] = $lg;
+            }
+        }
+
+        if (! empty($block['groups']) && is_array($block['groups'])) {
+            $source = $block['groups'];
+        } elseif (! empty($block['grouping']) && is_array($block['grouping'])) {
+            $source = $block['grouping'];
+        } else {
+            $source = $legacyGroups;
+        }
+
+        $normalized = [];
+        foreach ($source as $index => $group) {
+            if (! is_array($group) || empty($group['field'])) {
+                continue;
+            }
+            $parsed = self::parseGroupHeaderHtml((string) ($group['header'] ?? ''));
+            $sort = strtoupper((string) ($group['sort'] ?? 'ASC'));
+            if ($sort !== 'DESC' && ! ($sort === 'SOURCE' && ($block['allowSourceGroupOrder'] ?? false) === true)) {
+                $sort = 'ASC';
+            }
+            $normalized[] = array_merge($group, [
+                'id' => $group['id'] ?? 'group_' . ($index + 1),
+                'field' => (string) $group['field'],
+                'label' => $group['label'] ?? $parsed['content'] ?? ('Nhóm: {{row.' . $group['field'] . '}}'),
+                'className' => $group['className'] ?? $parsed['className'] ?? '',
+                'enabledBy' => (string) ($group['enabledBy'] ?? ''),
+                'sort' => $sort,
+            ]);
+        }
+
+        return $normalized;
+    }
+
+    private static function parseGroupHeaderHtml(string $header): array
+    {
+        if (trim($header) === '') {
+            return ['className' => null, 'content' => null];
+        }
+        $className = null;
+        if (preg_match('/class="([^"]+)"/i', $header, $m)) {
+            $className = $m[1];
+        }
+        $content = trim((string) preg_replace('/^<td\b[^>]*>|<\/td>$/is', '', trim($header)));
+
+        return ['className' => $className, 'content' => $content];
+    }
+
+    private static function isStaticCellCovered(array $rows, int $rowIndex, int $colIndex): bool
+    {
+        for ($r = 0; $r <= $rowIndex; $r++) {
+            $cells = is_array($rows[$r]['cells'] ?? null) ? $rows[$r]['cells'] : [];
+            foreach ($cells as $c => $cell) {
+                if (! is_array($cell) || ($r === $rowIndex && (int) $c >= $colIndex)) {
+                    continue;
+                }
+                $cSpan = max(1, (int) ($cell['colspan'] ?? 1));
+                $rSpan = max(1, (int) ($cell['rowspan'] ?? 1));
+                if ($r <= $rowIndex && $rowIndex < $r + $rSpan && (int) $c <= $colIndex && $colIndex < (int) $c + $cSpan) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static function renderDataAttrs(mixed $attrs): string
+    {
+        if (! is_array($attrs) || $attrs === []) {
+            return '';
+        }
+        $parts = [];
+        foreach ($attrs as $name => $value) {
+            $key = trim((string) $name);
+            if ($key === '' || ! preg_match('/^[a-zA-Z][a-zA-Z0-9_-]*$/', $key)) {
+                continue;
+            }
+            if ($value === false || $value === null) {
+                continue;
+            }
+            if ($value === true) {
+                $parts[] = $key;
+            } else {
+                $escaped = htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+                $parts[] = "{$key}=\"{$escaped}\"";
+            }
+        }
+
+        return $parts !== [] ? ' ' . implode(' ', $parts) : '';
     }
 }
