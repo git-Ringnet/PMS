@@ -298,7 +298,7 @@ return new class
                                 ['id' => 'sub_blank', 'type' => 'text', 'content' => '', 'colspan' => 3, 'align' => 'center',
                                  'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '12px',
                                  'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'padding' => '3px 4px', 'fontSize' => '12px']],
-                                ['id' => 'sub_qty', 'type' => 'text', 'content' => 'Số lượng:', 'colspan' => 1, 'align' => 'center',
+                                ['id' => 'sub_qty', 'type' => 'text', 'content' => '', 'colspan' => 1, 'align' => 'center',
                                  'fontWeight' => 'bold', 'backgroundColor' => '#ffffff', 'borderColor' => '#aeb5c0', 'fontSize' => '12px',
                                  'style' => ['backgroundColor' => '#ffffff', 'border' => '1px solid #aeb5c0', 'fontWeight' => 'bold', 'padding' => '3px 4px', 'fontSize' => '12px', 'textAlign' => 'center']],
                                 ['id' => 'sub_label', 'type' => 'text', 'content' => 'Tổng của Ngày', 'colspan' => 3, 'align' => 'right',
