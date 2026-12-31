@@ -1099,18 +1099,18 @@ const columns = ref([
   { key: 'type', label: 'Loại Phòng', visible: true, width: 'w-[160px]' },
   { key: 'shape', label: 'Dạng Phòng', visible: true, width: 'w-[105px]', center: true },
   { key: 'roomNumber', label: 'Số Phòng', visible: true, width: 'w-[80px]', center: true },
-  { key: 'checkIn', label: 'Ngày Đến', visible: true, width: 'w-[115px]', center: true },
-  { key: 'checkOut', label: 'Ngày Đi', visible: true, width: 'w-[115px]', center: true },
-  { key: 'nights', label: 'Đêm', visible: true, width: 'w-[50px]', center: true },
+  { key: 'checkIn', label: 'Ngày Đến', visible: true, width: 'w-[100px]', center: true },
+  { key: 'checkOut', label: 'Ngày Đi', visible: true, width: 'w-[100px]', center: true },
+  { key: 'nights', label: 'Đêm', visible: true, width: 'w-[40px]', center: true },
   { key: 'price', label: 'Giá', visible: true, width: 'w-[95px]', right: true },
   { key: 'rateCode', label: 'Mã Giá Phòng', visible: true, width: 'auto' },
   { key: 'adjustment', label: 'Giảm/Tăng Giá', visible: true, width: 'w-[80px]', right: true },
   { key: 'guestName', label: 'Tên Khách', visible: true, width: 'auto' },
-  { key: 'adults', label: 'N.Lớn', visible: true, width: 'w-[65px]', center: true },
-  { key: 'babies', label: 'Em Bé', visible: true, width: 'w-[65px]', center: true },
-  { key: 'children', label: 'Trẻ Em', visible: true, width: 'w-[65px]', center: true },
-  { key: 'childBreakfast', label: 'Chi Tiết Ăn Sáng Trẻ', visible: true, width: 'w-[130px]', center: true },
-  { key: 'breakfast', label: 'Ăn Sáng', visible: true, width: 'w-[75px]', center: true },
+  { key: 'adults', label: 'N.Lớn', visible: true, width: 'w-[48px]', center: true },
+  { key: 'babies', label: 'Em Bé', visible: true, width: 'w-[48px]', center: true },
+  { key: 'children', label: 'Trẻ Em', visible: true, width: 'w-[48px]', center: true },
+  { key: 'childBreakfast', label: 'Chi Tiết Ăn Sáng Trẻ', visible: true, width: 'w-[80px]', center: true },
+  { key: 'breakfast', label: 'Ăn Sáng', visible: true, width: 'w-[55px]', center: true },
   { key: 'extraBed', label: 'Thêm Giường', visible: true, width: 'w-[90px]', center: true },
   { key: 'extraBedPrice', label: 'Giá Thêm Giường', visible: true, width: 'w-[115px]', right: true },
   { key: 'hourly', label: 'Ở Theo Giờ', visible: true, width: 'w-[85px]', center: true },
@@ -8013,7 +8013,7 @@ defineExpose({
         <!-- COLUMN WRAPPER FOR TABLE AND FOOTER (Aligns with tableWrap ref) -->
         <div class="flex-1 flex flex-col min-w-0 min-h-0 relative">
           <!-- ROOMS DATA TABLE LIST -->
-          <div class="table-wrap flex-1 min-h-[300px]" id="tableWrap" ref="tableWrapRef" @scroll="handleTableScroll">
+          <div class="table-wrap reg-room-table flex-1 min-h-[300px]" id="tableWrap" ref="tableWrapRef" @scroll="handleTableScroll">
           <table :style="{ width: tableWidth }" class="text-left border-collapse text-xs table-auto">
             <colgroup>
               <col style="width: 30px" />
@@ -8110,7 +8110,7 @@ defineExpose({
                   <template v-if="!collapsedSections[group.typeName]">
                     <template v-for="(room, idx) in group.rooms" :key="room.id">
                       <tr 
-                        class="border-b border-slate-200 hover:bg-sky-50/30 transition-colors h-9 group cursor-pointer"
+                        class="reg-room-row border-b border-slate-200 hover:bg-sky-50/30 transition-colors h-9 group cursor-pointer"
                         :class="[
                           selectedRows.includes(room.id) ? 'bg-sky-50/60 ring-1 ring-inset ring-sky-200' : '',
                           isRoomEditLocked(room) ? 'pointer-events-none opacity-60' : ''
@@ -8801,7 +8801,7 @@ defineExpose({
                         <template v-if="!collapsedSections[statusGroup.statusName + '_' + group.typeName]">
                           <template v-for="(room, idx) in group.rooms" :key="room.id">
                             <tr 
-                              class="border-b border-slate-200 hover:bg-sky-50/30 transition-colors h-9 group cursor-pointer text-[#000000D9]"
+                              class="reg-room-row border-b border-slate-200 hover:bg-sky-50/30 transition-colors h-9 group cursor-pointer text-[#000000D9]"
                               :class="[
                                 selectedRows.includes(room.id) ? 'bg-sky-50/60 ring-1 ring-inset ring-sky-200' : '',
                                 (Number(room.bookingRoomStatus) === 3 || Number(room.bookingRoomStatus) === 100) ? 'cancelled-room text-red-700 bg-red-50/40 font-medium' : '',
@@ -10900,5 +10900,22 @@ defineExpose({
 .cancelled-room span,
 .cancelled-room td {
   color: #b91c1c !important;
+}
+
+/* Dòng 660: chỉ áp cho bảng phòng của màn Đăng ký (CreateRegistrationPage.css còn dùng cho màn khác) */
+.table-wrap.reg-room-table thead th {
+  text-transform: none;
+}
+.table-wrap.reg-room-table tr.reg-room-row td,
+.table-wrap.reg-room-table tr.reg-room-row td :is(span, input, select),
+.table-wrap.reg-room-table tbody table td,
+.table-wrap.reg-room-table tbody table td :is(span, input, select) {
+  font-weight: 400 !important;
+}
+html:not(.dark) .table-wrap.reg-room-table tbody tr.reg-room-row:not(.cancelled-room) td,
+html:not(.dark) .table-wrap.reg-room-table tbody tr.reg-room-row:not(.cancelled-room) td :is(span, input, select),
+html:not(.dark) .table-wrap.reg-room-table tbody table td,
+html:not(.dark) .table-wrap.reg-room-table tbody table td :is(span, input, select) {
+  color: #000000D9 !important;
 }
 </style>
