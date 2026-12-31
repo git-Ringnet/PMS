@@ -19,15 +19,22 @@ test('dòng 444: tên file = tên mẫu + BK + số BK, không kèm tên đơn v
   assert.equal(printExportFileName('registration_card', 'GAL7'), 'Phieu_dang_ky_khach_BK_GAL7')
   assert.equal(printExportFileName('proforma_invoice', 'GAL7'), 'Bang_ke_dich_vu_BK_GAL7')
   assert.equal(printExportFileName('receipt', 'GAL7'), 'Phieu_thu_BK_GAL7')
+  // Không lặp tiền tố _BK_BK khi mã đặt phòng đã bắt đầu bằng BK
+  assert.equal(printExportFileName('confirmation_vn', 'BK18'), 'Xac_nhan_dat_phong_VN_BK18')
+  assert.equal(printExportFileName('confirmation_vn', 'BK_18'), 'Xac_nhan_dat_phong_VN_BK_18')
+  assert.equal(printExportFileName('confirmation_vn', 'BK-18'), 'Xac_nhan_dat_phong_VN_BK-18')
   // Không có mã BK thì chỉ lấy tên mẫu
   assert.equal(printExportFileName('receipt', ''), 'Phieu_thu')
 })
 
-test('dòng 444: màn xem trước có nút xuất PDF / Excel / Word gọi API xuất mẫu in', () => {
+test('dòng 444: màn xem trước có nút xuất PDF / Excel / Word gọi API xuất mẫu in và nút PNG', () => {
   assert.match(modal, /@click="handleExport\(fmt\.key\)"/)
   assert.match(modal, /{ key: .pdf., label: .PDF. }, { key: .xlsx., label: .Excel. }, { key: .docx., label: .Word. }/)
   assert.match(modal, /http\.post\('\/booking-print-exports'/)
   assert.match(modal, /printExportFileName\(currentType\.value, booking\.value\.booking_code\)/)
+  assert.match(modal, /data-testid="print-export-png"/)
+  assert.match(modal, /@click="handleExportPng"/)
+  assert.match(modal, /toPng/)
 })
 
 test('dòng 444: xem trước mẫu in không hiện tên mẫu do đơn vị đặt', () => {

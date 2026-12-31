@@ -172,6 +172,52 @@ class InhouseGuestsReportTest extends TestCase
         $this->assertStringContainsString('<td><b>99.99%</b></td>', $threeNatRendered);
     }
 
+    public function test_group_count_and_distinct_modifiers_and_blocks_html_token_parity(): void
+    {
+        $template = require database_path('report_templates/inhouse_guests_reference.php');
+        $blocks = (new \ReflectionMethod($template, 'blocks'))->invoke($template);
+        $html = (new \ReflectionMethod($template, 'html'))->invoke($template);
+        $css = (new \ReflectionMethod($template, 'css'))->invoke($template);
+        $compiled = \App\Services\Reports\DesignerTemplateCompiler::compile($blocks);
+
+        // Verify zero token drift between blocks() and html() so Designer save does not warn on |number
+        preg_match_all('/\{\{[a-zA-Z0-9_\.|]+\}\}/', $html, $mh);
+        preg_match_all('/\{\{[a-zA-Z0-9_\.|]+\}\}/', $compiled, $mc);
+        $ch = array_count_values($mh[0]);
+        $cc = array_count_values($mc[0]);
+        ksort($ch);
+        ksort($cc);
+        $this->assertSame($ch, $cc);
+
+        // Verify {{group.count|number}} and {{group.distinct.<field>|number}} render values instead of blank
+        $renderer = app(\App\Services\TemplateRendererService::class);
+        $rows = [
+            $this->row(['CustomerId' => 'G1', 'Room' => '201', 'DayRoomCount' => 1]),
+            $this->row(['CustomerId' => 'G2', 'Room' => '201', 'DayRoomCount' => 0]),
+            $this->row(['CustomerId' => 'G3', 'Room' => '202', 'DayRoomCount' => 1]),
+        ];
+        $rendered = $renderer->render($compiled, $css, [
+            'hotel' => ['address' => 'Nha Trang', 'logo' => ''],
+            'report' => ['generated_by' => 'tester', 'generated_at' => '31/12/2026'],
+            'parameters' => ['p_from_date' => '31/12/2026', 'p_to_date' => '31/12/2026', 'p_view_agency' => 0, 'p_show_booking' => 0],
+            'rows' => $rows,
+        ]);
+        $this->assertMatchesRegularExpression('/Tổng ngày \(08-09-2026\).*?>2<.*?Số khách.*?>3</is', $rendered);
+        $this->assertMatchesRegularExpression('/Tổng số phòng.*?>2<.*?Tổng số Khách.*?>3</is', $rendered);
+
+        // Verify {{group.distinct.<field>|number}}
+        $distinctOut = $renderer->render(
+            '<table><tbody class="pms-grouped-rows" data-source="rows" data-group-configured="1" data-group-by="StayDateGroup">'
+            . '<tr class="pms-group-header" data-group-level="0" data-group-field="StayDateGroup"><td>{{row.StayDateGroup}}</td></tr>'
+            . '<tr class="pms-group-custom-row" data-group-level="0"><td id="cnt">{{group.count|number}}</td><td id="dist">{{group.distinct.Room|number}}</td></tr>'
+            . '</tbody></table>',
+            '',
+            ['rows' => $rows]
+        );
+        $this->assertStringContainsString('<td id="cnt">3</td>', $distinctOut);
+        $this->assertStringContainsString('<td id="dist">2</td>', $distinctOut);
+    }
+
     public function test_designer_definition_contains_legacy_report_bands(): void
     {
         $template = require database_path('report_templates/inhouse_guests_reference.php');

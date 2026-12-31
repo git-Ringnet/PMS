@@ -292,10 +292,13 @@ class RoomOccupancyStatisticsService
             $occupiedCurrent['pax'] - $pendingDeparturesInOccupancy['pax'] + $expectedArrivals['pax']);
         // Phòng ở (ko b/g COMP,HU) = Phòng ở - COMP - HU; Phòng ở (ko b/g HU) = Phòng ở - HU.
         $rate = fn (int $rooms) => $occupancyBaseRooms > 0 ? round($rooms / $occupancyBaseRooms * 100, 2) : 0;
-        $compRooms = (int) $forecastBreakdown['forecast_comp_rooms'];
-        $huRooms = (int) $forecastBreakdown['forecast_hu_rooms'];
+        $compRooms = min((int) $forecastBreakdown['forecast_comp_rooms'], $occupiedProjected);
+        $huRooms = min((int) $forecastBreakdown['forecast_hu_rooms'], max(0, $occupiedProjected - $compRooms));
         $compPax = (int) $forecastBreakdown['forecast_comp_pax'];
         $huPax = (int) $forecastBreakdown['forecast_hu_pax'];
+        $forecastBreakdown['forecast_comp_rooms'] = $compRooms;
+        $forecastBreakdown['forecast_hu_rooms'] = $huRooms;
+        $forecastBreakdown['forecast_internal_rooms'] = $huRooms;
         $forecastBreakdown['forecast_chargeable_rooms'] = max(0, $occupiedProjected - $compRooms - $huRooms);
         $forecastBreakdown['forecast_chargeable_pax'] = max(0, $occupiedProjectedPax - $compPax - $huPax);
         $forecastBreakdown['forecast_chargeable_rate'] = $rate($forecastBreakdown['forecast_chargeable_rooms']);
@@ -370,8 +373,11 @@ class RoomOccupancyStatisticsService
     }
 
     /**
-     * Dự báo cuối ngày tách theo mã giá, tính trên cùng tập phòng dự kiến cuối ngày với "Phòng ở"
-     * Popup tính COMP khi mã FOC có giá 0đ. Phòng nội bộ dùng mã HU / House Use.
+     * Dự báo cuối ngày tách theo mã giá, tính trên cùng tập phòng dự kiến cuối ngày với "Phòng ở".
+     * Ưu tiên bill RM đã post (service_bills + room_night_bills), sau đó tới giá dự kiến theo ngày
+     * (booking_room_services), cuối cùng mới tới booking_rooms.rate.
+     * Xét thanh toán miễn phí (CL / is_free=1) và cấu hình hotel_configs.TachFOC (mặc định 0).
+     * Riêng popup sơ đồ phòng ($forRoomMapPopup, task 655): mã FOC chưa post bill/giá 0 cũng tính COMP.
      */
     private function forecastBreakdown($query, int $occupancyBaseRooms, bool $forRoomMapPopup, ?string $dateString = null): array
     {
@@ -380,31 +386,58 @@ class RoomOccupancyStatisticsService
             ->get(['id', 'booking_id', 'room_number', 'adults', 'children_qty', 'babies', 'rate', 'rate_code'])
             ->unique(fn ($room) => $room->room_number ? 'room:'.$room->room_number : 'booking-room:'.$room->id)
             ->values();
-        $code = fn ($room) => strtoupper(trim((string) $room->rate_code));
-        $isHu = fn ($room) => (bool) preg_match('/(^|[^A-Z])HU([^A-Z]|$)|HOUSE\s*USE/', $code($room));
-        // Task 655 (note 29/12): popup đếm phòng miễn phí khớp BC Phòng miễn phí / Dự đoán bán phòng (FOCAll):
-        // mã giá bắt đầu FOC hoặc giá phòng của ngày xem = 0 (ưu tiên dịch vụ RM của ngày đó), trừ mã HU.
-        $dailyRoomRates = $forRoomMapPopup && $dateString !== null && $rows->isNotEmpty()
-            ? DB::table('booking_room_services')
-                ->whereIn('booking_room_id', $rows->pluck('id'))
-                ->whereNull('deleted_at')
-                ->where('service_code', 'RM')
-                ->whereDate('service_date', $dateString)
-                ->groupBy('booking_room_id')
-                ->selectRaw('booking_room_id, SUM(COALESCE(total_amount, quantity * rate, 0)) AS room_rate')
-                ->pluck('room_rate', 'booking_room_id')
-            : collect();
-        $isComp = fn ($room) => !$isHu($room) && ($forRoomMapPopup
-            ? str_starts_with($code($room), 'FOC') || (float) ($dailyRoomRates[$room->id] ?? $room->rate) == 0.0
-            : (float) $room->rate == 0.0);
+
+        $rowIds = $rows->pluck('id')->all();
+        $tachFoc = $this->isTachFocEnabled();
+        $dailyRoomRates = $this->plannedDailyRoomRates($rowIds, $dateString);
+        $postedRoomNights = $this->postedRoomNightInfo($rowIds, $dateString);
+
+        $effectiveCode = function ($room) use ($postedRoomNights): string {
+            $postedCode = $postedRoomNights[$room->id]['rate_code'] ?? '';
+
+            return strtoupper(trim($postedCode !== '' ? $postedCode : (string) $room->rate_code));
+        };
+        $effectiveRate = function ($room) use ($postedRoomNights, $dailyRoomRates): float {
+            if (array_key_exists($room->id, $postedRoomNights)) {
+                return (float) $postedRoomNights[$room->id]['room_rate'];
+            }
+            if ($dailyRoomRates->has($room->id)) {
+                return (float) $dailyRoomRates[$room->id];
+            }
+
+            return (float) $room->rate;
+        };
+        $hasRoomNight = fn ($room): bool => array_key_exists($room->id, $postedRoomNights);
+        $hasFreePayment = fn ($room): bool => (bool) ($postedRoomNights[$room->id]['has_free_payment'] ?? false);
+
+        $isHu = function ($room) use ($effectiveCode): bool {
+            $code = $effectiveCode($room);
+
+            return str_starts_with($code, 'HU') || (bool) preg_match('/HOUSE\s*USE/', $code);
+        };
+        $isComp = function ($room) use ($isHu, $tachFoc, $forRoomMapPopup, $effectiveCode, $effectiveRate, $hasRoomNight, $hasFreePayment): bool {
+            if ($isHu($room)) {
+                return false;
+            }
+            $rate = $effectiveRate($room);
+            $free = $hasFreePayment($room);
+            if ($tachFoc) {
+                return $rate == 0.0 || $free;
+            }
+
+            return ($forRoomMapPopup && str_starts_with($effectiveCode($room), 'FOC') && (! $hasRoomNight($room) || $rate == 0.0))
+                || $rate == 0.0
+                || $free;
+        };
+
         $pax = fn ($list) => (int) $list->sum($this->guestCount(...));
         $rate = fn (int $rooms) => $occupancyBaseRooms > 0 ? round($rooms / $occupancyBaseRooms * 100, 2) : 0;
 
         $comp = $rows->filter($isComp);
-        $hu = $rows->filter(fn ($room) => !$isComp($room) && $isHu($room));
+        $hu = $rows->filter(fn ($room) => ! $isComp($room) && $isHu($room));
         $internal = $hu; // Dòng 150: dòng "Phòng nội bộ" = phòng mã giá HU.
         $chargeable = $rows->reject(fn ($room) => $isComp($room) || $isHu($room));
-        $revenue = (float) $chargeable->sum(fn ($room) => (float) $room->rate);
+        $revenue = (float) $chargeable->sum($effectiveRate);
         $guestTypes = $forRoomMapPopup ? [] : $this->guestTypeBreakdown($chargeable, $this->guestCount(...));
 
         return $guestTypes + [
@@ -423,6 +456,192 @@ class RoomOccupancyStatisticsService
             'forecast_revenue' => round($revenue),
             'forecast_average_rate' => $chargeable->count() > 0 ? round($revenue / $chargeable->count()) : 0,
         ];
+    }
+
+    private function isTachFocEnabled(): bool
+    {
+        if (! Schema::hasTable('hotel_configs')
+            || ! Schema::hasColumn('hotel_configs', 'name')
+            || ! Schema::hasColumn('hotel_configs', 'value')) {
+            return false;
+        }
+
+        $raw = DB::table('hotel_configs')
+            ->whereRaw("LOWER(name) = 'tachfoc'")
+            ->value('value');
+
+        return in_array(strtolower(trim((string) $raw)), ['1', 'true', 'yes'], true);
+    }
+
+    private function plannedDailyRoomRates(array $rowIds, ?string $dateString): Collection
+    {
+        if ($dateString === null || $rowIds === [] || ! Schema::hasTable('booking_room_services')) {
+            return collect();
+        }
+
+        return DB::table('booking_room_services')
+            ->whereIn('booking_room_id', $rowIds)
+            ->whereNull('deleted_at')
+            ->where('service_code', 'RM')
+            ->whereDate('service_date', $dateString)
+            ->groupBy('booking_room_id')
+            ->selectRaw('booking_room_id, SUM(COALESCE(total_amount, quantity * rate, 0)) AS room_rate')
+            ->pluck('room_rate', 'booking_room_id');
+    }
+
+    /**
+     * Đọc tiền phòng, mã giá và cờ thanh toán miễn phí (CL / is_free=1) từ bill RM đêm đã post.
+     * Guard Schema để giữ tương thích test SQLite tối giản.
+     *
+     * @return array<string, array{rate_code: string, room_rate: float, has_free_payment: bool}>
+     */
+    private function postedRoomNightInfo(array $rowIds, ?string $dateString): array
+    {
+        if ($dateString === null || $rowIds === []
+            || ! Schema::hasTable('service_bills')
+            || ! Schema::hasTable('room_night_bills')) {
+            return [];
+        }
+
+        $hasRentalRoom2 = Schema::hasColumn('service_bills', 'RentalRoomId2');
+        $hasStatus = Schema::hasColumn('service_bills', 'Status');
+        $hasEdit = Schema::hasColumn('service_bills', 'Edit');
+        $hasPaymentId = Schema::hasColumn('service_bills', 'PaymentId');
+        $hasRnbRate = Schema::hasColumn('room_night_bills', 'rate');
+        $hasRnbRateCode = Schema::hasColumn('room_night_bills', 'rate_code');
+        $hasRnbDate = Schema::hasColumn('room_night_bills', 'date');
+        $hasRnbIsNight = Schema::hasColumn('room_night_bills', 'is_room_night');
+
+        $roomIdExpr = $hasRentalRoom2
+            ? "COALESCE(NULLIF(NULLIF(TRIM(COALESCE(sb.RentalRoomId1, '')), ''), '0'), NULLIF(NULLIF(TRIM(COALESCE(sb.RentalRoomId2, '')), ''), '0'))"
+            : "NULLIF(NULLIF(TRIM(COALESCE(sb.RentalRoomId1, '')), ''), '0')";
+        $rateExpr = $hasRnbRate ? 'COALESCE(rnb.rate, sb.Amount, 0)' : 'COALESCE(sb.Amount, 0)';
+        $rateCodeExpr = $hasRnbRateCode ? "COALESCE(rnb.rate_code, '')" : "''";
+
+        $nextDateString = Carbon::parse($dateString)->addDay()->toDateString();
+
+        $query = DB::table('service_bills as sb')
+            ->join('room_night_bills as rnb', 'rnb.bill_id', '=', 'sb.Ma')
+            ->whereRaw("UPPER(TRIM(COALESCE(sb.ServiceId, ''))) = 'RM'")
+            ->whereIn(DB::raw($roomIdExpr), $rowIds);
+
+        if ($hasEdit) {
+            $query->whereRaw('COALESCE(sb.Edit, 0) = 0');
+        }
+        if ($hasStatus) {
+            $query->whereRaw('COALESCE(sb.Status, 1) <> 3');
+        }
+        if ($hasRnbIsNight) {
+            $query->whereRaw('COALESCE(rnb.is_room_night, 0) = 1');
+        }
+
+        if ($hasRnbDate) {
+            $query->where(function ($w) use ($dateString, $nextDateString) {
+                $w->where(function ($r) use ($dateString, $nextDateString) {
+                    $r->whereNotNull('rnb.date')
+                        ->where('rnb.date', '>=', $dateString)
+                        ->where('rnb.date', '<', $nextDateString);
+                })->orWhere(function ($s) use ($dateString, $nextDateString) {
+                    $s->whereNull('rnb.date')
+                        ->where('sb.Date', '>=', $dateString)
+                        ->where('sb.Date', '<', $nextDateString);
+                });
+            });
+        } else {
+            $query->where('sb.Date', '>=', $dateString)->where('sb.Date', '<', $nextDateString);
+        }
+
+        $selectPayment = $hasPaymentId ? 'sb.PaymentId as payment_id' : 'NULL as payment_id';
+        $bills = $query->selectRaw("{$roomIdExpr} as room_id, {$rateExpr} as room_rate, {$rateCodeExpr} as rate_code, {$selectPayment}")->get();
+
+        if ($bills->isEmpty()) {
+            return [];
+        }
+
+        $freePaymentIds = $this->freePaymentIds(
+            $bills->pluck('payment_id')->filter(fn ($id) => $id !== null && $id !== '')->unique()->values()->all()
+        );
+
+        $info = [];
+        foreach ($bills as $bill) {
+            $roomId = (string) $bill->room_id;
+            if ($roomId === '') {
+                continue;
+            }
+            if (! isset($info[$roomId])) {
+                $info[$roomId] = [
+                    'rate_code' => '',
+                    'room_rate' => 0.0,
+                    'has_free_payment' => false,
+                ];
+            }
+            $info[$roomId]['room_rate'] += (float) $bill->room_rate;
+            $code = strtoupper(trim((string) ($bill->rate_code ?? '')));
+            if ($code !== '' && $info[$roomId]['rate_code'] === '') {
+                $info[$roomId]['rate_code'] = $code;
+            }
+            $pid = (string) ($bill->payment_id ?? '');
+            if ($pid !== '' && isset($freePaymentIds[$pid])) {
+                $info[$roomId]['has_free_payment'] = true;
+            }
+        }
+
+        return $info;
+    }
+
+    /**
+     * @return array<string, true>
+     */
+    private function freePaymentIds(array $paymentIds): array
+    {
+        if ($paymentIds === []
+            || ! Schema::hasTable('payments')
+            || ! Schema::hasTable('payment_methods')
+            || ! Schema::hasColumn('payments', 'payment_id')
+            || ! Schema::hasColumn('payments', 'payment_method_id')
+            || ! Schema::hasColumn('payment_methods', 'code')) {
+            return [];
+        }
+
+        $hasLegacyId = Schema::hasColumn('payment_methods', 'legacy_id');
+        $hasIsFree = Schema::hasColumn('payment_methods', 'is_free');
+        $hasDeletedAt = Schema::hasColumn('payments', 'deleted_at');
+        $hasEditFlag = Schema::hasColumn('payments', 'edit_flag');
+        $hasStatus = Schema::hasColumn('payments', 'status');
+
+        $query = DB::table('payments as p')
+            ->leftJoin('payment_methods as pm', function ($join) use ($hasLegacyId) {
+                $join->on('pm.code', '=', 'p.payment_method_id');
+                if ($hasLegacyId) {
+                    $join->orOn(DB::raw('CAST(pm.legacy_id AS CHAR)'), '=', DB::raw('CAST(p.payment_method_id AS CHAR)'));
+                }
+            })
+            ->whereIn('p.payment_id', $paymentIds);
+
+        if ($hasDeletedAt) {
+            $query->whereNull('p.deleted_at');
+        }
+        if ($hasEditFlag) {
+            $query->whereRaw('COALESCE(p.edit_flag, 0) = 0');
+        }
+        if ($hasStatus) {
+            $query->whereRaw('COALESCE(p.status, 1) NOT IN (3, 4)');
+        }
+
+        $query->where(function ($w) use ($hasIsFree) {
+            $w->whereRaw("UPPER(TRIM(COALESCE(p.payment_method_id, ''))) = 'CL'")
+                ->orWhereRaw("UPPER(TRIM(COALESCE(pm.code, ''))) = 'CL'");
+            if ($hasIsFree) {
+                $w->orWhereRaw('COALESCE(pm.is_free, 0) = 1');
+            }
+        });
+
+        $ids = [];
+        foreach ($query->pluck('p.payment_id') as $pid) {
+            $ids[(string) $pid] = true;
+        }
+
+        return $ids;
     }
 
     private function guestTypeBreakdown(Collection $stays, callable $guestCount, bool $hasLegacyWalkIn = false): array

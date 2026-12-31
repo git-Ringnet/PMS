@@ -154,8 +154,10 @@ class DashboardOverviewService
                     ->leftJoin('registration_statuses as rs_bf', 'rs_bf.booking_status_id', '=', 'b_bf.registration_status_id')
                     ->whereColumn('b_bf.id', 'booking_rooms.booking_id')
                     ->whereNull('b_bf.deleted_at')
+                    ->whereRaw('COALESCE(b_bf.is_day_use, 0) = 0')
                     ->whereRaw('COALESCE(rs_bf.is_availability, 1) = 1');
             })
+            ->whereRaw('COALESCE(booking_rooms.is_day_use, 0) = 0')
             ->whereIn('status', [
                 BookingRoom::STATUS_BOOKED,
                 BookingRoom::STATUS_CHECKED_IN,
@@ -442,7 +444,8 @@ class DashboardOverviewService
      */
     private function roomNights(Carbon $from, Carbon $to): Collection
     {
-        $sql = <<<'SQL'
+        $roomCollate = DB::connection()->getDriverName() === 'sqlite' ? '' : ' COLLATE utf8mb4_unicode_ci';
+        $sql = <<<SQL
 WITH RECURSIVE days AS (
     SELECT CAST(? AS DATE) AS night_date
     UNION ALL
@@ -458,10 +461,11 @@ JOIN booking_rooms AS br
    AND days.night_date < DATE(CASE WHEN br.status IN (2, 100) AND br.CheckoutDate IS NOT NULL THEN br.CheckoutDate ELSE br.departure_date END)
 JOIN bookings AS b ON b.id = br.booking_id AND b.deleted_at IS NULL AND COALESCE(b.is_service_only, 0) = 0
 JOIN registration_statuses AS rs ON rs.booking_status_id = b.registration_status_id AND rs.is_availability = 1
-LEFT JOIN rooms AS r ON r.room_number = br.room_number
+LEFT JOIN rooms AS r ON r.room_number{$roomCollate} = br.room_number{$roomCollate}
 LEFT JOIN booking_room_guests AS brg ON brg.id = (
     SELECT x.id FROM booking_room_guests AS x
     WHERE x.booking_room_id = br.id
+      AND x.status <> ?
     ORDER BY x.is_primary DESC, x.id
     LIMIT 1
 )
@@ -473,7 +477,11 @@ WHERE br.deleted_at IS NULL
 SQL;
 
         // Tối đa 366 ngày: nằm trong giới hạn đệ quy mặc định của MySQL (1000) và MariaDB.
-        return collect(DB::select($sql, [$from->toDateString(), $to->toDateString()]));
+        return collect(DB::select($sql, [
+            $from->toDateString(),
+            $to->toDateString(),
+            \App\Models\BookingRoomGuest::STATUS_MOVED,
+        ]));
     }
 
     private function createdBookings(Carbon $from, Carbon $to): Collection
@@ -554,11 +562,30 @@ SQL, [], false);
      */
     private function bookingNationalities(array $bookingIds): Collection
     {
+        $isSqlite = DB::connection()->getDriverName() === 'sqlite';
+
         return collect($bookingIds)->chunk(1000)->flatMap(fn ($ids) => DB::table('booking_rooms as br')
             ->join('booking_room_guests as brg', 'brg.booking_room_id', '=', 'br.id')
             ->join('guests as g', 'g.id', '=', 'brg.guest_id')
+            ->leftJoin('rooms as r', function ($join) use ($isSqlite) {
+                if ($isSqlite) {
+                    $join->on('r.room_number', '=', 'br.room_number');
+                } else {
+                    $join->on(
+                        DB::raw('r.room_number COLLATE utf8mb4_unicode_ci'),
+                        '=',
+                        DB::raw('br.room_number COLLATE utf8mb4_unicode_ci')
+                    );
+                }
+            })
             ->whereIn('br.booking_id', $ids->values()->all())
             ->whereNull('br.deleted_at')
+            ->whereRaw('COALESCE(r.is_internal, 0) = 0')
+            ->where(function ($room) {
+                $room->whereNull('br.room_number')
+                    ->orWhere('br.room_number', '=', '')
+                    ->orWhere('br.room_number', 'not like', '0%');
+            })
             // Khách đã chuyển phòng có thêm bản ghi ở phòng mới, tính cả bản cũ sẽ đếm người đó hai lần.
             ->where('brg.status', '<>', \App\Models\BookingRoomGuest::STATUS_MOVED)
             ->where('g.nationality_code', '<>', '')

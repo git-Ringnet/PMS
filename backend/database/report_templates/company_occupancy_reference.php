@@ -39,6 +39,8 @@ return new class
             ['GuestNight', 'Đêm Khách', '5%', 'right', 'number', 'parameters.p_show_detail'],
             ['RmRevenue', 'Tiền Phòng', '8%', 'right', 'number', 'parameters.p_show_detail'],
             ['ExtraBedRevenue', 'Giá Thêm Giường', '6%', 'right', 'number', 'parameters.p_show_detail'],
+            ['FocRoomNights', 'FOC', '4%', 'right', 'number', 'parameters.p_show_detail'],
+            ['HuRoomNights', 'HU', '4%', 'right', 'number', 'parameters.p_show_detail'],
         ];
 
         return array_map(static function (array $column, int $index): array {
@@ -88,6 +90,8 @@ return new class
             ['id' => 'tf_12', 'type' => 'binding', 'binding' => 'aggregate.rows.sum.GuestNight', 'format' => 'number', 'align' => 'right', 'fontWeight' => 'bold', 'columnId' => $columns[11]['id']],
             ['id' => 'tf_13', 'type' => 'binding', 'binding' => 'aggregate.rows.sum.RmRevenue', 'format' => 'number', 'align' => 'right', 'fontWeight' => 'bold', 'columnId' => $columns[12]['id']],
             ['id' => 'tf_14', 'type' => 'binding', 'binding' => 'aggregate.rows.sum.ExtraBedRevenue', 'format' => 'number', 'align' => 'right', 'fontWeight' => 'bold', 'columnId' => $columns[13]['id']],
+            ['id' => 'tf_15', 'type' => 'binding', 'binding' => 'aggregate.rows.sum.FocRoomNights', 'format' => 'number', 'align' => 'right', 'fontWeight' => 'bold', 'columnId' => $columns[14]['id']],
+            ['id' => 'tf_16', 'type' => 'binding', 'binding' => 'aggregate.rows.sum.HuRoomNights', 'format' => 'number', 'align' => 'right', 'fontWeight' => 'bold', 'columnId' => $columns[15]['id']],
         ];
 
         return [
@@ -116,7 +120,7 @@ return new class
                         'id' => 'company_occupancy_group_header',
                         'type' => 'text',
                         'content' => '{{row.GroupHeader}}',
-                        'colspan' => 14,
+                        'colspan' => 16,
                         'autoColspan' => true,
                         'align' => 'left',
                         'fontWeight' => 'bold',
@@ -148,6 +152,8 @@ return new class
                         ['id' => 'gt_11', 'type' => 'binding', 'binding' => 'group.sum.GuestNight', 'format' => 'number', 'align' => 'right', 'fontWeight' => 'bold', 'columnId' => $columns[11]['id']],
                         ['id' => 'gt_12', 'type' => 'binding', 'binding' => 'group.sum.RmRevenue', 'format' => 'number', 'align' => 'right', 'fontWeight' => 'bold', 'columnId' => $columns[12]['id']],
                         ['id' => 'gt_13', 'type' => 'binding', 'binding' => 'group.sum.ExtraBedRevenue', 'format' => 'number', 'align' => 'right', 'fontWeight' => 'bold', 'columnId' => $columns[13]['id']],
+                        ['id' => 'gt_14', 'type' => 'binding', 'binding' => 'group.sum.FocRoomNights', 'format' => 'number', 'align' => 'right', 'fontWeight' => 'bold', 'columnId' => $columns[14]['id']],
+                        ['id' => 'gt_15', 'type' => 'binding', 'binding' => 'group.sum.HuRoomNights', 'format' => 'number', 'align' => 'right', 'fontWeight' => 'bold', 'columnId' => $columns[15]['id']],
                     ],
                 ]],
             ]],

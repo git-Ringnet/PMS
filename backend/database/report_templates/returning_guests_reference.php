@@ -34,7 +34,7 @@ return new class
                 'tableStyle' => 'grid',
                 'groups' => [[
                     'id' => 'returning_passport_group',
-                    'field' => 'Passport',
+                    'field' => 'GuestKey',
                     'label' => '{{row.GuestName}}',
                     'className' => 'guest-group',
                     'sort' => 'ASC',
@@ -45,11 +45,11 @@ return new class
                         ['id' => 'returning_group_total', 'type' => 'text', 'content' => 'Total visit: {{group.distinct.VisitKey}}', 'colspan' => 1, 'align' => 'right', 'className' => 'visit-total'],
                     ],
                 ]],
-                'groupBy' => 'Passport',
+                'groupBy' => 'GuestKey',
                 'columns' => $this->columns(),
                 'customRows' => [],
             ]],
-            'footer' => [['id' => 'returning_total', 'type' => 'text', 'content' => '<div class="grand-total"><b>Tổng số khách:</b> {{aggregate.rows.distinct_count.Passport}}</div>', 'style' => ['fontWeight' => 'bold']]],
+            'footer' => [['id' => 'returning_total', 'type' => 'text', 'content' => '<div class="grand-total"><b>Tổng số khách:</b> {{aggregate.rows.distinct_count.GuestKey}}</div>', 'style' => ['fontWeight' => 'bold']]],
         ];
     }
 
@@ -71,8 +71,8 @@ return new class
     {
         return <<<'HTML'
 <div class="report-header-band"><div class="hotel-header"><div class="hotel-logo">{{hotel.logo}}</div><div class="hotel-information"><div><b>Địa chỉ:</b> {{hotel.address}}</div><div><b>Nhân viên:</b> {{report.generated_by}} <b class="generated-date">Ngày:</b> {{report.generated_at}}</div></div></div><hr class="header-divider"><h1>BÁO CÁO KHÁCH QUAY LẠI</h1><p class="report-period"><b>Ngày:</b><span>{{parameters.p_from_date}}</span><b>~</b><span>{{parameters.p_to_date}}</span></p></div>
-<div class="report-detail-band"><table class="returning-table"><colgroup><col style="width:6%"><col style="width:12%"><col style="width:9%"><col style="width:13%"><col style="width:13%"><col style="width:12%"><col style="width:12%"><col style="width:23%"></colgroup><thead><tr><th>STT</th><th>Mã đăng ký</th><th>Phòng</th><th>Loại phòng</th><th>Giá phòng</th><th>Ngày đến</th><th>Ngày đi</th><th>Công ty</th></tr></thead><tbody class="pms-grouped-rows" data-source="rows" data-group-configured="1" data-group-by="Passport"><tr class="pms-group-header" data-group-level="0" data-group-field="Passport" data-group-sort="ASC"><td>{{row.STT}}</td><td colspan="3" class="guest-group">Guest Name: {{row.GuestName}}</td><td colspan="3" class="passport-group">ID/Passport: {{row.Passport}}</td><td class="visit-total">Total visit: {{group.distinct.VisitKey}}</td></tr><tr class="pms-detail-row"><td></td><td>{{row.BookingId}}</td><td>{{row.Room}}</td><td>{{row.RoomType}}</td><td>{{row.Rate|number}}</td><td>{{row.ArrivalDate}}</td><td>{{row.DepartureDate}}</td><td>{{row.Company}}</td></tr></tbody></table></div>
-<div class="grand-total" data-pms-keep-together="1"><b>Tổng số khách:</b> {{aggregate.rows.distinct_count.Passport}}</div>
+<div class="report-detail-band"><table class="returning-table"><colgroup><col style="width:6%"><col style="width:12%"><col style="width:9%"><col style="width:13%"><col style="width:13%"><col style="width:12%"><col style="width:12%"><col style="width:23%"></colgroup><thead><tr><th>STT</th><th>Mã đăng ký</th><th>Phòng</th><th>Loại phòng</th><th>Giá phòng</th><th>Ngày đến</th><th>Ngày đi</th><th>Công ty</th></tr></thead><tbody class="pms-grouped-rows" data-source="rows" data-group-configured="1" data-group-by="GuestKey"><tr class="pms-group-header" data-group-level="0" data-group-field="GuestKey" data-group-sort="ASC"><td>{{row.STT}}</td><td colspan="3" class="guest-group">Guest Name: {{row.GuestName}}</td><td colspan="3" class="passport-group">ID/Passport: {{row.Passport}}</td><td class="visit-total">Total visit: {{group.distinct.VisitKey}}</td></tr><tr class="pms-detail-row"><td></td><td>{{row.BookingId}}</td><td>{{row.Room}}</td><td>{{row.RoomType}}</td><td>{{row.Rate|number}}</td><td>{{row.ArrivalDate}}</td><td>{{row.DepartureDate}}</td><td>{{row.Company}}</td></tr></tbody></table></div>
+<div class="grand-total" data-pms-keep-together="1"><b>Tổng số khách:</b> {{aggregate.rows.distinct_count.GuestKey}}</div>
 HTML;
     }
 

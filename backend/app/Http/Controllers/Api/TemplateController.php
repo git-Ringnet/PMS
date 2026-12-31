@@ -89,6 +89,12 @@ class TemplateController extends Controller
                 'template_id' => $template->id,
                 'report_data_source_id' => $template->report_data_source_id,
                 'parameter_defaults' => $template->parameter_defaults,
+                'page_size' => $template->page_size,
+                'page_orientation' => $template->page_orientation,
+                'margin_top' => $template->margin_top,
+                'margin_bottom' => $template->margin_bottom,
+                'margin_left' => $template->margin_left,
+                'margin_right' => $template->margin_right,
                 'version' => '1.0',
                 'content_json' => $template->content_json,
                 'content_html' => $template->content_html,
@@ -155,21 +161,27 @@ class TemplateController extends Controller
             // Check if editor content actually changed
             $contentChanged = false;
 
-            // Compare arrays for content_json, and strings for content_html / css
-            $oldJson = json_encode($template->content_json);
-            $newJson = json_encode($validated['content_json'] ?? []);
+            // Compare normalized JSON arrays, strings, and scalar types to avoid false version bumps.
+            $oldJson = $this->canonicalJson($template->content_json ?? []);
+            $newJson = $this->canonicalJson($validated['content_json'] ?? []);
+            $oldParams = $this->canonicalJson($template->parameter_defaults ?? []);
+            $newParams = $this->canonicalJson($validated['parameter_defaults'] ?? []);
+            $oldSourceId = $template->report_data_source_id !== null ? (int) $template->report_data_source_id : null;
+            $newSourceId = isset($validated['report_data_source_id']) && $validated['report_data_source_id'] !== ''
+                ? (int) $validated['report_data_source_id']
+                : null;
 
             if ($oldJson !== $newJson ||
-                $template->content_html !== ($validated['content_html'] ?? '') ||
-                $template->css !== ($validated['css'] ?? '') ||
-                $template->page_size !== ($validated['page_size'] ?? 'A4') ||
-                $template->page_orientation !== ($validated['page_orientation'] ?? 'portrait') ||
-                $template->margin_top !== ($validated['margin_top'] ?? 10) ||
-                $template->margin_bottom !== ($validated['margin_bottom'] ?? 10) ||
-                $template->margin_left !== ($validated['margin_left'] ?? 10) ||
-                $template->margin_right !== ($validated['margin_right'] ?? 10) ||
-                $template->report_data_source_id !== ($validated['report_data_source_id'] ?? null) ||
-                json_encode($template->parameter_defaults) !== json_encode($validated['parameter_defaults'] ?? [])
+                (string) ($template->content_html ?? '') !== (string) ($validated['content_html'] ?? '') ||
+                (string) ($template->css ?? '') !== (string) ($validated['css'] ?? '') ||
+                (string) ($template->page_size ?? 'A4') !== (string) ($validated['page_size'] ?? 'A4') ||
+                (string) ($template->page_orientation ?? 'portrait') !== (string) ($validated['page_orientation'] ?? 'portrait') ||
+                (int) ($template->margin_top ?? 10) !== (int) ($validated['margin_top'] ?? 10) ||
+                (int) ($template->margin_bottom ?? 10) !== (int) ($validated['margin_bottom'] ?? 10) ||
+                (int) ($template->margin_left ?? 10) !== (int) ($validated['margin_left'] ?? 10) ||
+                (int) ($template->margin_right ?? 10) !== (int) ($validated['margin_right'] ?? 10) ||
+                $oldSourceId !== $newSourceId ||
+                $oldParams !== $newParams
             ) {
                 $contentChanged = true;
             }
@@ -192,6 +204,12 @@ class TemplateController extends Controller
                     'template_id' => $template->id,
                     'report_data_source_id' => $template->report_data_source_id,
                     'parameter_defaults' => $template->parameter_defaults,
+                    'page_size' => $template->page_size,
+                    'page_orientation' => $template->page_orientation,
+                    'margin_top' => $template->margin_top,
+                    'margin_bottom' => $template->margin_bottom,
+                    'margin_left' => $template->margin_left,
+                    'margin_right' => $template->margin_right,
                     'version' => $template->version,
                     'content_json' => $template->content_json,
                     'content_html' => $template->content_html,
@@ -261,6 +279,12 @@ class TemplateController extends Controller
                 'template_id' => $newTemplate->id,
                 'report_data_source_id' => $newTemplate->report_data_source_id,
                 'parameter_defaults' => $newTemplate->parameter_defaults,
+                'page_size' => $newTemplate->page_size,
+                'page_orientation' => $newTemplate->page_orientation,
+                'margin_top' => $newTemplate->margin_top,
+                'margin_bottom' => $newTemplate->margin_bottom,
+                'margin_left' => $newTemplate->margin_left,
+                'margin_right' => $newTemplate->margin_right,
                 'version' => '1.0',
                 'content_json' => $newTemplate->content_json,
                 'content_html' => $newTemplate->content_html,
@@ -378,20 +402,33 @@ class TemplateController extends Controller
             $currentVer = (float) $template->version;
             $nextVer = number_format($currentVer + 1.0, 1); // Rollback increments major version
 
-            $template->update([
+            $restoreData = [
                 'content_json' => $version->content_json,
                 'content_html' => $version->content_html,
                 'css' => $version->css,
                 'report_data_source_id' => $version->report_data_source_id,
                 'parameter_defaults' => $version->parameter_defaults,
                 'version' => (string) $nextVer,
-            ]);
+            ];
+            foreach (['page_size', 'page_orientation', 'margin_top', 'margin_bottom', 'margin_left', 'margin_right'] as $field) {
+                if ($version->{$field} !== null) {
+                    $restoreData[$field] = $version->{$field};
+                }
+            }
+
+            $template->update($restoreData);
 
             // Save new version entry for the rollback action itself
             TemplateVersion::create([
                 'template_id' => $template->id,
                 'report_data_source_id' => $template->report_data_source_id,
                 'parameter_defaults' => $template->parameter_defaults,
+                'page_size' => $template->page_size,
+                'page_orientation' => $template->page_orientation,
+                'margin_top' => $template->margin_top,
+                'margin_bottom' => $template->margin_bottom,
+                'margin_left' => $template->margin_left,
+                'margin_right' => $template->margin_right,
                 'version' => $template->version,
                 'content_json' => $template->content_json,
                 'content_html' => $template->content_html,
@@ -543,6 +580,28 @@ class TemplateController extends Controller
         }
 
         return $renderer->getMockData($template->group, $template->name);
+    }
+
+    private function canonicalJson(mixed $value): string
+    {
+        return json_encode($this->sortRecursive($value), JSON_UNESCAPED_UNICODE) ?: 'null';
+    }
+
+    private function sortRecursive(mixed $value): mixed
+    {
+        if (! is_array($value)) {
+            return $value;
+        }
+
+        if (! array_is_list($value)) {
+            ksort($value);
+        }
+
+        foreach ($value as $key => $item) {
+            $value[$key] = $this->sortRecursive($item);
+        }
+
+        return $value;
     }
 
     private function previewReportDefinition(Request $request, Template $template): ?ReportDefinition

@@ -79,7 +79,7 @@ return new class
                             'className' => 'subgroup-total-row',
                             'cells' => [
                                 ['id' => 'ih_ct_label', 'type' => 'text', 'content' => 'Tổng Theo C.ty', 'colspan' => 1, 'align' => 'right'],
-                                ['id' => 'ih_ct_rooms', 'type' => 'binding', 'binding' => 'group.distinct.RentalRoomId', 'colspan' => 1, 'align' => 'center'],
+                                ['id' => 'ih_ct_rooms', 'type' => 'binding', 'binding' => 'group.sum.DayRoomCount|number', 'colspan' => 1, 'align' => 'center'],
                                 ['id' => 'ih_ct_sp', 'type' => 'text', 'content' => '', 'colspan' => 4, 'align' => 'left'],
                                 ['id' => 'ih_ct_rn', 'type' => 'binding', 'binding' => 'group.sum.RoomNight', 'colspan' => 1, 'align' => 'center'],
                                 ['id' => 'ih_ct_ad', 'type' => 'binding', 'binding' => 'group.sum.Adult', 'colspan' => 1, 'align' => 'center'],
@@ -96,7 +96,7 @@ return new class
                             'className' => 'group-total-row',
                             'cells' => [
                                 ['id' => 'ih_dt_label', 'type' => 'text', 'content' => 'Tổng Theo Ngày', 'colspan' => 1, 'align' => 'right'],
-                                ['id' => 'ih_dt_rooms', 'type' => 'binding', 'binding' => 'group.distinct.RentalRoomId', 'colspan' => 1, 'align' => 'center'],
+                                ['id' => 'ih_dt_rooms', 'type' => 'binding', 'binding' => 'group.sum.DayRoomCount|number', 'colspan' => 1, 'align' => 'center'],
                                 ['id' => 'ih_dt_sp', 'type' => 'text', 'content' => '', 'colspan' => 4, 'align' => 'left'],
                                 ['id' => 'ih_dt_rn', 'type' => 'binding', 'binding' => 'group.sum.RoomNight', 'colspan' => 1, 'align' => 'center'],
                                 ['id' => 'ih_dt_ad', 'type' => 'binding', 'binding' => 'group.sum.Adult', 'colspan' => 1, 'align' => 'center'],
@@ -113,7 +113,7 @@ return new class
                             'className' => 'overall-total-row',
                             'cells' => [
                                 ['id' => 'ih_ov_label', 'type' => 'text', 'content' => 'Tổng Giai Đoạn', 'colspan' => 1, 'align' => 'right'],
-                                ['id' => 'ih_ov_rooms', 'type' => 'binding', 'binding' => 'aggregate.rows.distinct_count.RentalRoomId', 'colspan' => 1, 'align' => 'center', 'format' => 'number'],
+                                ['id' => 'ih_ov_rooms', 'type' => 'binding', 'binding' => 'aggregate.rows.sum.DayRoomCount|number', 'colspan' => 1, 'align' => 'center', 'format' => 'number'],
                                 ['id' => 'ih_ov_sp', 'type' => 'text', 'content' => '', 'colspan' => 4, 'align' => 'left'],
                                 ['id' => 'ih_ov_rn', 'type' => 'binding', 'binding' => 'aggregate.rows.sum.RoomNight', 'colspan' => 1, 'align' => 'center', 'format' => 'number'],
                                 ['id' => 'ih_ov_ad', 'type' => 'binding', 'binding' => 'aggregate.rows.sum.Adult', 'colspan' => 1, 'align' => 'center', 'format' => 'number'],
@@ -140,7 +140,7 @@ return new class
                     'groupBy' => 'SummaryRoomTypeCode',
                     'columns' => [
                         ['header' => 'Loại Phòng', 'value' => 'row.SummaryRoomTypeCode', 'width' => '24%', 'align' => 'center'],
-                        ['header' => 'Số lượng', 'value' => 'group.distinct.RentalRoomId', 'width' => '15%', 'align' => 'center'],
+                        ['header' => 'Số lượng', 'value' => 'group.sum.DayRoomCount|number', 'width' => '15%', 'align' => 'center'],
                         ['header' => 'Đêm', 'value' => 'group.sum.RoomNight', 'width' => '15%', 'align' => 'center'],
                         ['header' => 'N.Lớn', 'value' => 'group.sum.Adult', 'width' => '15%', 'align' => 'center'],
                         ['header' => 'T.Em', 'value' => 'group.sum.ChildTotal', 'width' => '15%', 'align' => 'center'],
@@ -216,11 +216,11 @@ return new class
     <tr class="pms-group-header booking-group-row" data-group-level="2" data-group-field="BookingId" data-group-sort="SOURCE"><td colspan="12" class="booking-row" data-pms-value-type="string" data-pms-xl-mig="015500">Đăng Ký: {{row.Booking}}</td></tr>
     <tr class="pms-group-header booking-note-row" data-group-level="3" data-group-field="BookingNote" data-group-sort="SOURCE" data-group-skip-empty="1"><td class="note-label" data-pms-value-type="string" data-pms-xl-mig="015500">Ghi Chú:</td><td colspan="11" class="note-content" data-pms-value-type="string" data-pms-xl-mig="015500">{{row.BookingNote}}</td></tr>
     <tr class="pms-detail-row"><td class="col-center" data-pms-value-type="string" data-pms-xl-mig="015500">{{row.BookingCode}}</td><td class="col-center" data-pms-value-type="string" data-pms-xl-mig="015500">{{row.Room}}</td><td class="col-center" data-pms-value-type="string" data-pms-xl-mig="015500">{{row.RoomTypeCode}}</td><td class="col-left" data-pms-value-type="string" data-pms-xl-mig="015500">{{row.GuestName}}</td><td class="col-center col-nowrap" data-pms-value-type="string" data-pms-xl-mig="015500">{{row.ArrivalDate}}</td><td class="col-center col-nowrap" data-pms-value-type="string" data-pms-xl-mig="015500">{{row.DepartureDate}}</td><td class="col-center" data-pms-value-type="number" data-pms-xl-mig="015500">{{row.RoomNight}}</td><td class="col-center" data-pms-value-type="number" data-pms-xl-mig="015500">{{row.Adult}}</td><td class="col-center" data-pms-value-type="number" data-pms-xl-mig="015500">{{row.ChildTotalDisplay}}</td><td class="rate-col col-right" data-pms-value-type="number" data-pms-xl-mig="015500">{{row.Rate|number}}</td><td class="detail-col col-center" data-pms-value-type="string" data-pms-xl-mig="015500">{{row.NoShowLate}}</td><td class="col-left" data-pms-value-type="string" data-pms-xl-mig="015500">{{row.Special}}</td></tr>
-    <tr class="pms-group-custom-row subgroup-total-row" data-group-level="1"><td class="group-total-label" data-pms-value-type="string" data-pms-xl-mig="015500">Tổng Theo C.ty</td><td class="group-total-value" data-pms-value-type="number" data-pms-xl-mig="015500">{{group.distinct.RentalRoomId}}</td><td colspan="4"></td><td class="group-total-value" data-pms-value-type="number" data-pms-xl-mig="015500">{{group.sum.RoomNight}}</td><td class="group-total-value" data-pms-value-type="number" data-pms-xl-mig="015500">{{group.sum.Adult}}</td><td class="group-total-value" data-pms-value-type="number" data-pms-xl-mig="015500">{{group.sum.ChildTotal}}</td><td class="rate-col group-total-value col-right" data-pms-value-type="number" data-pms-xl-mig="015500">{{group.sum.Rate|number}}</td><td class="detail-col"></td><td></td></tr>
-    <tr class="pms-group-custom-row group-total-row" data-group-level="0"><td class="group-total-label" data-pms-value-type="string" data-pms-xl-mig="015500">Tổng Theo Ngày</td><td class="group-total-value" data-pms-value-type="number" data-pms-xl-mig="015500">{{group.distinct.RentalRoomId}}</td><td colspan="4"></td><td class="group-total-value" data-pms-value-type="number" data-pms-xl-mig="015500">{{group.sum.RoomNight}}</td><td class="group-total-value" data-pms-value-type="number" data-pms-xl-mig="015500">{{group.sum.Adult}}</td><td class="group-total-value" data-pms-value-type="number" data-pms-xl-mig="015500">{{group.sum.ChildTotal}}</td><td class="rate-col group-total-value col-right" data-pms-value-type="number" data-pms-xl-mig="015500">{{group.sum.Rate|number}}</td><td class="detail-col"></td><td></td></tr>
+    <tr class="pms-group-custom-row subgroup-total-row" data-group-level="1"><td class="group-total-label" data-pms-value-type="string" data-pms-xl-mig="015500">Tổng Theo C.ty</td><td class="group-total-value" data-pms-value-type="number" data-pms-xl-mig="015500">{{group.sum.DayRoomCount|number}}</td><td colspan="4"></td><td class="group-total-value" data-pms-value-type="number" data-pms-xl-mig="015500">{{group.sum.RoomNight}}</td><td class="group-total-value" data-pms-value-type="number" data-pms-xl-mig="015500">{{group.sum.Adult}}</td><td class="group-total-value" data-pms-value-type="number" data-pms-xl-mig="015500">{{group.sum.ChildTotal}}</td><td class="rate-col group-total-value col-right" data-pms-value-type="number" data-pms-xl-mig="015500">{{group.sum.Rate|number}}</td><td class="detail-col"></td><td></td></tr>
+    <tr class="pms-group-custom-row group-total-row" data-group-level="0"><td class="group-total-label" data-pms-value-type="string" data-pms-xl-mig="015500">Tổng Theo Ngày</td><td class="group-total-value" data-pms-value-type="number" data-pms-xl-mig="015500">{{group.sum.DayRoomCount|number}}</td><td colspan="4"></td><td class="group-total-value" data-pms-value-type="number" data-pms-xl-mig="015500">{{group.sum.RoomNight}}</td><td class="group-total-value" data-pms-value-type="number" data-pms-xl-mig="015500">{{group.sum.Adult}}</td><td class="group-total-value" data-pms-value-type="number" data-pms-xl-mig="015500">{{group.sum.ChildTotal}}</td><td class="rate-col group-total-value col-right" data-pms-value-type="number" data-pms-xl-mig="015500">{{group.sum.Rate|number}}</td><td class="detail-col"></td><td></td></tr>
   </tbody>
   <tfoot>
-    <tr class="overall-total-row"><td class="group-total-label" data-pms-value-type="string" data-pms-xl-mig="015500">Tổng Giai Đoạn</td><td class="group-total-value" data-pms-value-type="number" data-pms-xl-mig="015500">{{aggregate.rows.distinct_count.RentalRoomId|number}}</td><td colspan="4"></td><td class="group-total-value" data-pms-value-type="number" data-pms-xl-mig="015500">{{aggregate.rows.sum.RoomNight|number}}</td><td class="group-total-value" data-pms-value-type="number" data-pms-xl-mig="015500">{{aggregate.rows.sum.Adult|number}}</td><td class="group-total-value" data-pms-value-type="number" data-pms-xl-mig="015500">{{aggregate.rows.sum.ChildTotal|number}}</td><td class="rate-col group-total-value col-right" data-pms-value-type="number" data-pms-xl-mig="015500">{{aggregate.rows.sum.Rate|number}}</td><td class="detail-col"></td><td></td></tr>
+    <tr class="overall-total-row"><td class="group-total-label" data-pms-value-type="string" data-pms-xl-mig="015500">Tổng Giai Đoạn</td><td class="group-total-value" data-pms-value-type="number" data-pms-xl-mig="015500">{{aggregate.rows.sum.DayRoomCount|number}}</td><td colspan="4"></td><td class="group-total-value" data-pms-value-type="number" data-pms-xl-mig="015500">{{aggregate.rows.sum.RoomNight|number}}</td><td class="group-total-value" data-pms-value-type="number" data-pms-xl-mig="015500">{{aggregate.rows.sum.Adult|number}}</td><td class="group-total-value" data-pms-value-type="number" data-pms-xl-mig="015500">{{aggregate.rows.sum.ChildTotal|number}}</td><td class="rate-col group-total-value col-right" data-pms-value-type="number" data-pms-xl-mig="015500">{{aggregate.rows.sum.Rate|number}}</td><td class="detail-col"></td><td></td></tr>
   </tfoot>
 </table>
 </div>
@@ -230,10 +230,10 @@ return new class
   <table class="summary-table">
     <thead><tr><th>Loại Phòng</th><th>Số lượng</th><th>Đêm</th><th>N.Lớn</th><th>T.Em</th><th>Phần trăm</th></tr></thead>
     <tbody class="pms-grouped-rows" data-source="rows" data-group-by="SummaryRoomTypeCode">
-      <tr class="pms-group-footer"><td data-pms-value-type="string" data-pms-xl-mig="015500">{{row.SummaryRoomTypeCode}}</td><td data-pms-value-type="number" data-pms-xl-mig="015500">{{group.distinct.RentalRoomId}}</td><td data-pms-value-type="number" data-pms-xl-mig="015500">{{group.sum.RoomNight}}</td><td data-pms-value-type="number" data-pms-xl-mig="015500">{{group.sum.Adult}}</td><td data-pms-value-type="number" data-pms-xl-mig="015500">{{group.sum.ChildTotal}}</td><td data-pms-value-type="number" data-pms-xl-mig="015500">{{row.RoomTypePercent}}%</td></tr>
+      <tr class="pms-group-footer"><td data-pms-value-type="string" data-pms-xl-mig="015500">{{row.SummaryRoomTypeCode}}</td><td data-pms-value-type="number" data-pms-xl-mig="015500">{{group.sum.DayRoomCount|number}}</td><td data-pms-value-type="number" data-pms-xl-mig="015500">{{group.sum.RoomNight}}</td><td data-pms-value-type="number" data-pms-xl-mig="015500">{{group.sum.Adult}}</td><td data-pms-value-type="number" data-pms-xl-mig="015500">{{group.sum.ChildTotal}}</td><td data-pms-value-type="number" data-pms-xl-mig="015500">{{row.RoomTypePercent}}%</td></tr>
     </tbody>
     <tfoot>
-      <tr class="summary-total-row"><td><b>Tổng Bảng Kê</b></td><td data-pms-value-type="number" data-pms-xl-mig="015500"><b>{{aggregate.rows.distinct_count.RentalRoomId|number}}</b></td><td data-pms-value-type="number" data-pms-xl-mig="015500"><b>{{aggregate.rows.sum.RoomNight|number}}</b></td><td data-pms-value-type="number" data-pms-xl-mig="015500"><b>{{aggregate.rows.sum.Adult|number}}</b></td><td data-pms-value-type="number" data-pms-xl-mig="015500"><b>{{aggregate.rows.sum.ChildTotal|number}}</b></td><td><b>100%</b></td></tr>
+      <tr class="summary-total-row"><td><b>Tổng Bảng Kê</b></td><td data-pms-value-type="number" data-pms-xl-mig="015500"><b>{{aggregate.rows.sum.DayRoomCount|number}}</b></td><td data-pms-value-type="number" data-pms-xl-mig="015500"><b>{{aggregate.rows.sum.RoomNight|number}}</b></td><td data-pms-value-type="number" data-pms-xl-mig="015500"><b>{{aggregate.rows.sum.Adult|number}}</b></td><td data-pms-value-type="number" data-pms-xl-mig="015500"><b>{{aggregate.rows.sum.ChildTotal|number}}</b></td><td><b>100%</b></td></tr>
     </tfoot>
   </table>
 </div>
@@ -279,11 +279,7 @@ h1 { text-align: center; font-size: 20px; margin: 5px 0; }
 .inhouse-table tfoot tr.overall-total-row td { background: #eef2f7; font-weight: bold; border: 1px solid #ccc; }
 .inhouse-wrap .rate-col, .inhouse-wrap .detail-col { display: none; }
 .inhouse-wrap.rate-visible-1 .rate-col,
-.inhouse-wrap.rate-visible-true .rate-col,
-.inhouse-wrap.detail-visible-1 .rate-col,
-.inhouse-wrap.detail-visible-true .rate-col,
-.inhouse-wrap.rate-visible-1 .detail-col,
-.inhouse-wrap.rate-visible-true .detail-col,
+.inhouse-wrap.rate-visible-true .rate-col { display: table-cell; }
 .inhouse-wrap.detail-visible-1 .detail-col,
 .inhouse-wrap.detail-visible-true .detail-col { display: table-cell; }
 .summary-keep-together { break-inside: avoid; page-break-inside: avoid; margin-top: 12px; }

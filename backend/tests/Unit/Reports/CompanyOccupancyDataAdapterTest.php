@@ -45,8 +45,8 @@ class CompanyOccupancyDataAdapterTest extends TestCase
 
         // Total room nights: 80 / 200 = 40.0%
         $this->assertSame(40.0, $result['aggregate']['rows']['summary_occupancy']);
-        // Actual ADR: 80,000,000 / 80 = 1,000,000
-        $this->assertEquals(1000000, $result['aggregate']['rows']['summary_actual_adr']);
+        // Actual ADR (excluding HU nights per e479eff3): 80,000,000 / (80 - 5) = 1,066,667
+        $this->assertEquals(1066667, $result['aggregate']['rows']['summary_actual_adr']);
         // Paid nights: 80 - 10 = 70. Rack ADR: 80,000,000 / 70 = 1,142,857
         $this->assertEquals(1142857, $result['aggregate']['rows']['summary_rack_adr']);
         // Not grouped when p_group_by is COMPANY
@@ -105,7 +105,7 @@ class CompanyOccupancyDataAdapterTest extends TestCase
         $result = $adapter->adapt([
             'rows' => [[
                 'RoomNight' => 1,
-                'RoomRevenue' => 1000000,
+                'RmRevenue' => 1000000,
                 'ExtraBedRevenue' => 150000,
                 'ExtraRollawayRevenue' => 50000,
                 'FbRevenue' => 0,
@@ -122,6 +122,25 @@ class CompanyOccupancyDataAdapterTest extends TestCase
         $this->assertEquals(1200000, $result['aggregate']['rows']['summary_actual_adr']);
         $this->assertSame('1', $result['parameters']['p_is_grouped']);
         $this->assertContains('Revenue', array_column($result['fields'], 'name'));
+
+        // When procedure already provides RoomRevenue (including EB/ER), do not double-count.
+        $noDoubleCount = $adapter->adapt([
+            'rows' => [[
+                'RoomNight' => 1,
+                'RoomRevenue' => 1000000,
+                'ExtraBedRevenue' => 150000,
+                'ExtraRollawayRevenue' => 50000,
+                'FbRevenue' => 0,
+                'OtherRevenue' => 0,
+                'TotalRoomAvailable' => 10,
+            ]],
+            'parameters' => ['p_group_by' => 'date'],
+            'aggregate' => ['rows' => []],
+            'fields' => [],
+        ]);
+
+        $this->assertSame(1000000.0, $noDoubleCount['rows'][0]['Revenue']);
+        $this->assertEquals(1000000, $noDoubleCount['aggregate']['rows']['summary_actual_adr']);
     }
 
     public function test_uses_legacy_total_by_date_and_original_total_for_summary_adrs(): void
@@ -143,7 +162,8 @@ class CompanyOccupancyDataAdapterTest extends TestCase
             'fields' => [],
         ]);
 
-        $this->assertSame(615845.0, $result['aggregate']['rows']['summary_actual_adr']);
+        // Actual ADR excludes HU nights (97 - 9 = 88) per e479eff3: 59,737,000 / 88 = 678,830
+        $this->assertSame(678830.0, $result['aggregate']['rows']['summary_actual_adr']);
         $this->assertSame(719723.0, $result['aggregate']['rows']['summary_rack_adr']);
     }
 

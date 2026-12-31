@@ -45,7 +45,7 @@ class SupplementaryServicesReportTest extends TestCase
         $rendered = app(TemplateRendererService::class)->render('<table><tbody class="pms-grouped-rows" data-source="rows" data-group-by="ServiceName"><tr class="pms-group-header"><td>{{row.ServiceName}}</td></tr><tr class="pms-detail-row"><td>{{row.BookingCode}}</td></tr><tr class="pms-group-footer"><td>{{row.GroupTotal|number}}</td></tr></tbody></table>', '', $data);
 
         $this->assertStringContainsString('Extra Person', $rendered);
-        $this->assertStringContainsString('500.000', $rendered);
+        $this->assertStringContainsString('500,000', $rendered);
         $this->assertStringNotContainsString('{{row.GroupTotal|number}}', $rendered);
 
     }
@@ -68,6 +68,6 @@ class SupplementaryServicesReportTest extends TestCase
         ]);
 
         $this->assertSame(2, substr_count($rendered, 'Chi tiết'));
-        $this->assertSame(1, substr_count($rendered, '500.000'));
+        $this->assertSame(1, substr_count($rendered, '500,000'));
     }
 }

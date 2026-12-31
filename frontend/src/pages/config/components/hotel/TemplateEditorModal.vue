@@ -630,10 +630,40 @@ const selectQuickFormatTarget = target => {
   quickFormatTarget.value = target
 }
 
-const closeQuickToolbar = () => {
+const clearCellSelection = ({ clearSource = true } = {}) => {
   quickFormatTarget.value = null
   selectedDetailCellKeys.value = []
   selectedDetailCellTargets.value = []
+  selectedStaticCellKeys.value = []
+  selectedTableGroupId.value = null
+  if (clearSource) sourceEditor.clear()
+}
+
+const closeQuickToolbar = () => {
+  clearCellSelection()
+  selectedBlockId.value = null
+}
+
+const selectBlockCard = (band, block) => {
+  const isSource = block?.type === 'source'
+  selectedBand.value = band
+  selectedBlockId.value = block?.id ?? null
+  clearCellSelection({ clearSource: !isSource })
+}
+
+const selectBandEmpty = (band) => {
+  selectedBand.value = band
+  clearCellSelection()
+  selectedBlockId.value = null
+}
+
+const onCanvasViewportClick = (event) => {
+  const target = event?.target
+  if (!target?.closest) return
+  if (target.closest('[data-designer-block], [data-source-block], [data-designer-toolbar], button, input, select, textarea, .designer-page-ruler, .designer-view-toggle')) {
+    return
+  }
+  clearCellSelection()
   selectedBlockId.value = null
 }
 
@@ -2008,6 +2038,7 @@ const selectedBlock = computed(() => selectedBlockLocation.value?.block || null)
 const selectDesignerBlock = (band, block) => {
   selectedBand.value = band
   selectedBlockId.value = block.id
+  clearCellSelection({ clearSource: block?.type !== 'source' })
 }
 
 const copySelectedBlock = () => {
@@ -2091,7 +2122,7 @@ const dropFieldIntoFree = (event, block, field) => {
 const selectFreeItem = (band, item) => {
   selectedBand.value = band
   selectedBlockId.value = item.id
-  quickFormatTarget.value = null
+  clearCellSelection()
 }
 
 const pickFreeImage = item => {
@@ -4280,6 +4311,7 @@ const canvasCustomCellStyle = (block, cell, column) => {
 const hasOpenToken = (text, source) => sampled(text, source).includes('{{')
 
 const sampledColumn = (block, col, rowIndex = 0) => {
+  if (!col?.value) return ''
   const modifier = col.format === 'number' ? '|number' : (col.format === 'percent' ? '|percent' : '')
   const token = `{{${col.value}${modifier}}}`
   const value = sampled(token, block.dataSource, rowIndex)
@@ -4607,6 +4639,7 @@ const handleClose = () => {
 // Select band helper
 const selectBand = (band) => {
   selectedBand.value = band
+  clearCellSelection()
   // Select first block in this band if exists
   if (blocks.value[band].length > 0) {
     selectedBlockId.value = blocks.value[band][0].id
@@ -4897,7 +4930,7 @@ const selectBand = (band) => {
           </div>
 
           <!-- Column 2: Banded Design Canvas (Middle Panel) -->
-          <div ref="canvasViewport" class="flex-1 min-w-0 bg-slate-100 p-6 overflow-auto flex flex-col items-center">
+          <div ref="canvasViewport" @click="onCanvasViewportClick" class="flex-1 min-w-0 bg-slate-100 p-6 overflow-auto flex flex-col items-center">
             
             <!-- Band selector controls -->
             <div class="flex flex-wrap items-center justify-center gap-2 mb-4 select-none">
@@ -4936,7 +4969,7 @@ const selectBand = (band) => {
               <span v-if="sampleHasNoRows" class="text-xs text-amber-700">Tham số preview đang chọn không có dòng dữ liệu nào</span>
             </div>
 
-            <div v-if="quickFormatTarget || (selectedBlock && selectedBlock.type !== 'source')" class="sticky top-2 z-30 flex max-w-full flex-wrap items-center justify-start gap-1 rounded-xl border border-sky-200 bg-white/95 p-2 shadow-lg backdrop-blur-sm" @mousedown.stop>
+            <div v-if="quickFormatTarget || (selectedBlock && selectedBlock.type !== 'source')" data-designer-toolbar class="sticky top-2 z-30 flex max-w-full flex-wrap items-center justify-start gap-1 rounded-xl border border-sky-200 bg-white/95 p-2 shadow-lg backdrop-blur-sm" @mousedown.stop>
               <template v-if="quickFormatTarget?.kind === 'static-cell'">
                 <span class="mr-1 text-[10px] font-bold text-sky-700">Ô {{ staticCellPosition(quickFormatTarget).row }}.{{ staticCellPosition(quickFormatTarget).column }}</span>
                 <select :value="staticStyleValue('fontWeight')" @change="applyStaticStyle('fontWeight', $event.target.value)" class="h-7 rounded border border-slate-200 px-1 text-[10px]" title="Độ đậm"><option value="">Kế thừa</option><option value="normal">Chữ thường</option><option value="bold">In đậm</option></select>
@@ -5032,7 +5065,7 @@ const selectBand = (band) => {
                   selectedBand === 'header' ? 'border-amber-400 bg-amber-50/20' : 'border-slate-200',
                   blocks.header.length === 0 ? 'min-h-[100px] flex items-center justify-center' : ''
                 ]"
-                @click="selectedBand = 'header'" @dragover.prevent
+                @click.stop="selectBandEmpty('header')" @dragover.prevent
                 @drop="onBlockDrop($event, 'header', blocks.header.length)">
                 
                 <!-- Band Title -->
@@ -5049,7 +5082,7 @@ const selectBand = (band) => {
                   <div v-for="(b, idx) in blocks.header" :key="b.id" data-designer-block :draggable="!b.locked"
                     @dragstart="onBlockDragStart($event, 'header', idx)" @dragend="onBlockDragEnd"
                     @dragover.prevent @drop.stop="onCanvasBlockDrop($event, 'header', idx, b)"
-                    @click.stop="selectedBlockId = b.id; selectedBand = 'header'"
+                    @click.stop="selectBlockCard('header', b)"
                     class="border rounded-lg p-2.5 cursor-pointer relative hover:shadow-2xs group/block"
                     :class="[selectedBlockId === b.id ? 'border-sky-500 bg-sky-50/40 ring-1 ring-sky-300' : 'border-slate-200 bg-white', b.visible === false ? 'opacity-45 border-dotted' : '', b.locked ? 'cursor-default' : '', printView && b.visible === false ? 'designer-hidden-block' : '', b.id === selectedBlockId ? 'is-selected' : '']"
                     :style="getCanvasBlockCardStyle(b)">
@@ -5286,7 +5319,7 @@ const selectBand = (band) => {
                         
                         <!-- Subblocks list -->
                         <div v-for="(subBlock, subIdx) in col.blocks" :key="subBlock.id" data-designer-block :data-designer-sub="subBlock.id"
-                          @click.stop="selectedBlockId = subBlock.id; selectedBand = 'header'"
+                          @click.stop="selectBlockCard('header', subBlock)"
                           class="border rounded p-1.5 cursor-pointer relative group/subblock text-left" :data-selected="selectedBlockId === subBlock.id || undefined"
                           :class="selectedBlockId === subBlock.id ? 'border-sky-500 bg-sky-50/60 ring-1 ring-sky-300' : 'border-slate-100 bg-white'"
                           :style="getCanvasBlockCardStyle(subBlock)">
@@ -5373,7 +5406,7 @@ const selectBand = (band) => {
                   selectedBand === 'detail' ? 'border-sky-400 bg-sky-50/20' : 'border-slate-200',
                   blocks.detail.length === 0 ? 'min-h-[100px] flex items-center justify-center' : ''
                 ]"
-                @click="selectedBand = 'detail'" @dragover.prevent
+                @click.stop="selectBandEmpty('detail')" @dragover.prevent
                 @drop="onBlockDrop($event, 'detail', blocks.detail.length)">
                 
                 <!-- Band Title -->
@@ -5390,7 +5423,7 @@ const selectBand = (band) => {
                   <div v-for="(b, idx) in blocks.detail" :key="b.id" data-designer-block :draggable="!b.locked"
                     @dragstart="onBlockDragStart($event, 'detail', idx)" @dragend="onBlockDragEnd"
                     @dragover.prevent @drop.stop="onCanvasBlockDrop($event, 'detail', idx, b)"
-                    @click.stop="selectedBlockId = b.id; selectedBand = 'detail'"
+                    @click.stop="selectBlockCard('detail', b)"
                     class="border rounded-lg p-2.5 cursor-pointer relative hover:shadow-2xs group/block"
                     :class="[selectedBlockId === b.id ? 'border-sky-500 bg-sky-50/40 ring-1 ring-sky-300' : 'border-slate-200 bg-white', b.visible === false ? 'opacity-45 border-dotted' : '', b.locked ? 'cursor-default' : '', printView && b.visible === false ? 'designer-hidden-block' : '', b.id === selectedBlockId ? 'is-selected' : '']"
                     :style="getCanvasBlockCardStyle(b)">
@@ -5627,7 +5660,7 @@ const selectBand = (band) => {
                         
                         <!-- Subblocks list -->
                         <div v-for="(subBlock, subIdx) in col.blocks" :key="subBlock.id" data-designer-block :data-designer-sub="subBlock.id"
-                          @click.stop="selectedBlockId = subBlock.id; selectedBand = 'detail'"
+                          @click.stop="selectBlockCard('detail', subBlock)"
                           class="border rounded p-1.5 cursor-pointer relative group/subblock text-left" :data-selected="selectedBlockId === subBlock.id || undefined"
                           :class="selectedBlockId === subBlock.id ? 'border-sky-500 bg-sky-50/60 ring-1 ring-sky-300' : 'border-slate-100 bg-white'"
                           :style="getCanvasBlockCardStyle(subBlock)">
@@ -5714,7 +5747,7 @@ const selectBand = (band) => {
                   selectedBand === 'footer' ? 'border-emerald-400 bg-emerald-50/20' : 'border-slate-200',
                   blocks.footer.length === 0 ? 'min-h-[100px] flex items-center justify-center' : ''
                 ]"
-                @click="selectedBand = 'footer'" @dragover.prevent
+                @click.stop="selectBandEmpty('footer')" @dragover.prevent
                 @drop="onBlockDrop($event, 'footer', blocks.footer.length)">
                 
                 <!-- Band Title -->
@@ -5731,7 +5764,7 @@ const selectBand = (band) => {
                   <div v-for="(b, idx) in blocks.footer" :key="b.id" data-designer-block :draggable="!b.locked"
                     @dragstart="onBlockDragStart($event, 'footer', idx)" @dragend="onBlockDragEnd"
                     @dragover.prevent @drop.stop="onCanvasBlockDrop($event, 'footer', idx, b)"
-                    @click.stop="selectedBlockId = b.id; selectedBand = 'footer'"
+                    @click.stop="selectBlockCard('footer', b)"
                     class="border rounded-lg p-2.5 cursor-pointer relative hover:shadow-2xs group/block"
                     :class="[selectedBlockId === b.id ? 'border-sky-500 bg-sky-50/40 ring-1 ring-sky-300' : 'border-slate-200 bg-white', b.visible === false ? 'opacity-45 border-dotted' : '', b.locked ? 'cursor-default' : '', printView && b.visible === false ? 'designer-hidden-block' : '', b.id === selectedBlockId ? 'is-selected' : '']"
                     :style="getCanvasBlockCardStyle(b)">
@@ -5968,7 +6001,7 @@ const selectBand = (band) => {
                         
                         <!-- Subblocks list -->
                         <div v-for="(subBlock, subIdx) in col.blocks" :key="subBlock.id" data-designer-block :data-designer-sub="subBlock.id"
-                          @click.stop="selectedBlockId = subBlock.id; selectedBand = 'footer'"
+                          @click.stop="selectBlockCard('footer', subBlock)"
                           class="border rounded p-1.5 cursor-pointer relative group/subblock text-left" :data-selected="selectedBlockId === subBlock.id || undefined"
                           :class="selectedBlockId === subBlock.id ? 'border-sky-500 bg-sky-50/60 ring-1 ring-sky-300' : 'border-slate-100 bg-white'"
                           :style="getCanvasBlockCardStyle(subBlock)">

@@ -1,5 +1,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { toPng } from 'html-to-image'
+import { scopeExportCss } from '@/pages/reports/components/reportPagination'
 import http from '@/services/http'
 import { useUiStore } from '@/stores/ui-store'
 import { BOOKING_PRINT_TEMPLATES, printExportFileName, buildPrintExportHtml } from '@/utils/booking-print-export'
@@ -271,6 +273,106 @@ async function handleExport(format) {
   }
 }
 
+async function waitForNodeImages(root) {
+  const imgs = [...(root?.querySelectorAll?.('img') || [])].filter(img => !img.complete)
+  await Promise.all(imgs.map(img => new Promise(resolve => {
+    img.addEventListener('load', resolve, { once: true })
+    img.addEventListener('error', resolve, { once: true })
+  })))
+}
+
+async function handleExportPng() {
+  if (!paperRef.value || exportingFormat.value || isPrintActionDisabled.value) return
+  exportingFormat.value = 'png'
+  let offscreenHost = null
+  try {
+    let targetNode = paperRef.value
+    let captureWidth = paperRef.value.scrollWidth || paperRef.value.offsetWidth || 794
+    let captureHeight = paperRef.value.scrollHeight || paperRef.value.offsetHeight || 1123
+
+    if (slotHtml.value && slotFrameRef.value?.contentDocument?.body) {
+      const doc = slotFrameRef.value.contentDocument
+      const computedBody = doc.defaultView?.getComputedStyle(doc.body)
+      captureWidth = Math.max(1, Math.ceil(doc.documentElement.scrollWidth || paperRef.value.offsetWidth || 794))
+      captureHeight = Math.max(1, Math.ceil(doc.documentElement.scrollHeight || doc.body.scrollHeight || 1123))
+
+      offscreenHost = document.createElement('div')
+      offscreenHost.setAttribute('aria-hidden', 'true')
+      Object.assign(offscreenHost.style, {
+        position: 'fixed',
+        left: '-10000px',
+        top: '0',
+        width: `${captureWidth}px`,
+        height: `${captureHeight}px`,
+        overflow: 'hidden',
+        background: '#ffffff',
+        pointerEvents: 'none',
+        zIndex: '-1',
+      })
+
+      const scopeClass = `pms-bk-png-${Date.now()}`
+      for (const styleTag of [...doc.querySelectorAll('style')]) {
+        const clonedStyle = document.createElement('style')
+        clonedStyle.textContent = scopeExportCss(styleTag.textContent, scopeClass)
+        offscreenHost.appendChild(clonedStyle)
+      }
+
+      const bodyClone = document.createElement('div')
+      bodyClone.className = scopeClass
+      Object.assign(bodyClone.style, {
+        width: `${captureWidth}px`,
+        minHeight: `${captureHeight}px`,
+        margin: '0',
+        background: '#ffffff',
+        boxSizing: 'border-box',
+        fontFamily: computedBody?.fontFamily || 'Roboto, Arial, sans-serif',
+        fontSize: computedBody?.fontSize || '12px',
+        lineHeight: computedBody?.lineHeight || '1.4',
+        color: computedBody?.color || '#000000',
+        padding: computedBody?.padding || '0',
+      })
+      for (const child of [...doc.body.childNodes]) {
+        bodyClone.appendChild(document.importNode(child, true))
+      }
+      offscreenHost.appendChild(bodyClone)
+      document.body.appendChild(offscreenHost)
+      targetNode = offscreenHost
+    }
+
+    await waitForNodeImages(targetNode)
+    try { await document.fonts?.ready } catch { /* ignore */ }
+    await new Promise(resolve => window.requestAnimationFrame(() => resolve()))
+
+    const options = {
+      backgroundColor: '#ffffff',
+      pixelRatio: captureHeight * 2 > 15000 ? 1.5 : 2,
+      width: captureWidth,
+      height: captureHeight,
+      cacheBust: true,
+    }
+    let dataUrl
+    try {
+      dataUrl = await toPng(targetNode, options)
+    } catch {
+      dataUrl = await toPng(targetNode, { ...options, skipFonts: true })
+    }
+
+    const fileName = printExportFileName(currentType.value, booking.value.booking_code)
+    const anchor = document.createElement('a')
+    anchor.href = dataUrl
+    anchor.download = `${fileName}.png`
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
+  } catch (error) {
+    console.error(error)
+    uiStore.showToast('Không thể xuất ảnh PNG mẫu in.', 'error')
+  } finally {
+    offscreenHost?.remove()
+    exportingFormat.value = ''
+  }
+}
+
 // Dòng 102, 103: khi modal mở đánh dấu <body> để CSS in ẩn giao diện phía sau và cho tờ in tự ngắt trang
 // (modal là lớp fixed + overflow nên nếu không thì chỉ in được đúng trang đầu).
 function syncPrintBodyClass(open) {
@@ -374,6 +476,18 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyDown))
             <svg v-if="exportingFormat === fmt.key" class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" class="opacity-25" /><path d="M22 12a10 10 0 0 1-10 10" stroke="currentColor" stroke-width="3" /></svg>
             <svg v-else class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" /></svg>
             <span>{{ fmt.label }}</span>
+          </button>
+          <button
+            type="button"
+            data-testid="print-export-png"
+            :disabled="!!exportingFormat || isPrintActionDisabled"
+            @click="handleExportPng"
+            class="btn-pms-secondary h-8 px-3 text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-wait"
+            title="Xuất ảnh PNG"
+          >
+            <svg v-if="exportingFormat === 'png'" class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" class="opacity-25" /><path d="M22 12a10 10 0 0 1-10 10" stroke="currentColor" stroke-width="3" /></svg>
+            <svg v-else class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" /></svg>
+            <span>PNG</span>
           </button>
           <button
             type="button"

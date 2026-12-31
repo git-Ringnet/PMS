@@ -71,9 +71,11 @@ const pickerSuggestions = computed(() => {
 const pickerSelectedReports = computed(() => reportPickerIds.value
   .map(id => reports.value.find(report => report.id === id))
   .filter(Boolean))
-const reportPlacementLabel = (report) => {
+const reportPlacementLabel = (report, moveHint = false) => {
   const paths = reportGroupPaths(tree.value, report.id)
-  return paths.length ? `Đang ở: ${paths.map(path => path.length ? path.join(' › ') : 'Gốc menu').join('; ')}` : 'Chưa xếp'
+  if (!paths.length) return 'Chưa xếp'
+  const text = paths.map(path => path.length ? path.join(' › ') : 'Gốc menu').join('; ')
+  return moveHint ? `Sẽ chuyển từ: ${text}` : `Đang ở: ${text}`
 }
 
 const setTree = (next) => { trees.value = { ...trees.value, [activeLocation.value]: next } }
@@ -175,11 +177,17 @@ const deleteNode = async (path) => {
   selectedGroup.value = []
 }
 
-// Thêm báo cáo vào danh mục: báo cáo vẫn giữ ở các danh mục khác đang có
+// R481: thêm báo cáo vào danh mục đích sẽ tự chuyển khỏi danh mục cũ trong cùng phân hệ
 const addReport = (report) => {
   if (selectedGroupReportIds.value.has(report.id)) return
-  setTree(insertReport(tree.value, report, selectedGroup.value))
-  uiStore.showToast(`Đã thêm báo cáo vào ${selectedGroupLabel.value}.`, 'success')
+  const movedFrom = reportGroupPaths(tree.value, report.id).length > 0
+  setTreeKeepingSelection(insertReport(tree.value, report, selectedGroup.value))
+  uiStore.showToast(
+    movedFrom
+      ? `Đã chuyển báo cáo sang ${selectedGroupLabel.value}.`
+      : `Đã thêm báo cáo vào ${selectedGroupLabel.value}.`,
+    'success'
+  )
 }
 
 const openReportPicker = (path) => {
@@ -204,8 +212,23 @@ const unpickReport = (reportId) => {
 const confirmReportPicker = () => {
   if (!reportPickerPath.value || !reportPickerIds.value.length) return
   const targetPath = reportPickerPath.value
-  setTree(addReports(tree.value, pickerSelectedReports.value, targetPath))
-  selectedGroup.value = targetPath
+  const targetNames = []
+  let items = tree.value
+  for (const index of targetPath) {
+    targetNames.push(items?.[index]?.name)
+    items = items?.[index]?.children || []
+  }
+  const next = addReports(tree.value, pickerSelectedReports.value, targetPath)
+  setTree(next)
+  const resolvedPath = []
+  items = next
+  for (const name of targetNames) {
+    const index = (items || []).findIndex(item => item.type === 'group' && item.name === name)
+    if (index < 0) break
+    resolvedPath.push(index)
+    items = items[index].children || []
+  }
+  selectedGroup.value = resolvedPath.length === targetNames.length ? resolvedPath : []
   uiStore.showToast(`Đã thêm ${pickerSelectedReports.value.length} báo cáo vào danh mục.`, 'success')
   reportPickerPath.value = null
 }
@@ -235,7 +258,7 @@ const setTreeKeepingSelection = (next) => {
   selectedGroup.value = path
 }
 
-// Kéo từ danh sách bên trái = thêm (danh mục cũ giữ nguyên); kéo trong cây = chuyển vị trí
+// Kéo từ danh sách bên trái hoặc trong cây: chuyển vào danh mục đích (mỗi phân hệ chỉ có 1 bản sao)
 const dropInto = ({ reportId, sourcePath }, targetPath) => {
   const report = reports.value.find(item => item.id === reportId)
   if (!report) return
@@ -243,8 +266,23 @@ const dropInto = ({ reportId, sourcePath }, targetPath) => {
   if (groupReportIds(tree.value, targetPath).has(reportId)) return warnAlreadyInGroup()
   if (sourcePath) setTreeKeepingSelection(moveNode(tree.value, sourcePath, targetPath))
   else {
-    setTree(insertReport(tree.value, report, targetPath))
-    selectedGroup.value = targetPath
+    const targetNames = []
+    let items = tree.value
+    for (const index of targetPath) {
+      targetNames.push(items?.[index]?.name)
+      items = items?.[index]?.children || []
+    }
+    const next = insertReport(tree.value, report, targetPath)
+    setTree(next)
+    const resolvedPath = []
+    items = next
+    for (const name of targetNames) {
+      const index = (items || []).findIndex(item => item.type === 'group' && item.name === name)
+      if (index < 0) break
+      resolvedPath.push(index)
+      items = items[index].children || []
+    }
+    selectedGroup.value = resolvedPath.length === targetNames.length ? resolvedPath : []
   }
 }
 
@@ -369,7 +407,7 @@ onBeforeUnmount(() => {
               <input v-model="search" placeholder="Tìm báo cáo theo tên / mã" class="h-8 w-full rounded-lg border border-slate-200 bg-white pl-7 pr-2 text-xs" />
             </div>
             <p class="text-xs text-slate-400">
-              Kéo báo cáo thả vào danh mục bên phải, hoặc bấm + để thêm vào danh mục đích đang chọn. Một báo cáo có thể nằm ở nhiều danh mục.
+              Kéo báo cáo thả vào danh mục bên phải, hoặc bấm + để thêm vào danh mục đích đang chọn. Mỗi báo cáo chỉ thuộc một danh mục trong một phân hệ; thêm vào nơi khác sẽ tự chuyển từ danh mục cũ.
             </p>
           </div>
           <div class="flex-1 overflow-y-auto p-2">
@@ -471,7 +509,7 @@ onBeforeUnmount(() => {
         <header class="flex items-center justify-between gap-3 px-4 py-3 text-white" :style="{ background: themeColor }">
           <div>
             <h4 class="text-xs font-semibold">Thêm Báo Cáo Vào Danh Mục</h4>
-            <p class="mt-0.5 text-xs text-white/80"><span data-no-translate>{{ groupAtPath(reportPickerPath)?.name }}</span> · <span>Báo cáo vẫn giữ ở các danh mục khác đang có</span></p>
+            <p class="mt-0.5 text-xs text-white/80"><span data-no-translate>{{ groupAtPath(reportPickerPath)?.name }}</span> · <span>Mỗi báo cáo chỉ thuộc một danh mục trong phân hệ này; chọn báo cáo đang ở danh mục khác sẽ chuyển sang đây</span></p>
           </div>
           <button type="button" class="rounded-lg border border-white/30 bg-white/15 p-2 text-white hover:bg-white/25" @click="reportPickerPath = null"><X class="h-4 w-4" /></button>
         </header>
@@ -489,7 +527,7 @@ onBeforeUnmount(() => {
                 @mousedown.prevent="pickReport(report)">
                 <span class="min-w-0 flex-1 truncate font-normal text-[#000000D9]">{{ report.name }}</span>
                 <span class="font-mono text-slate-400">{{ report.code }}</span>
-                <span class="max-w-48 truncate text-slate-400">{{ targetGroupReportIds.has(report.id) ? 'Đã có trong danh mục' : (reportPickerIds.includes(report.id) ? 'Đã chọn' : reportPlacementLabel(report)) }}</span>
+                <span class="max-w-56 truncate text-slate-400">{{ targetGroupReportIds.has(report.id) ? 'Đã có trong danh mục' : (reportPickerIds.includes(report.id) ? 'Đã chọn' : reportPlacementLabel(report, true)) }}</span>
               </button>
               <p v-if="!pickerSuggestions.length" class="py-6 text-center text-xs text-slate-400">Không tìm thấy báo cáo.</p>
             </div>

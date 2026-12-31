@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { addGroup, addReports, groupReportIds, insertReport, insertReportBefore, moveNode, moveNodeBefore, moveSibling, placedReportIds, removeNode, reportGroupPaths, toPayload, validateTree } from '../src/utils/report-menu-tree.js'
+import { addGroup, addReports, groupReportIds, insertReport, insertReportBefore, moveNode, moveNodeBefore, moveSibling, placedReportIds, removeNode, removeReportById, reportGroupPaths, toPayload, validateTree } from '../src/utils/report-menu-tree.js'
 
 const r = (id, name = `R${id}`) => ({ type: 'report', report_id: id, code: `C${id}`, name })
 const g = (name, children = []) => ({ type: 'group', name, children })
@@ -15,29 +15,31 @@ test('supports nested categories and sibling ordering', () => {
   assert.deepEqual(shape(moveSibling(nested, [1, 2], -1)), [1, { Khách: [2, { 'Theo ngày': [] }, 3] }, { 'Doanh thu': [4] }])
 })
 
-test('adding a report to a new category keeps it in the old category', () => {
-  const added = insertReport(base(), report(2), [2])
-  assert.deepEqual(shape(added), [1, { Khách: [2, 3] }, { 'Doanh thu': [4, 2] }])
-  assert.deepEqual(reportGroupPaths(added, 2), [['Khách'], ['Doanh thu']])
-  assert.deepEqual([...groupReportIds(added, [2])], [4, 2])
+test('R481: adding a report to a new category moves it from the old category without duplicates', () => {
+  const moved = insertReport(base(), report(2), [2])
+  assert.deepEqual(shape(moved), [1, { Khách: [3] }, { 'Doanh thu': [4, 2] }])
+  assert.deepEqual(reportGroupPaths(moved, 2), [['Doanh thu']])
+  assert.deepEqual([...groupReportIds(moved, [2])], [4, 2])
+  assert.deepEqual(shape(removeReportById(moved, 2)), [1, { Khách: [3] }, { 'Doanh thu': [4] }])
 })
 
-test('a report is never duplicated inside the same category', () => {
+test('R481: a report is never duplicated anywhere in the same module tree', () => {
   assert.deepEqual(shape(insertReport(base(), report(2), [1])), shape(base()))
   assert.deepEqual(shape(addReports(base(), [report(2), report(5), report(5)], [1])), [1, { Khách: [2, 3, 5] }, { 'Doanh thu': [4] }])
+  // Moving multiple reports from earlier siblings into a later group preserves target index cleanly
+  assert.deepEqual(shape(addReports([r(1), g('Doanh thu', [r(4)])], [report(1), report(5)], [1])), [{ 'Doanh thu': [4, 1, 5] }])
   assert.deepEqual(shape(insertReportBefore(base(), report(3), [1, 0])), shape(base()))
 })
 
-test('inserts a report before a selected report', () => {
-  assert.deepEqual(shape(insertReportBefore(base(), report(4), [1, 0])), [1, { Khách: [4, 2, 3] }, { 'Doanh thu': [4] }])
+test('R481: inserts a report before a selected report and removes its old copy', () => {
+  assert.deepEqual(shape(insertReportBefore(base(), report(4), [1, 0])), [1, { Khách: [4, 2, 3] }, { 'Doanh thu': [] }])
 })
 
 test('dragging a placed report moves only that node', () => {
-  const twice = insertReport(base(), report(2), [2])
-  const moved = moveNode(twice, [1, 0], [])
-  assert.deepEqual(shape(moved), [1, { Khách: [3] }, { 'Doanh thu': [4, 2] }, 2])
-  // Danh mục đích đã có báo cáo này thì không chuyển
-  assert.deepEqual(shape(moveNode(twice, [1, 0], [2])), shape(twice))
+  const moved = moveNode(base(), [1, 0], [])
+  assert.deepEqual(shape(moved), [1, { Khách: [3] }, { 'Doanh thu': [4] }, 2])
+  // Kéo vào chính danh mục đang chứa nó thì chuyển xuống cuối danh mục đó (không nhân bản)
+  assert.deepEqual(shape(moveNode(base(), [1, 0], [1])), [1, { Khách: [3, 2] }, { 'Doanh thu': [4] }])
 })
 
 test('moving supports nested targets and reordering before another node', () => {
@@ -61,7 +63,7 @@ test('payload and validation', () => {
   ])
   assert.equal(validateTree([g('  ')]), 'Tên danh mục báo cáo không được để trống.')
   assert.match(validateTree([g('Khách'), g('khách')]), /trùng/)
-  assert.equal(validateTree([g('Khách', [r(2)]), g('Doanh thu', [r(2)])]), '')
-  assert.match(validateTree([g('Khách', [r(2), r(2)])]), /cùng một danh mục/)
+  assert.match(validateTree([g('Khách', [r(2)]), g('Doanh thu', [r(2)])]), /cùng một phân hệ/)
+  assert.match(validateTree([g('Khách', [r(2), r(2)])]), /cùng một phân hệ/)
   assert.equal(validateTree(base()), '')
 })

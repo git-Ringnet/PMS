@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
 import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, File, Files, LoaderCircle, Printer, ZoomIn, ZoomOut } from '@lucide/vue'
-import { toPng } from 'html-to-image'
+import { toJpeg, toPng } from 'html-to-image'
 import { useAuthStore } from '@/stores/auth-store'
 import { isEditMode, openReportLabelEditor } from '@/utils/translator'
 import {
@@ -78,6 +78,12 @@ const paginating = ref(false)
 const printing = ref(false)
 const viewportSize = ref({ width: 0, height: 0 })
 let resizeObserver = null
+let contentObserver = null
+let observedDoc = null
+let remeasureTimer = null
+let isPaginatingInternal = false
+let boundImages = []
+let fontDoneHandler = null
 let loadToken = 0
 let zoomSaveTimer = null
 let scrollEmitTimer = null
@@ -243,13 +249,14 @@ const parseDrill = (element) => {
 }
 
 const handleDoubleClick = (event) => {
-  const drill = parseDrill(event.target?.closest?.('[data-pms-drill]'))
+  const origin = event.target?.nodeType === 3 ? event.target.parentElement : event.target
+  const drill = parseDrill(origin?.closest?.('[data-pms-drill]'))
   if (drill) {
     event.preventDefault()
     emit('open-report', drill)
     return
   }
-  const target = event.target?.closest?.('[data-pms-booking]')
+  const target = origin?.closest?.('[data-pms-booking]')
   const bookingCode = target?.getAttribute('data-pms-booking')?.trim()
   if (!bookingCode) return
   event.preventDefault()
@@ -284,17 +291,129 @@ const handleLabelClick = (event) => {
   })
 }
 
+const PAGINATION_CLASS_NAMES = ['pms-page-spacer', 'pms-page-repeat', 'pms-repeated-header', 'pms-page-break']
+
+const isPaginationElement = (node) => {
+  if (!node || node.nodeType !== 1) return false
+  if (PAGINATION_CLASS_NAMES.some(cls => node.classList?.contains(cls))) return true
+  if (node.tagName === 'STYLE' && (node.hasAttribute('data-pms-viewer-style') || node.hasAttribute('data-pms-measure-style'))) return true
+  if (node.hasAttribute?.('data-pms-rowspan-clone') || node.hasAttribute?.('data-pms-split-table') || node.hasAttribute?.('data-pms-split-section')) return true
+  return false
+}
+
+const isPaginationMutation = (mutation) => {
+  if (mutation.type === 'childList') {
+    const changed = [...mutation.addedNodes, ...mutation.removedNodes]
+    return changed.length > 0 && changed.every(node => isPaginationElement(node))
+  }
+  if (mutation.type === 'attributes') {
+    const name = String(mutation.attributeName || '')
+    if (name.startsWith('data-pms-')) return true
+    if (isPaginationElement(mutation.target)) return true
+    if (mutation.target === observedDoc?.body && (name === 'style' || name === 'class')) return true
+  }
+  return false
+}
+
+const detachContentWatchers = () => {
+  if (remeasureTimer) {
+    window.clearTimeout(remeasureTimer)
+    remeasureTimer = null
+  }
+  contentObserver?.disconnect()
+  contentObserver = null
+  for (const { img, handler } of boundImages) {
+    img.removeEventListener('load', handler)
+    img.removeEventListener('error', handler)
+  }
+  boundImages = []
+  if (fontDoneHandler && observedDoc?.fonts?.removeEventListener) {
+    observedDoc.fonts.removeEventListener('loadingdone', fontDoneHandler)
+  }
+  fontDoneHandler = null
+  observedDoc = null
+}
+
+const detachFrameListeners = (doc) => {
+  if (!doc) return
+  doc.removeEventListener('dblclick', handleDoubleClick)
+  doc.removeEventListener('click', handleLabelClick)
+}
+
+const scheduleRemeasure = (doc) => {
+  if (!doc || doc !== frame.value?.contentDocument || isPaginatingInternal || paginating.value) return
+  if (remeasureTimer) window.clearTimeout(remeasureTimer)
+  remeasureTimer = window.setTimeout(() => {
+    remeasureTimer = null
+    if (!doc.body || doc !== frame.value?.contentDocument || isPaginatingInternal || paginating.value) return
+    const savedScrollTop = scroller.value ? scroller.value.scrollTop : 0
+    const savedScrollLeft = scroller.value ? scroller.value.scrollLeft : 0
+    isPaginatingInternal = true
+    isRestoringScroll = true
+    contentObserver?.disconnect()
+    try {
+      const result = paginateReportDocument(doc, paper.value, PAGE_GAP)
+      pageCount.value = result.pageCount
+      currentPage.value = clampPage(currentPage.value, pageCount.value)
+    } finally {
+      if (scroller.value) {
+        scroller.value.scrollTop = savedScrollTop
+        scroller.value.scrollLeft = savedScrollLeft
+      }
+      isPaginatingInternal = false
+      window.setTimeout(() => {
+        isRestoringScroll = false
+      }, 50)
+      if (doc === observedDoc && doc.body && contentObserver) {
+        contentObserver.observe(doc.body, { childList: true, subtree: true, attributes: true, characterData: true })
+      }
+    }
+  }, 120)
+}
+
+const attachContentWatchers = (doc) => {
+  detachContentWatchers()
+  if (!doc?.body) return
+  observedDoc = doc
+
+  const onAssetSettled = () => scheduleRemeasure(doc)
+  for (const img of [...(doc.images || [])]) {
+    img.addEventListener('load', onAssetSettled)
+    img.addEventListener('error', onAssetSettled)
+    boundImages.push({ img, handler: onAssetSettled })
+  }
+
+  if (doc.fonts?.addEventListener) {
+    fontDoneHandler = onAssetSettled
+    doc.fonts.addEventListener('loadingdone', fontDoneHandler)
+  }
+
+  if (typeof MutationObserver !== 'undefined') {
+    contentObserver = new MutationObserver((mutations) => {
+      if (isPaginatingInternal || paginating.value) return
+      if (mutations.some(m => !isPaginationMutation(m))) {
+        scheduleRemeasure(doc)
+      }
+    })
+    contentObserver.observe(doc.body, { childList: true, subtree: true, attributes: true, characterData: true })
+  }
+}
+
 const handleFrameLoad = async () => {
   const doc = frame.value?.contentDocument
+  if (observedDoc && observedDoc !== doc) detachFrameListeners(observedDoc)
+  detachContentWatchers()
   if (!doc?.body || !props.html) return
   const token = ++loadToken
   paginating.value = true
+  isPaginatingInternal = true
   try {
     upsertViewerStyle(doc, viewerStyles(paper.value, PAGE_GAP))
     await waitForAssets(doc)
     if (token !== loadToken) return
     pageCount.value = paginateReportDocument(doc, paper.value, PAGE_GAP).pageCount
     lastLoadedHtml = props.html
+    detachFrameListeners(doc)
     doc.addEventListener('dblclick', handleDoubleClick)
     doc.addEventListener('click', handleLabelClick)
     if (isEditMode.value) appendStyle(doc, LABEL_EDIT_CSS)
@@ -305,7 +424,9 @@ const handleFrameLoad = async () => {
     } else {
       currentPage.value = clampPage(currentPage.value, pageCount.value)
     }
+    attachContentWatchers(doc)
   } finally {
+    isPaginatingInternal = false
     if (token === loadToken) paginating.value = false
   }
 }
@@ -315,6 +436,8 @@ const repaginateLoadedFrame = async () => {
   if (!doc?.body || !props.html || props.html !== lastLoadedHtml) return
   const token = ++loadToken
   paginating.value = true
+  isPaginatingInternal = true
+  contentObserver?.disconnect()
   try {
     await nextTick()
     if (token !== loadToken) return
@@ -327,7 +450,11 @@ const repaginateLoadedFrame = async () => {
     if (viewMode.value === 'continuous') scrollToPage(currentPage.value)
     else if (scroller.value) scroller.value.scrollTop = 0
   } finally {
+    isPaginatingInternal = false
     if (token === loadToken) paginating.value = false
+    if (doc === observedDoc && doc.body && contentObserver) {
+      contentObserver.observe(doc.body, { childList: true, subtree: true, attributes: true, characterData: true })
+    }
   }
 }
 
@@ -389,8 +516,11 @@ const setViewMode = async (mode) => {
 
 const MEASURE_IFRAME_CSS = 'html, body { overflow: hidden !important; } body { box-sizing: border-box !important; margin: 0 !important; }'
 
-const exportAsImage = async (fileBase = 'report', mode = 'all') => {
+const exportAsImage = async (fileBase = 'report', mode = 'all', format = 'png') => {
   if (!props.html) return false
+  const isJpg = ['jpg', 'jpeg'].includes(String(format || '').toLowerCase())
+  const ext = isJpg ? 'jpg' : 'png'
+  const renderImage = isJpg ? toJpeg : toPng
   const width = Math.ceil(paper.value.width)
   const pageHeight = Math.ceil(paper.value.height)
   const exportPaper = { ...paper.value, width, height: pageHeight }
@@ -504,19 +634,20 @@ const exportAsImage = async (fileBase = 'report', mode = 'all') => {
       width,
       height: captureHeight,
       cacheBust: true,
+      ...(isJpg ? { quality: 0.92 } : {}),
     }
     let dataUrl
     try {
-      dataUrl = await toPng(captureHost, captureOptions)
+      dataUrl = await renderImage(captureHost, captureOptions)
     } catch {
-      dataUrl = await toPng(captureHost, { ...captureOptions, skipFonts: true })
+      dataUrl = await renderImage(captureHost, { ...captureOptions, skipFonts: true })
     }
 
-    const cleanBase = String(fileBase || 'report').replace(/\.png$/i, '') || 'report'
+    const cleanBase = String(fileBase || 'report').replace(/\.(png|jpe?g)$/i, '') || 'report'
     const suffix = captureCurrentOnly ? `_page${pageIndex + 1}` : ''
     const anchor = document.createElement('a')
     anchor.href = dataUrl
-    anchor.download = `${cleanBase}${suffix}.png`
+    anchor.download = `${cleanBase}${suffix}.${ext}`
     document.body.appendChild(anchor)
     anchor.click()
     anchor.remove()
@@ -708,8 +839,9 @@ onBeforeUnmount(() => {
   if (zoomSaveTimer) window.clearTimeout(zoomSaveTimer)
   flushPendingViewStateEmit()
   cleanupPrintHost()
+  detachContentWatchers()
   resizeObserver?.disconnect()
-  frame.value?.contentDocument?.removeEventListener('dblclick', handleDoubleClick)
+  detachFrameListeners(frame.value?.contentDocument)
 })
 
 defineExpose({ printAll, printCurrentPage, exportAsImage, getPageCount: () => pageCount.value })

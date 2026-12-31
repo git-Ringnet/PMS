@@ -18,7 +18,7 @@ return new class
     private function columns(): array
     {
         return [
-            ['field' => 'SortOrder', 'header' => 'STT', 'width' => '10%', 'align' => 'center', 'format' => 'text'],
+            ['field' => 'GroupIndex', 'header' => 'STT', 'width' => '10%', 'align' => 'center', 'format' => 'text'],
             ['field' => 'Content', 'header' => 'NỘI DUNG', 'width' => '36%', 'align' => 'left', 'format' => 'text'],
             ['field' => 'DateAmountDisplay', 'header' => 'NGÀY {{parameters.p_date}}', 'width' => '14%', 'align' => 'right', 'format' => 'text'],
             ['field' => 'MonthAmountDisplay', 'header' => 'LŨY KẾ THÁNG {{parameters.p_month_label}}', 'width' => '16%', 'align' => 'right', 'format' => 'text'],
@@ -47,7 +47,9 @@ return new class
             ],
             'detail' => [[
                 'id' => 'daily_summary_table', 'type' => 'table', 'dataSource' => 'rows', 'tableType' => 'dynamic',
-                'tableStyle' => 'grid', 'tableClassName' => 'daily-summary-table', 'columns' => $columns,
+                'tableStyle' => 'grid', 'tableClassName' => 'daily-summary-table',
+                'tbodyDataAttrs' => ['data-merge-key' => 'GroupIndex', 'data-merge-cols' => '0'],
+                'columns' => $columns,
             ]],
             'footer' => [['id' => 'daily_summary_signatures', 'type' => 'text', 'content' => '<div class="signatures"><span>Người lập biểu</span><span>Giám đốc khách sạn</span></div>']],
         ];
@@ -79,7 +81,11 @@ return new class
         foreach ($columns as $column) $html .= '<col style="width:'.htmlspecialchars((string) ($column['width'] ?? 'auto'), ENT_QUOTES, 'UTF-8').'">';
         $html .= '</colgroup><thead><tr>';
         foreach ($columns as $column) $html .= '<th>'.($column['header'] ?? '').'</th>';
-        $html .= '</tr></thead><tbody><tr class="pms-detail-row" data-source="'.($block['dataSource'] ?? 'rows').'">';
+        $html .= '</tr></thead><tbody class="pms-grouped-rows" data-source="'.htmlspecialchars((string) ($block['dataSource'] ?? 'rows'), ENT_QUOTES, 'UTF-8').'" data-group-configured="1"';
+        foreach (($block['tbodyDataAttrs'] ?? []) as $attr => $val) {
+            $html .= ' '.htmlspecialchars((string) $attr, ENT_QUOTES, 'UTF-8').'="'.htmlspecialchars((string) $val, ENT_QUOTES, 'UTF-8').'"';
+        }
+        $html .= '><tr class="pms-detail-row">';
         foreach ($columns as $column) {
             $value = (string) ($column['value'] ?? '');
             if (($column['format'] ?? '') === 'number') $value .= '|number';

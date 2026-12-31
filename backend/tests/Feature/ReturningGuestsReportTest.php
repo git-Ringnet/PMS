@@ -31,9 +31,10 @@ class ReturningGuestsReportTest extends TestCase
         $html = $reflection->getMethod('html');
         $html->setAccessible(true);
 
-        $this->assertSame('Passport', $value['detail'][0]['groups'][0]['field']);
+        $this->assertSame('GuestKey', $value['detail'][0]['groups'][0]['field']);
         $this->assertCount(8, $value['detail'][0]['columns']);
-        $this->assertStringContainsString('data-group-by="Passport"', $html->invoke($template));
+        $this->assertStringContainsString('data-group-by="GuestKey"', $html->invoke($template));
+        $this->assertStringContainsString('ID/Passport: {{row.Passport}}', $html->invoke($template));
 
         $migration = file_get_contents(database_path('migrations/2026_09_09_220000_create_returning_guests_report.php'));
         $this->assertStringContainsString("'default' => false", $migration);

@@ -59,8 +59,8 @@ class TemplateRendererService
             return $this->formatPercent($this->getValueByPath($data, $matches[1]));
         }, $html);
 
-        // Clean up any remaining unresolved placeholders
-        $html = preg_replace('/\{\{[a-zA-Z0-9_\.]+(?:\|[a-zA-Z0-9_]+)?\}\}/', '', $html);
+        // Clean up any remaining unresolved or empty placeholders (e.g. {{}}, {{ }}, {{|number}})
+        $html = preg_replace('/\{\{\s*[a-zA-Z0-9_\.]*(?:\|[a-zA-Z0-9_]*)?\s*\}\}/', '', $html);
 
         $html = $this->translateDataLabels($html, $data, $options);
 
@@ -1071,9 +1071,27 @@ class TemplateRendererService
             return ($value === null || $value === '') ? (string) ($modifier ?? '') : (string) $value;
         }, $template);
 
-        $rendered = str_replace('{{group.count}}', (string) count($groupRows), $rendered);
-        $rendered = preg_replace_callback('/\{\{group\.distinct\.([A-Za-z0-9_]+)\}\}/', function ($matches) use ($groupRows) {
-            return (string) collect($groupRows)->pluck($matches[1])->filter(fn ($value) => $value !== null && $value !== '')->unique()->count();
+        $rendered = preg_replace_callback('/\{\{group\.count(?:\|([^}]+))?\}\}/', function ($matches) use ($groupRows) {
+            $count = count($groupRows);
+            $modifier = $matches[1] ?? null;
+            if ($modifier === 'number') {
+                return $this->formatNumber($count);
+            }
+            if ($modifier === 'percent') {
+                return $this->formatPercent($count);
+            }
+            return (string) $count;
+        }, $rendered);
+        $rendered = preg_replace_callback('/\{\{group\.distinct\.([A-Za-z0-9_]+)(?:\|([^}]+))?\}\}/', function ($matches) use ($groupRows) {
+            $count = collect($groupRows)->pluck($matches[1])->filter(fn ($value) => $value !== null && $value !== '')->unique()->count();
+            $modifier = $matches[2] ?? null;
+            if ($modifier === 'number') {
+                return $this->formatNumber($count);
+            }
+            if ($modifier === 'percent') {
+                return $this->formatPercent($count);
+            }
+            return (string) $count;
         }, $rendered);
         $rendered = preg_replace_callback('/\{\{group\.sum\.([A-Za-z0-9_]+)(?:\|([^}]+))?\}\}/', function ($matches) use ($groupRows) {
             $sum = collect($groupRows)->sum(fn ($row) => is_numeric($row[$matches[1]] ?? null) ? (float) $row[$matches[1]] : 0);
