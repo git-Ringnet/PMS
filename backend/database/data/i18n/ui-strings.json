@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-31T02:04:27.199Z",
- "count": 6676,
+ "generated_at": "2026-12-31T02:43:59.629Z",
+ "count": 6683,
  "items": [
   {
    "source": "- Bảo mật nâng cao",
@@ -7117,6 +7117,16 @@
    ]
   },
   {
+   "source": "Bộ lọc hóa đơn buồng phòng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › HousekeepingInvoiceFilters",
+     "route": "/reports"
+    }
+   ]
+  },
+  {
    "source": "Bộ lọc nâng cao",
    "is_pattern": false,
    "locations": [
@@ -9285,6 +9295,16 @@
     {
      "area": "F&B › OutletDefinition",
      "route": "/fnb"
+    }
+   ]
+  },
+  {
+   "source": "CCCD / Hộ chiếu",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Lễ tân › GeneralSearchPage",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -23561,10 +23581,6 @@
    "is_pattern": false,
    "locations": [
     {
-     "area": "Báo cáo quản lý › HousekeepingInvoiceFilters",
-     "route": "/reports"
-    },
-    {
      "area": "Báo cáo quản lý › ReportsPage",
      "route": "/reports"
     }
@@ -25323,6 +25339,10 @@
     {
      "area": "F&B › LogDetailModal",
      "route": "/fnb"
+    },
+    {
+     "area": "Lễ tân › GeneralSearchPage",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -26609,6 +26629,10 @@
     {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
+    },
+    {
+     "area": "Báo cáo quản lý › HousekeepingInvoiceFilters",
+     "route": "/reports"
     },
     {
      "area": "Báo cáo quản lý › ReportsPageWorkspace.test",
@@ -28807,6 +28831,16 @@
    ]
   },
   {
+   "source": "Hóa đơn bán",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › HousekeepingInvoiceFilters",
+     "route": "/reports"
+    }
+   ]
+  },
+  {
    "source": "Hoá đơn chưa in VAT",
    "is_pattern": false,
    "locations": [
@@ -29635,6 +29669,16 @@
    ]
   },
   {
+   "source": "Hủy - Điều chỉnh",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › HousekeepingInvoiceFilters",
+     "route": "/reports"
+    }
+   ]
+  },
+  {
    "source": "Hủy {0} phòng đã chọn",
    "is_pattern": true,
    "locations": [
@@ -29885,6 +29929,16 @@
     {
      "area": "Thông báo hệ thống › screen-features",
      "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Hủy-Điềuchỉnh",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › HousekeepingInvoiceFilters.test",
+     "route": "/reports"
     }
    ]
   },
@@ -30827,16 +30881,6 @@
    ]
   },
   {
-   "source": "kết quả",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Lễ tân › GeneralSearchPage",
-     "route": "/frontdesk"
-    }
-   ]
-  },
-  {
    "source": "Kết quả tìm kiếm Booking",
    "is_pattern": false,
    "locations": [
@@ -30971,6 +31015,16 @@
     {
      "area": "Đặt phòng › BookingPrintPreviewModal",
      "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "khách",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Lễ tân › GeneralSearchPage",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -31383,6 +31437,10 @@
     {
      "area": "Đặt phòng › CheckInPage",
      "route": "/reservation"
+    },
+    {
+     "area": "Thông báo hệ thống › general-search-export",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -42325,6 +42383,16 @@
    ]
   },
   {
+   "source": "Mã quốc tịch (VN, US...)",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Lễ tân › GeneralSearchPage",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Mã quyền mới *",
    "is_pattern": false,
    "locations": [
@@ -43558,6 +43626,10 @@
     },
     {
      "area": "Báo cáo quản lý › HousekeepingInvoiceFilters.test",
+     "route": "/reports"
+    },
+    {
+     "area": "Báo cáo quản lý › HousekeepingInvoiceFilters",
      "route": "/reports"
     }
    ]
@@ -54321,6 +54393,10 @@
     {
      "area": "F&B › LogDetailModal",
      "route": "/fnb"
+    },
+    {
+     "area": "Lễ tân › GeneralSearchPage",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -54935,6 +55011,10 @@
      "route": "/fnb"
     },
     {
+     "area": "Lễ tân › GeneralSearchPage",
+     "route": "/frontdesk"
+    },
+    {
      "area": "Đặt phòng › GuestDetailModal",
      "route": "/reservation"
     },
@@ -55393,6 +55473,10 @@
     {
      "area": "F&B › BreakfastTab",
      "route": "/fnb"
+    },
+    {
+     "area": "Lễ tân › GeneralSearchPage",
+     "route": "/frontdesk"
     },
     {
      "area": "Đặt phòng › BookingPrintPreviewModal",
@@ -57885,6 +57969,10 @@
      "route": "/config"
     },
     {
+     "area": "Báo cáo quản lý › HousekeepingInvoiceFilters",
+     "route": "/reports"
+    },
+    {
      "area": "Báo cáo quản lý › ReportsPageWorkspace.test",
      "route": "/reports"
     }
@@ -58202,6 +58290,10 @@
     },
     {
      "area": "Báo cáo quản lý › DashboardOverview",
+     "route": "/reports"
+    },
+    {
+     "area": "Báo cáo quản lý › HousekeepingInvoiceFilters",
      "route": "/reports"
     },
     {
@@ -58579,6 +58671,16 @@
     {
      "area": "Buồng phòng › OperationHistoryTab",
      "route": "/housekeeping"
+    }
+   ]
+  },
+  {
+   "source": "TấtcảHóađơnbánMiễnphí",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › HousekeepingInvoiceFilters.test",
+     "route": "/reports"
     }
    ]
   },
@@ -59466,6 +59568,10 @@
     },
     {
      "area": "Lễ tân › CheckoutPage",
+     "route": "/frontdesk"
+    },
+    {
+     "area": "Lễ tân › GeneralSearchPage",
      "route": "/frontdesk"
     },
     {

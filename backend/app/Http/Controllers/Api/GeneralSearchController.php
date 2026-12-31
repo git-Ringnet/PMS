@@ -97,6 +97,11 @@ class GeneralSearchController extends Controller
             'sales_person' => 'nullable|string|max:100',
             'stay_status' => ['nullable', 'string', 'max:100', fn ($attr, $value, $fail) => collect(explode(',', (string) $value))->every(fn ($v) => in_array(trim($v), StayStatusFilter::CATEGORIES, true)) || $fail('Tình trạng lưu trú không hợp lệ.')],
             'per_page' => 'nullable|integer|min:10|max:200', 'page' => 'nullable|integer|min:1',
+            // Dòng 659: điều kiện riêng của tab Phòng và tab Khách
+            'room_number' => 'nullable|string|max:20', 'guest_name' => 'nullable|string|max:200',
+            'guest_id_number' => 'nullable|string|max:50', 'guest_phone' => 'nullable|string|max:30',
+            'guest_email' => 'nullable|string|max:150', 'guest_nationality' => 'nullable|string|max:50',
+            'guest_province' => 'nullable|string|max:100', 'guest_dob' => 'nullable|date',
         ]);
 
         return match ($data['tab'] ?? 'booking') {
@@ -141,6 +146,9 @@ class GeneralSearchController extends Controller
             $this->applyRoomFilters($rooms, $data);
             $this->applyRoomSearch($rooms, $data['search'] ?? '');
             $this->excludeCancelledRoomsOfActiveBookings($rooms, $data);
+            if (($data['guest_name'] ?? '') !== '') {
+                $rooms->whereHas('guests.guest', fn (Builder $guests) => $this->applyGuestFilters($guests, $data));
+            }
         };
         $query = Booking::with($this->bookingRelations())->whereHas('bookingRooms', $roomConditions);
         $this->applyBookingFilters($query, $data);
@@ -150,14 +158,15 @@ class GeneralSearchController extends Controller
         $this->applySort($query, $data, ['arrival_date' => 'arrival_date', 'departure_date' => 'departure_date', 'nights' => 'num_of_days'], 'arrival_date');
 
         $page = $query->paginate($data['per_page'] ?? 50);
-        // Phòng thỏa tình trạng lưu trú lấy bằng cùng câu SQL với điều kiện chọn booking.
-        $stayRoomIds = ($data['stay_status'] ?? '') === '' ? null : BookingRoom::query()
+        // Tình trạng lưu trú / số phòng / tên khách: phòng hiển thị lấy bằng cùng câu SQL với điều kiện chọn booking.
+        $needsSqlMatch = collect(['stay_status', 'room_number', 'guest_name'])->contains(fn ($key) => ($data[$key] ?? '') !== '');
+        $matchedRoomIds = !$needsSqlMatch ? null : BookingRoom::query()
             ->whereIn('booking_id', $page->getCollection()->pluck('id'))
-            ->where(fn (Builder $rooms) => $this->applyStayStatus($rooms, $data))
+            ->where($roomConditions)
             ->pluck('id')->flip();
-        $groups = $page->getCollection()->map(function (Booking $booking) use ($data, $stayRoomIds) {
+        $groups = $page->getCollection()->map(function (Booking $booking) use ($data, $matchedRoomIds) {
             $rooms = $booking->bookingRooms->filter(fn (BookingRoom $room) => $this->roomMatches($room->setRelation('booking', $booking), $data)
-                && ($stayRoomIds === null || $stayRoomIds->has($room->id)));
+                && ($matchedRoomIds === null || $matchedRoomIds->has($room->id)));
             $sort = $data['sort_by'] ?? 'arrival_date';
             if (in_array($sort, ['room_number', 'arrival_date', 'departure_date', 'nights', 'rate'], true)) {
                 $rooms = ($data['sort_dir'] ?? 'desc') === 'asc' ? $rooms->sortBy($sort) : $rooms->sortByDesc($sort);
@@ -172,17 +181,19 @@ class GeneralSearchController extends Controller
     {
         $query = BookingRoomGuest::query()->select('booking_room_guests.*')->join('guests', 'guests.id', '=', 'booking_room_guests.guest_id')
             ->with(['guest', 'bookingRoom.booking.company', 'bookingRoom.roomClass'])
-            ->whereHas('bookingRoom', fn (Builder $rooms) => $this->applyRoomFilters($rooms, $data));
+            ->whereHas('bookingRoom', fn (Builder $rooms) => $this->applyGuestRoomFilters($rooms, $data));
         $query->whereHas('bookingRoom.booking', fn (Builder $booking) => $this->applyBookingFilters($booking, $data));
         $this->applyGuestSearch($query, $data['search'] ?? '');
+        $query->whereHas('guest', fn (Builder $guests) => $this->applyGuestFilters($guests, $data));
         $adults = $query->get()->map(fn (BookingRoomGuest $assignment) => $this->projection->guestRow($assignment));
 
         // Legacy sp_043 returns both adults and children.  The Laravel schema
         // keeps children in booking_children, so merge them into one result.
         $childrenQuery = BookingChild::with(['booking.company', 'bookingRoom.roomClass'])
             ->whereNotNull('booking_room_id')
-            ->whereHas('bookingRoom', fn (Builder $rooms) => $this->applyRoomFilters($rooms, $data));
+            ->whereHas('bookingRoom', fn (Builder $rooms) => $this->applyGuestRoomFilters($rooms, $data));
         $childrenQuery->whereHas('booking', fn (Builder $booking) => $this->applyBookingFilters($booking, $data));
+        $this->applyGuestFilters($childrenQuery, $data);
         $search = trim($data['search'] ?? '');
         if ($search !== '') {
             $childrenQuery->where(function (Builder $where) use ($search) {
@@ -319,9 +330,33 @@ class GeneralSearchController extends Controller
             ->orWhereHas('booking', fn (Builder $booking) => $booking->where('status', Booking::STATUS_DELETED)));
     }
 
+    /** Tab Khách: như tab Phòng/Đăng ký (và sp_043 cũ), không lấy khách của phòng đã hủy. */
+    private function applyGuestRoomFilters(Builder $rooms, array $data): void
+    {
+        $this->applyRoomFilters($rooms, $data);
+        $this->excludeCancelledRoomsOfActiveBookings($rooms, $data);
+    }
+
+    /** Dòng 659: điều kiện theo thông tin khách, dùng cho bảng guests và booking_children. */
+    private function applyGuestFilters(Builder $query, array $data): void
+    {
+        foreach ([
+            'guest_name' => ['full_name'], 'guest_id_number' => ['id_number', 'passport_number'], 'guest_phone' => ['phone'],
+            'guest_email' => ['email'], 'guest_nationality' => ['nationality_code'], 'guest_province' => ['province'],
+        ] as $input => $columns) {
+            $this->applyLikeSearch($query, $data[$input] ?? '', array_map(fn ($column) => $query->qualifyColumn($column), $columns));
+        }
+        if ($data['guest_dob'] ?? null) $query->whereDate($query->qualifyColumn('dob'), $data['guest_dob']);
+    }
+
     private function applyRoomFilters(Builder $query, array $data): void
     {
         $query->stayOnly();
+        // Số phòng: khớp phòng hiện tại hoặc phòng trước khi chuyển (tab Phòng hiển thị số phòng gốc).
+        if (($number = trim((string) ($data['room_number'] ?? ''))) !== '') {
+            $query->where(fn (Builder $where) => $where->where('booking_rooms.room_number', 'like', "%{$number}%")
+                ->orWhereIn('booking_rooms.id', BookingRoom::query()->where('room_number', 'like', "%{$number}%")->whereNotNull('move_room')->select('move_room')));
+        }
         if (($data['status'] ?? '') !== '') $query->whereIn('status', array_map('intval', explode(',', $data['status'])));
         if ($data['rate_code_id'] ?? null) $query->where('rate_code', $data['rate_code_id']);
         if ($data['room_class_id'] ?? null) $query->where('room_class_id', $data['room_class_id']);
@@ -411,7 +446,11 @@ class GeneralSearchController extends Controller
 
     private function applySort(Builder $query, array $data, array $allowed, string $default): void
     {
-        $query->orderBy($allowed[$data['sort_by'] ?? ''] ?? $default, $data['sort_dir'] ?? 'desc');
+        $column = $allowed[$data['sort_by'] ?? ''] ?? $default;
+        $direction = $data['sort_dir'] ?? 'desc';
+        $query->orderBy($column, $direction);
+        // Nhiều booking trùng giá trị sắp xếp: thiếu khóa phụ thì phân trang bị lặp và mất dòng
+        if ($column !== 'id') $query->orderBy('id', $direction);
     }
 
     private function roomMatches(BookingRoom $room, array $data): bool
