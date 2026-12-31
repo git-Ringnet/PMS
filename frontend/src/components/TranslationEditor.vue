@@ -15,6 +15,7 @@ const firstInput = ref(null)
 // Task 524: 'screen' = chỉ lưu cho màn hình đang mở (mặc định), 'global' = toàn hệ thống
 const mode = ref('screen')
 const isScreenMode = computed(() => mode.value === 'screen' && !!editorState.scope && !editorState.globalOnly)
+const isTemplateScope = computed(() => editorState.scope.startsWith('template:'))
 const otherOverrides = computed(() => (entry.value?.overrides || []).filter(o => o.scope !== editorState.scope))
 
 const popupStyle = computed(() => {
@@ -134,7 +135,8 @@ function close() {
               <span class="text-[11px] font-semibold text-slate-600">Áp dụng cho</span>
               <label class="flex items-center gap-1.5 cursor-pointer">
                 <input type="radio" :checked="mode === 'screen'" @change="setMode('screen')" />
-                <span>Chỉ màn hình này <span class="text-slate-500" data-no-translate>({{ editorState.scopeLabel }})</span></span>
+                <span v-if="isTemplateScope">Chỉ mẫu báo cáo này</span>
+                <span v-else>Chỉ màn hình này <span class="text-slate-500" data-no-translate>({{ editorState.scopeLabel }})</span></span>
               </label>
               <label class="flex items-center gap-1.5 cursor-pointer">
                 <input type="radio" :checked="mode === 'global'" @change="setMode('global')" />

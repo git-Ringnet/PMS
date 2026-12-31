@@ -49,6 +49,8 @@ export const languages = ref(readJson(LANGUAGES_KEY) || DEFAULT_LANGUAGES)
 export const dictionaryRevision = ref(0)
 
 let version = null
+/** Phiên bản từ điển đang dùng, đổi mỗi khi có bản dịch được sửa. */
+export const dictionaryVersion = () => version || ''
 let entries = new Map()
 let patterns = []
 let reverse = new Map()

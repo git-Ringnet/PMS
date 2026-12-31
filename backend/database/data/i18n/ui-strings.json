@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-28T05:22:33.644Z",
- "count": 6585,
+ "generated_at": "2026-12-31T02:04:27.199Z",
+ "count": 6676,
  "items": [
   {
    "source": "- Bảo mật nâng cao",
@@ -2329,7 +2329,41 @@
    "is_pattern": false,
    "locations": [
     {
+     "area": "Cấu hình › DesignerFreeBlock",
+     "route": "/config"
+    },
+    {
      "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "+ Chữ",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignerFreeBlock",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "+ Đường kẻ",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignerFreeBlock",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "+ Khung viền",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignerFreeBlock",
      "route": "/config"
     }
    ]
@@ -3631,6 +3665,16 @@
     {
      "area": "Buồng phòng › InventoryTab",
      "route": "/housekeeping"
+    }
+   ]
+  },
+  {
+   "source": "Ẩn khung và nhãn thiết kế để trang giống bản in, vẫn chỉnh sửa được",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
     }
    ]
   },
@@ -5145,6 +5189,16 @@
    ]
   },
   {
+   "source": "Bảng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "bảng chi tiết",
    "is_pattern": false,
    "locations": [
@@ -5175,7 +5229,27 @@
    ]
   },
   {
+   "source": "Bảng có ô gộp vắt qua chỗ này nên không chuyển cột được",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › useSourceEditor",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Bảng dịch vụ (Services)",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Bảng dữ liệu",
    "is_pattern": false,
    "locations": [
     {
@@ -6301,6 +6375,16 @@
    ]
   },
   {
+   "source": "Bấm vào chữ hoặc ô trên trang để xem và chỉnh thông số. Nhấp đúp để sửa chữ, bấm chuột phải để thêm hoặc xóa cột, hàng.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Bấm vào dòng khách để mở chi tiết khách và lịch sử lưu trú",
    "is_pattern": false,
    "locations": [
@@ -6703,6 +6787,16 @@
     {
      "area": "Lễ tân › CheckoutPage",
      "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Bỏ màu nền",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
     }
    ]
   },
@@ -7291,6 +7385,16 @@
    ]
   },
   {
+   "source": "Cả bảng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Ca chiều",
    "is_pattern": false,
    "locations": [
@@ -7301,6 +7405,26 @@
     {
      "area": "Buồng phòng › PrintTasksTab",
      "route": "/housekeeping"
+    }
+   ]
+  },
+  {
+   "source": "Cả cột",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Cả hàng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
     }
    ]
   },
@@ -7501,6 +7625,26 @@
     {
      "area": "Lễ tân › BreakfastCouponPreview",
      "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Cách trái",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Cách trên",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
     }
    ]
   },
@@ -7820,6 +7964,10 @@
    "source": "Căn dọc",
    "is_pattern": false,
    "locations": [
+    {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
+    },
     {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
@@ -9261,6 +9409,58 @@
    ]
   },
   {
+   "source": "Chèn cột bên phải",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › useSourceEditor",
+     "route": "/frontdesk"
+    },
+    {
+     "area": "Cấu hình › DesignerSourceBlock",
+     "route": "/config"
+    },
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Chèn cột bên trái",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › useSourceEditor",
+     "route": "/frontdesk"
+    },
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Chèn hàng phía dưới",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Chèn hàng phía trên",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Chép định dạng",
    "is_pattern": false,
    "locations": [
@@ -9612,6 +9812,16 @@
   },
   {
    "source": "Chỉ màn hình này",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Dùng chung › TranslationEditor",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Chỉ mẫu báo cáo này",
    "is_pattern": false,
    "locations": [
     {
@@ -10135,6 +10345,20 @@
     {
      "area": "Cấu hình hệ thống › BranchManageTab",
      "route": "/system"
+    }
+   ]
+  },
+  {
+   "source": "Chia đều độ rộng cột",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › useSourceEditor",
+     "route": "/frontdesk"
+    },
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
     }
    ]
   },
@@ -12241,6 +12465,10 @@
    "is_pattern": false,
    "locations": [
     {
+     "area": "Thông báo hệ thống › useSourceEditor",
+     "route": "/frontdesk"
+    },
+    {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
     }
@@ -12250,6 +12478,10 @@
    "source": "Chuyển cột sang trái",
    "is_pattern": false,
    "locations": [
+    {
+     "area": "Thông báo hệ thống › useSourceEditor",
+     "route": "/frontdesk"
+    },
     {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
@@ -12527,6 +12759,16 @@
     {
      "area": "Đặt phòng › RoomPlanPage",
      "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Chuyển sang khung tự do",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
     }
    ]
   },
@@ -12973,6 +13215,16 @@
    ]
   },
   {
+   "source": "Chưa chọn trường",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Chưa có",
    "is_pattern": false,
    "locations": [
@@ -12989,6 +13241,16 @@
     {
      "area": "F&B › TableDefinition",
      "route": "/fnb"
+    }
+   ]
+  },
+  {
+   "source": "Chưa có bản xem trước. Kiểm tra tham số preview rồi bấm Tải lại.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
     }
    ]
   },
@@ -15699,6 +15961,16 @@
    ]
   },
   {
+   "source": "Cột đã hẹp nhất",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Cột hiển thị ({0})",
    "is_pattern": true,
    "locations": [
@@ -15743,11 +16015,25 @@
    "is_pattern": false,
    "locations": [
     {
+     "area": "Thông báo hệ thống › useSourceEditor",
+     "route": "/frontdesk"
+    },
+    {
      "area": "Cấu hình › HkConfigTab",
      "route": "/config"
     },
     {
      "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Cột này hiện dữ liệu",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignerSourcePanel",
      "route": "/config"
     }
    ]
@@ -15830,6 +16116,10 @@
    "source": "Cỡ chữ",
    "is_pattern": false,
    "locations": [
+    {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
+    },
     {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
@@ -17587,6 +17877,16 @@
    ]
   },
   {
+   "source": "Dữ liệu mẫu",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Dữ liệu Mới",
    "is_pattern": false,
    "locations": [
@@ -17632,6 +17932,10 @@
    "source": "Dưới",
    "is_pattern": false,
    "locations": [
+    {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
+    },
     {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
@@ -20217,16 +20521,6 @@
    ]
   },
   {
-   "source": "Đang biên dịch và render dữ liệu giả lập từ hệ thống...",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình › TemplateEditorModal",
-     "route": "/config"
-    }
-   ]
-  },
-  {
    "source": "Đang chạy",
    "is_pattern": false,
    "locations": [
@@ -20383,12 +20677,32 @@
    ]
   },
   {
+   "source": "Đang dựng bản xem trước...",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Đang Đăng Nhập...",
    "is_pattern": false,
    "locations": [
     {
      "area": "Đăng nhập › LoginPage",
      "route": "/login"
+    }
+   ]
+  },
+  {
+   "source": "Đang đè lên phần khác",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
     }
    ]
   },
@@ -21905,6 +22219,16 @@
    ]
   },
   {
+   "source": "Đặt chữ, ảnh, đường kẻ ở vị trí bất kỳ. Dùng cho đầu trang và chân trang",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "đặt cọc",
    "is_pattern": false,
    "locations": [
@@ -22393,6 +22717,16 @@
    ]
   },
   {
+   "source": "Đệm dọc (px)",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Đệm dưới",
    "is_pattern": false,
    "locations": [
@@ -22449,6 +22783,16 @@
     {
      "area": "Đặt phòng › ExtraBedModal",
      "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Đệm ngang (px)",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
     }
    ]
   },
@@ -22720,6 +23064,10 @@
    "source": "Đều",
    "is_pattern": false,
    "locations": [
+    {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
+    },
     {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
@@ -23287,6 +23635,10 @@
    "is_pattern": false,
    "locations": [
     {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
+    },
+    {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
     }
@@ -23518,6 +23870,20 @@
    "source": "đoạn chữ",
    "is_pattern": false,
    "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Đoạn chữ",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
+    },
     {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
@@ -24059,6 +24425,16 @@
    ]
   },
   {
+   "source": "Độ rộng cột (mm)",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Độ rộng của cột (Width)",
    "is_pattern": false,
    "locations": [
@@ -24197,6 +24573,26 @@
     {
      "area": "Khung giao diện › MainLayout",
      "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "đổi ngôn ngữ: tab khôi phục dựng lại HTML theo ngôn ngữ đang chọn, không chạy lại store",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › ReportsPageWorkspace.test",
+     "route": "/reports"
+    }
+   ]
+  },
+  {
+   "source": "đổi ngôn ngữ: workspace cũ chưa ghi ngôn ngữ coi là tiếng Việt; tab nền chỉ dựng lại khi được mở",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › ReportsPageWorkspace.test",
+     "route": "/reports"
     }
    ]
   },
@@ -24793,6 +25189,10 @@
    "is_pattern": false,
    "locations": [
     {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
+    },
+    {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
     }
@@ -25060,6 +25460,10 @@
    "source": "Gạch chân",
    "is_pattern": false,
    "locations": [
+    {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
+    },
     {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
@@ -26505,6 +26909,16 @@
    ]
   },
   {
+   "source": "Giống bản in",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "giờ",
    "is_pattern": false,
    "locations": [
@@ -26801,7 +27215,21 @@
    "is_pattern": false,
    "locations": [
     {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
+    },
+    {
      "area": "Cấu hình › HotelConfigTab",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Giữ nguyên chỗ đang đứng, sau đó kéo được từng phần",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
     }
    ]
@@ -26827,6 +27255,10 @@
     {
      "area": "Khung giao diện › MainLayout",
      "route": "/frontdesk"
+    },
+    {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
     },
     {
      "area": "Cấu hình › TemplateEditorModal",
@@ -27217,6 +27649,16 @@
    ]
   },
   {
+   "source": "Hàng dữ liệu và hàng tiêu đề cột không xóa được",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › useSourceEditor",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Hàng đánh số cột",
    "is_pattern": false,
    "locations": [
@@ -27419,6 +27861,16 @@
    ]
   },
   {
+   "source": "Hãy bấm chọn ô hoặc đoạn chữ trên trang trước",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › useSourceEditor",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Hãy bấm nút",
    "is_pattern": false,
    "locations": [
@@ -27537,7 +27989,27 @@
    ]
   },
   {
+   "source": "Hết trang {0}",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignerPageRulers",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Hiện bảng thuộc tính",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Hiện dữ liệu theo tham số preview thay cho tên trường",
    "is_pattern": false,
    "locations": [
     {
@@ -27917,6 +28389,16 @@
    ]
   },
   {
+   "source": "Hiện thước (mm). Kéo vạch xanh trên thước để đổi lề trang",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Hiện/ẩn ở Thêm dịch vụ",
    "is_pattern": false,
    "locations": [
@@ -27940,6 +28422,10 @@
    "source": "Hình ảnh",
    "is_pattern": false,
    "locations": [
+    {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
+    },
     {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
@@ -29565,6 +30051,10 @@
    "is_pattern": false,
    "locations": [
     {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
+    },
+    {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
     }
@@ -29712,6 +30202,10 @@
    "source": "In nghiêng",
    "is_pattern": false,
    "locations": [
+    {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
+    },
     {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
@@ -29985,6 +30479,124 @@
    ]
   },
   {
+   "source": "Kéo để đổi chiều cao",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignerBlockHandles",
+     "route": "/config"
+    },
+    {
+     "area": "Cấu hình › DesignerFreeBlock",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Kéo để đổi chiều cao khung",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignerFreeBlock",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Kéo để đổi cỡ ảnh, nhấp đúp để về tự động",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignerBlockHandles",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Kéo để đổi độ rộng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignerFreeBlock",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Kéo để đổi độ rộng cột",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignerSourceBlock",
+     "route": "/config"
+    },
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Kéo để đổi độ rộng, nhấp đúp để về tự động",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignerBlockHandles",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Kéo để đổi kích thước",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignerFreeBlock",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Kéo để đổi lề dưới",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignerPageRulers",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Kéo để đổi lề phải",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignerPageRulers",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Kéo để đổi lề trái",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignerPageRulers",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Kéo để đổi lề trên",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignerPageRulers",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Kéo để đổi ngày đến cho các phòng đang chọn",
    "is_pattern": false,
    "locations": [
@@ -30018,6 +30630,14 @@
    "source": "Kéo để đổi vị trí cột",
    "is_pattern": false,
    "locations": [
+    {
+     "area": "Cấu hình › DesignerSourceBlock",
+     "route": "/config"
+    },
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    },
     {
      "area": "Đặt phòng › CreateRegistrationPage",
      "route": "/reservation"
@@ -30134,6 +30754,16 @@
    "locations": [
     {
      "area": "Cấu hình › ReportMenuConfigModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Kéo từng phần để đặt vị trí, kéo mép để đổi cỡ, nhấp đúp để sửa chữ. Phím mũi tên dịch từng chút, giữ Shift để dịch nhanh.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
     }
    ]
@@ -30777,10 +31407,6 @@
     {
      "area": "Dùng chung › RoomDetailModal",
      "route": "/frontdesk"
-    },
-    {
-     "area": "Thông báo hệ thống › room-service",
-     "route": "/frontdesk"
     }
    ]
   },
@@ -31376,6 +32002,26 @@
   },
   {
    "source": "Khối Đang Chọn:",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Khối đang khóa. Bấm Mở khóa để sửa.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › useSourceEditor",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Khối gốc",
    "is_pattern": false,
    "locations": [
     {
@@ -32859,6 +33505,16 @@
    ]
   },
   {
+   "source": "Không dựng được bản xem trước với tham số đang chọn",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Không đến (NoShow)",
    "is_pattern": false,
    "locations": [
@@ -32955,6 +33611,16 @@
     {
      "area": "Đặt phòng › CheckInPage",
      "route": "/reservation"
+    }
+   ]
+  },
+  {
+   "source": "Không lấy được dữ liệu mẫu với tham số đang chọn",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
     }
    ]
   },
@@ -36729,6 +37395,36 @@
    ]
   },
   {
+   "source": "Khung trống. Bấm nút bên dưới hoặc kéo trường dữ liệu vào đây.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignerFreeBlock",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "khung tự do",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Khung tự do",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Khung viền & Nền",
    "is_pattern": false,
    "locations": [
@@ -40157,6 +40853,16 @@
    ]
   },
   {
+   "source": "Lưu sẽ làm thay đổi báo cáo đang dùng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Lưu tất cả",
    "is_pattern": false,
    "locations": [
@@ -42191,6 +42897,10 @@
    "is_pattern": false,
    "locations": [
     {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
+    },
+    {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
     }
@@ -42230,6 +42940,10 @@
    "source": "Màu nền",
    "is_pattern": false,
    "locations": [
+    {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
+    },
     {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
@@ -42707,6 +43421,16 @@
    ]
   },
   {
+   "source": "Mẫu in & Báo cáo › {0}",
+   "is_pattern": true,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › translator",
+     "route": "/frontdesk"
+    }
+   ]
+  },
+  {
    "source": "Mẫu in khổ giấy tiêu chuẩn A4, chuẩn xác theo mẫu Excel thực tế của hệ thống",
    "is_pattern": false,
    "locations": [
@@ -42762,6 +43486,16 @@
    "locations": [
     {
      "area": "Cấu hình › ReportDefinitionManagerModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Mẫu này còn một bản thiết kế cũ, khác với báo cáo đang hiện. Chỉ dùng khi cần đổi cách gộp nhóm hoặc điều kiện của từng cột.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
     }
    ]
@@ -43379,6 +44113,16 @@
     {
      "area": "Buồng phòng › CreateMenuTab",
      "route": "/housekeeping"
+    }
+   ]
+  },
+  {
+   "source": "Mở bản thiết kế cũ",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
     }
    ]
   },
@@ -47359,6 +48103,16 @@
    ]
   },
   {
+   "source": "Nhấp đúp để chọn ảnh",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignerFreeBlock",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Nhấp đúp để mở đăng ký",
    "is_pattern": false,
    "locations": [
@@ -47399,6 +48153,16 @@
     {
      "area": "Cấu hình hệ thống › BankAccountTab",
      "route": "/system"
+    }
+   ]
+  },
+  {
+   "source": "Nhấp đúp để sửa chữ",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
     }
    ]
   },
@@ -49103,6 +49867,16 @@
    ]
   },
   {
+   "source": "Ô dữ liệu",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Ô để trống = dùng chữ mặc định (chữ mờ). Ô đỏ nhạt = chưa có bản dịch.",
    "is_pattern": false,
    "locations": [
@@ -49133,11 +49907,45 @@
    ]
   },
   {
+   "source": "Ô này",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Ô này ghép nhiều trường, hãy nhấp đúp vào ô để sửa",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › useSourceEditor",
+     "route": "/frontdesk"
+    },
+    {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "ô tổng/nhóm",
    "is_pattern": false,
    "locations": [
     {
      "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Ô trong bảng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignerSourcePanel",
      "route": "/config"
     }
    ]
@@ -49314,6 +50122,10 @@
    "source": "Phải",
    "is_pattern": false,
    "locations": [
+    {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
+    },
     {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
@@ -49615,6 +50427,36 @@
     {
      "area": "Cấu hình hệ thống › EmployeeTab",
      "route": "/system"
+    }
+   ]
+  },
+  {
+   "source": "Phần sẽ hiện thêm:",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Phần sẽ mất:",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Phần trăm",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
     }
    ]
   },
@@ -52879,6 +53721,16 @@
    ]
   },
   {
+   "source": "Rộng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Russia ( Liên bang Nga )",
    "is_pattern": false,
    "locations": [
@@ -55003,6 +55855,16 @@
    ]
   },
   {
+   "source": "Số, tiền",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Sơ đồ bàn: {0}",
    "is_pattern": true,
    "locations": [
@@ -55365,6 +56227,16 @@
    ]
   },
   {
+   "source": "sửa bản dịch hoặc bật Chế độ dịch thì báo cáo đang mở dựng lại ngay, không chạy lại store",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Báo cáo quản lý › ReportsPageWorkspace.test",
+     "route": "/reports"
+    }
+   ]
+  },
+  {
    "source": "Sửa bảng giá",
    "is_pattern": false,
    "locations": [
@@ -55450,6 +56322,20 @@
    "locations": [
     {
      "area": "Cấu hình › RateSetup",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Sửa chữ",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › useSourceEditor",
+     "route": "/frontdesk"
+    },
+    {
+     "area": "Cấu hình › DesignerSourcePanel",
      "route": "/config"
     }
    ]
@@ -56420,6 +57306,10 @@
    "source": "Tải lại",
    "is_pattern": false,
    "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    },
     {
      "area": "Cấu hình › RateSetup",
      "route": "/config"
@@ -59439,6 +60329,16 @@
    ]
   },
   {
+   "source": "Tham số preview đang chọn không có dòng dữ liệu nào",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Tham Số Store",
    "is_pattern": false,
    "locations": [
@@ -61379,6 +62279,26 @@
     {
      "area": "Cấu hình › RateSetup",
      "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Thêm hàng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Thêm hàng ở cuối bảng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › useSourceEditor",
+     "route": "/frontdesk"
     }
    ]
   },
@@ -63843,6 +64763,10 @@
     {
      "area": "Đặt phòng › RoomMapPage",
      "route": "/reservation"
+    },
+    {
+     "area": "Đặt phòng › RoomPlanPage",
+     "route": "/reservation"
     }
    ]
   },
@@ -64039,6 +64963,16 @@
     {
      "area": "Buồng phòng › InventoryTab",
      "route": "/housekeeping"
+    }
+   ]
+  },
+  {
+   "source": "Thước",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
     }
    ]
   },
@@ -64688,6 +65622,16 @@
    "locations": [
     {
      "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Tiêu đề cột",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › DesignerSourcePanel",
      "route": "/config"
     }
    ]
@@ -67371,6 +68315,10 @@
    "is_pattern": false,
    "locations": [
     {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
+    },
+    {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
     }
@@ -67889,6 +68837,10 @@
    "is_pattern": false,
    "locations": [
     {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
+    },
+    {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
     }
@@ -68007,6 +68959,16 @@
     {
      "area": "Lễ tân › BreakfastPage",
      "route": "/frontdesk"
+    }
+   ]
+  },
+  {
+   "source": "Trình thiết kế không dựng lại đúng hoàn toàn báo cáo này. Bấm Hủy bỏ để giữ nguyên báo cáo.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
     }
    ]
   },
@@ -69053,6 +70015,16 @@
    ]
   },
   {
+   "source": "VẪN LƯU",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "VẬN TẢI KHO BÃI",
    "is_pattern": false,
    "locations": [
@@ -69552,6 +70524,36 @@
    "locations": [
     {
      "area": "Cấu hình › TemplateTab",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Vị trí này đang đè lên phần khác",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Vị trí và kích thước (mm)",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Vị trí, cỡ chữ hoặc màu của một số phần bạn không sửa cũng sẽ khác báo cáo đang dùng. Hãy mở tab Xem trước in để kiểm tra.",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
     }
    ]
@@ -72301,6 +73303,20 @@
    ]
   },
   {
+   "source": "Vừa khổ giấy (tổng 100%)",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › useSourceEditor",
+     "route": "/frontdesk"
+    },
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Vừa trang",
    "is_pattern": false,
    "locations": [
@@ -73557,16 +74573,6 @@
    ]
   },
   {
-   "source": "Xem trước thực tế (A4/A5 preview)",
-   "is_pattern": false,
-   "locations": [
-    {
-     "area": "Cấu hình › TemplateEditorModal",
-     "route": "/config"
-    }
-   ]
-  },
-  {
    "source": "Xem từng trang",
    "is_pattern": false,
    "locations": [
@@ -74041,6 +75047,26 @@
    ]
   },
   {
+   "source": "Xóa cả bảng",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Xóa cả khối",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Xóa ca làm việc",
    "is_pattern": false,
    "locations": [
@@ -74155,6 +75181,20 @@
    ]
   },
   {
+   "source": "Xóa chữ trong ô",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › useSourceEditor",
+     "route": "/frontdesk"
+    },
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
    "source": "Xóa công ty",
    "is_pattern": false,
    "locations": [
@@ -74188,6 +75228,14 @@
    "source": "Xóa cột",
    "is_pattern": false,
    "locations": [
+    {
+     "area": "Thông báo hệ thống › useSourceEditor",
+     "route": "/frontdesk"
+    },
+    {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
+    },
     {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
@@ -74740,6 +75788,14 @@
    "source": "Xóa hàng",
    "is_pattern": false,
    "locations": [
+    {
+     "area": "Thông báo hệ thống › useSourceEditor",
+     "route": "/frontdesk"
+    },
+    {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
+    },
     {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"
@@ -75542,6 +76598,24 @@
    "source": "Xóa ô",
    "is_pattern": false,
    "locations": [
+    {
+     "area": "Cấu hình › TemplateEditorModal",
+     "route": "/config"
+    }
+   ]
+  },
+  {
+   "source": "Xóa phần này",
+   "is_pattern": false,
+   "locations": [
+    {
+     "area": "Thông báo hệ thống › useSourceEditor",
+     "route": "/frontdesk"
+    },
+    {
+     "area": "Cấu hình › DesignerSourcePanel",
+     "route": "/config"
+    },
     {
      "area": "Cấu hình › TemplateEditorModal",
      "route": "/config"

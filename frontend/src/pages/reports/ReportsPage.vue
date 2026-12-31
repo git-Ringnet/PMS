@@ -13,6 +13,8 @@ import { useAuthStore } from '@/stores/auth-store'
 import { useReportStore } from '@/stores/report-store'
 import http from '@/services/http'
 import { useUiStore } from '@/stores/ui-store'
+import { dictionaryRevision, dictionaryVersion } from '@/utils/i18n-dictionary'
+import { isEditMode } from '@/utils/translator'
 import { ChevronDown, ChevronLeft, ChevronRight, Download, FileText, Image as ImageIcon, LoaderCircle, Play, Table2 } from '@lucide/vue'
 import SingleDatePicker from '@/components/SingleDatePicker.vue'
 import ReportDateRangePicker from '@/components/ReportDateRangePicker.vue'
@@ -112,6 +114,7 @@ const saveWorkspace = (key = workspaceOwnerKey) => {
       templateSelections: cloneWorkspaceValue(tab.templateSelections),
       dataset: cloneWorkspaceValue(tab.dataset),
       renderedHtml: tab.renderedHtml,
+      renderedLang: tab.renderedLang,
       executionReportCode: tab.executionReportCode,
       viewerState: cloneWorkspaceValue(tab.viewerState),
       viewStyle: tab.viewStyle || 'interactive',
@@ -699,6 +702,8 @@ const createReportTab = (report, snapshot = null) => {
       },
   dataset: freshUsable ? snapshot.dataset || null : null,
   renderedHtml: freshUsable ? snapshot.renderedHtml || '' : '',
+  // Bản lưu cũ chưa ghi ngôn ngữ thì coi là tiếng Việt.
+  renderedLang: snapshot?.renderedLang || 'vi',
   savedSystemDate: freshUsable ? snapshot?.savedSystemDate || systemDate.value || '' : (systemDate.value || ''),
   executionReportCode: freshUsable ? snapshot?.executionReportCode || null : null,
   viewerState: freshUsable && snapshot?.viewerState
@@ -994,6 +999,15 @@ const syncTemplateSummary = (tab, summary, report = tab?.report) => {
   if (template) Object.assign(template, summary)
 }
 
+// Nhãn trên báo cáo do backend dịch lúc render (theo header X-Language), nên HTML đã lưu gắn với
+// ngôn ngữ + phiên bản bản dịch; Chế độ dịch thì HTML có thêm dấu để bấm sửa từng nhãn.
+const currentReportLang = () => [
+  localStorage.getItem('pms_lang') || 'vi',
+  dictionaryVersion(),
+  isEditMode.value ? 'edit' : '',
+].filter(Boolean).join('|')
+const reportRenderHeaders = () => (isEditMode.value ? { 'X-Translation-Edit': '1' } : {})
+
 const executeTab = async (tab) => {
   applyUiParameterMappings(tab)
   const report = effectiveReportForTab(tab)
@@ -1012,13 +1026,15 @@ const executeTab = async (tab) => {
   tab.templateSelections[report.code] = templateId
   tab.selectedTemplateId = templateId
   tab.executing = true
+  const lang = currentReportLang()
   try {
     const response = await http.post(`/report-definitions/${report.id}/execute`, {
       parameters: reportParametersPayload(tab, report), template_id: templateId
-    }, { timeout: 120000 })
+    }, { timeout: 120000, headers: reportRenderHeaders() })
     syncTemplateSummary(tab, response.data.template, report)
     tab.dataset = response.data.data
     tab.renderedHtml = response.data.html
+    tab.renderedLang = lang
     tab.executionReportCode = report.code
     tab.renderVersion = (Number(tab.renderVersion) || 0) + 1
     uiStore.showToast(`Đã tải ${tab.dataset.summary?.row_count || 0} dòng dữ liệu từ Store`, 'success')
@@ -1038,13 +1054,15 @@ const changeTemplateForTab = async (tab) => {
   const templateId = effectiveTemplateIdForTab(tab)
   if (!tab || !tab.dataset || tab.executing || !report || !templateId) return
   tab.rendering = true
+  const lang = currentReportLang()
   try {
     const response = await http.post(`/report-definitions/${report.id}/render`, {
       template_id: templateId,
       data: tab.dataset
-    })
+    }, { headers: reportRenderHeaders() })
     syncTemplateSummary(tab, response.data.template, report)
     tab.renderedHtml = response.data.html
+    tab.renderedLang = lang
     tab.renderVersion = (Number(tab.renderVersion) || 0) + 1
   } catch (error) {
     uiStore.showToast(error.response?.data?.message || 'Không thể đổi mẫu đầu ra', 'error')
@@ -1342,6 +1360,11 @@ const handleTemplateSaved = async (event) => {
     uiStore.showToast(error.response?.data?.message || 'Không thể cập nhật mẫu báo cáo vừa lưu', 'warning')
   }
 }
+
+// Đổi ngôn ngữ, sửa bản dịch hoặc bật/tắt Chế độ dịch: dựng lại HTML từ dữ liệu đã có, không chạy lại Store.
+watch(() => [activeTab.value, isEditMode.value, dictionaryRevision.value], ([tab]) => {
+  if (tab?.dataset && tab.renderedHtml && tab.renderedLang !== currentReportLang()) changeTemplateForTab(tab)
+})
 
 // Watch active tab template change (guard tab switches so switching tabs does not spuriously re-render)
 watch(
