@@ -14,29 +14,74 @@ export const placedReportIds = (tree) => new Set((tree || []).flatMap(item => it
 const reportNode = report => ({ type: 'report', report_id: report.id, code: report.code, name: report.name, is_active: report.is_active })
 const hasReport = (items, reportId, except = null) => (items || []).some(item => item !== except && item.type === 'report' && item.report_id === reportId)
 
-// Một báo cáo được nằm ở nhiều danh mục, nhưng không trùng trong cùng một danh mục.
+// Xóa mọi bản sao của một báo cáo trong toàn bộ cây (giữ nguyên cấu trúc danh mục).
+export const removeReportById = (tree, reportId) => (tree || []).reduce((acc, item) => {
+  if (item.type === 'group') {
+    acc.push({ ...item, children: removeReportById(item.children || [], reportId) })
+  } else if (item.report_id !== reportId) {
+    acc.push(item)
+  }
+  return acc
+}, [])
+
+const removeReportByIdExcept = (items, reportId, keepNode) => (items || []).reduce((acc, item) => {
+  if (item.type === 'group') {
+    acc.push({ ...item, children: removeReportByIdExcept(item.children || [], reportId, keepNode) })
+  } else if (item.report_id !== reportId || item === keepNode) {
+    acc.push(item)
+  }
+  return acc
+}, [])
+
+// R481: một báo cáo chỉ được nằm ở một danh mục trong cùng một phân hệ.
 export const groupReportIds = (tree, groupPath = []) => new Set((atPath(tree, groupPath) || [])
   .filter(item => item.type === 'report')
   .map(item => item.report_id))
 
+// Chèn báo cáo vào danh mục đích và tự gỡ bản cũ ở danh mục khác (chèn trước khi gỡ để giữ nguyên định danh đích).
 export const insertReport = (tree, report, targetPath = []) => {
   const next = cloneTree(tree)
   const destination = atPath(next, targetPath)
   if (!destination || hasReport(destination, report.id)) return next
-  destination.push(reportNode(report))
-  return next
+  const node = reportNode(report)
+  destination.push(node)
+  return removeReportByIdExcept(next, report.id, node)
 }
 
-// Thêm nhiều báo cáo vào danh mục, danh mục cũ của báo cáo vẫn giữ nguyên.
-export const addReports = (tree, reports, targetPath = []) => (reports || [])
-  .reduce((next, report) => insertReport(next, report, targetPath), cloneTree(tree))
+// Thêm nhiều báo cáo vào danh mục đích, tự chuyển khỏi danh mục cũ nếu báo cáo đã được xếp trước đó.
+export const addReports = (tree, reports, targetPath = []) => {
+  const next = cloneTree(tree)
+  const destination = atPath(next, targetPath)
+  if (!destination) return next
+  const keptNodes = []
+  const idsToRemove = new Set()
+  for (const report of reports || []) {
+    if (!report?.id || hasReport(destination, report.id)) continue
+    const node = reportNode(report)
+    destination.push(node)
+    keptNodes.push(node)
+    idsToRemove.add(report.id)
+  }
+  if (!keptNodes.length) return next
+  const keptSet = new Set(keptNodes)
+  const strip = (items) => (items || []).reduce((acc, item) => {
+    if (item.type === 'group') {
+      acc.push({ ...item, children: strip(item.children || []) })
+    } else if (!idsToRemove.has(item.report_id) || keptSet.has(item)) {
+      acc.push(item)
+    }
+    return acc
+  }, [])
+  return strip(next)
+}
 
 export const insertReportBefore = (tree, report, targetPath) => {
   const next = cloneTree(tree)
   const siblings = atPath(next, parentPath(targetPath))
   if (!siblings?.[targetPath.at(-1)] || hasReport(siblings, report.id)) return next
-  siblings.splice(targetPath.at(-1), 0, reportNode(report))
-  return next
+  const node = reportNode(report)
+  siblings.splice(targetPath.at(-1), 0, node)
+  return removeReportByIdExcept(next, report.id, node)
 }
 
 const isInside = (path, ancestor) => ancestor.length <= path.length && ancestor.every((index, i) => path[i] === index)
@@ -118,9 +163,9 @@ export const toPayload = (tree) => (tree || []).map(item => item.type === 'group
   : { type: 'report', report_id: item.report_id })
 
 export const validateTree = (tree) => {
+  const seenReports = new Set()
   const validate = (items) => {
     const names = new Set()
-    const reports = new Set()
     for (const item of items || []) {
       if (item.type === 'group') {
         const name = String(item.name || '').trim()
@@ -130,10 +175,10 @@ export const validateTree = (tree) => {
         names.add(key)
         const error = validate(item.children || [])
         if (error) return error
-      } else if (!item.report_id || reports.has(item.report_id)) {
-        return item.report_id ? 'Một báo cáo chỉ được xếp một lần trong cùng một danh mục.' : 'Mục báo cáo không hợp lệ.'
+      } else if (!item.report_id || seenReports.has(item.report_id)) {
+        return item.report_id ? 'Một báo cáo chỉ được xếp một lần trong cùng một phân hệ.' : 'Mục báo cáo không hợp lệ.'
       } else {
-        reports.add(item.report_id)
+        seenReports.add(item.report_id)
       }
     }
     return ''

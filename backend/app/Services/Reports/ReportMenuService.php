@@ -97,10 +97,10 @@ class ReportMenuService
     public function save(string $location, array $tree): void
     {
         $reportIds = [];
-        // Một báo cáo được nằm ở nhiều danh mục, chỉ không trùng trong cùng một danh mục
-        $validateItems = function (array $items) use (&$validateItems, &$reportIds): void {
+        // R481: một báo cáo chỉ được xếp một lần trong cùng một phân hệ (vẫn được xếp ở nhiều phân hệ khác nhau)
+        $seenReportIds = [];
+        $validateItems = function (array $items) use (&$validateItems, &$reportIds, &$seenReportIds): void {
             $groupNames = [];
-            $siblingReportIds = [];
             foreach ($items as $item) {
                 if (($item['type'] ?? null) === 'group') {
                     $name = trim((string) ($item['name'] ?? ''));
@@ -123,10 +123,10 @@ class ReportMenuService
                     throw ValidationException::withMessages(['tree' => 'Mục báo cáo không hợp lệ.']);
                 }
                 $reportId = (int) $item['report_id'];
-                if (in_array($reportId, $siblingReportIds, true)) {
-                    throw ValidationException::withMessages(['tree' => 'Một báo cáo chỉ được xếp một lần trong cùng một danh mục.']);
+                if (in_array($reportId, $seenReportIds, true)) {
+                    throw ValidationException::withMessages(['tree' => 'Một báo cáo chỉ được xếp một lần trong cùng một phân hệ.']);
                 }
-                $siblingReportIds[] = $reportId;
+                $seenReportIds[] = $reportId;
                 $reportIds[] = $reportId;
             }
         };

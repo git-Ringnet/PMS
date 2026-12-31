@@ -159,7 +159,23 @@ HTML;
         ];
 
         return [
-            $this->tableBlock('guest_details', $guestColumns, $guestFooter),
+            $this->tableBlock('guest_details', $guestColumns, $guestFooter) + [
+                'groups' => [[
+                    'id' => 'nat_stat_guest_night_group',
+                    'field' => 'ReportDate',
+                    'label' => 'Đêm lưu trú',
+                    'className' => 'nat-night-group-header',
+                    'enabledBy' => 'group_guest_by_night',
+                    'sort' => 'ASC',
+                    'headerCells' => [[
+                        'id' => 'nat_stat_guest_night_group_cell',
+                        'type' => 'text',
+                        'content' => 'Đêm lưu trú: {{row.StayDateGroup}}',
+                        'colspan' => 13,
+                        'className' => 'left',
+                    ]],
+                ]],
+            ],
             $this->tableBlock('nationality_summary', $countryColumns, $this->summaryFooter('nationality_summary', $countryColumns)),
             $this->tableBlock('vietnam_summary', $provinceColumns, $this->summaryFooter('vietnam_summary', $provinceColumns))
                 + ['visibleWhen' => 'show_vietnam_summary'],
@@ -179,8 +195,9 @@ HTML;
 
     private function tableBlock(string $source, array $columns, array $footer): array
     {
+        $prefix = $source === 'guest_details' ? 'row.' : 'item.';
         $columns = array_map(static fn (array $column) => [
-            'header' => $column[0], 'value' => 'item.'.$column[1], 'width' => $column[2].'%',
+            'header' => $column[0], 'value' => $prefix.$column[1], 'width' => $column[2].'%',
             'align' => isset($column[3]) ? 'right' : 'left', 'format' => $column[3] ?? '',
             'headerStyle' => ['textAlign' => 'center'],
         ], $columns);
@@ -205,11 +222,22 @@ HTML;
             foreach ($columns as $column) {
                 $html .= '<col style="width:'.$column['width'].'">';
             }
-            $html .= '</colgroup><thead><tr>';
-            foreach ($columns as $column) {
-                $html .= '<th>'.$column['header'].'</th>';
+            if ($table['dataSource'] === 'guest_details') {
+                $html .= '</colgroup><thead><tr>';
+                foreach ($columns as $column) {
+                    $html .= '<th>'.$column['header'].'</th>';
+                }
+                $html .= '</tr></thead><tbody class="pms-grouped-rows" data-source="guest_details" data-group-configured="1" data-group-by="ReportDate">'
+                    .'<tr class="pms-group-header nat-night-group-header" data-group-level="0" data-group-field="ReportDate" data-group-sort="ASC" data-group-enabled-by="group_guest_by_night">'
+                    .'<td colspan="'.count($columns).'" class="left">Đêm lưu trú: {{row.StayDateGroup}}</td></tr>'
+                    .'<tr class="pms-detail-row">';
+            } else {
+                $html .= '</colgroup><thead><tr>';
+                foreach ($columns as $column) {
+                    $html .= '<th>'.$column['header'].'</th>';
+                }
+                $html .= '</tr></thead><tbody><tr class="pms-detail-row" data-source="'.$table['dataSource'].'">';
             }
-            $html .= '</tr></thead><tbody><tr class="pms-detail-row" data-source="'.$table['dataSource'].'">';
             foreach ($columns as $column) {
                 $modifier = $column['format'] === '' ? '' : '|'.$column['format'];
                 $type = $modifier === '' ? 'text' : 'number';
@@ -250,6 +278,7 @@ h1 { margin: 0; text-align: center; font-size: 16px; font-weight: 700; }
 .nationality-table td.left { text-align: left; }
 .nationality-table td.right { text-align: right; font-weight: 600; }
 .nationality-table td.num { text-align: right; white-space: nowrap; }
+.nationality-table tr.nat-night-group-header td { background: #e2e8f0; font-weight: 700; text-align: left; padding: 5px 6px; }
 .nationality-table tfoot td { background: #f8fafc; font-weight: 600; }
 .grand-total { margin-top: 8px; text-align: right; }
 @media print { thead { display: table-header-group; } tr { break-inside: avoid; } }
