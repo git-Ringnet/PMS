@@ -392,6 +392,7 @@ class DatabaseBackupController extends Controller
                         $vRow = (array)$createView[0];
                         $createViewStmt = $vRow['Create View'] ?? $vRow['CREATE VIEW'] ?? null;
                         if ($createViewStmt) {
+                            $createViewStmt = preg_replace('/\bDEFINER\s*=\s*\S+\s+/i', '', $createViewStmt, 1) ?? $createViewStmt;
                             fwrite($out, "-- View `{$viewName}`\n");
                             fwrite($out, "DROP VIEW IF EXISTS `{$viewName}`;\n");
                             fwrite($out, $createViewStmt . ";\n\n");
@@ -419,6 +420,7 @@ class DatabaseBackupController extends Controller
                             $procArr = (array)$createProc[0];
                             $stmt = $procArr['Create Procedure'] ?? $procArr['CREATE PROCEDURE'] ?? null;
                             if ($stmt) {
+                                $stmt = preg_replace('/^CREATE\s+DEFINER\s*=\s*\S+\s+PROCEDURE\b/i', 'CREATE PROCEDURE', $stmt) ?? $stmt;
                                 fwrite($out, "DROP PROCEDURE IF EXISTS `{$procName}`;;\n");
                                 fwrite($out, $stmt . ";;\n\n");
                             }
@@ -447,6 +449,7 @@ class DatabaseBackupController extends Controller
                             $funcArr = (array)$createFunc[0];
                             $stmt = $funcArr['Create Function'] ?? $funcArr['CREATE FUNCTION'] ?? null;
                             if ($stmt) {
+                                $stmt = preg_replace('/^CREATE\s+DEFINER\s*=\s*\S+\s+FUNCTION\b/i', 'CREATE FUNCTION', $stmt) ?? $stmt;
                                 fwrite($out, "DROP FUNCTION IF EXISTS `{$funcName}`;;\n");
                                 fwrite($out, $stmt . ";;\n\n");
                             }
