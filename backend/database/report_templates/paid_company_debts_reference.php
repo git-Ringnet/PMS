@@ -454,7 +454,7 @@ CSS;
 
         $html .= "    <tr>\n";
         foreach ($columns as $col) {
-            $html .= '      <th style="text-align: '.($col['align'] ?? 'center').';">'.($col['header'] ?? '').'</th>'."\n";
+            $html .= '      <th style="text-align: center;">'.($col['header'] ?? '').'</th>'."\n";
         }
         $html .= "    </tr>\n  </thead>\n";
 

@@ -729,6 +729,9 @@ class ReportDefinitionController extends Controller
                 'margin_left' => $template->margin_left,
                 'margin_right' => $template->margin_right,
                 'translation_scope' => \App\Services\TranslationService::templateScope($template->name),
+                'data_labels' => true,
+                // Chế độ dịch: đánh dấu nhãn để bấm sửa ngay trên báo cáo
+                'mark_labels' => request()->header('X-Translation-Edit') === '1',
             ]
         );
     }

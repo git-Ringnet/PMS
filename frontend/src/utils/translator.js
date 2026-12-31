@@ -359,6 +359,22 @@ export function openEditor(source, el) {
   editorState.open = true
 }
 
+/**
+ * Sửa bản dịch của một nhãn trên báo cáo (nằm trong iframe nên không đi qua openEditor).
+ * Mặc định chỉ lưu cho mẫu báo cáo đang xem; phạm vi trùng TranslationService::templateScope().
+ */
+export function openReportLabelEditor(source, templateName, anchor) {
+  const name = normalizeText(templateName)
+  editorState.source = source
+  editorState.area = `Mẫu in & Báo cáo › ${name}`
+  editorState.route = '/reports'
+  editorState.globalOnly = !name
+  editorState.scope = name ? `template:${name}`.slice(0, 191) : ''
+  editorState.scopeLabel = editorState.area
+  editorState.anchor = anchor
+  editorState.open = true
+}
+
 /** Sau khi lưu bản dịch: tải lại từ điển và dịch lại màn hình ngay. */
 export async function reloadTranslations() {
   await refreshDictionary({ force: true })

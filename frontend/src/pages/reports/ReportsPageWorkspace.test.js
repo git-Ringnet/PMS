@@ -37,10 +37,10 @@ const workspace = (id = 50, code = 'REVENUE_ARMY', rows = [{ Amount: 123 }]) => 
   }],
 })
 
-const harness = ({ cached = { [armyKey]: workspace() }, query = { report: 'REVENUE_ARMY' }, path = '/reports', hydration, canOpen = () => true, settings = {}, onGet, onPost } = {}) => {
+const harness = ({ cached = { [armyKey]: workspace() }, query = { report: 'REVENUE_ARMY' }, path = '/reports', hydration, canOpen = () => true, settings = {}, lang, dictionary = { version: '' }, onGet, onPost } = {}) => {
   const mounted = [], unmounted = [], activated = [], deactivated = [], requests = [], postCalls = [], getCalls = [], writes = [], toasts = [], replacements = [], pushes = [], openedUrls = [], settingUpdates = []
   const persisted = clone(cached)
-  const localStore = new Map()
+  const localStore = new Map(lang ? [['pms_lang', lang]] : [])
   const listeners = new Map(), timers = new Map()
   let clock = 0, timerId = 0
   const window = {
@@ -64,7 +64,9 @@ const harness = ({ cached = { [armyKey]: workspace() }, query = { report: 'REVEN
     if (value.startsWith('/reports')) return '/reports'
     return '/reservation'
   }
+  const isEditMode = ref(false), dictionaryRevision = ref(0)
   const environment = {
+    isEditMode, dictionaryRevision, dictionaryVersion: () => dictionary.version,
     computed, reactive, ref, watch, window,
     localStorage: {
       getItem: k => localStore.has(k) ? localStore.get(k) : null,
@@ -100,8 +102,8 @@ const harness = ({ cached = { [armyKey]: workspace() }, query = { report: 'REVEN
         requests.push({ ...pending, branch: auth.activeBranch.id, user: auth.user.id })
         return pending.promise
       },
-      post(url, payload) {
-        postCalls.push({ url, payload: clone(payload) })
+      post(url, payload, config) {
+        postCalls.push({ url, payload: clone(payload), headers: config?.headers })
         if (onPost) return onPost(url, payload)
         assert.fail('workspace restoration must not call execute/render/export')
       },
@@ -133,7 +135,7 @@ const harness = ({ cached = { [armyKey]: workspace() }, query = { report: 'REVEN
     requests[index].resolve({ data: { data: reports } }); await settle()
   }
   const unmount = () => { unmounted.forEach(fn => fn()); scope.stop() }
-  return { page, auth, route, persisted, requests, postCalls, getCalls, writes, toasts, replacements, pushes, openedUrls, settingUpdates, window, listeners, settle, mount, advance, answer, unmount }
+  return { isEditMode, dictionaryRevision, page, auth, route, persisted, requests, postCalls, getCalls, writes, toasts, replacements, pushes, openedUrls, settingUpdates, window, listeners, settle, mount, advance, answer, unmount }
 }
 
 test('pagehide before hydration or during initial catalogue load preserves cached workspace', async t => {
@@ -553,4 +555,52 @@ test('ENGINE-10: handleTemplateSaved refreshes and re-renders linked report tabs
     h.page.reports.value.find(r => r.id === 81).templates[0].page_orientation,
     'landscape',
   )
+})
+
+test('đổi ngôn ngữ: tab khôi phục dựng lại HTML theo ngôn ngữ đang chọn, không chạy lại store', async t => {
+  const cached = workspace()
+  cached.openTabs[0].renderedLang = 'vi'
+  const h = harness({ cached: { [armyKey]: cached }, lang: 'en', onPost: async () => ({ data: { html: '<p>english</p>', template: { id: 4 } } }) }); t.after(h.unmount)
+  const mounting = h.mount(); await h.settle(); await h.answer(0); await mounting; await h.settle()
+  assert.deepEqual(h.postCalls.map(call => call.url), ['/report-definitions/50/render'])
+  assert.deepEqual(h.postCalls[0].payload.data.rows, [{ Amount: 123 }])
+  assert.equal(h.page.openTabs.value[0].renderedHtml, '<p>english</p>')
+  await h.advance(150)
+  assert.equal(h.persisted[armyKey].openTabs[0].renderedLang, 'en')
+
+  // Tải lại lần nữa cùng ngôn ngữ thì dùng HTML đã lưu (harness báo lỗi nếu có gọi API).
+  const again = harness({ cached: clone(h.persisted), lang: 'en' }); t.after(again.unmount)
+  const remounting = again.mount(); await again.settle(); await again.answer(0); await remounting
+  assert.equal(again.page.openTabs.value[0].renderedHtml, '<p>english</p>')
+})
+
+test('đổi ngôn ngữ: workspace cũ chưa ghi ngôn ngữ coi là tiếng Việt; tab nền chỉ dựng lại khi được mở', async t => {
+  const cached = workspace()
+  cached.openTabs.push(workspace(60, 'NAVY_REPORT', [{ Amount: 456 }]).openTabs[0])
+  const h = harness({ cached: { [armyKey]: cached }, lang: 'en', onPost: async url => ({ data: { html: `<p>${url}</p>`, template: { id: 4 } } }) }); t.after(h.unmount)
+  const mounting = h.mount(); await h.settle(); await h.answer(0, [report(), report(60, 'NAVY_REPORT')]); await mounting; await h.settle()
+  assert.deepEqual(h.postCalls.map(call => call.url), ['/report-definitions/50/render'])
+  h.page.selectTab(60); await h.settle()
+  assert.deepEqual(h.postCalls.map(call => call.url), ['/report-definitions/50/render', '/report-definitions/60/render'])
+})
+
+test('sửa bản dịch hoặc bật Chế độ dịch thì báo cáo đang mở dựng lại ngay, không chạy lại store', async t => {
+  const cached = workspace()
+  cached.openTabs[0].renderedLang = 'en|v1'
+  const dictionary = { version: 'v1' }
+  const h = harness({ cached: { [armyKey]: cached }, lang: 'en', dictionary, onPost: async () => ({ data: { html: '<p>new</p>', template: { id: 4 } } }) }); t.after(h.unmount)
+  const mounting = h.mount(); await h.settle(); await h.answer(0); await mounting; await h.settle()
+  assert.equal(h.postCalls.length, 0)
+
+  h.isEditMode.value = true; await h.settle()
+  assert.equal(h.postCalls.length, 1)
+  assert.deepEqual(h.postCalls[0].headers, { 'X-Translation-Edit': '1' })
+
+  dictionary.version = 'v2'; h.dictionaryRevision.value++; await h.settle()
+  assert.equal(h.postCalls.length, 2)
+
+  h.isEditMode.value = false; await h.settle()
+  assert.deepEqual(h.postCalls[2].headers, {})
+  assert.ok(h.postCalls.every(call => call.url === '/report-definitions/50/render'))
+  assert.equal(h.page.openTabs.value[0].renderedLang, 'en|v2')
 })

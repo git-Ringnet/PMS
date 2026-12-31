@@ -9,6 +9,17 @@
 - **Ngày ghi**: `YYYY-MM-DD`
 - **Module / Nghiệp vụ**: Tên module (Housekeeping, Booking, Thu ngân, Cài đặt,...)
 
+## [2026-12-30] - Dịch ngôn ngữ báo cáo: đổi ngôn ngữ báo cáo đang mở, dịch nhãn trong dữ liệu, sửa từ ngay trên báo cáo
+
+- **Phạm vi**:
+  - `ReportsPage.vue`: tab ghi nhớ HTML thuộc ngôn ngữ / phiên bản bản dịch nào; lệch thì gọi `/render` từ dữ liệu đã có, không chạy lại Store.
+  - `TemplateRendererService`, `TranslationService`: tùy chọn `data_labels` (chỉ báo cáo, không áp dụng hóa đơn / phiếu in) dịch nhãn hệ thống khai báo trong `backend/database/data/i18n/report-data-labels.json`. Thêm chữ mới vào Store thì khai báo thêm ở file này.
+  - Chế độ dịch bấm được vào nhãn trên báo cáo (header `X-Translation-Edit`), lưu riêng mẫu hoặc toàn hệ thống.
+  - Bổ sung bản dịch `en.json`; deploy phải build frontend và chạy `php artisan i18n:sync`.
+  - Địa chỉ khách sạn tự chuyển sang tiếng Anh khi chưa có bản dịch nhập tay; chữ viết tắt không dấu trên mẫu (HTTT, NL, TM...) khai báo ở `short_labels`, chỉ áp dụng trong báo cáo.
+- **Kiểm chứng**: test mới đạt (6 backend, 3 frontend); thử trên Chrome với DEPOSITS_SALE: đổi ngôn ngữ, sửa từ, lưu, tải lại trang đều đúng; 75 mẫu render English không còn chữ Việt có dấu (dữ liệu rỗng); 20 test báo cáo cũ lỗi giống hệt trên HEAD.
+- **Còn lại**: file Excel Doanh thu theo người bán và một phần file Word còn tiêu đề tiếng Việt viết cứng trong `ReportExportService`.
+
 ## [2026-12-30] - Đồng bộ `IncludeDayUseInRoomRevenue` & `AverageRoomRateIncludedOthersRoomRevenue` (hướng lâu dài, 6 subagent đối chiếu song song)
 
 - **Phạm vi**:

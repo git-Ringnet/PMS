@@ -154,7 +154,7 @@ return new class
             'footer' => [[
                 'id' => 'company_occupancy_note',
                 'type' => 'text',
-                'content' => '<div class="report-note"><p><strong>Note (Ghi chú):</strong></p><p>3. %OCC: 4/ Room Available</p><p>4. Room Night: Room Sale + FOC + HU</p><p>6. Average Room Rate (Doanh thu TB): 8/4</p><p>7. Average Room Rate w/o HU,FOC (Doanh thu TB không b/g FOC,HU): 8 / Room Sales</p><p>8. Room Revenue (DT phòng): RM,ER</p><p>9. FB Revenue (DT FB): Doanh thu từ bộ phận nhà hàng</p><p>10. Other Revenue (DT khác): Các doanh thu khác không bao gồm mục 8,9</p><p>11. Revenue (Doanh thu): Mục 8+9+10</p></div>',
+                'content' => '<div class="report-note"><p><strong>Note (Ghi chú):</strong></p><p>3. %OCC: 4/ Room Available</p><p>4. Room Night: Room Sale + FOC + HU</p><p>6. Average Room Rate (Doanh thu TB): 8 / (4 - HU)</p><p>7. Average Room Rate w/o HU,FOC (Doanh thu TB không b/g FOC,HU): 8 / Room Sales</p><p>8. Room Revenue (DT phòng): RM,ER</p><p>9. FB Revenue (DT FB): Doanh thu từ bộ phận nhà hàng</p><p>10. Other Revenue (DT khác): Các doanh thu khác không bao gồm mục 8,9</p><p>11. Revenue (Doanh thu): Mục 8+9+10</p></div>',
             ]],
         ];
     }

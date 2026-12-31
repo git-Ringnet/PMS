@@ -189,14 +189,15 @@ class TranslationService
     /**
      * Dịch các nhãn cố định trong HTML mẫu in TRƯỚC khi thay dữ liệu {{...}},
      * nên dữ liệu thật (tên khách, số tiền...) không bao giờ bị dịch.
+     * $mark(chữ gốc, chữ hiển thị): bọc lại từng nhãn (báo cáo dùng để biết nhãn nào đã dịch / cho bấm sửa).
      */
-    public function translateTemplateHtml(string $html, ?string $lang, ?string $scope = null): string
+    public function translateTemplateHtml(string $html, ?string $lang, ?string $scope = null, ?callable $mark = null): string
     {
         if (! $this->enabled() || ! $lang || $html === '') {
             return $html;
         }
         $dict = $this->compiled($lang, $scope);
-        if ($dict['entries'] === [] && $dict['patterns'] === []) {
+        if ($mark === null && $dict['entries'] === [] && $dict['patterns'] === []) {
             return $html;
         }
 
@@ -206,8 +207,8 @@ class TranslationService
             if ($index % 2 === 1) {
                 continue;
             }
-            $parts[$index] = preg_replace_callback('/>([^<>]+)</u', function (array $match) use ($lang, $scope): string {
-                return '>' . $this->translateTextChunk($match[1], $lang, $scope) . '<';
+            $parts[$index] = preg_replace_callback('/>([^<>]+)</u', function (array $match) use ($lang, $scope, $mark): string {
+                return '>' . $this->translateTextChunk($match[1], $lang, $scope, $mark) . '<';
             }, $part) ?? $part;
         }
 
@@ -215,7 +216,7 @@ class TranslationService
     }
 
     /** Dịch phần chữ nằm giữa các placeholder {{...}} của một đoạn text trong mẫu in. */
-    private function translateTextChunk(string $chunk, string $lang, ?string $scope = null): string
+    private function translateTextChunk(string $chunk, string $lang, ?string $scope = null, ?callable $mark = null): string
     {
         $segments = preg_split('/(\{\{[^}]*\}\})/', $chunk, -1, PREG_SPLIT_DELIM_CAPTURE);
         foreach ($segments as $i => $segment) {
@@ -227,9 +228,81 @@ class TranslationService
             if ($translated !== null) {
                 $segments[$i] = htmlspecialchars($translated, ENT_NOQUOTES, 'UTF-8');
             }
+            if ($mark !== null && preg_match('/\p{L}/u', $decoded)) {
+                $segments[$i] = $mark(self::normalize($decoded), $segments[$i]);
+            }
         }
 
         return implode('', $segments);
+    }
+
+    /**
+     * Dịch một giá trị trong dữ liệu báo cáo, chỉ khi là nhãn hệ thống có trong $labels (report-data-labels.json).
+     * Chữ khác (tên khách, ghi chú...) trả về null.
+     *
+     * @param  array<string, true>  $labels
+     * @return array{source: string, text: string, rest: string}|null
+     */
+    public function translateDataLabel(string $core, string $lang, ?string $scope, array $labels): ?array
+    {
+        $dict = $this->compiled($lang, $scope);
+        if (isset($labels[$core])) {
+            return ['source' => $core, 'text' => $dict['entries'][$core] ?? $core, 'rest' => ''];
+        }
+        // Nhãn kèm số: chú thích biểu đồ "Tiền Phòng: 45.20%", dòng nhóm "Đặt Cọc (3)" hoặc "Đặt Cọc (3" + "dòng)"
+        if (preg_match('/^(.+?)(\s*[:(][\s\d.,()%]*)$/u', $core, $m) && isset($labels[$m[1]])) {
+            return ['source' => $m[1], 'text' => $dict['entries'][$m[1]] ?? $m[1], 'rest' => $m[2]];
+        }
+        if (! str_contains($core, ':') && ! str_contains($core, ' - ')) {
+            return null;
+        }
+        foreach ($this->dataPatterns($labels) as $source => $pattern) {
+            if (! preg_match($pattern['regex'], $core, $found)) {
+                continue;
+            }
+            $values = [];
+            foreach ($pattern['names'] as $i => $name) {
+                $value = $found[$i + 1];
+                $inner = str_contains($value, ' - ') ? null : $this->translateDataLabel($value, $lang, $scope, $labels);
+                $values['{' . $name . '}'] = $inner === null ? $value : $inner['text'] . $inner['rest'];
+            }
+
+            return ['source' => $source, 'text' => strtr($dict['pattern_values'][$source] ?? $source, $values), 'rest' => ''];
+        }
+
+        return null;
+    }
+
+    /** @var array<string, array{regex: string, names: array<int, string>}>|null */
+    private ?array $dataPatterns = null;
+
+    /** Mẫu câu có {biến} trong danh sách nhãn dữ liệu, mẫu nhiều chữ cố định hơn được thử trước. */
+    private function dataPatterns(array $labels): array
+    {
+        if ($this->dataPatterns === null) {
+            $sources = array_filter(array_map('strval', array_keys($labels)), [self::class, 'isPattern']);
+            $length = fn (string $source): int => mb_strlen(preg_replace('/\{[a-zA-Z0-9_]+\}/', '', $source));
+            usort($sources, fn (string $a, string $b): int => $length($b) <=> $length($a));
+            $this->dataPatterns = [];
+            foreach ($sources as $source) {
+                preg_match_all('/\{([a-zA-Z0-9_]+)\}/', $source, $names);
+                $this->dataPatterns[$source] = [
+                    'regex' => '/^' . preg_replace('/\\\\\{[a-zA-Z0-9_]+\\\\\}/', '(.*?)', preg_quote($source, '/')) . '$/u',
+                    'names' => $names[1],
+                ];
+            }
+        }
+
+        return $this->dataPatterns;
+    }
+
+    /** @return array{labels: array<int, string>, gender_labels: array<int, string>, short_labels: array<string, array<string, string>>} */
+    public static function reportDataLabels(): array
+    {
+        static $data = null;
+
+        return $data ??= (json_decode((string) @file_get_contents(database_path('data/i18n/report-data-labels.json')), true) ?: [])
+            + ['labels' => [], 'gender_labels' => [], 'short_labels' => []];
     }
 
     /** Từ điển đã biên dịch (mẫu câu → regex), nhớ trong suốt request. Có scope thì bản dịch riêng đè lên bản chung. */
@@ -274,7 +347,7 @@ class TranslationService
         // Mẫu cụ thể hơn (nhiều chữ cố định hơn) được thử trước
         usort($patterns, fn (array $a, array $b) => $b['literal_length'] <=> $a['literal_length']);
 
-        return $this->memo[$key] = ['entries' => $dict['entries'], 'patterns' => $patterns];
+        return $this->memo[$key] = ['entries' => $dict['entries'], 'patterns' => $patterns, 'pattern_values' => $dict['patterns']];
     }
 
     private function capturesFit(array $pattern, array $found): bool
@@ -286,6 +359,35 @@ class TranslationService
         }
 
         return true;
+    }
+
+    /**
+     * Địa chỉ Việt Nam viết theo kiểu tiếng Anh: "195 Nguyễn Thiện Thuật, Phường Nha Trang, Tỉnh Khánh Hòa"
+     * → "195 Nguyen Thien Thuat, Nha Trang Ward, Khanh Hoa Province". Chỉ dùng khi chưa có bản dịch nhập tay.
+     */
+    public static function englishAddress(string $address): string
+    {
+        $units = [
+            'phường|p\.' => 'Ward', 'xã' => 'Commune', 'thị trấn' => 'Town', 'thị xã' => 'Town',
+            'quận|q\.' => 'District', 'huyện|h\.' => 'District', 'thành phố|tp\.?' => 'City', 'tỉnh|t\.' => 'Province',
+            'đường' => 'Street', 'khu phố' => 'Quarter',
+        ];
+        $parts = array_map(function (string $part) use ($units): string {
+            $part = preg_replace('/^số\s+(?=\d)/iu', '', trim($part));
+            if (preg_match('/^việt\s*nam\.?$/iu', $part)) {
+                return 'Vietnam';
+            }
+            foreach ($units as $prefix => $unit) {
+                // "12 đường Trần Phú" → "12 Trần Phú Street"; "Quận 1" → "District 1"
+                if (preg_match('/^(\d\S*\s+)?(?:'.$prefix.')\s*(?<=[\s.])(.+)$/iu', $part, $m)) {
+                    return $m[1].(preg_match('/^\d+$/', $m[2]) ? $unit.' '.$m[2] : $m[2].' '.$unit);
+                }
+            }
+
+            return $part;
+        }, explode(',', $address));
+
+        return \Illuminate\Support\Str::ascii(implode(', ', $parts), 'vi');
     }
 
     public function forget(): void
