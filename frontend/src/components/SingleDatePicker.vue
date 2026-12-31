@@ -336,6 +336,7 @@ function handleInputClick() {
         @click.stop="handleClear"
         class="p-0.5 text-slate-400 hover:text-red-500 shrink-0 bg-transparent border-none cursor-pointer flex items-center justify-center transition-colors mr-1"
         title="Xóa ngày"
+        aria-label="Xóa ngày"
       >
         <i class="fa-solid fa-xmark" :class="fourDigitYear ? 'text-xs' : 'text-[11px]'"></i>
       </button>

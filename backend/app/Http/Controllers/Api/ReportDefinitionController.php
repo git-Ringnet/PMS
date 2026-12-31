@@ -495,7 +495,9 @@ class ReportDefinitionController extends Controller
     {
         usort($rows, static function (array $left, array $right) use ($groupByReason): int {
             if ($groupByReason) {
-                $reasonOrder = strcmp((string) ($left['CancelReasonGroup'] ?? ''), (string) ($right['CancelReasonGroup'] ?? ''));
+                $leftReason = mb_strtolower((string) ($left['CancelReasonGroup'] ?? ''), 'UTF-8');
+                $rightReason = mb_strtolower((string) ($right['CancelReasonGroup'] ?? ''), 'UTF-8');
+                $reasonOrder = strcmp($leftReason, $rightReason);
                 if ($reasonOrder !== 0) {
                     return $reasonOrder;
                 }

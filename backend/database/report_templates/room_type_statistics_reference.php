@@ -51,8 +51,11 @@ HTML;
     <tr><th>Mã LP</th><th>Loại Phòng</th><th>Tổng Phòng</th><th>Phòng OOO</th><th>Phòng Có Thể Bán</th><th>Phòng Chiếm Dụng</th><th>Giá Phòng TB</th><th>Doanh Thu Phòng</th><th>DT Phòng (%)</th><th>Công Suất (%)</th></tr>
     <tr><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th><th>10</th></tr>
   </thead>
-  <tbody>
-    <tr class="pms-detail-row" data-source="rows">
+  <tbody class="pms-grouped-rows" data-source="rows" data-group-configured="1" data-group-by="DateGroup">
+    <tr class="pms-group-header date-group-row" data-group-level="0" data-group-field="DateGroup" data-group-sort="SOURCE" data-group-enabled-by="parameters.p_group_day">
+      <td colspan="10" class="date-group" data-pms-value-type="string">Ngày: {{row.DateGroup}}</td>
+    </tr>
+    <tr class="pms-detail-row">
       <td class="center" data-pms-value-type="string">{{row.RoomTypeCode}}</td>
       <td class="center" data-pms-value-type="string">{{row.RoomType}}</td>
       <td class="num" data-pms-value-type="number">{{row.Inventory|number}}</td>
@@ -64,9 +67,20 @@ HTML;
       <td class="num" data-pms-value-type="percent">{{row.RevenuePercent|percent}}</td>
       <td class="num" data-pms-value-type="percent">{{row.OccupancyPercent|percent}}</td>
     </tr>
+    <tr class="pms-group-custom-row date-total-row" data-group-level="0" data-visible-by="parameters.p_group_day">
+      <td colspan="2" class="total-label">Tổng:</td>
+      <td class="num" data-pms-value-type="number">{{group.sum.Inventory|number}}</td>
+      <td class="num" data-pms-value-type="number">{{group.sum.OOO|number}}</td>
+      <td class="num" data-pms-value-type="number">{{group.sum.RoomAvailable|number}}</td>
+      <td class="num" data-pms-value-type="number">{{group.sum.NoOfNight|number}}</td>
+      <td class="num" data-pms-value-type="number">{{row.DayADR|number}}</td>
+      <td class="num" data-pms-value-type="number">{{group.sum.Rev|number}}</td>
+      <td class="num" data-pms-value-type="percent">{{row.DayShare|percent}}</td>
+      <td class="num" data-pms-value-type="percent">{{row.DayOccupancy|percent}}</td>
+    </tr>
   </tbody>
   <tfoot>
-    <tr><td colspan="2">Tổng</td>
+    <tr><td colspan="2" class="total-label">Tổng:</td>
       <td class="num" data-pms-value-type="number">{{aggregate.rows.sum.Inventory|number}}</td>
       <td class="num" data-pms-value-type="number">{{aggregate.rows.sum.OOO|number}}</td>
       <td class="num" data-pms-value-type="number">{{aggregate.rows.sum.RoomAvailable|number}}</td>
@@ -93,6 +107,14 @@ HTML
             ],
             'detail' => [[
                 'id' => 'rt_table', 'type' => 'table', 'dataSource' => 'rows', 'tableType' => 'dynamic', 'tableStyle' => 'grid',
+                'groups' => [[
+                    'id' => 'rt_date_group',
+                    'field' => 'DateGroup',
+                    'label' => 'Ngày: {{row.DateGroup}}',
+                    'className' => 'date-group',
+                    'sort' => 'SOURCE',
+                    'enabledBy' => 'parameters.p_group_day',
+                ]],
                 'columns' => [
                     ['header' => 'Mã LP', 'value' => 'row.RoomTypeCode', 'width' => '8%', 'align' => 'center'],
                     ['header' => 'Loại Phòng', 'value' => 'row.RoomType', 'width' => '17%', 'align' => 'center'],
@@ -108,7 +130,7 @@ HTML
                 'customRows' => [[
                     'id' => 'rt_total', 'scope' => 'table',
                     'cells' => [
-                        ['type' => 'text', 'content' => 'Tổng'],
+                        ['type' => 'text', 'content' => 'Tổng:'],
                         ['type' => 'text', 'content' => ''],
                         ['type' => 'binding', 'binding' => 'aggregate.rows.sum.Inventory', 'format' => 'number'],
                         ['type' => 'binding', 'binding' => 'aggregate.rows.sum.OOO', 'format' => 'number'],
@@ -118,6 +140,20 @@ HTML
                         ['type' => 'binding', 'binding' => 'aggregate.rows.sum.Rev', 'format' => 'number'],
                         ['type' => 'binding', 'binding' => 'aggregate.rows.sum.TotalShare', 'format' => 'percent'],
                         ['type' => 'binding', 'binding' => 'aggregate.rows.sum.TotalOccupancy', 'format' => 'percent'],
+                    ],
+                ], [
+                    'id' => 'rt_day_total', 'scope' => 'group', 'level' => 0, 'visibleBy' => 'parameters.p_group_day',
+                    'cells' => [
+                        ['type' => 'text', 'content' => 'Tổng:'],
+                        ['type' => 'text', 'content' => ''],
+                        ['type' => 'binding', 'binding' => 'group.sum.Inventory', 'format' => 'number'],
+                        ['type' => 'binding', 'binding' => 'group.sum.OOO', 'format' => 'number'],
+                        ['type' => 'binding', 'binding' => 'group.sum.RoomAvailable', 'format' => 'number'],
+                        ['type' => 'binding', 'binding' => 'group.sum.NoOfNight', 'format' => 'number'],
+                        ['type' => 'binding', 'binding' => 'row.DayADR', 'format' => 'number'],
+                        ['type' => 'binding', 'binding' => 'group.sum.Rev', 'format' => 'number'],
+                        ['type' => 'binding', 'binding' => 'row.DayShare', 'format' => 'percent'],
+                        ['type' => 'binding', 'binding' => 'row.DayOccupancy', 'format' => 'percent'],
                     ],
                 ]],
             ]],
@@ -143,7 +179,10 @@ h1 { margin: 0; text-align: center; font-size: 16px; font-weight: 700; }
 .stats-table th { background: #e2e8f0; color: #1e293b; text-align: center; font-weight: 600; }
 .stats-table td.center { text-align: center; }
 .stats-table td.num { text-align: right; white-space: normal; }
-.stats-table tfoot td { background: #f8fafc; font-weight: 600; }
+.stats-table tr.date-group-row td.date-group { text-align: left; font-weight: 700; background: #ffffff; padding: 5px 6px; }
+.stats-table tr.date-total-row td { background: #e2e8f0; font-weight: 700; }
+.stats-table td.total-label { text-align: right; font-weight: 700; padding-right: 6px; }
+.stats-table tfoot td { background: #e2e8f0; font-weight: 700; }
 .rt-note { margin-top: 16px; text-align: left; font-size: 12px; line-height: 1.15; font-weight: 400; page-break-inside: avoid; }
 @media print { thead { display: table-header-group; } tr { break-inside: avoid; } }
 CSS;

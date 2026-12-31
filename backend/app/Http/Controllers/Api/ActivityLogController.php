@@ -28,6 +28,14 @@ class ActivityLogController extends Controller
         'logout' => ['logout'],
     ];
 
+    /** Log cũ (log_version < 2) lưu tên kỹ thuật / tên cũ của màn hình; bảng hiện theo tên mới. */
+    private const LEGACY_SCREEN_NAMES = [
+        'LoginPage' => 'Đăng nhập',
+        'Booking' => 'Tạo đăng ký',
+        'Quản lý Đặt phòng' => 'Tạo đăng ký',
+        'Sơ đồ phòng' => 'Room map',
+    ];
+
     /**
      * Danh sách log có phân trang, lọc, sắp xếp.
      */
@@ -50,9 +58,12 @@ class ActivityLogController extends Controller
             $query->where('module', $request->module);
         }
 
-        // Lọc theo component
+        // Lọc theo màn hình (gộp cả log cũ lưu tên khác)
         if ($request->filled('component')) {
-            $query->where('component', $request->component);
+            $component = $request->component;
+            $legacy = array_keys(self::LEGACY_SCREEN_NAMES, $component, true);
+            $query->where(fn ($q) => $q->where('component', $component)
+                ->orWhere(fn ($old) => $old->where('log_version', '<', 2)->whereIn('component', $legacy)));
         }
 
         // Lọc theo IP
@@ -149,7 +160,12 @@ class ActivityLogController extends Controller
         $sortDir = $request->input('sort_dir', 'desc');
         $allowedSort = ['id', 'created_at', 'system_date', 'user_name', 'action', 'module', 'component'];
         if (in_array($sortBy, $allowedSort)) {
-            $query->orderBy($sortBy, $sortDir === 'asc' ? 'asc' : 'desc');
+            $direction = $sortDir === 'asc' ? 'asc' : 'desc';
+            $query->orderBy($sortBy, $direction);
+            // Nhiều dòng trùng giá trị sắp xếp: thiếu khóa phụ thì phân trang bị lặp và mất dòng
+            if ($sortBy !== 'id') {
+                $query->orderBy('id', $direction);
+            }
         }
 
         // Phân trang
@@ -216,9 +232,14 @@ class ActivityLogController extends Controller
 
         // Distinct components (for filter dropdown)
         $allComponents = ActivityLog::whereNotNull('component')
-            ->selectRaw('DISTINCT component')
-            ->orderBy('component')
-            ->pluck('component');
+            ->selectRaw('DISTINCT component, log_version')
+            ->get()
+            ->map(fn ($log) => (int) $log->log_version < 2
+                ? (self::LEGACY_SCREEN_NAMES[$log->component] ?? $log->component)
+                : $log->component)
+            ->unique()
+            ->sort()
+            ->values();
 
         return response()->json([
             'success' => true,

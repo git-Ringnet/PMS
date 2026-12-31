@@ -94,7 +94,13 @@ const displayText = computed(() => {
 
 const parseDmyToYmd = (value) => {
   const trimmed = String(value || '').trim()
-  const match = trimmed.match(/^(\d{2})\/(\d{2})\/(\d{4})$/)
+  let match = trimmed.match(/^(\d{2})\/(\d{2})\/(\d{4})$/)
+  if (!match) {
+    const digits = trimmed.replace(/\D/g, '')
+    if (digits.length === 8) {
+      match = [digits, digits.slice(0, 2), digits.slice(2, 4), digits.slice(4, 8)]
+    }
+  }
   if (!match) return null
   const day = Number(match[1])
   const month = Number(match[2])
@@ -358,10 +364,11 @@ onBeforeUnmount(() => {
               placeholder="dd/mm/yyyy"
               class="min-w-0 flex-1 border-none bg-transparent text-xs font-normal text-[#000000D9] placeholder:text-[#A8B0BF] focus:outline-none"
               @keydown="onDateKeydown"
+              @keydown.enter.prevent="apply"
               @input="onDateInput('start', $event)"
               @blur="onDateBlur('start')"
             />
-            <button v-if="startText" type="button" class="shrink-0 border-none bg-transparent p-0.5 text-slate-400 hover:text-slate-600" title="Xóa ngày bắt đầu" @click.stop="clearDraftDate('start')"><X class="h-3 w-3" /></button>
+            <button v-if="startText" type="button" class="shrink-0 border-none bg-transparent p-0.5 text-slate-400 hover:text-slate-600" title="Xóa ngày bắt đầu" aria-label="Xóa ngày bắt đầu" @click.stop="clearDraftDate('start')"><X class="h-3 w-3" /></button>
             <button type="button" class="shrink-0 border-none bg-transparent p-0.5 text-sky-500 hover:text-sky-600" title="Chọn ngày từ lịch" @click.stop="openCalendar('start')"><CalendarDays class="h-4 w-4" /></button>
           </div>
         </div>
@@ -375,10 +382,11 @@ onBeforeUnmount(() => {
               placeholder="dd/mm/yyyy"
               class="min-w-0 flex-1 border-none bg-transparent text-xs font-normal text-[#000000D9] placeholder:text-[#A8B0BF] focus:outline-none"
               @keydown="onDateKeydown"
+              @keydown.enter.prevent="apply"
               @input="onDateInput('end', $event)"
               @blur="onDateBlur('end')"
             />
-            <button v-if="endText" type="button" class="shrink-0 border-none bg-transparent p-0.5 text-slate-400 hover:text-slate-600" title="Xóa ngày kết thúc" @click.stop="clearDraftDate('end')"><X class="h-3 w-3" /></button>
+            <button v-if="endText" type="button" class="shrink-0 border-none bg-transparent p-0.5 text-slate-400 hover:text-slate-600" title="Xóa ngày kết thúc" aria-label="Xóa ngày kết thúc" @click.stop="clearDraftDate('end')"><X class="h-3 w-3" /></button>
             <button type="button" class="shrink-0 border-none bg-transparent p-0.5 text-sky-500 hover:text-sky-600" title="Chọn ngày từ lịch" @click.stop="openCalendar('end')"><CalendarDays class="h-4 w-4" /></button>
           </div>
         </div>

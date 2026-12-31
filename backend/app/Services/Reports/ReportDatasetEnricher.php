@@ -130,6 +130,9 @@ class ReportDatasetEnricher
         if (in_array($code, ['ROOM_FORECAST', 'RPT_ROOM_FORECAST'], true)) {
             return $this->roomForecast->adapt($data);
         }
+        if (in_array($code, ['ROOM_USAGE_SITUATION', 'RPT_ROOM_USAGE_SITUATION'], true)) {
+            return $this->enrichRoomUsageTotals($data);
+        }
 
         if (isset($data['room_type_summary'])) {
             return $data;
@@ -412,9 +415,9 @@ class ReportDatasetEnricher
         try {
             if (Schema::hasTable('hotel_configs')) {
                 $val = DB::table('hotel_configs')
-                    ->where('name', 'AverageRoomRateIncludedOthersRoomRevenue')
+                    ->whereRaw('LOWER(name) = ?', ['averageroomrateincludedothersroomrevenue'])
                     ->value('value');
-                $arrIncludesOther = str_starts_with(trim((string) $val), '1');
+                $arrIncludesOther = in_array(strtolower(trim((string) $val)), ['1', 'true', 'yes'], true);
             }
         } catch (Throwable) {
             $arrIncludesOther = false;
@@ -428,6 +431,26 @@ class ReportDatasetEnricher
             'AvgRate' => $paidOccBase > 0 ? round($avgRev / $paidOccBase, 0) : 0.0,
             'RevPAR' => $avail > 0 ? round($roomRev / $avail, 0) : 0.0,
             'ALOS' => $pax > 0 ? round($occ / $pax, 2) : 0.0,
+        ];
+
+        return $data;
+    }
+
+    private function enrichRoomUsageTotals(array $data): array
+    {
+        $avail = 0.0;
+        $occ = 0.0;
+
+        foreach ($data['rows'] ?? [] as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $avail += (float) ($row['AvailableRooms'] ?? 0);
+            $occ += (float) ($row['OccRooms'] ?? 0);
+        }
+
+        $data['room_usage_totals'] = [
+            'OccupancyRate' => $avail > 0 ? round(($occ * 100.0) / $avail, 2) : 0.0,
         ];
 
         return $data;

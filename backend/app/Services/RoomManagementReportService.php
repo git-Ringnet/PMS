@@ -147,10 +147,10 @@ class RoomManagementReportService
         $m['arr_wo_hu'] = round($m['avg_revenue'] / ($m['occupied_wo_hu'] != 0 ? $m['occupied_wo_hu'] : 1), 0);
         $m['arr_wo_hu_comp'] = round($m['avg_revenue'] / ($m['occupied_wo_hu_comp'] != 0 ? $m['occupied_wo_hu_comp'] : 1), 0);
         $m['vacant'] = $m['available'] - $m['occupied'];
-        // rpt_room_forecast returns adults + children_qty in *Adult; subtract children_qty so Ng.lớn is adults only and T.em = children_qty + babies.
-        $m['inhouse_guest'] = max(0, (int) ($m['inhouse_adult'] ?? 0) - (int) ($m['inhouse_children_only'] ?? 0)).'/'.((int) ($m['inhouse_child'] ?? 0));
-        $m['arrival_guest'] = max(0, (int) ($m['arrival_adult'] ?? 0) - (int) ($m['arrival_children_only'] ?? 0)).'/'.((int) ($m['arrival_child'] ?? 0));
-        $m['departure_guest'] = max(0, (int) ($m['departure_adult'] ?? 0) - (int) ($m['departure_children_only'] ?? 0)).'/'.((int) ($m['departure_child'] ?? 0));
+        // rpt_room_forecast returns adults-only in *Adult and separate *Child/*Baby counts (2026_12_28_160000).
+        $m['inhouse_guest'] = ((int) ($m['inhouse_adult'] ?? 0)).'/'.((int) ($m['inhouse_child'] ?? 0));
+        $m['arrival_guest'] = ((int) ($m['arrival_adult'] ?? 0)).'/'.((int) ($m['arrival_child'] ?? 0));
+        $m['departure_guest'] = ((int) ($m['departure_adult'] ?? 0)).'/'.((int) ($m['departure_child'] ?? 0));
     }
 
     /** Phòng khóa OOO / OOS theo ngày (mỗi phòng tính 1 lần mỗi ngày). */
@@ -195,11 +195,16 @@ class RoomManagementReportService
         // Giá bình quân: theo thông số AverageRoomRateIncludedOthersRoomRevenue như Dự đoán bán phòng.
         $includeOthers = in_array(strtolower(trim((string) DB::table('hotel_configs')
             ->whereRaw('LOWER(name) = ?', ['averageroomrateincludedothersroomrevenue'])->value('value'))), ['1', 'true', 'yes'], true);
+        $includeDayUseRaw = DB::table('hotel_configs')
+            ->whereRaw('LOWER(name) = ?', ['includedayuseinroomrevenue'])->value('value');
+        $includeDayUseInRoomRev = ($includeDayUseRaw === null || trim((string) $includeDayUseRaw) === '')
+            ? true
+            : in_array(strtolower(trim((string) $includeDayUseRaw)), ['1', 'true', 'yes'], true);
 
         $rows = DB::select('CALL rpt_room_forecast(?, ?, ?, ?, ?, ?, ?, ?)', [$from->toDateString(), $to->toDateString(), '', '', '', 0, 1, '']);
         foreach ($rows as $row) {
             $d = Carbon::createFromFormat('d/m/Y', $row->Date)->toDateString();
-            $perDay[$d] = array_merge($perDay[$d], [
+            $patch = [
                 'total_room' => (float) $row->RoomAvible + (float) $row->OOO,
                 'ooo' => (float) $row->OOO,
                 'occupied' => (float) $row->OccRooms,
@@ -214,8 +219,21 @@ class RoomManagementReportService
                 'departure_adult' => (int) $row->DepAdult,
                 'departure_guest' => (float) $row->DepAdult,
                 'room_revenue' => (float) $row->Revenue,
-                'avg_revenue' => (float) ($includeOthers ? $row->Revenue : $row->RM),
-            ]);
+                'avg_revenue' => (float) ($includeOthers ? $row->Revenue : ((float) $row->RM + ($includeDayUseInRoomRev ? (float) $row->RMDay : 0.0))),
+            ];
+            if (property_exists($row, 'OccChild') && property_exists($row, 'OccBaby')) {
+                $patch['inhouse_children_only'] = (int) $row->OccChild;
+                $patch['inhouse_child'] = (int) $row->OccChild + (int) $row->OccBaby;
+            }
+            if (property_exists($row, 'ArrChild') && property_exists($row, 'ArrBaby')) {
+                $patch['arrival_children_only'] = (int) $row->ArrChild;
+                $patch['arrival_child'] = (int) $row->ArrChild + (int) $row->ArrBaby;
+            }
+            if (property_exists($row, 'DepChild') && property_exists($row, 'DepBaby')) {
+                $patch['departure_children_only'] = (int) $row->DepChild;
+                $patch['departure_child'] = (int) $row->DepChild + (int) $row->DepBaby;
+            }
+            $perDay[$d] = array_merge($perDay[$d], $patch);
         }
     }
 

@@ -349,15 +349,50 @@ const fetchSystemDate = async () => {
   }
 }
 
+let lookupCacheWorkspaceKey = null
+const lookupDataCache = new Map()
+const lookupInflight = new Map()
+
+const resetLookupCacheIfNeeded = (workspaceKey) => {
+  if (lookupCacheWorkspaceKey === workspaceKey) return
+  lookupCacheWorkspaceKey = workspaceKey
+  lookupDataCache.clear()
+  lookupInflight.clear()
+}
+
+const fetchLookupOptionsCached = async (source) => {
+  if (lookupDataCache.has(source)) {
+    return lookupDataCache.get(source)
+  }
+  if (lookupInflight.has(source)) {
+    return lookupInflight.get(source)
+  }
+  const request = http.get(`/report-lookups/${source}`)
+    .then(response => {
+      const items = response.data.data || []
+      lookupDataCache.set(source, items)
+      return items
+    })
+    .finally(() => {
+      lookupInflight.delete(source)
+    })
+  lookupInflight.set(source, request)
+  return request
+}
+
 const loadParameterOptionsForTab = async (tab) => {
-  const report = tab.report
-  const dynamic = (report.parameter_ui_schema || []).filter(parameter => parameter.options_source)
+  if (!tab?.report) return
+  const dynamic = (tab.report.parameter_ui_schema || []).filter(parameter => parameter.options_source)
   await Promise.all(dynamic.map(async parameter => {
+    if (Array.isArray(tab.parameterOptions[parameter.name]) && tab.parameterOptions[parameter.name].length > 0) {
+      return
+    }
     try {
-      const response = await http.get(`/report-lookups/${parameter.options_source}`)
-      tab.parameterOptions[parameter.name] = response.data.data || []
+      tab.parameterOptions[parameter.name] = await fetchLookupOptionsCached(parameter.options_source)
     } catch (error) {
-      uiStore.showToast(`Không thể tải danh mục cho “${parameter.label}”`, 'warning')
+      if (Number(tab.id) === Number(activeTabId.value)) {
+        uiStore.showToast(`Không thể tải danh mục cho “${parameter.label}”`, 'warning')
+      }
     }
   }))
 }
@@ -372,6 +407,7 @@ const loadReports = async ({ restore = true } = {}) => {
   workspaceOwnerKey = null
   let workspaceLoaded = false
   loading.value = true
+  resetLookupCacheIfNeeded(workspaceKey)
   try {
     const response = await http.get('/report-definitions', { params: { active_only: 1 } })
     if (!isCurrentLoad()) return
@@ -616,9 +652,10 @@ const restoredParameters = (report, snapshot) => {
     const needsDateRepair = field.default === '$today' && saved[name] === 'current_date'
     const outdatedFreeDefault = report.code === 'SERVICE_REVENUE_DETAIL' && name === 'p_view_free'
       && field.default === true && snapshot?.serviceDetailLookup !== 'revenue-detail-services'
-    const clearedLegacySource = report.code === 'BOOKING_LOG_BY_TIME' && name === 'p_source_code'
+    const clearedLegacyZero = report.code === 'BOOKING_LOG_BY_TIME'
+      && ['p_source_code', 'p_market_segment', 'p_booking_status'].includes(name)
       && field.control === 'select' && String(saved[name] ?? '') === '0'
-    return [name, Object.hasOwn(saved, name) && !needsDateRepair && !outdatedFreeDefault && !clearedLegacySource
+    return [name, Object.hasOwn(saved, name) && !needsDateRepair && !outdatedFreeDefault && !clearedLegacyZero
       ? saved[name]
       : defaults[name]]
   }))
@@ -692,7 +729,10 @@ const restoreWorkspace = (workspace) => {
   activeTabId.value = restoredTabs.some(tab => Number(tab.id) === Number(workspace.activeTabId))
     ? workspace.activeTabId
     : restoredTabs[0].id
-  restoredTabs.forEach(tab => loadParameterOptionsForTab(tab))
+  const currentTab = restoredTabs.find(tab => Number(tab.id) === Number(activeTabId.value)) || restoredTabs[0]
+  if (currentTab) {
+    loadParameterOptionsForTab(currentTab)
+  }
   return true
 }
 
@@ -715,6 +755,7 @@ const selectTab = (tabId) => {
   const tab = openTabs.value.find(t => t.id === tabId)
   if (tab) {
     activeTabId.value = tabId
+    loadParameterOptionsForTab(tab)
     if (pageActive) {
       router.replace({ path: route.path, query: { ...route.query, report: tab.code } })
     }
@@ -747,6 +788,7 @@ const closeTab = (tabId) => {
 
 const normalizeReportParameters = (tab) => {
   for (const definition of tab.report.parameter_ui_schema || []) {
+    if (definition.required) continue
     if (tab.parameters[definition.name] !== '' && tab.parameters[definition.name] !== null && tab.parameters[definition.name] !== undefined) continue
 
     const firstOption = (definition.options || [])[0]
@@ -865,6 +907,9 @@ const selectedSelectLabel = (tab, parameter) => {
   if (current === '' || current === null || current === undefined) {
     return parameter.empty_label || '-- Chọn --'
   }
+  if (String(current) === '0' && !options.some(option => String(option?.value ?? option) === '0')) {
+    return parameter.empty_label || '-- Chọn --'
+  }
   return String(current)
 }
 
@@ -878,6 +923,8 @@ const defaultEmptySelectOption = (tab, parameter) => selectOptions(tab, paramete
 const isSelectEmpty = (tab, parameter) => {
   const current = tab?.parameters?.[parameter.name]
   if (current === '' || current === null || current === undefined) return true
+  const options = selectOptions(tab, parameter)
+  if (String(current) === '0' && !options.some(option => String(option?.value ?? option) === '0')) return true
   const fallback = defaultEmptySelectOption(tab, parameter)
   return Boolean(fallback) && String(current) === String(fallback?.value ?? fallback)
 }

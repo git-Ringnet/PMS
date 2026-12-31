@@ -79,7 +79,7 @@ function positionSubmenu(event) {
       @mouseenter="item.type === 'group' && positionSubmenu($event)"
       @focusin="item.type === 'group' && positionSubmenu($event)"
     >
-      <button type="button" class="pms-report-menu-item" @click="item.type === 'report' && emit('select', item)" @contextmenu="item.type === 'report' && emit('context', $event, item)">
+      <button type="button" class="pms-report-menu-item" @click="(event) => { if (item.type === 'report') { event.currentTarget?.blur?.(); emit('select', item) } }" @contextmenu="item.type === 'report' && emit('context', $event, item)">
         <span>{{ item.name }}</span>
         <ChevronRight v-if="item.type === 'group'" class="h-3.5 w-3.5 shrink-0 text-slate-400" />
       </button>
