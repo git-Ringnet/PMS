@@ -44,6 +44,9 @@ class TemplateRendererService
             $html = str_replace('{{'.$key.'}}', (string) $value, $html);
         }
 
+        // Resolve distinct-group column sums: {{aggregate.<source>.group_sum.<groupField>.<valueField>|percent|number}}
+        $html = $this->renderGroupSumAggregates($html, $data);
+
         $html = preg_replace_callback('/\{\{([a-zA-Z0-9_\.]+)\|number\}\}/', function (array $matches) use ($data): string {
             $value = $this->getValueByPath($data, $matches[1]);
             return $this->formatNumber($value);
@@ -130,6 +133,38 @@ class TemplateRendererService
         }
 
         return $result;
+    }
+
+    private function renderGroupSumAggregates(string $html, array $data): string
+    {
+        return preg_replace_callback(
+            '/\{\{aggregate\.([a-zA-Z0-9_\.]+)\.group_sum\.([a-zA-Z0-9_]+)\.([a-zA-Z0-9_]+)(?:\|([a-zA-Z0-9_]+))?\}\}/',
+            function (array $matches) use ($data): string {
+                $items = $this->getValueByPath($data, $matches[1]);
+                $sum = 0.0;
+
+                if (is_array($items) && $items !== []) {
+                    foreach ($this->groupItems($items, $matches[2]) as $groupRows) {
+                        $first = $groupRows[0] ?? [];
+                        $value = $first[$matches[3]] ?? null;
+                        if (is_numeric($value)) {
+                            $sum += (float) $value;
+                        }
+                    }
+                }
+
+                $modifier = $matches[4] ?? null;
+                if ($modifier === 'percent') {
+                    return $this->formatPercent($sum);
+                }
+                if ($modifier === 'number') {
+                    return $this->formatNumber($sum);
+                }
+
+                return (string) $sum;
+            },
+            $html
+        ) ?? $html;
     }
 
     private function renderConditionalBlocks(string $html, array $data): string
