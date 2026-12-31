@@ -341,17 +341,35 @@ class ReportDatasetEnricher
     private function enrichDailySummaryLabels(array $data): array
     {
         $date = $data['parameters']['p_date'] ?? null;
-        if (is_string($date) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
-            $data['parameters']['p_month_label'] = \Carbon\Carbon::parse($date)->format('m/Y');
-        } else {
-            $data['parameters']['p_month_label'] = '';
+        $parsedDate = null;
+        if (is_string($date)) {
+            $trimmedDate = trim($date);
+            if ($trimmedDate !== '') {
+                try {
+                    if (preg_match('/^\d{2}\/\d{2}\/\d{4}$/', $trimmedDate)) {
+                        $candidate = \Carbon\Carbon::createFromFormat('!d/m/Y', $trimmedDate);
+                        if ($candidate instanceof \Carbon\Carbon && $candidate->format('d/m/Y') === $trimmedDate) {
+                            $parsedDate = $candidate;
+                        }
+                    } elseif (preg_match('/^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/', $trimmedDate)) {
+                        $parsedDate = \Carbon\Carbon::parse($trimmedDate);
+                    }
+                } catch (Throwable) {
+                    $parsedDate = null;
+                }
+            }
         }
+        $data['parameters']['p_month_label'] = $parsedDate ? $parsedDate->format('m/Y') : '';
+        $data['parameters']['p_date_display'] = $parsedDate ? $parsedDate->format('d/m/Y') : '';
 
         foreach ($data['rows'] as &$row) {
             if (! is_array($row)) {
                 continue;
             }
             $sortOrder = trim((string) ($row['SortOrder'] ?? ''));
+            if (! array_key_exists('GroupIndex', $row) && $sortOrder !== '' && preg_match('/^(\d+)/', $sortOrder, $groupMatch)) {
+                $row['GroupIndex'] = (int) $groupMatch[1];
+            }
             $isSectionHeader = $sortOrder !== '' && ! str_contains($sortOrder, '-');
             $row['IsSectionHeader'] = $isSectionHeader ? 1 : 0;
 
