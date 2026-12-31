@@ -187,7 +187,7 @@ class SalesInvoicesReportTest extends TestCase
         $this->assertStringContainsString('66 Hàn Mặc Tử', $html);
         $this->assertStringContainsString('14/07/2026', $html);
         $this->assertStringContainsString('422', $html);
-        $this->assertStringContainsString('800.000', $html);
+        $this->assertStringContainsString('800,000', $html);
     }
 
     public function test_stored_procedure_executes_successfully_in_database(): void
