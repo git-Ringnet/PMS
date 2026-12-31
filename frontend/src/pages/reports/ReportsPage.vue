@@ -1092,13 +1092,13 @@ const handleViewerStateUpdate = (tab, payload) => {
 
 const isMultiPageReport = () => Number(reportViewer.value?.getPageCount?.() || 1) > 1
 
-const exportImageForTab = async (tab, mode = 'all') => {
+const exportImageForTab = async (tab, mode = 'all', format = 'png') => {
   if (!tab || !tab.renderedHtml || tab.exporting) return
   exportMenuOpen.value = false
   tab.exporting = true
   try {
     const fileBase = `${String(tab.report?.code || 'report').toLowerCase()}_${new Date().toISOString().slice(0, 10)}`
-    const ok = await reportViewer.value?.exportAsImage?.(fileBase, mode)
+    const ok = await reportViewer.value?.exportAsImage?.(fileBase, mode, format)
     if (!ok) uiStore.showToast('Không thể xuất hình ảnh báo cáo.', 'error')
   } catch (error) {
     console.error('[report] image export failed', tab.code, error)
@@ -1115,11 +1115,19 @@ const handleExportMenuAction = (tab, action) => {
     return
   }
   if (action === 'png-all') {
-    exportImageForTab(tab, 'all')
+    exportImageForTab(tab, 'all', 'png')
     return
   }
   if (action === 'png-current') {
-    exportImageForTab(tab, 'current')
+    exportImageForTab(tab, 'current', 'png')
+    return
+  }
+  if (action === 'jpg-all') {
+    exportImageForTab(tab, 'all', 'jpg')
+    return
+  }
+  if (action === 'jpg-current') {
+    exportImageForTab(tab, 'current', 'jpg')
   }
 }
 
@@ -1895,16 +1903,41 @@ onBeforeUnmount(() => {
                       >
                         <ImageIcon class="h-3.5 w-3.5" /> Trang hiện tại (PNG)
                       </button>
+                      <button
+                        type="button"
+                        :disabled="!activeTab.renderedHtml || activeTab.exporting"
+                        class="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs font-normal text-[#000000D9] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                        @click="handleExportMenuAction(activeTab, 'jpg-all')"
+                      >
+                        <ImageIcon class="h-3.5 w-3.5" /> Tất cả trang (JPG)
+                      </button>
+                      <button
+                        type="button"
+                        :disabled="!activeTab.renderedHtml || activeTab.exporting"
+                        class="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs font-normal text-[#000000D9] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                        @click="handleExportMenuAction(activeTab, 'jpg-current')"
+                      >
+                        <ImageIcon class="h-3.5 w-3.5" /> Trang hiện tại (JPG)
+                      </button>
                     </template>
-                    <button
-                      v-else
-                      type="button"
-                      :disabled="!activeTab.renderedHtml || activeTab.exporting"
-                      class="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs font-normal text-[#000000D9] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-                      @click="handleExportMenuAction(activeTab, 'png-all')"
-                    >
-                      <ImageIcon class="h-3.5 w-3.5" /> Hình ảnh (PNG)
-                    </button>
+                    <template v-else>
+                      <button
+                        type="button"
+                        :disabled="!activeTab.renderedHtml || activeTab.exporting"
+                        class="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs font-normal text-[#000000D9] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                        @click="handleExportMenuAction(activeTab, 'png-all')"
+                      >
+                        <ImageIcon class="h-3.5 w-3.5" /> Hình ảnh (PNG)
+                      </button>
+                      <button
+                        type="button"
+                        :disabled="!activeTab.renderedHtml || activeTab.exporting"
+                        class="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs font-normal text-[#000000D9] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                        @click="handleExportMenuAction(activeTab, 'jpg-all')"
+                      >
+                        <ImageIcon class="h-3.5 w-3.5" /> Hình ảnh (JPG)
+                      </button>
+                    </template>
                     <button
                       type="button"
                       :disabled="!activeTab.dataset || activeTab.exporting"

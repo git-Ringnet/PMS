@@ -11,7 +11,8 @@ export const BOOKING_PRINT_TEMPLATES = [
 export function printExportFileName(type, bookingCode) {
   const tpl = BOOKING_PRINT_TEMPLATES.find(t => t.value === type) || BOOKING_PRINT_TEMPLATES[0]
   const code = String(bookingCode || '').trim().replace(/[\\/:*?"<>|\s]+/g, '')
-  return code ? `${tpl.fileName}_BK_${code}` : tpl.fileName
+  if (!code) return tpl.fileName
+  return /^BK[_-]?\d/i.test(code) ? `${tpl.fileName}_${code}` : `${tpl.fileName}_BK_${code}`
 }
 
 // Thuộc tính hiển thị cần giữ khi chuyển tờ in (đang dùng class Tailwind) sang HTML có style trực tiếp để xuất file
