@@ -8,20 +8,53 @@ final class CompanyOccupancyDataAdapter
 {
     public function adapt(array $result): array
     {
-        $rows = array_map(static function (array $row): array {
+        $inputRows = $result['rows'] ?? [];
+        $needsRevConfig = false;
+        foreach ($inputRows as $candidate) {
+            if (! array_key_exists('Revenue', $candidate) && ! array_key_exists('RoomRevenue', $candidate)) {
+                $needsRevConfig = true;
+                break;
+            }
+        }
+        $ebInRev = true;
+        $erInRev = true;
+        if ($needsRevConfig) {
+            try {
+                $revRaw = DB::table('hotel_configs')
+                    ->whereRaw("LOWER(name) = 'revenue'")
+                    ->value('value');
+                if ($revRaw !== null && trim((string) $revRaw) !== '') {
+                    $revCodes = array_filter(array_map('trim', explode(',', strtoupper((string) $revRaw))));
+                    $ebInRev = in_array('EB', $revCodes, true);
+                    $erInRev = in_array('ER', $revCodes, true);
+                }
+            } catch (\Throwable) {
+                $ebInRev = true;
+                $erInRev = true;
+            }
+        }
+
+        $rows = array_map(static function (array $row) use ($ebInRev, $erInRev): array {
             // The legacy grouped-detail layout exposes RM and EB separately,
-            // while its default column "Doanh thu phòng" is RM + EB + ER.
-            // Keep the procedure's stable fields and add presentation aliases
-            // only for COMPANY_OCCUPANCY.
+            // while its default column "Doanh thu phòng" is RM + EB + ER (gated
+            // by hotel_configs.Revenue). Prefer Revenue, then RoomRevenue to avoid
+            // double-counting EB/ER when the procedure already includes them.
+            $hasRmRevenue = array_key_exists('RmRevenue', $row) && $row['RmRevenue'] !== null;
             $rmRevenue = (float) ($row['RmRevenue'] ?? $row['RoomRevenue'] ?? 0);
             $extraBedRevenue = (float) ($row['ExtraBedRevenue'] ?? 0);
             $extraRollawayRevenue = (float) ($row['ExtraRollawayRevenue'] ?? 0);
 
             $row['RmRevenue'] = $rmRevenue;
-            $row['Revenue'] = (float) ($row['Revenue'] ?? ($rmRevenue + $extraBedRevenue + $extraRollawayRevenue));
+            $row['Revenue'] = (float) (
+                $row['Revenue']
+                ?? $row['RoomRevenue']
+                ?? ($hasRmRevenue
+                    ? $rmRevenue + ($ebInRev ? $extraBedRevenue : 0.0) + ($erInRev ? $extraRollawayRevenue : 0.0)
+                    : $rmRevenue)
+            );
 
             return $row;
-        }, $result['rows'] ?? []);
+        }, $inputRows);
         $params = $result['parameters'] ?? [];
         $rows = $this->withCompanyDrill($rows, $params);
         $result['rows'] = $rows;

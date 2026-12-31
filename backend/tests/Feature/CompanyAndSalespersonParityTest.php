@@ -38,8 +38,8 @@ class CompanyAndSalespersonParityTest extends TestCase
             ['2026-08-15', '2026-08-15', '', '', '', '', 'none', 1]
         ));
         $detailPast = array_map(static fn ($r) => (array) $r, $db->select(
-            'CALL rpt_company_occupancy_detail(?, ?, ?, ?, ?, ?, ?)',
-            ['2026-08-15', '2026-08-15', '', '', '', '', '']
+            'CALL rpt_company_occupancy_detail(?, ?, ?, ?, ?, ?, ?, ?)',
+            ['2026-08-15', '2026-08-15', '', '', '', '', '', 1]
         ));
 
         $this->assertNotEmpty($summaryPast, 'Past date without snapshot must fall back to posted service_bills');
@@ -68,8 +68,8 @@ class CompanyAndSalespersonParityTest extends TestCase
             ['2026-08-30', '2026-08-30', '', '', '', '', 'none', 1]
         ));
         $detailSys = array_map(static fn ($r) => (array) $r, $db->select(
-            'CALL rpt_company_occupancy_detail(?, ?, ?, ?, ?, ?, ?)',
-            ['2026-08-30', '2026-08-30', '', '', '', '', '']
+            'CALL rpt_company_occupancy_detail(?, ?, ?, ?, ?, ?, ?, ?)',
+            ['2026-08-30', '2026-08-30', '', '', '', '', '', 1]
         ));
 
         $this->assertSame(

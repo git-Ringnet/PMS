@@ -266,6 +266,8 @@ const grandTotals = computed(() => {
   let focRoomNights = 0
   let huRoomNights = 0
   let occupancyRate = 0
+  let roomAvailable = 0
+  let hasRoomAvailable = false
   let roomRevenue = 0
   let originalAmount = 0
   let totalRevenue = 0
@@ -283,6 +285,11 @@ const grandTotals = computed(() => {
       ? toNumber(row.OriginalAmount)
       : toNumber(row.RackADR ?? row.ArrOriginal) * paid
 
+    if (row.RoomAvailable !== undefined && row.RoomAvailable !== null && toNumber(row.RoomAvailable) > 0) {
+      hasRoomAvailable = true
+      roomAvailable = Math.max(roomAvailable, toNumber(row.RoomAvailable))
+    }
+
     roomNights += rn
     focRoomNights += foc
     huRoomNights += hu
@@ -296,11 +303,14 @@ const grandTotals = computed(() => {
   const paidNights = Math.max(0, roomNights - focRoomNights - huRoomNights)
   const fallbackActualAdr = roomNights > 0 ? Math.round(roomRevenue / roomNights) : 0
   const fallbackRackAdr = paidNights > 0 ? Math.round(originalAmount / paidNights) : 0
+  const computedOccupancyRate = hasRoomAvailable && roomAvailable > 0
+    ? Number(((roomNights * 100) / roomAvailable).toFixed(2))
+    : Number(occupancyRate.toFixed(2))
 
   return {
     RoomNights: provided?.RoomNights ?? roomNights,
     FocRoomNights: provided?.FocRoomNights ?? focRoomNights,
-    OccupancyRate: provided?.OccupancyRate ?? Number(occupancyRate.toFixed(2)),
+    OccupancyRate: provided?.OccupancyRate ?? computedOccupancyRate,
     RackADR: provided?.RackADR ?? fallbackRackAdr,
     ActualADR: provided?.ActualADR ?? fallbackActualAdr,
     TotalRevenue: provided?.TotalRevenue ?? totalRevenue,

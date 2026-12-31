@@ -35,11 +35,27 @@ class CompanyOccupancyDetailReportTest extends TestCase
 
         // 21 field contract chuẩn
         $expectedFields = [
-            'BookingCode', 'ReferenceCode', 'CompanyName', 'GuestName',
-            'MarketSegment', 'SourceCode', 'BookingDate', 'ArrivalDate',
-            'DepartureDate', 'NoOfNight', 'NoOfRoom', 'RoomNight',
-            'GuestNight', 'AverageRate', 'AverageRateOriginal', 'RoomRevenue',
-            'FbRevenue', 'OtherRevenue', 'TotalRevenue', 'RoomType', 'Nationality',
+            'BookingCode',
+            'ReferenceCode',
+            'CompanyName',
+            'GuestName',
+            'MarketSegment',
+            'SourceCode',
+            'BookingDate',
+            'ArrivalDate',
+            'DepartureDate',
+            'NoOfNight',
+            'NoOfRoom',
+            'RoomNight',
+            'GuestNight',
+            'AverageRate',
+            'AverageRateOriginal',
+            'RoomRevenue',
+            'FbRevenue',
+            'OtherRevenue',
+            'TotalRevenue',
+            'RoomType',
+            'Nationality',
         ];
 
         foreach ($expectedFields as $field) {
@@ -66,13 +82,20 @@ class CompanyOccupancyDetailReportTest extends TestCase
             }
 
             // Gọi Báo cáo chi tiết công ty (166)
-            $detailRows = $db->select('CALL rpt_company_occupancy_detail(?, ?, ?, ?, ?, ?, ?)', [
-                '2026-08-20', '2026-08-20', null, null, null, null, null
+            $detailRows = $db->select('CALL rpt_company_occupancy_detail(?, ?, ?, ?, ?, ?, ?, ?)', [
+                '2026-08-20', '2026-08-20', null, null, null, null, null, 1
             ]);
 
             // Gọi Báo cáo tổng hợp công suất công ty (167)
             $summaryRows = $db->select('CALL rpt_company_occupancy(?, ?, ?, ?, ?, ?, ?, ?)', [
-                '2026-08-20', '2026-08-20', null, null, null, null, 'company', 1
+                '2026-08-20',
+                '2026-08-20',
+                null,
+                null,
+                null,
+                null,
+                'company',
+                1
             ]);
 
             $this->assertNotEmpty($detailRows, 'Báo cáo chi tiết phải có dữ liệu ngày 20/08/2026');
@@ -117,9 +140,11 @@ class CompanyOccupancyDetailReportTest extends TestCase
                 $this->assertNotEmpty($row['Nationality']);
             }
         } catch (\Throwable $e) {
-            if (str_contains($e->getMessage(), 'Connection refused')
+            if (
+                str_contains($e->getMessage(), 'Connection refused')
                 || str_contains($e->getMessage(), 'Driver not found')
-                || str_contains($e->getMessage(), 'access a socket in a way forbidden')) {
+                || str_contains($e->getMessage(), 'access a socket in a way forbidden')
+            ) {
                 $this->markTestSkipped('Skipping runtime database test due to environment connection: ' . $e->getMessage());
             } else {
                 throw $e;

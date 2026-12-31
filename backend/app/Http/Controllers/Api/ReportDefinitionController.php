@@ -802,7 +802,7 @@ class ReportDefinitionController extends Controller
             return $html;
         }
 
-        return preg_replace_callback('/\{\{row\.CompanyCode(?:\|[^}]*)?\}\}/', function (array $matches) use ($html): string {
+        return preg_replace_callback('/\{\{row\.(?:CompanyCode|CompanyName)(?:\|[^}]*)?\}\}/', function (array $matches) use ($html): string {
             [$placeholder, $offset] = $matches[0];
             $before = substr($html, 0, $offset);
             $lastOpen = strrpos($before, '<');
@@ -810,7 +810,7 @@ class ReportDefinitionController extends Controller
                 return $placeholder;
             }
 
-            return '<span class="pms-drill-ref" data-pms-drill="{{row.CompanyDrill}}">' . $placeholder . '</span>';
+            return '<span class="pms-drill-ref" data-pms-drill="{{row.CompanyDrill}}" style="cursor:pointer;color:#0369a1;text-decoration:underline">' . $placeholder . '</span>';
         }, $html, -1, $count, PREG_OFFSET_CAPTURE) ?? $html;
     }
 

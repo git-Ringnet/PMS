@@ -243,13 +243,14 @@ const parseDrill = (element) => {
 }
 
 const handleDoubleClick = (event) => {
-  const drill = parseDrill(event.target?.closest?.('[data-pms-drill]'))
+  const origin = event.target?.nodeType === 3 ? event.target.parentElement : event.target
+  const drill = parseDrill(origin?.closest?.('[data-pms-drill]'))
   if (drill) {
     event.preventDefault()
     emit('open-report', drill)
     return
   }
-  const target = event.target?.closest?.('[data-pms-booking]')
+  const target = origin?.closest?.('[data-pms-booking]')
   const bookingCode = target?.getAttribute('data-pms-booking')?.trim()
   if (!bookingCode) return
   event.preventDefault()
