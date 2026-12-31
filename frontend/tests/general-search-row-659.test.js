@@ -33,3 +33,14 @@ test('row 659: tổng nằm góc trái, số dòng mỗi trang góc phải', () 
   assert.ok(!left.includes('per-page-select'))
   assert.ok(right.includes('per-page-select') && !right.includes('meta.total'))
 })
+
+test('row 659: danh sách gợi ý Mã BK tự đóng khi rời ô hoặc bấm Enter', () => {
+  const input = between('<div class="suggestion-wrap">', '<button')
+  assert.match(input, /@blur="blurBookingInput"/)
+  assert.match(input, /@keyup\.enter="closeBookingSuggestions\(\); search\(1\)"/)
+  const close = between('function closeBookingSuggestions', 'function blurBookingInput')
+  assert.ok(close.includes('clearTimeout(suggestionTimer)'))
+  assert.ok(close.includes('suggestionRequestId++'), 'kết quả về trễ không được mở lại danh sách')
+  // bấm/kéo thanh cuộn trong danh sách không làm mất focus ô nhập
+  assert.match(page, /class="suggestion-list" @mousedown\.prevent/)
+})

@@ -304,6 +304,7 @@ let suggestionTimer = null
 let suggestionRequestId = 0
 let searchRequestId = 0
 let suppressNextSuggestion = false
+let bookingInputFocused = false
 const bookingSuggestions = ref([])
 const showSuggestions = ref(false)
 const fromDateInput = ref(null)
@@ -595,6 +596,23 @@ function clearBookingCode() {
   filters.value.booking_code = ''
   bookingSuggestions.value = []
   showSuggestions.value = false
+}
+
+function focusBookingInput() {
+  bookingInputFocused = true
+  loadBookingSuggestions()
+}
+
+// Rời ô Mã BK: đóng danh sách và bỏ luôn lượt gợi ý đang chờ
+function closeBookingSuggestions() {
+  clearTimeout(suggestionTimer)
+  suggestionRequestId++
+  showSuggestions.value = false
+}
+
+function blurBookingInput() {
+  bookingInputFocused = false
+  closeBookingSuggestions()
 }
 
 function openDatePicker(input) {
@@ -1241,6 +1259,7 @@ watch([tab, () => filters.value.booking_code], ([name], [previousName]) => {
     suppressNextSuggestion = false
     return
   }
+  if (!bookingInputFocused) return
   suggestionTimer = setTimeout(loadBookingSuggestions, 180)
 })
 
@@ -1654,8 +1673,9 @@ onDeactivated(() => {
                   <input
                     v-model="filters.booking_code"
                     :placeholder="FIELD_DEFINITIONS[id].placeholder"
-                    @focus="bookingSuggestions.length && (showSuggestions = true)"
-                    @keyup.enter="search(1)"
+                    @focus="focusBookingInput"
+                    @blur="blurBookingInput"
+                    @keyup.enter="closeBookingSuggestions(); search(1)"
                   >
                   <button
                     v-if="filters.booking_code"
@@ -1665,7 +1685,7 @@ onDeactivated(() => {
                   >
                     ×
                   </button>
-                  <div v-if="showSuggestions" class="suggestion-list">
+                  <div v-if="showSuggestions" class="suggestion-list" @mousedown.prevent>
                     <button
                       v-for="item in bookingSuggestions"
                       :key="item.id"
