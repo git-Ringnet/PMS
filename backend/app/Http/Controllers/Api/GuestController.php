@@ -276,6 +276,21 @@ class GuestController extends Controller
             'avatar'          => 'nullable|string|max:255',
         ]);
 
+        $normDoc = static function (?string $value): ?string {
+            $clean = mb_strtoupper(trim((string) $value));
+            return $clean === '' ? null : $clean;
+        };
+        $normalizedIdNumber = $normDoc($request->input('id_number'));
+        $normalizedPassportNumber = $normDoc($request->input('passport_number'));
+        $idTypeLower = mb_strtolower(trim((string) $request->input('id_type', '')));
+        if (
+            $normalizedPassportNumber === null
+            && $normalizedIdNumber !== null
+            && (str_contains($idTypeLower, 'passport') || str_contains($idTypeLower, 'hộ chiếu'))
+        ) {
+            $normalizedPassportNumber = $normalizedIdNumber;
+        }
+
         $inactiveGuestStatuses = array_merge(BookingRoomGuest::LEFT_STATUSES, [BookingRoomGuest::STATUS_NOSHOW]);
 
         DB::beginTransaction();
@@ -290,10 +305,46 @@ class GuestController extends Controller
                     return response()->json(['success' => false, 'message' => 'Không tìm thấy khách kế thừa.'], 404);
                 }
                 $inherited = true;
-            } elseif ($request->id_number) {
-                $existingGuest = \App\Models\Guest::where('id_number', $request->id_number)->first();
-            } elseif ($request->passport_number) {
-                $existingGuest = \App\Models\Guest::where('passport_number', $request->passport_number)->first();
+            } else {
+                $docValues = array_values(array_unique(array_filter([$normalizedIdNumber, $normalizedPassportNumber])));
+                if ($docValues !== []) {
+                    $existingGuest = \App\Models\Guest::where(function ($query) use ($docValues) {
+                        foreach ($docValues as $idx => $docVal) {
+                            $method = $idx === 0 ? 'whereRaw' : 'orWhereRaw';
+                            $query->{$method}('UPPER(TRIM(id_number)) = ?', [$docVal])
+                                ->orWhereRaw('UPPER(TRIM(passport_number)) = ?', [$docVal]);
+                        }
+                    })->first();
+                } else {
+                    $normalizedName = preg_replace('/\s+/u', ' ', mb_strtoupper(trim((string) $request->input('full_name', '')))) ?? '';
+                    $dobInput = $request->input('dob');
+                    $dobCarbon = $dobInput ? \Carbon\Carbon::parse($dobInput) : null;
+                    $placeholders = ['GUEST', 'KHACH', 'KHÁCH', 'WALKIN', 'WALK-IN', 'WALK IN', 'N/A', 'NA', 'TBD', 'UNKNOWN', 'NONE', '-'];
+                    if (
+                        $normalizedName !== ''
+                        && !in_array($normalizedName, $placeholders, true)
+                        && $dobCarbon !== null
+                        && $dobCarbon->year > 1900
+                    ) {
+                        $candidates = \App\Models\Guest::whereDate('dob', $dobCarbon->toDateString())
+                            ->where(function ($q) {
+                                $q->whereNull('id_number')->orWhereRaw("TRIM(id_number) = ''");
+                            })
+                            ->where(function ($q) {
+                                $q->whereNull('passport_number')->orWhereRaw("TRIM(passport_number) = ''");
+                            });
+                        if (DB::connection()->getDriverName() === 'mysql') {
+                            $existingGuest = $candidates
+                                ->whereRaw("REGEXP_REPLACE(UPPER(TRIM(full_name)), '\\\\s+', ' ') = ?", [$normalizedName])
+                                ->first();
+                        } else {
+                            $existingGuest = $candidates->get()->first(static function ($g) use ($normalizedName): bool {
+                                $gName = preg_replace('/\s+/u', ' ', mb_strtoupper(trim((string) $g->full_name))) ?? '';
+                                return $gName === $normalizedName;
+                            });
+                        }
+                    }
+                }
             }
 
             $existingPivot = $existingGuest
@@ -322,18 +373,40 @@ class GuestController extends Controller
             // 2. Tạo hoặc cập nhật hồ sơ khách (sau khi đã chắc chắn không đụng khách đã out / đang ở trong phòng).
             if ($existingGuest) {
                 if (!$inherited) {
-                    $existingGuest->update($request->only([
+                    $candidateData = $request->only([
                         'full_name', 'title', 'id_type', 'id_issue_date', 'dob', 'gender',
                         'nationality_code', 'phone', 'email', 'address', 'residence_type', 'guest_type', 'avatar',
-                    ]));
+                    ]);
+                    $candidateData['id_number'] = $normalizedIdNumber;
+                    $candidateData['passport_number'] = $normalizedPassportNumber;
+                    $updateData = [];
+                    foreach ($candidateData as $field => $value) {
+                        $hasNewValue = $value !== null && (!is_string($value) || trim($value) !== '');
+                        if (!$hasNewValue) {
+                            continue;
+                        }
+                        if ($field === 'passport_number' || $field === 'id_number') {
+                            if (trim((string) ($existingGuest->{$field} ?? '')) === '') {
+                                $updateData[$field] = $value;
+                            }
+                            continue;
+                        }
+                        $updateData[$field] = $value;
+                    }
+                    if ($updateData !== []) {
+                        $existingGuest->update($updateData);
+                    }
                 }
                 $guest = $existingGuest;
             } else {
-                $guest = \App\Models\Guest::create($request->only([
-                    'full_name', 'title', 'id_type', 'id_number', 'id_issue_date', 'passport_number',
+                $createData = $request->only([
+                    'full_name', 'title', 'id_type', 'id_issue_date',
                     'dob', 'gender', 'nationality_code', 'phone', 'email', 'address',
                     'residence_type', 'guest_type', 'avatar',
-                ]));
+                ]);
+                $createData['id_number'] = $normalizedIdNumber;
+                $createData['passport_number'] = $normalizedPassportNumber;
+                $guest = \App\Models\Guest::create($createData);
             }
 
             // 3. Gán vào phòng (hoặc kích hoạt lại bản ghi hủy/no-show/đã chuyển trước đó)
