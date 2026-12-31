@@ -15,6 +15,7 @@ import MultiCheckSelect from '@/components/MultiCheckSelect.vue'
 import LoadingOverlay from '@/components/LoadingOverlay.vue'
 import { useKeepAliveScroll } from '@/composables/useKeepAliveScroll'
 import { getBookingRoomGroups, getSubtableTotals } from '@/utils/general-search-groups'
+import { exportCellValue } from '@/utils/general-search-export'
 
 const router = useRouter()
 const route = useRoute()
@@ -62,7 +63,7 @@ const options = ref({
   bookers: []
 })
 
-// 12 fields chính thức theo đúng thiết kế mẫu + 4 fields mở rộng
+// 12 fields chính thức theo đúng thiết kế mẫu + 4 fields mở rộng + điều kiện riêng tab Phòng / Khách (dòng 659)
 const FIELD_DEFINITIONS = {
   mabk: { id: 'mabk', field: 'booking_code', label: 'Mã BK', type: 'input', placeholder: 'Mã BK' },
   tinhtranglt: { id: 'tinhtranglt', field: 'stay_status', label: 'Tình trạng lưu trú', type: 'select', optionsKey: 'stay_statuses' },
@@ -79,55 +80,82 @@ const FIELD_DEFINITIONS = {
   createdby: { id: 'createdby', field: 'created_by_user_id', label: 'Người tạo BK', type: 'select', optionsKey: 'users' },
   ratecode: { id: 'ratecode', field: 'rate_code_id', label: 'Mã giá phòng', type: 'select', optionsKey: 'rate_codes' },
   actualroomclass: { id: 'actualroomclass', field: 'room_class_id', label: 'Loại phòng thực tế', type: 'select', optionsKey: 'room_classes' },
-  originalroomclass: { id: 'originalroomclass', field: 'original_room_class_id', label: 'Loại phòng khởi tạo', type: 'select', optionsKey: 'room_classes' }
+  originalroomclass: { id: 'originalroomclass', field: 'original_room_class_id', label: 'Loại phòng khởi tạo', type: 'select', optionsKey: 'room_classes' },
+  roomnumber: { id: 'roomnumber', field: 'room_number', label: 'Số phòng', type: 'input', placeholder: 'Số phòng' },
+  guestname: { id: 'guestname', field: 'guest_name', label: 'Tên khách', type: 'input', placeholder: 'Tên khách' },
+  guestidnumber: { id: 'guestidnumber', field: 'guest_id_number', label: 'Số giấy tờ', type: 'input', placeholder: 'CCCD / Hộ chiếu' },
+  guestphone: { id: 'guestphone', field: 'guest_phone', label: 'SĐT khách', type: 'input', placeholder: 'SĐT khách' },
+  guestemail: { id: 'guestemail', field: 'guest_email', label: 'Email khách', type: 'input', placeholder: 'Email khách' },
+  guestnationality: { id: 'guestnationality', field: 'guest_nationality', label: 'Quốc tịch', type: 'input', placeholder: 'Mã quốc tịch (VN, US...)' },
+  guestprovince: { id: 'guestprovince', field: 'guest_province', label: 'Tỉnh Thành', type: 'input', placeholder: 'Tỉnh Thành' },
+  guestdob: { id: 'guestdob', field: 'guest_dob', label: 'Ngày Sinh', type: 'date', placeholder: 'dd/mm/yyyy' }
 }
 
-const FIELD_ORDER = [
+const BOOKING_FIELDS = [
   'mabk', 'tinhtranglt', 'refcode', 'bookingname', 'bookingstatus', 'contact',
   'booker', 'company', 'marketsegment', 'sourcecode', 'regdate', 'usersale',
   'createdby', 'ratecode', 'actualroomclass', 'originalroomclass'
 ]
+const GUEST_INFO_FIELDS = ['guestidnumber', 'guestphone', 'guestemail', 'guestnationality', 'guestprovince', 'guestdob']
+// Dòng 659: mỗi tab có bộ điều kiện lọc riêng
+const TAB_FIELDS = {
+  booking: BOOKING_FIELDS,
+  room: ['mabk', 'tinhtranglt', 'roomnumber', 'guestname', ...BOOKING_FIELDS.slice(2)],
+  guest: ['mabk', 'tinhtranglt', 'roomnumber', 'guestname', ...GUEST_INFO_FIELDS, ...BOOKING_FIELDS.slice(2)]
+}
+const DEFAULT_QUICK_IDS = {
+  booking: ['mabk', 'tinhtranglt'],
+  room: ['mabk', 'tinhtranglt', 'roomnumber'],
+  guest: ['mabk', 'tinhtranglt', 'guestname']
+}
 
-const DEFAULT_QUICK_IDS = ['mabk', 'tinhtranglt']
-const DEFAULT_ADV_IDS = [
-  'refcode', 'bookingname', 'bookingstatus', 'contact', 'booker', 'company',
-  'marketsegment', 'sourcecode', 'regdate', 'usersale', 'createdby', 'ratecode',
-  'actualroomclass', 'originalroomclass'
-]
+const defaultLayout = name => ({
+  quick: [...DEFAULT_QUICK_IDS[name]],
+  adv: TAB_FIELDS[name].filter(id => !DEFAULT_QUICK_IDS[name].includes(id))
+})
 
-const quickIds = ref([...DEFAULT_QUICK_IDS])
-const advIds = ref([...DEFAULT_ADV_IDS])
+const layouts = ref({ booking: defaultLayout('booking'), room: defaultLayout('room'), guest: defaultLayout('guest') })
+const quickIds = computed({
+  get: () => layouts.value[tab.value].quick,
+  set: value => { layouts.value[tab.value].quick = value }
+})
+const advIds = computed({
+  get: () => layouts.value[tab.value].adv,
+  set: value => { layouts.value[tab.value].adv = value }
+})
 
 function sortByOrder(ids) {
-  return ids.slice().sort((a, b) => FIELD_ORDER.indexOf(a) - FIELD_ORDER.indexOf(b))
+  const order = TAB_FIELDS[tab.value]
+  return ids.slice().sort((a, b) => order.indexOf(a) - order.indexOf(b))
 }
 
 const sortedQuickIds = computed(() => sortByOrder(quickIds.value))
 const sortedAdvIds = computed(() => sortByOrder(advIds.value))
 
-const layoutStorageKey = computed(() => `pms_general_search_layout_${auth.user?.id || 'default'}`)
+// Tab Đăng ký giữ khóa cũ để không mất cách sắp xếp người dùng đã lưu
+const layoutStorageKey = name => `pms_general_search_layout_${auth.user?.id || 'default'}${name === 'booking' ? '' : `_${name}`}`
 
 function restoreLayout() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(layoutStorageKey.value))
-    if (saved && Array.isArray(saved.quick) && Array.isArray(saved.adv)) {
-      quickIds.value = saved.quick.filter(id => FIELD_DEFINITIONS[id])
-      advIds.value = saved.adv.filter(id => FIELD_DEFINITIONS[id])
-      FIELD_ORDER.forEach(id => {
-        if (!quickIds.value.includes(id) && !advIds.value.includes(id)) {
-          advIds.value.push(id)
-        }
-      })
-      return
-    }
-  } catch (_) {}
-  quickIds.value = [...DEFAULT_QUICK_IDS]
-  advIds.value = [...DEFAULT_ADV_IDS]
+  Object.keys(TAB_FIELDS).forEach(name => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(layoutStorageKey(name)))
+      if (saved && Array.isArray(saved.quick) && Array.isArray(saved.adv)) {
+        const quick = saved.quick.filter(id => TAB_FIELDS[name].includes(id))
+        const adv = saved.adv.filter(id => TAB_FIELDS[name].includes(id))
+        TAB_FIELDS[name].forEach(id => {
+          if (!quick.includes(id) && !adv.includes(id)) adv.push(id)
+        })
+        layouts.value[name] = { quick, adv }
+        return
+      }
+    } catch (_) {}
+    layouts.value[name] = defaultLayout(name)
+  })
 }
 
 function persistLayout() {
   try {
-    localStorage.setItem(layoutStorageKey.value, JSON.stringify({
+    localStorage.setItem(layoutStorageKey(tab.value), JSON.stringify({
       quick: quickIds.value,
       adv: advIds.value
     }))
@@ -210,11 +238,28 @@ const emptyFilters = () => ({
   created_by_user_id: '',
   rate_code_id: '',
   room_class_id: '',
-  original_room_class_id: ''
+  original_room_class_id: '',
+  room_number: '',
+  guest_name: '',
+  guest_id_number: '',
+  guest_phone: '',
+  guest_email: '',
+  guest_nationality: '',
+  guest_province: '',
+  guest_dob: ''
 })
 
-const filters = ref(emptyFilters())
-const advDraft = ref(emptyFilters())
+// Dòng 659: nhập ở tab nào chỉ lọc tab đó
+const filtersByTab = ref({ booking: emptyFilters(), room: emptyFilters(), guest: emptyFilters() })
+const draftsByTab = ref({ booking: emptyFilters(), room: emptyFilters(), guest: emptyFilters() })
+const filters = computed({
+  get: () => filtersByTab.value[tab.value],
+  set: value => { filtersByTab.value[tab.value] = value }
+})
+const advDraft = computed({
+  get: () => draftsByTab.value[tab.value],
+  set: value => { draftsByTab.value[tab.value] = value }
+})
 
 function applyAdvancedFilters() {
   advIds.value.forEach(id => {
@@ -593,8 +638,10 @@ async function initDefaultDates() {
     if (res.data?.success && res.data.data?.system_date) {
       const sysDate = res.data.data.system_date
       auth.setSystemDate(sysDate)
-      if (!filters.value.from_date) filters.value.from_date = sysDate
-      if (!filters.value.to_date) filters.value.to_date = sysDate
+      Object.values(filtersByTab.value).forEach(values => {
+        if (!values.from_date) values.from_date = sysDate
+        if (!values.to_date) values.to_date = sysDate
+      })
     }
   } catch (_) {}
 }
@@ -1112,8 +1159,7 @@ function exportTableToCsv() {
 
   dataList.forEach(r => {
     const rowValues = cols.map(c => {
-      let val = r[c.key]
-      if (val === undefined || val === null) val = ''
+      const val = exportCellValue(r, c.key, { date: formatDateDisplay, statusText })
       return `"${String(val).replace(/"/g, '""')}"`
     })
     csvRows.push(rowValues.join(','))
@@ -1157,6 +1203,7 @@ watch(tab, () => {
 
 const quickFilterValues = computed(() => {
   const obj = {
+    tab: tab.value,
     use_date: filters.value.use_date,
     from_date: filters.value.from_date,
     to_date: filters.value.to_date
@@ -1170,15 +1217,26 @@ const quickFilterValues = computed(() => {
   return obj
 })
 
-watch(quickFilterValues, () => {
+watch(quickFilterValues, (values, previous) => {
+  // Đổi tab đã tìm ngay ở watch(tab), không tìm thêm lần nữa
+  if (values.tab !== previous.tab) {
+    clearTimeout(autoSearchTimer)
+    return
+  }
   // Lúc đang mở trang (gán ngày mặc định) onMounted sẽ tự tìm, không tìm thêm lần nữa.
   if (!generalSearchReady) return
   clearTimeout(autoSearchTimer)
   autoSearchTimer = setTimeout(() => search(1), 350)
 }, { deep: true })
 
-watch(() => filters.value.booking_code, () => {
+watch([tab, () => filters.value.booking_code], ([name], [previousName]) => {
   clearTimeout(suggestionTimer)
+  if (name !== previousName) {
+    suggestionRequestId++
+    bookingSuggestions.value = []
+    showSuggestions.value = false
+    return
+  }
   if (suppressNextSuggestion) {
     suppressNextSuggestion = false
     return
@@ -1236,7 +1294,7 @@ onMounted(async () => {
   restoreLayout()
   restoreColumns()
   await initDefaultDates()
-  advDraft.value = { ...filters.value }
+  Object.keys(filtersByTab.value).forEach(name => { draftsByTab.value[name] = { ...filtersByTab.value[name] } })
   if (generalSearchInstanceActive) startGeneralSearchListeners()
   try {
     const { data } = await fetchGeneralSearchOptions()
@@ -1468,6 +1526,74 @@ onDeactivated(() => {
             </template>
           </div>
         </div>
+
+        <!-- Cột hiển thị: cuối dòng nút (dòng 659) -->
+        <div class="col-manager" ref="colDropdownRef">
+          <button
+            class="btn-custom"
+            :class="{ active: showColumnDropdown }"
+            @click.stop="showColumnDropdown = !showColumnDropdown"
+          >
+            ⚙ Cột hiển thị
+          </button>
+
+          <!-- DROPDOWN LIST WITH CHECKBOXES & DRAGGABLE REORDERING (Image 1) -->
+          <div v-if="showColumnDropdown" class="col-dropdown-menu" @click.stop>
+            <div class="col-dropdown-header">
+              <span class="col-dropdown-title">Cột hiển thị ({{ tab === 'booking' ? 'Đăng Ký' : tab === 'room' ? 'Phòng' : 'Khách' }})</span>
+              <div class="col-dropdown-quick-actions">
+                <button class="text-link-btn" @click="selectAllCols(true)">Hiện tất cả</button>
+                <span class="sep-dot">·</span>
+                <button class="text-link-btn" @click="resetColsDefault">Mặc định</button>
+              </div>
+            </div>
+            <div class="col-dropdown-list">
+              <div
+                v-for="(col, index) in activeColumns[tab]"
+                :key="col.key"
+                class="col-dropdown-item"
+                :class="{
+                  'is-dragging': draggingColIndex === index,
+                  'drag-target': dragOverColIndex === index
+                }"
+                draggable="true"
+                @dragstart="onColDragStart(index, $event)"
+                @dragover="onColDragOver(index, $event)"
+                @dragleave="onColDragLeave"
+                @drop="onColDrop(index, $event)"
+              >
+                <span class="col-drag-handle" title="Kéo để đổi vị trí">⠿</span>
+                <label class="col-checkbox-label">
+                  <input
+                    v-model="col.visible"
+                    type="checkbox"
+                    class="col-checkbox"
+                    @change="persistColumns"
+                  >
+                  <span class="col-label-text">{{ col.label }}</span>
+                </label>
+                <div class="col-move-actions">
+                  <button
+                    class="col-btn-arrow"
+                    :disabled="index === 0"
+                    title="Di chuyển lên"
+                    @click.stop="moveCol(index, -1)"
+                  >
+                    ▲
+                  </button>
+                  <button
+                    class="col-btn-arrow"
+                    :disabled="index === activeColumns[tab].length - 1"
+                    title="Di chuyển xuống"
+                    @click.stop="moveCol(index, 1)"
+                  >
+                    ▼
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -1689,82 +1815,6 @@ onDeactivated(() => {
           </div>
         </div>
 
-      </div>
-    </div>
-
-    <!-- TOOLBAR: TOTAL COUNT & DROPDOWN COLUMN MANAGER (Image 1) -->
-    <div class="toolbar">
-      <div class="toolbar-left">
-        Tổng: <strong>{{ meta.total || 0 }}</strong> kết quả
-        <template v-if="tab === 'room'"> · <strong>{{ meta.room_total || 0 }}</strong> phòng</template>
-        <span v-if="loading" class="loading-tag">Đang tải dữ liệu…</span>
-        <span v-if="errorMessage" class="error-tag">{{ errorMessage }}</span>
-      </div>
-      <div class="toolbar-right" ref="colDropdownRef">
-        <button
-          class="btn-custom"
-          :class="{ active: showColumnDropdown }"
-          @click.stop="showColumnDropdown = !showColumnDropdown"
-        >
-          ⚙ Cột hiển thị
-        </button>
-
-        <!-- DROPDOWN LIST WITH CHECKBOXES & DRAGGABLE REORDERING (Image 1) -->
-        <div v-if="showColumnDropdown" class="col-dropdown-menu" @click.stop>
-          <div class="col-dropdown-header">
-            <span class="col-dropdown-title">Cột hiển thị ({{ tab === 'booking' ? 'Đăng Ký' : tab === 'room' ? 'Phòng' : 'Khách' }})</span>
-            <div class="col-dropdown-quick-actions">
-              <button class="text-link-btn" @click="selectAllCols(true)">Hiện tất cả</button>
-              <span class="sep-dot">·</span>
-              <button class="text-link-btn" @click="resetColsDefault">Mặc định</button>
-            </div>
-          </div>
-          <div class="col-dropdown-list">
-            <div
-              v-for="(col, index) in activeColumns[tab]"
-              :key="col.key"
-              class="col-dropdown-item"
-              :class="{
-                'is-dragging': draggingColIndex === index,
-                'drag-target': dragOverColIndex === index
-              }"
-              draggable="true"
-              @dragstart="onColDragStart(index, $event)"
-              @dragover="onColDragOver(index, $event)"
-              @dragleave="onColDragLeave"
-              @drop="onColDrop(index, $event)"
-            >
-              <span class="col-drag-handle" title="Kéo để đổi vị trí">⠿</span>
-              <label class="col-checkbox-label">
-                <input
-                  v-model="col.visible"
-                  type="checkbox"
-                  class="col-checkbox"
-                  @change="persistColumns"
-                >
-                <span class="col-label-text">{{ col.label }}</span>
-              </label>
-              <div class="col-move-actions">
-                <button
-                  class="col-btn-arrow"
-                  :disabled="index === 0"
-                  title="Di chuyển lên"
-                  @click.stop="moveCol(index, -1)"
-                >
-                  ▲
-                </button>
-                <button
-                  class="col-btn-arrow"
-                  :disabled="index === activeColumns[tab].length - 1"
-                  title="Di chuyển xuống"
-                  @click.stop="moveCol(index, 1)"
-                >
-                  ▼
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
       </div>
     </div>
 
@@ -2140,13 +2190,16 @@ onDeactivated(() => {
     <!-- PAGER FOOTER -->
     <div class="pager">
       <div class="pager-left">
+        <span class="pager-total">
+          Tổng: <strong>{{ meta.total || 0 }}</strong> {{ tab === 'guest' ? 'khách' : 'booking' }}
+          <template v-if="tab === 'room'"> · <strong>{{ meta.room_total || 0 }}</strong> phòng</template>
+        </span>
+        <span v-if="loading" class="loading-tag">Đang tải dữ liệu…</span>
+        <span v-if="errorMessage" class="error-tag">{{ errorMessage }}</span>
         <label v-if="tab === 'guest'" class="gdp-toggle" title="Bấm vào dòng khách để mở chi tiết khách và lịch sử lưu trú">
           <input v-model="guestDetailEnabled" type="checkbox">
           <span>Xem chi tiết khi bấm vào khách</span>
         </label>
-        <select v-model.number="perPage" class="per-page-select" @change="handlePerPageChange">
-          <option v-for="size in perPageOptions" :key="size" :value="size">{{ size }} / trang</option>
-        </select>
       </div>
       <div class="pager-center">
         <button
@@ -2175,7 +2228,9 @@ onDeactivated(() => {
         </button>
       </div>
       <div class="pager-right">
-        Tổng: <strong>{{ meta.total || 0 }}</strong>
+        <select v-model.number="perPage" class="per-page-select" @change="handlePerPageChange">
+          <option v-for="size in perPageOptions" :key="size" :value="size">{{ size }} / trang</option>
+        </select>
       </div>
     </div>
 
@@ -2724,19 +2779,16 @@ onDeactivated(() => {
 }
 
 /* TOOLBAR & DROPDOWN COLUMN MANAGER */
-.toolbar {
+.col-manager {
+  position: relative;
+}
+.pager-left {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin: 6px 0 8px;
-  flex-shrink: 0;
+  gap: 12px;
 }
-.toolbar-left {
+.pager-total {
   color: #5b6270;
-  font-size: 12.5px;
-}
-.toolbar-right {
-  position: relative;
 }
 .loading-tag {
   color: #1f6fd6;
